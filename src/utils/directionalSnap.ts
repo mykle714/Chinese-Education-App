@@ -1,6 +1,7 @@
 /**
  * directionalSnap — the one "which of two stops does a release go to" rule shared by
- * td's tower ↔ cards snap zone and a PERSISTENT SheetPanel's {floor, max} stops. (A modal
+ * a PERSISTENT SheetPanel's {floor, max} stops. (td's tower ↔ cards snap zone used it until
+ * 2026-12-07, when the cards page became its own page — towerPager.ts. A modal
  * SheetPanel — every eip — no longer uses it: its open height is a plain close/maximize
  * threshold since 2026-11-14, see SheetPanel.tsx → computeSnapTarget.)
  *
@@ -12,13 +13,12 @@
  * easy — a quarter-gap push either way takes — while a release that turns back on itself
  * returns home. At `commitShare = 0.5` the rule is plain nearest-stop in either direction.
  *
- * "Low" and "high" are just the two ends of a number line: td passes scrollTops (platform
- * line < cards line), SheetPanel passes heights (floor < max).
+ * "Low" and "high" are just the two ends of a number line: SheetPanel passes heights
+ * (floor < max).
  *
  * Layer: shared pure utility. No DOM, no React — unit-testable.
- * Read by: src/features/deckTower/towerScroll.ts → snapTargetOf,
- *          src/components/sheet/SheetPanel.tsx → computeSnapTarget.
- * Docs: docs/DECK_TOWER.md § "The snap zone", docs/EIP_SHEET_GESTURES.md § "Height model".
+ * Read by: src/components/sheet/SheetPanel.tsx → computeSnapTarget.
+ * Docs: docs/EIP_SHEET_GESTURES.md § "Height model".
  */
 
 /** +1 = moving towards the high stop, −1 = towards the low stop, 0 = unknown. */

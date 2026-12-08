@@ -151,8 +151,8 @@ grabs the sheet.
 
 **Persistent panels keep a directional two-stop rule.** With `min > 0` the floor IS a
 resting stop, so `computeSnapTarget` uses `directionalSnapTarget(h, min, max, direction,
-commitShare)` — the rule shared with td's tower ↔ cards snap (docs/DECK_TOWER.md § "The
-snap zone"): heading up, it commits to max once `commitShare` of the gap above the floor;
+commitShare)` — `src/utils/directionalSnap.ts` (td's tower ↔ cards snap zone shared it until
+that became two pages, 2026-12-07): heading up, it commits to max once `commitShare` of the gap above the floor;
 heading down, to the floor once `commitShare` of the gap below max; short of that it
 springs back. `commitShare` is the **`snapCommitShare`** prop (default 0.5 = nearest stop).
 No caller passes it today: the eip passed 0.25 for its old {default, max} choice, which
@@ -588,7 +588,7 @@ raised-key press, `src/theme/keycapPress.ts` → `keycapPressSx`: they SNAP down
 and back up with no transition. Since 2026-10-29 (by request) that is EVERY raised keycap in
 the app — the tower plates (`towerPlate.ts` → `towerPlatePressSx`), the acp toolbar, the
 Dictionary page's keycaps, the beginner keyboard and td's cards-page mini cards
-(`sortCardStock.ts` → `cardStockPressSx`) all spread the same helper. Two options cover the
+(`src/components/miniCardStock.ts` → `cardStockPressSx`) all spread the same helper. Two options cover the
 mini cards: `pressedX` pushes a key back diagonally. The press always moves through
 `transform`, which composes with the inline `translate` that `useScrollStretch` writes on
 those same cards mid-scroll. It used to

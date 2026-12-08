@@ -44,6 +44,13 @@ export const DEFAULT_AUTO_HIDE_MS: Record<NotificationTone, number> = {
     error: 4000,
 };
 
+/**
+ * How long a STICKY notification (`autoHideMs: null`) stays up before it leaves by itself:
+ * 15 s (owner, 2026-11-29 — sticky banners used to stay until tapped). Long enough to read
+ * and tap; a banner the learner ignores still clears itself. Opt out with `persistent`.
+ */
+export const STICKY_AUTO_HIDE_MS = 15000;
+
 /** At most this many banners at once; a new one past the cap evicts the OLDEST. */
 export const MAX_VISIBLE_NOTIFICATIONS = 3;
 
@@ -74,11 +81,17 @@ export interface NotificationInput {
     /** Material Symbols glyph name; defaults to the tone's (TONE_ICON). */
     icon?: string;
     /**
-     * Milliseconds before it leaves by itself. `null` = sticky: it stays until tapped or
-     * dismissed by its owner (the "Tap to dismiss" cue is shown on sticky banners only).
-     * Omitted: DEFAULT_AUTO_HIDE_MS for the tone.
+     * Milliseconds before it leaves by itself. `null` = sticky: it carries the "Tap to
+     * dismiss" cue (sticky banners only) and stays STICKY_AUTO_HIDE_MS (15 s) unless tapped
+     * or dismissed by its owner first. Omitted: DEFAULT_AUTO_HIDE_MS for the tone.
      */
     autoHideMs?: number | null;
+    /**
+     * Never time out: a sticky banner (cue shown) that stays until tapped or dismissed by its
+     * owner. For notices that mirror LIVE state rather than report an event — the connection-
+     * lost notice stays while the device is offline. Overrides `autoHideMs`.
+     */
+    persistent?: boolean;
     /**
      * Called once when it goes away for ANY reason — tapped, timed out, evicted, or
      * replaced by `dismiss(id)`. Owners of a piece of "error" state clear it here.
@@ -94,7 +107,10 @@ export interface ActiveNotification {
     tone: NotificationTone;
     message: ReactNode;
     icon: string;
+    /** Milliseconds until it times out; `null` = no timer (a `persistent` notification). */
     autoHideMs: number | null;
+    /** Sticky (input `autoHideMs: null` or `persistent`): the viewport prints the "Tap to dismiss" cue. */
+    sticky: boolean;
     onClose?: (reason: NotificationCloseReason) => void;
 }
 
@@ -106,7 +122,12 @@ export function resolveNotification(input: NotificationInput, fallbackId: string
         tone,
         message: input.message,
         icon: input.icon ?? TONE_ICON[tone],
-        autoHideMs: input.autoHideMs === undefined ? DEFAULT_AUTO_HIDE_MS[tone] : input.autoHideMs,
+        autoHideMs: input.persistent
+            ? null
+            : input.autoHideMs === undefined
+                ? DEFAULT_AUTO_HIDE_MS[tone]
+                : input.autoHideMs ?? STICKY_AUTO_HIDE_MS,
+        sticky: input.persistent === true || input.autoHideMs === null,
         onClose: input.onClose,
     };
 }

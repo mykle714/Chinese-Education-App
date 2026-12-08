@@ -1,10 +1,12 @@
 import { displayName } from "../../utils/displayName";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { Box, ButtonBase, Typography } from "@mui/material";
 import NodePage from "../../components/NodePage";
 import { FooterSpacer } from "../../components/MobileFooter";
 import MiniVocabCardGrid from "../../components/MiniVocabCardGrid";
+import { GROUND_SHADOW_VAR_NAME } from "../../components/miniCardStock";
+import { shadowTone } from "../../theme/shadeHex";
 import ChallengeWordCard from "./ChallengeWordCard";
 import ChallengeTestCard from "./ChallengeTestCard";
 import ChallengeResults from "./ChallengeResults";
@@ -201,7 +203,13 @@ function ChallengeDetailPage() {
      * is still addressable in CSS and in a screenshot review.
      */
     const wordSet = challenge && challenge.words.length > 0 ? (
-        <Box className="challenge-detail-page__words" sx={{ display: "flex", flexDirection: "column", gap: 0.75, mt: 2 }}>
+        <Box
+            className="challenge-detail-page__words"
+            // The word cards are printed on the Deck Tower's card stock; their cast shadow
+            // is cut from the page's paper ground.
+            style={{ [GROUND_SHADOW_VAR_NAME]: shadowTone(COLORS.background) } as CSSProperties}
+            sx={{ display: "flex", flexDirection: "column", gap: 0.75, mt: 2 }}
+        >
             {/* The SAME mini preview card the pre-play sheet strikes from, minus the
                 strike: the nine are settled once the challenge is accepted, so there is
                 nothing to act on — but a learner should recognise the set they

@@ -13,13 +13,14 @@
 // Consumers: towerPlate.ts → `towerPlatePressSx` (the flp's tower plates), the eip's
 // keycaps — EipEntryHeader (the headword tile) and EipAddKey — acp's toolbar keycaps
 // (features/discover/AddCardsPage.tsx → `keycapSx`), td's cards-page filter keys
-// (features/deckTower/TowerFilterKeys.tsx — diagonal, `restX`/`pressedX`), the Dictionary page's keycaps
+// (components/FilterKeycaps.tsx — diagonal, `restX`/`pressedX`), the Dictionary page's keycaps
 // (features/dictionary/DictionaryPageParts.tsx → `Keycap`), the beginner keyboard's
 // keys (features/beginnerKeyboard/keycapStyle.ts → `keyPressSx` — every key on the ā pad,
 // the 写 surface and the switch bar) and Match Speed's
 // cards (games/match-speed/MatchSpeedCard.tsx → `cardKeySx`), and td's cards-page mini
 // cards (features/discover/sortCardStock.ts → `cardStockPressSx`, diagonal and
-// `translate`-driven). A new raised key
+// `translate`-driven), and every half keycap (theme/halfKeycap.ts → `halfKeycapSx` — the
+// Reader's keys). A new raised key
 // should spread `keycapPressSx`, not re-type the press.
 //
 // NOT covered: the Deck Tower's in-scene plates (usePlatePress, rAF-animated iso art, not
@@ -67,7 +68,7 @@ export interface KeycapPressOptions {
     restY?: number;
     /**
      * Resting RIGHTWARD offset, px (default 0) — the x twin of `restY`, for a diagonal-wall
-     * key that rests part-way down its wall (td's latched filter keys, TowerFilterKeys.tsx).
+     * key that rests part-way down its wall (td's latched filter keys, components/FilterKeycaps.tsx).
      */
     restX?: number;
     /** A transform the control already positions itself with; the press composes after it. */

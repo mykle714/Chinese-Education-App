@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useMemo, useRef } from "react";
 import { Box } from "@mui/material";
 import { RAMP } from "../theme/colors";
 import { prefersReducedMotion } from "../utils/pageTransition";
+import { ROUND_CORNERS } from "../theme/corners";
 
 /**
  * ConfettiBurst — a one-shot celebratory confetti pop: a fan of small paper pieces flung
@@ -23,7 +24,10 @@ import { prefersReducedMotion } from "../utils/pageTransition";
  * Used by:
  *   - src/features/flashcards/FlashcardsLearnPage/ReadyOutCardLayer.tsx ("Done for the day!")
  *   - src/games/match-speed/MatchSpeedBoard.tsx ("Board Cleared!")
+ *   - src/features/flashcards/FlashcardsLearnPage/gameBreak/GameBreakResultCard.tsx
+ *     (every game's finished run, "Done!")
  * Docs: docs/DECK_TOWER.md § "Running out of ready cards";
+ *       docs/FLP_GAME_BREAKS.md § 5b (Confetti);
  *       docs/MATCH_SPEED_GAME.md § Board cleared celebration.
  */
 
@@ -149,6 +153,7 @@ const ConfettiBurst: React.FC<{
                         width: p.width,
                         height: p.height,
                         borderRadius: p.round ? "50%" : "1px",
+                        ...(p.round ? ROUND_CORNERS : {}),
                         backgroundColor: p.color,
                         // Invisible until its animation's first frame takes over.
                         opacity: 0,

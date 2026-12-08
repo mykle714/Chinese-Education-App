@@ -38,6 +38,7 @@ import type { ReactNode } from 'react';
 import { COLORS, SHADOW } from '../../theme';
 import { HINT_MOTION } from './hintMotion';
 import { fadeIn, fadeOut, growIn, growInFromAbove, growInFromLeft, popOut, popRing } from './bubbleKeyframes';
+import { ROUND_CORNERS } from '../../theme/corners';
 
 /** How far the tail reaches down past the bubble's body. */
 export const HINT_BUBBLE_TAIL_SIZE = 7;
@@ -114,7 +115,7 @@ export default function HintBubbleSurface({ phase, delayMs, className, onSelect,
             top: '50%',
             width: 46,
             height: 46,
-            borderRadius: '50%',
+            borderRadius: '50%', ...ROUND_CORNERS,
             border: `1.5px solid ${COLORS.border}`,
             animation: `${popRing} ${HINT_MOTION.popMs}ms ease-out forwards`,
             pointerEvents: 'none',

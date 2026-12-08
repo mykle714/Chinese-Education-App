@@ -3,6 +3,7 @@ import type { SxProps, Theme } from "@mui/material/styles";
 import Icon from "../Icon";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 /**
  * The three shapes the design's SETTINGS pages are built from
@@ -194,7 +195,7 @@ export const OptionRow: React.FC<OptionRowProps> = ({
             sx={{
                 width: 15,
                 height: 15,
-                borderRadius: "50%",
+                borderRadius: "50%", ...ROUND_CORNERS,
                 flexShrink: 0,
                 border: `1.5px solid ${checked ? COLORS.onSurface : COLORS.border}`,
                 background: checked

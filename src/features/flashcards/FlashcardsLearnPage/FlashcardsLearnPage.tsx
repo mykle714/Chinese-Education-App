@@ -13,6 +13,7 @@ import { TOWER_CARD_FLIP_MS } from "../constants";
 import { playBreakAway, playBreakReturn, playBreakToolsReturn } from "./gameBreak/breakMotion";
 import { SIZE, WEIGHT, TRACKING } from "../../../theme/scale";
 import { useCardDrag } from "./useCardDrag";
+import { useCardGestureSurface } from "./useCardGestureSurface";
 import { useWorkingLoop, type CardDragControls } from "./useWorkingLoop";
 import { useCardIconEditor } from "../../../cardIcons/editor/useCardIconEditor";
 import { useToolbarInset } from "../../../cardIcons/editor/useToolbarInset";
@@ -247,6 +248,12 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     const {
         editMode,
         advMode,
+        useMode,
+        useModeAvailable,
+        designTray,
+        canSave,
+        toggleAdv,
+        toggleUse,
         advDraft,
         selectedIcon,
         textDraft,
@@ -270,7 +277,6 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         displayNextEntry,
         editingCurrentEntry,
         pickerPrefetched,
-        setAdvMode,
         selectTarget,
         setTextDraftBoth,
         setIconSearchOpen,
@@ -390,11 +396,17 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // ── Leaving the session ──────────────────────────────────────────────────
     // flp accumulates lent cards for the whole session (the working loop refills as
     // the learner goes), so the offer to keep them can only be made on the way OUT.
-    // The back arrow therefore raises the offer once; "Not now" completes the exit.
-    // `exitOfferShown` makes it a one-shot — a learner who declined and tapped back
-    // again leaves immediately rather than being asked twice.
+    // The back arrow is NEVER held up by it: the tap leaves at once, and the offer is
+    // raised on the tower the learner lands on (docs/PROVISIONAL_CARDS.md § 5 "On flp").
+    //   - `exitOfferPending`: the back tap asked for the offer; it opens when the climb-out
+    //     lands, i.e. on the parked edge below (the session stays mounted, parked, under
+    //     the tower — and the popup portals to the phone frame, out of the parked layer).
+    //   - `exitOfferWords`: the reviewed lent words SNAPSHOT at the tap, so the offer
+    //     names exactly what this visit left with.
     const [exitOfferOpen, setExitOfferOpen] = useState(false);
-    const [exitOfferShown, setExitOfferShown] = useState(false);
+    const exitOfferPending = useRef(false);
+    const [exitOfferWords, setExitOfferWords] = useState<string[]>([]);
+    const closeExitOffer = useCallback(() => setExitOfferOpen(false), []);
 
     // The ContentArea — the anchor for the game break's tool/stack motion and the measure
     // root for the toolbar/card-slot hooks below.
@@ -407,27 +419,25 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
      */
     const onTowerExit = tower.onExit;
     const leaveSession = useCallback(() => {
-        setExitOfferOpen(false);
         if (editMode) exitEdit();
         onTowerExit();
     }, [editMode, exitEdit, onTowerExit]);
 
     /**
      * Back arrow. In edit mode it first cancels the edit (discarding the draft,
-     * unpausing minute points) — that happens inside `leaveSession`. When the session
-     * borrowed cards, the sort offer intercepts the first tap instead of navigating.
+     * unpausing minute points) — that happens inside `leaveSession`. It always leaves
+     * immediately; when the session REVIEWED lent cards it also queues the sort offer,
+     * which opens once the climb-out lands on the tower (the parked edge below).
      */
     const handleBack = useCallback(() => {
-        // Gated on what was REVIEWED, not on what was shown: a session that never got
-        // past its third card should not be stopped on the way out to be asked about
-        // seven words the learner never saw.
-        if (provisionalReviewed.length > 0 && !exitOfferShown) {
-            setExitOfferShown(true);
-            setExitOfferOpen(true);
-            return;
+        // Queued on what was REVIEWED, not on what was shown: a session that never got
+        // past its third card should not be asked about seven words the learner never saw.
+        if (provisionalReviewed.length > 0) {
+            exitOfferPending.current = true;
+            setExitOfferWords(provisionalReviewed);
         }
         leaveSession();
-    }, [provisionalReviewed.length, exitOfferShown, leaveSession]);
+    }, [provisionalReviewed, leaveSession]);
 
     // ── Advanced-toolbar reservation ──────────────────────────────────────────
     // The three-row advanced toolbar is an absolute overlay, so it takes no flow height. These
@@ -621,7 +631,9 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // (docs/DECK_TOWER.md § "Studying the tower" → "Parked sessions") — but what belongs to the visit is not:
     //   - undo: the tower's height was reconciled at the climb-out, so undoing last visit's
     //     mark would put a card back on a tower that already counted it;
-    //   - the sort offer: it may be raised again on the next visit's way out;
+    //   - the sort offer: a back tap that queued it opens it NOW — the camera has just
+    //     landed on the tower (docs/PROVISIONAL_CARDS.md § 5 "On flp"). Un-parking closes
+    //     it, so a quick re-tap on the tower never dives into a session under the popup;
     //   - the game break in progress (the COUNT toward the next one persists — a break
     //     left mid-way resumes one card before it; docs/FLP_GAME_BREAKS.md § 1);
     //   - the eip sheet: the next visit opens on the card, not on last visit's panel;
@@ -631,15 +643,20 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     //     parked, so the flip back is never seen. The writing card's "flip" is its
     //     graded submit, so its attempt is wiped too (useWritingFlashcard → resetAttempt)
     //     or Side 1 would come back showing last visit's graded ink.
-    // Only the false → true edge: a session that MOUNTS parked has nothing to clear.
+    // Only the false → true edge (plus the true → false edge for the offer above): a
+    // session that MOUNTS parked has nothing to clear.
     const wasParked = useRef(parked);
     useEffect(() => {
+        if (!parked && wasParked.current) {
+            exitOfferPending.current = false;
+            setExitOfferOpen(false);
+        }
         if (parked && !wasParked.current) {
             resetCard();
             writing.resetAttempt();
             clearUndo();
-            setExitOfferShown(false);
-            setExitOfferOpen(false);
+            setExitOfferOpen(exitOfferPending.current);
+            exitOfferPending.current = false;
             gameBreak.reset();
             closeEip();
             closeCompare();
@@ -716,16 +733,10 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // latest closure). The writing card's `renderFace` is deliberately NOT wrapped: it is
     // called during render and its output follows the writing state, so it has to change
     // identity to re-render the card (writing sessions therefore re-render the card on
-    // every page render, as before). See useEventCallback's ⚠️.
-    const cardHandlersFor = () => (writingMode ? writing.swipeHandlers : handlers);
-    const cardTouchStart = useEventCallback((e: React.TouchEvent) => cardHandlersFor().onTouchStart(e));
-    const cardTouchEnd = useEventCallback((e: React.TouchEvent) => cardHandlersFor().onTouchEnd(e));
-    const cardMouseDown = useEventCallback((e: React.MouseEvent) => cardHandlersFor().onMouseDown(e));
-    const cardHandlers = useMemo(
-        () => ({ onTouchStart: cardTouchStart, onTouchEnd: cardTouchEnd, onMouseDown: cardMouseDown }),
-        [cardTouchStart, cardTouchEnd, cardMouseDown],
-    );
-    const handleWritingCardClick = useEventCallback(() => writing.handleCardClick());
+    // every page render, as before). See useEventCallback's ⚠️. The card's gesture
+    // handlers are no longer among these props: they live on the study area
+    // (cardGestureSurface, below).
+
     // `Customize` on the word-tools rail — opens the fie on the front card. Ignored while the
     // card is flying (nothing safe to edit). See revealAnswer above for the flip-first wait.
     const handleCustomizeCard = useEventCallback(() => {
@@ -755,7 +766,32 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // first; the eip used to host Compare as a crumb in its word trail.
     // Deferred past the next paint, like More Info: mounting a sheet blocks a frame, and the
     // Compare plate's press (keycapPressDelegate) must paint first.
-    const { openCompare, closeCompare, compareSheet } = useCompareSheet();
+    const { openCompare, closeCompare, compareSheet, compareOpen } = useCompareSheet();
+
+    // ── The card gesture surface (useCardGestureSurface, docs/FLP_CARD_GESTURES.md) ──
+    // The whole study area takes the front card's tap and drag, not only the card. A press
+    // off the card counts only while nothing else owns the stack: no break card or
+    // out-of-ready-cards card on top, no sheet open, the stack not covered or parked, and a
+    // front card actually drawn (not hidden for the last card's return or a vacated front).
+    const cardGestureSurface = useCardGestureSurface({
+        surfaceRef: contentAreaRef,
+        frontCardRef: cardRef,
+        editMode,
+        outsideLive: !parked
+            && !tower.cardsCovered
+            && (gameBreak.stackHold === null || gameBreak.stackHold === "due")
+            && !readyOutUp
+            && !frontVacated
+            && !flyOut?.returnsAlone
+            && !isEicOpen
+            && !compareOpen
+            && !!currentEntry,
+        // Dispatches to the writing hook's or the drag hook's handlers per world.
+        handlers: writingMode ? writing.swipeHandlers : handlers,
+        // The writing card's tap (submit on the front, send off on the graded back). Not
+        // during a fly-out: the front slot's old onClick had the same gate.
+        onTap: writingMode && !isAnimating ? writing.handleCardClick : undefined,
+    });
     const handleCompare = (target: VocabEntry) => {
         afterNextPaint(() => {
             closeEip();
@@ -800,6 +836,8 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
 
     // Memoized for FlashCardSection's memo: it only changes with the plan or the buttons.
     const { planned: plannedBreak, results: breakResults, playPending: breakPlayPending, play: playBreak, beginLeave: leaveBreak } = gameBreak;
+    // The results card has settled (no longer shrinking under the circle): its confetti cue.
+    const breakCardLanded = gameBreak.phase === "results";
     const breakCard = useMemo(
         () => (breakResults ? (
             // The plan outlives the run (it clears on leave), so the results card can turn
@@ -807,6 +845,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
             <GameBreakResultCard
                 results={breakResults}
                 sideways={plannedBreak ? flpBreakGameFor(plannedBreak.candidate.game.gameId)?.sideways === true : false}
+                landed={breakCardLanded}
             />
         ) : plannedBreak ? (
             <GameBreakCard
@@ -816,7 +855,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                 playPending={breakPlayPending}
             />
         ) : null),
-        [breakResults, plannedBreak?.candidate, leaveBreak, playBreak, breakPlayPending], // eslint-disable-line react-hooks/exhaustive-deps
+        [breakResults, breakCardLanded, plannedBreak?.candidate, leaveBreak, playBreak, breakPlayPending], // eslint-disable-line react-hooks/exhaustive-deps
     );
 
     // Phone-frame sizing comes from MobileDemoFrame via Layout.tsx
@@ -872,30 +911,22 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                 announces them (§ "Running out of ready cards"; it replaced the generic
                 ProvisionalCardsNotice here on 2026-11-11). */}
             {/* End-of-session offer. Unlike a game, flp has no scoreboard to attach
-                this to — a session ends when the learner LEAVES — so the offer gates
-                the back arrow instead (see `handleBack` below), listing every lent
-                card the learner actually REVIEWED across the session — the loop holds
-                ~10 at a time, so the dealt set would over-ask. Not minimizable:
-                the learner is on their way out, so the only two answers are "sort
-                them" and "leave anyway". Renders nothing when no cards were lent. */}
+                this to — a session ends when the learner LEAVES — so the back arrow
+                queues it (see `handleBack`) and it opens on the tower once the climb-out
+                lands, rendered by this (now parked) session through the frame portal.
+                It lists every lent card the learner actually REVIEWED, snapshot at the
+                tap — the loop holds ~10 at a time, so the dealt set would over-ask. Not
+                minimizable: the session is gone, so a corner puck would sit over nothing.
+                No loader while its lookup runs (the learner is not waiting on it); an
+                empty or failed lookup simply never shows. */}
             <ProvisionalSortOffer
                 open={exitOfferOpen}
-                words={provisionalReviewed}
+                words={exitOfferWords}
                 language={(user?.selectedLanguage ?? "zh") as Language}
-                onDismiss={leaveSession}
-                dismissLabel="Leave anyway"
+                onDismiss={closeExitOffer}
                 // flp's own sheets live in the 1200s at frame level; stay above them.
                 zIndex={1400}
-                // Sorting navigates away from an unsaved icon-layout edit, so tear the
-                // editor down first exactly as leaving normally would.
-                onNavigate={() => { if (editMode) exitEdit(); }}
-                // The Back tap waits on this lookup (it decides whether there is anything
-                // to offer): show the loading mark meanwhile, and when it comes back empty
-                // — nothing lent is left, OR the request failed — carry the Back tap
-                // through instead of swallowing it. Before this the empty case left the
-                // offer "open" but invisible, so the first Back tap did nothing at all.
-                showLoader={loaderAllowed}
-                onNothingToOffer={leaveSession}
+                onNothingToOffer={closeExitOffer}
             />
             {/* Parked: the Deck Tower's own header is up (one PageHeader at a time). Undo
                 stays live on the break's title card (it cancels the break and brings the
@@ -915,6 +946,12 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
             <ContentArea
                 ref={contentAreaRef}
                 className="mobile-demo-content"
+                // The card gesture surface: a tap anywhere here flips the front card and a
+                // drag anywhere here swipes it (useCardGestureSurface, above).
+                onTouchStart={cardGestureSurface.onTouchStart}
+                onTouchEnd={cardGestureSurface.onTouchEnd}
+                onMouseDown={cardGestureSurface.onMouseDown}
+                onClick={cardGestureSurface.onClick}
                 // While the icon editor is open (advanced mode, an icon selected), a tap on
                 // the white space OUTSIDE the card canvas and the edit toolbar deselects the
                 // active icon — mirroring the empty-canvas deselect (CardIconCanvas). Taps
@@ -956,7 +993,12 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                         canRedo={advFuture.length > 0}
                         onChangeIcon={() => setIconSearchOpen(true)}
                         onAddIcon={() => setIconSearchOpen(true)}
-                        onToggleAdv={() => setAdvMode((v) => !v)}
+                        onToggleAdv={toggleAdv}
+                        // USE mode (migration 210): the third, adv-exclusive mode + its tray.
+                        useMode={useMode}
+                        onToggleUse={toggleUse}
+                        designTray={useModeAvailable ? designTray : null}
+                        canSave={canSave}
                         onUndo={undoAdv}
                         onRedo={redoAdv}
                         onDeleteSelected={handleDeleteSelected}
@@ -1083,6 +1125,9 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     readyOutLook={readyOutLook}
                     readyOutBacking={readyOutBacking}
                     onReadyOutCardGone={onReadyOutCardGone}
+                    // "Done for the day!"'s Exit plate — the back arrow's exit, so a
+                    // session that borrowed cards still gets the sort offer first.
+                    onReadyOutCardExit={handleBack}
                     showPinyinColor={showPinyinColor}
                     readingMode={readingMode}
                     sideOneLanguage={currentSideOneLanguage}
@@ -1093,14 +1138,9 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     // The writing card wiggles on the writing hook's nonce (a submit tap
                     // with an empty cell) rather than the swipe tutorial's.
                     shakeNonce={writingMode ? writing.shakeNonce : shakeNonce}
-                    // The writing card is never dragged; it is flipped and sent off by the
-                    // writing hook (a tap on its front / its back via onCardClick, or a
-                    // swipe attempt on either face via swipeHandlers — direction ignored).
-                    // Dispatches to the writing hook's or the drag hook's handlers per
-                    // mode (cardHandlersFor) — one stable object, for FlashCardSection's memo.
-                    handlers={cardHandlers}
+                    // No gesture handlers: the card's tap and drag are taken by the whole
+                    // study area (ContentArea → cardGestureSurface).
                     writingFace={writingMode ? writing.renderFace : undefined}
-                    onCardClick={writingMode ? handleWritingCardClick : undefined}
                     onSpeak={tts.speak}
                     speakingKey={tts.speakingKey}
                     // Persist the learner's definition-cluster sense pick per account (migration 99).
@@ -1152,7 +1192,6 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                             ) : null}
                         />
                     ) : undefined}
-                    editMode={editMode}
                     // Shrink the card slot from the top by however much the advanced toolbar
                     // intrudes (0 when it clears) — see useToolbarInset.
                     toolbarInset={toolbarInset}

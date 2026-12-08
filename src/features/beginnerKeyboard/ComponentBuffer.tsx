@@ -39,6 +39,11 @@
  * putting the × back on every chip. That hint now exists: while the strip holds parts, a
  * "Tap to clear" line sits at the bottom of the section (2026-11-15, owner).
  *
+ * KEY PREVIEW (§ 6z-17, 2026-11-29). A removal is a write to the parts collection, so a
+ * held chip raises the same iOS-style balloon as the candidate chips (KeyPreview.tsx) and
+ * removes on release, as before. A vertical swipe scrolls the strip instead (pointercancel
+ * drops the balloon at once).
+ *
  * ORDER IS DISPLAYED BUT NOT MEANINGFUL. The lookup treats the buffer as a
  * multiset (§ 6d/§ 6h), so these read in submission order purely so the learner
  * can find the one they want to remove.
@@ -48,6 +53,7 @@ import { Box, Typography } from '@mui/material';
 import { COLORS, FONTS, SIZE, WEIGHT, TRACKING } from '../../theme';
 import { KEYBOARD_COLORS } from './keyboardColors';
 import { KEY_LIP, whiteKeySx } from './keycapStyle';
+import { useKeyPreview } from './useKeyPreview';
 
 /** A part chip's face, px (square floor; a wide glyph may grow it). */
 const PART_CHIP_SIZE = 40;
@@ -131,6 +137,7 @@ function useHintFits(hasParts: boolean) {
 export default function ComponentBuffer({ buffer, onRemove }: ComponentBufferProps) {
   const hasParts = buffer.length > 0;
   const { regionRef, chipsRef, hintRef, hintFits } = useHintFits(hasParts);
+  const preview = useKeyPreview();
 
   return (
     <Box
@@ -200,6 +207,13 @@ export default function ComponentBuffer({ buffer, onRemove }: ComponentBufferPro
                   key={`${component}-${position}`}
                   className="beginner-keyboard__buffer-chip"
                   onClick={() => onRemove(position)}
+                  // § 6z-17: the press balloon, in the chip's white key face.
+                  {...preview.pressProps({
+                    content: <ComponentGlyph glyph={component} />,
+                    fontFamily: FONTS.hanziComponents,
+                    face: KEYBOARD_COLORS.key,
+                    lip: KEYBOARD_COLORS.keyEdge,
+                  })}
                   // A private-use part (U+E000, § 6z-15) reads as nothing, so name it.
                   aria-label={`Remove ${PRIVATE_COMPONENT_NAMES[component] ?? component}`}
                   sx={{
@@ -273,6 +287,9 @@ export default function ComponentBuffer({ buffer, onRemove }: ComponentBufferPro
         className="beginner-keyboard__buffer-divider"
         sx={{ flexShrink: 0, borderTop: `1px solid ${COLORS.rowBorder}` }}
       />
+
+      {/* § 6z-17: the held chip's balloon — portalled to the frame, so its place here is nominal. */}
+      {preview.node}
     </Box>
   );
 }

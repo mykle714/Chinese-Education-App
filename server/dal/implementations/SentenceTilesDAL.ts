@@ -18,6 +18,20 @@ const GAME_COLUMNS = `g.id, g.language, g."playerAId", g."playerBId", g.status, 
 const UNFINISHED = `('draft', 'pending', 'active')`;
 
 /**
+ * Every column of a `sentence_tile_moves` row, in SentenceTilesMoveRow's shape. The two bigint
+ * ids come back from node-postgres as strings; cast so they are numbers (they go on the wire as
+ * the move id the moves log asks for).
+ */
+const MOVE_COLUMNS = `id::int AS id, "gameId", "userId", "turnNumber", kind, placements, "lineWords", points,
+  "verdictId"::int AS "verdictId", "createdAt"`;
+
+/**
+ * Every column of a `sentence_tile_verdicts` row the service reads, in SentenceTilesVerdictRow's
+ * shape. `id` is a bigserial, which node-postgres returns as a string; cast so it is a number.
+ */
+const VERDICT_COLUMNS = `id::int AS id, language, line, legal, reason, "naturalPhrasing", "grammarTip", model, "judgeVersion"`;
+
+/**
  * Persists Sentence Tiles (migration 204, docs/SENTENCE_TILES_GAME.md § "Data model").
  *
  * jsonb columns (board, racks, bag) come back already parsed by node-postgres and are written
@@ -54,11 +68,30 @@ export class SentenceTilesDAL implements ISentenceTilesDAL {
     const rows = await this.run<{ n: number }>(client, (c) =>
       c.query(
         `SELECT count(*)::int AS n FROM sentence_tile_games
-         WHERE ("playerAId" = $1 OR "playerBId" = $1) AND status IN ${UNFINISHED}`,
+         WHERE ("playerAId" = $1 OR "playerBId" = $1) AND status IN ${UNFINISHED}
+           AND NOT (status = 'draft' AND "playerBId" = $1)`,
         [userId]
       )
     );
     return rows[0]?.n ?? 0;
+  }
+
+  async deleteDrafts(challengerId: string, gameId: string | null, staleSeconds: number, client?: PoolClient): Promise<number> {
+    this.requireId(challengerId, 'challengerId');
+    // One statement, so the status check and the delete cannot be raced apart: a concurrent
+    // opening play holds the row lock, and once it commits the row is 'pending' and no longer
+    // matches. sentence_tile_moves rows (rejected attempts) go with it (ON DELETE CASCADE).
+    const rows = await this.run<{ id: string }>(client, (c) =>
+      c.query(
+        `DELETE FROM sentence_tile_games
+         WHERE "playerAId" = $1 AND status = 'draft'
+           AND ($2::uuid IS NULL OR id = $2::uuid)
+           AND ("judgeStartedAt" IS NULL OR "judgeStartedAt" < now() - make_interval(secs => $3))
+         RETURNING id`,
+        [challengerId, gameId, staleSeconds]
+      )
+    );
+    return rows.length;
   }
 
   async insertGame(
@@ -130,8 +163,9 @@ export class SentenceTilesDAL implements ISentenceTilesDAL {
            FROM sentence_tile_games g
            JOIN users u ON u.id = CASE WHEN g."playerAId" = $1 THEN g."playerBId" ELSE g."playerAId" END
            WHERE (g."playerAId" = $1 OR g."playerBId" = $1)
-             -- A draft is the challenger's private work in progress until the opening is played.
-             AND NOT (g.status = 'draft' AND g."playerBId" = $1)
+             -- A draft (no move played) is not a game yet: it is scrapped when the challenger
+             -- leaves it, so no list shows it — not even the challenger's.
+             AND g.status <> 'draft'
            ORDER BY (g.status IN ${UNFINISHED}) DESC, g."updatedAt" DESC
            LIMIT $2`,
           [userId, limit]
@@ -150,26 +184,32 @@ export class SentenceTilesDAL implements ISentenceTilesDAL {
   }
 
   async insertMove(
-    m: Pick<SentenceTilesMoveRow, 'gameId' | 'userId' | 'turnNumber' | 'kind' | 'placements' | 'lineWords' | 'points'>,
+    m: Pick<SentenceTilesMoveRow, 'gameId' | 'userId' | 'turnNumber' | 'kind' | 'placements' | 'lineWords' | 'points'> &
+      Partial<Pick<SentenceTilesMoveRow, 'verdictId'>>,
     client?: PoolClient
-  ): Promise<void> {
-    await this.run(client, (c) =>
+  ): Promise<number> {
+    const rows = await this.run<{ id: number }>(client, (c) =>
       c.query(
-        `INSERT INTO sentence_tile_moves ("gameId", "userId", "turnNumber", kind, placements, "lineWords", points)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6::text[], $7)`,
-        [m.gameId, m.userId, m.turnNumber, m.kind, m.placements ? JSON.stringify(m.placements) : null, m.lineWords, m.points]
+        `INSERT INTO sentence_tile_moves ("gameId", "userId", "turnNumber", kind, placements, "lineWords", points, "verdictId")
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::text[], $7, $8)
+         RETURNING id::int AS id`,
+        [m.gameId, m.userId, m.turnNumber, m.kind, m.placements ? JSON.stringify(m.placements) : null, m.lineWords, m.points, m.verdictId ?? null]
       )
     );
+    return rows[0].id;
   }
 
   async listMoves(gameId: string, client?: PoolClient): Promise<SentenceTilesMoveRow[]> {
     return this.run<SentenceTilesMoveRow>(client, (c) =>
-      c.query(
-        `SELECT id, "gameId", "userId", "turnNumber", kind, placements, "lineWords", points, "createdAt"
-         FROM sentence_tile_moves WHERE "gameId" = $1 ORDER BY id`,
-        [gameId]
-      )
+      c.query(`SELECT ${MOVE_COLUMNS} FROM sentence_tile_moves WHERE "gameId" = $1 ORDER BY id`, [gameId])
     );
+  }
+
+  async findMove(gameId: string, moveId: number): Promise<SentenceTilesMoveRow | null> {
+    const rows = await this.run<SentenceTilesMoveRow>(undefined, (c) =>
+      c.query(`SELECT ${MOVE_COLUMNS} FROM sentence_tile_moves WHERE "gameId" = $1 AND id = $2`, [gameId, moveId])
+    );
+    return rows[0] ?? null;
   }
 
   async countCompletedTurns(gameId: string, client?: PoolClient): Promise<number> {
@@ -190,24 +230,47 @@ export class SentenceTilesDAL implements ISentenceTilesDAL {
     return rows[0]?.n ?? 0;
   }
 
-  async findVerdict(language: string, line: string): Promise<SentenceTilesVerdictRow | null> {
+  async findVerdict(language: string, line: string, judgeVersion: number): Promise<SentenceTilesVerdictRow | null> {
     const rows = await this.run<SentenceTilesVerdictRow>(undefined, (c) =>
-      c.query(`SELECT language, line, legal, reason, model FROM sentence_tile_verdicts WHERE language = $1 AND line = $2`, [language, line])
+      c.query(
+        `SELECT ${VERDICT_COLUMNS} FROM sentence_tile_verdicts
+         WHERE language = $1 AND line = $2 AND "judgeVersion" = $3`,
+        [language, line, judgeVersion]
+      )
+    );
+    return rows[0] ?? null;
+  }
+
+  async findVerdictById(id: number): Promise<SentenceTilesVerdictRow | null> {
+    const rows = await this.run<SentenceTilesVerdictRow>(undefined, (c) =>
+      c.query(`SELECT ${VERDICT_COLUMNS} FROM sentence_tile_verdicts WHERE id = $1`, [id])
+    );
+    return rows[0] ?? null;
+  }
+
+  async findLatestVerdict(language: string, line: string): Promise<SentenceTilesVerdictRow | null> {
+    const rows = await this.run<SentenceTilesVerdictRow>(undefined, (c) =>
+      c.query(
+        `SELECT ${VERDICT_COLUMNS} FROM sentence_tile_verdicts
+         WHERE language = $1 AND line = $2 ORDER BY "judgeVersion" DESC LIMIT 1`,
+        [language, line]
+      )
     );
     return rows[0] ?? null;
   }
 
   async saveVerdict(v: SentenceTilesVerdictRow & { requestedBy: string }): Promise<SentenceTilesVerdictRow> {
     // ON CONFLICT DO NOTHING + re-read: if two games judged the same line at once, the first
-    // verdict stored is the one both see, so a line never has two rulings.
+    // verdict stored is the one both see, so a line never has two rulings per judge version.
     await this.run(undefined, (c) =>
       c.query(
-        `INSERT INTO sentence_tile_verdicts (language, line, legal, reason, model, "requestedBy")
-         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (language, line) DO NOTHING`,
-        [v.language, v.line, v.legal, v.reason, v.model, v.requestedBy]
+        `INSERT INTO sentence_tile_verdicts
+           (language, line, legal, reason, "naturalPhrasing", "grammarTip", model, "judgeVersion", "requestedBy")
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (language, line, "judgeVersion") DO NOTHING`,
+        [v.language, v.line, v.legal, v.reason, v.naturalPhrasing, v.grammarTip, v.model, v.judgeVersion, v.requestedBy]
       )
     );
-    return (await this.findVerdict(v.language, v.line)) ?? v;
+    return (await this.findVerdict(v.language, v.line, v.judgeVersion)) ?? v;
   }
 
   async countVerdictsLastDay(): Promise<number> {

@@ -44,7 +44,7 @@ import { COLORS } from "../theme/colors";
  * Fallback: reduced motion, no Web Animations, or no phone frame → a plain navigation.
  *
  * Used by: src/hooks/useSlideNavigate.ts (`dash`, the enter) and src/components/NodePage.tsx
- * (`exitDash`, the way back). Today the Deck Tower's mini sort platform ↔ Add Cards.
+ * (`exitDash`, the way back). Today the Deck Tower's menu row ↔ Add Cards and the Community page.
  * Docs: docs/LEAF_NODE_PAGES.md § "The dash transition", docs/DECK_TOWER.md § "The sort platform".
  */
 

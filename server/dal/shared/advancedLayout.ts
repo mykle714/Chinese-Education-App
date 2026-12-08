@@ -43,17 +43,26 @@ export function isAdvancedLayout(layout: unknown): boolean {
   return !isDefaultPlacement;
 }
 
-export const IS_ADVANCED_LAYOUT = `(
-  ve."iconLayout" IS NOT NULL
-  AND jsonb_array_length(ve."iconLayout") >= 1
+/**
+ * The advanced-layout predicate for a vet row under any alias. The alias is a caller-supplied
+ * literal, never input. `usingDesignSelect` (usingDesign.ts) needs it for the linked design's
+ * owner row (`ud`), which is why it is parameterised.
+ */
+export function isAdvancedLayoutExpr(alias = 've'): string {
+  return `(
+  ${alias}."iconLayout" IS NOT NULL
+  AND jsonb_array_length(${alias}."iconLayout") >= 1
   AND (
-    jsonb_array_length(ve."iconLayout") > 1
+    jsonb_array_length(${alias}."iconLayout") > 1
     OR NOT (
-          (ve."iconLayout"->0->>'x')::float = 0.5
-      AND (ve."iconLayout"->0->>'y')::float IN (${DEFAULT_PLACEMENT_YS.join(", ")})
-      AND (ve."iconLayout"->0->>'scale')::float IN (${DEFAULT_PLACEMENT_SCALES.join(", ")})
-      AND COALESCE((ve."iconLayout"->0->>'rotation')::float, 0) = 0
-      AND COALESCE((ve."iconLayout"->0->>'flipX')::boolean, false) = false
+          (${alias}."iconLayout"->0->>'x')::float = 0.5
+      AND (${alias}."iconLayout"->0->>'y')::float IN (${DEFAULT_PLACEMENT_YS.join(", ")})
+      AND (${alias}."iconLayout"->0->>'scale')::float IN (${DEFAULT_PLACEMENT_SCALES.join(", ")})
+      AND COALESCE((${alias}."iconLayout"->0->>'rotation')::float, 0) = 0
+      AND COALESCE((${alias}."iconLayout"->0->>'flipX')::boolean, false) = false
     )
   )
 )`;
+}
+
+export const IS_ADVANCED_LAYOUT = isAdvancedLayoutExpr('ve');

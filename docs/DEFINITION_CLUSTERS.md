@@ -128,6 +128,15 @@ routed cdp on 2026-11-23, has no chip of its own outside the eip), so the meter 
 rather than waiting for the persisted `selectedSense` to round-trip back (in the eip's
 case via `useEipTabs.syncEntry`).
 
+**The eip "Used In" rows — same rule, resolved on the server.** The used-in list
+(single-char zh, `UsedInPaginatedList` → `FlashcardsLearnPage/InfoCardListRow`) draws a
+compact meter per row. Its rows carry no clusters, so the score is resolved server-side by
+`resolveDisplayFrequencyScore` (`server/utils/definitions.ts`, the server twin of
+`resolveCommonality`) in `VocabEntryDAL` → `toUsedInItem`, using the same sense pick as the
+row's gloss and pinyin (a saved word's `selectedSense`, else the default sense). The list's
+ORDER BY still sorts on the word-level column, so a saved word on a minor sense can show
+fewer circles than its position suggests.
+
 **td's card view — same rule as the flp.** (It replaced the routed saved-card cdp on
 2026-11-23; DECK_TOWER.md § "The card view".) The sense is picked on the hero card face
 (`EnglishBlock` → `features/deckTower/cardView/TowerCardView` → `handleSelectSense`, which sets the view's

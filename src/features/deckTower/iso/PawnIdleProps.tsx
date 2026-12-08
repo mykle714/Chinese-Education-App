@@ -6,6 +6,7 @@ import IsoText from "./IsoText";
 import { IDLE_EXIT_MS, KNIT_CLICK_MS, SING_MS, SNEEZE_SNAP_MS, type PawnIdleKind } from "./pawnIdles";
 import { EMOTE_DRAW_SCALE } from "./usePawnMotion";
 import { FONTS } from "../../../theme/fonts";
+import { g2RoundedRectPath } from "../../../theme/corners";
 import { WEIGHT } from "../../../theme/scale";
 
 /**
@@ -234,7 +235,7 @@ const PawnKnitting: React.FC<{ white: string; yarn: string }> = ({ white, yarn }
             </clipPath>
             <g transform={`translate(${NEEDLES_X - SCARF_W / 2} ${needlesY + 2})`} clipPath={`url(#${scarfClipId})`}>
                 <g className="iso-pawn__scarf">
-                    <rect width={SCARF_W} height={SCARF_MAX_LEN} rx={3} fill={yarn} />
+                    <path d={g2RoundedRectPath(0, 0, SCARF_W, SCARF_MAX_LEN, 3)} fill={yarn} />
                     {/* The ribs: one vertical stroke as wide as the scarf, dashed into bars. */}
                     <line
                         x1={SCARF_W / 2}

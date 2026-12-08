@@ -17,6 +17,7 @@ import { iconImageUrl } from "../../../cardIcons/cardIconLayout";
 import type { LookalikeMatch } from "../../../components/handwriting/lookalikes";
 import LookalikeNotice from "./LookalikeNotice";
 import WritingSourceWords from "./WritingSourceWords";
+import { resolveCardLook } from "../../../cardIcons/cardLook";
 
 /**
  * WritingCardFace — the CONTENT of one face of a writing-flp card
@@ -39,8 +40,9 @@ import WritingSourceWords from "./WritingSourceWords";
  *          Walk-through / Trace / Step-through, the first region for Sections,
  *          nothing for Memorize / Flash / Blank / Timed (Memorize's outline is the editor's study
  *          phase, never previewed).
- *   BACK   the same layout; the cell shows the learner's ink over the WHOLE outline with
- *          its ✓ / ✗, and the bottom line says "Tap the card to continue". When the ink
+ *   BACK   the same layout, except the source words show the character unmasked; the cell shows the learner's ink over the WHOLE outline with
+ *          its ✓ / ✗, the stroke-order animation looping on the outline behind the ink
+ *          (from the end of the flip; every level, only on the interactive card), and the bottom line says "Tap the card to continue". When the ink
  *          was read as a listed look-alike (`lookalike`) LookalikeNotice sits at the
  *          BOTTOM of the card's content box — it reaches down through the blank bottom
  *          line (`NOTICE_REACH_PX`) — and the cell shrinks to the old 2×2 cell size to
@@ -103,9 +105,10 @@ export default function WritingCardFace({
     const { gridRef, cellPx, areaPx } = useCellSize(notice !== null);
     // The notice's width: the old 2×2 block's (two cells and a gap).
     const noticeWidth = cellPx * 2 + CELL_GAP;
-    // Source words mask the character unless the level already previews all of it
-    // (levels 1–3), where a ? would hide nothing.
-    const maskChar = previewShowsWholeCharacter(spec.mode) ? undefined : character;
+    // Source words mask the character on the FRONT unless the level already previews all
+    // of it (levels 1–3), where a ? would hide nothing. The BACK is the reveal (the whole
+    // outline sits behind the ink), so it never masks.
+    const maskChar = back || previewShowsWholeCharacter(spec.mode) ? undefined : character;
 
     const result = back && results ? (results[0] ? "correct" : "wrong") : null;
     const canOpen = interactive && !back && !locked[0] && !checking;
@@ -235,7 +238,11 @@ export default function WritingCardFace({
                                 drawable={false}
                                 showGuide={showGuide}
                                 guideVisible={showGuide}
-                                loopAnimation={!back && interactive && preview.loop}
+                                // Front: the level's preview loop (Trace). Back: the stroke order
+                                // always plays over the reveal outline, behind the learner's ink,
+                                // starting once the flip has turned the face toward the learner.
+                                loopAnimation={interactive && (back || preview.loop)}
+                                loopDelayMs={back ? TOWER_CARD_FLIP_MS : 0}
                                 regionClip={back ? undefined : preview.regionClip}
                                 snap={preview.snap}
                                 initialInk={ink}
@@ -319,7 +326,8 @@ const NOTICE_TELL_WIDTH_FRACTION = 0.6;
  * (largest scale), else the card's default icon. Null when the card has none.
  */
 function headerIconId(entry: VocabEntry): string | null {
-    const layout = entry.iconLayout;
+    // Through the USE-mode link (migration 210): a linked card's header shows its design's icon.
+    const layout = resolveCardLook(entry).iconLayout;
     if (layout && layout.length > 0) {
         return layout.reduce((best, item) => (item.scale > best.scale ? item : best)).iconId;
     }

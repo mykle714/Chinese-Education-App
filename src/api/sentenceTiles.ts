@@ -9,13 +9,14 @@
  * Every call sends the device's IANA timezone (`tz`) so the server counts AI judge calls
  * against the player's own local day.
  */
-import { apiGet, apiPost } from "./http";
+import { apiDelete, apiGet, apiPost } from "./http";
 import type {
     SentenceTilesDirection,
     SentenceTilesGameView,
     SentenceTilesListResponse,
     SentenceTilesMoveResponse,
     SentenceTilesPlacement,
+    SentenceTilesVerdictView,
 } from "../../server/contracts/sentenceTiles";
 
 const BASE = "/api/sentenceTiles/games";
@@ -61,11 +62,25 @@ export function exchangeSentenceTiles(gameId: string, tileIds: number[]): Promis
     return apiPost<SentenceTilesMoveResponse>(`${BASE}/${gameId}/exchange`, { tileIds, tz: deviceTz() });
 }
 
+/** One judged move's verdict popup, reopened from the moves log (plays, and your own rejections). */
+export function fetchSentenceTilesMoveVerdict(gameId: string, moveId: number): Promise<SentenceTilesVerdictView> {
+    return apiGet<SentenceTilesVerdictView>(`${BASE}/${gameId}/moves/${moveId}/verdict`);
+}
+
 /** The four body-less moves. */
 export type SentenceTilesSimpleMove = "pass" | "resign" | "decline" | "cancel";
 
 export function sentenceTilesSimpleMove(gameId: string, move: SentenceTilesSimpleMove): Promise<SentenceTilesMoveResponse> {
     return apiPost<SentenceTilesMoveResponse>(`${BASE}/${gameId}/${move}`, { tz: deviceTz() });
+}
+
+/**
+ * Scrap your draft (a challenge with no opening move): fired blind when the challenger leaves
+ * the game page (useDiscardDraftOnLeave). The server answers 204 whether or not anything was
+ * deleted, so it is safe to fire twice. `keepalive` lets the pagehide copy outlive the tab.
+ */
+export function discardSentenceTilesDraft(gameId: string, opts: { keepalive?: boolean } = {}): Promise<void> {
+    return apiDelete<void>(`${BASE}/${gameId}`, undefined, { keepalive: opts.keepalive });
 }
 
 /** The server's user-facing error message from a failed call, or a generic fallback. */

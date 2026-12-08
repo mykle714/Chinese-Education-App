@@ -25,6 +25,7 @@
 
 import type { ConfirmationResult } from "firebase/auth";
 import { devConfirmPhoneCode, devSendPhoneCode } from "../api/auth";
+import { isFeatureEnabled } from "../../server/contracts/featureFlags";
 
 const env = import.meta.env;
 
@@ -36,9 +37,14 @@ function firebaseConfigured(): boolean {
 /** The dev stand-in (see the header): the Vite dev server with no Firebase config. */
 const devStandInActive = (): boolean => !firebaseConfigured() && import.meta.env.DEV;
 
-/** Whether this build can send an SMS code: Firebase configured, or the dev stand-in. */
+/**
+ * Whether this build can send an SMS code: Firebase configured, or the dev stand-in — and the
+ * `verificationCodes` flag is on (server/contracts/featureFlags.ts; off, the server mounts no
+ * phone endpoint). The one client gate for every phone surface: the login screen's phone field,
+ * StepUpPanel's text-code proof and AccountIdentitySection's phone change.
+ */
 export function phoneAuthConfigured(): boolean {
-    return firebaseConfigured() || devStandInActive();
+    return isFeatureEnabled("verificationCodes") && (firebaseConfigured() || devStandInActive());
 }
 
 /** Loads (once) and returns the Firebase app + auth, with App Check when a site key is set. */

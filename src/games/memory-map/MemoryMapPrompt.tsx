@@ -18,6 +18,7 @@ import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import TonedPronunciation from "../../components/TonedPronunciation";
 import type { PromptPhase } from "./types";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 /**
  * The in-game prompt bar — ONE COMPACT ROW above the map
@@ -247,7 +248,7 @@ const MemoryMapPrompt: React.FC<MemoryMapPromptProps> = ({
                         aria-label="Clear the word finder"
                         // Keep the caret in the field so the next stroke still lands there.
                         onMouseDown={(event) => event.preventDefault()}
-                        sx={{ flexShrink: 0, borderRadius: "999px" }}
+                        sx={{ flexShrink: 0, borderRadius: "999px", ...ROUND_CORNERS }}
                     >
                         <Icon name="close" size={16} color={COLORS.iconColor} />
                     </ButtonBase>

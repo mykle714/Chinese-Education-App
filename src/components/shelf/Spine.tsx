@@ -122,7 +122,7 @@ export interface SpineProps {
 
 /**
  * The spine's wall depth, px — how far the bar stands off the page along (1, 1). 4px,
- * one less than td's filter keys (`TowerFilterKeys` → `WALL_UP_PX` 5): the spines are
+ * one less than td's filter keys (`components/FilterKeycaps` → `WALL_UP_PX` 5): the spines are
  * narrower and sit four in a row, so a 5px wall reads heavy.
  */
 const SPINE_WALL_PX = 4;
@@ -141,7 +141,7 @@ const SPINE_WALL_SHADE = 0.15;
  *   2. the rounded edge's 0.5px fillet over the wall's first step;
  *   3. the wall — the face outline stepped 1px at a time along (1, 1), one copy per px,
  *      so it shows below AND to the right (box-shadow cannot slant; same technique as
- *      features/deckTower/towerKeycap.ts → `towerKeyShadow`, minus its cast shadow).
+ *      theme/towerKeycap.ts → `towerKeyShadow`, minus its cast shadow).
  * No cast/drop shadow: the wall alone carries the height. The old inset white highlight
  * down the right face was dropped the same day (user): it implied light from the right,
  * against the rim light and wall's top-left light.

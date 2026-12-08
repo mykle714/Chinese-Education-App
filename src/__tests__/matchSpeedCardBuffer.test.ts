@@ -261,7 +261,7 @@ describe("runResultTiers", () => {
     it("gives an unfinished run no tiers", () => {
         expect(runResultTiers(12, 14, 40_000)).toBeNull();
         expect(runResultTitle(12)).toBe("Run ended");
-        expect(runResultTitle(30)).toBe("Finished!");
+        expect(runResultTitle(30)).toBe("Done!");
     });
 });
 

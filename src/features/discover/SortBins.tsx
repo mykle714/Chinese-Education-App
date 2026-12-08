@@ -16,6 +16,7 @@ import {
     type WorldRect,
 } from "../deckTower/iso";
 import { COLORS } from "../../theme/colors";
+import { g2RoundedRectPath } from "../../theme/corners";
 import { FONTS } from "../../theme/fonts";
 import { WEIGHT } from "../../theme/scale";
 import type { SortLook } from "./sortTimeOfDay";
@@ -211,8 +212,7 @@ const proj = makeProjector(UNIT);
 
 /**
  * The tetromino (sortPlatformMetrics.ts → `SORT_BIN_CELLS`, `SORT_BIN_GAP`,
- * `sortBinCellOffset`, kept beside the platform geometry the Deck Tower's Add Cards button
- * shares — that button is one bin, so it reads only `SORT_BIN_PLATFORM`): an S piece —
+ * `sortBinCellOffset`): an S piece —
  * Target down-right of Unfamiliar, Comfortable up-right of Target, Mastered down-right of
  * Comfortable. `CELL_WORLD` is each bin's world offset,
  * in `bins` order.
@@ -485,7 +485,7 @@ const SpeechBubble: React.FC<{ layout: BubbleLayout }> = ({ layout }) => (
         aria-hidden
         style={{ transformOrigin: `${layout.tip.x}px ${layout.tip.y}px` }}
     >
-        <rect className="sort-bins__bubble-body" x={layout.x} y={layout.y} width={layout.w} height={layout.h} rx={BUBBLE_RADIUS} fill={BUBBLE_FILL} />
+        <path className="sort-bins__bubble-body" d={g2RoundedRectPath(layout.x, layout.y, layout.w, layout.h, BUBBLE_RADIUS)} fill={BUBBLE_FILL} />
         <path className="sort-bins__bubble-tail" d={layout.tail} fill={BUBBLE_FILL} />
         {/* The one iso-scene text still on `central`, on purpose: it is set in FONTS.sans
             (Instrument Sans, a Latin face), not the CJK face whose em box WebKit misplaces,
@@ -602,9 +602,8 @@ const TopCard: React.FC<{ card: DiscoverCard | undefined; layersShown: number }>
 const SortBin = memo(function SortBin({ spec, number, cards, active, hoverCard, look }: SortBinProps) {
     const count = cards.length;
     const shown = Math.min(count, MAX_LAYERS);
-    // The platform takes the band colour through the tower's wash (SortLook.wash): the
-    // same colour, by day and night, as the Deck Tower's Add Cards button, a miniature of the
-    // Comfortable bin (IsoSortPlatform → `color`, DeckTowerPlatform `wash(BAND_MID.Comfortable)`).
+    // The platform takes the band colour through the tower's wash (SortLook.wash), so it is
+    // lit like the Deck Tower's scene by day and night.
     const wash = look.wash;
     const tone = useMemo(() => platformTone(wash(spec.color)), [spec.color, wash]);
     const printInk = wash(PRINT_INK);

@@ -15,7 +15,7 @@ pawn's old `PAWN_GRAVITY`; start speed 0; jerk 0) until tuned.
 | `trapDoor` | The tower falling through the open trap door on a deck swap | `deckTransitions.ts` → `TRAP_DOOR.plan` |
 | `skyFall` | The pawn's sky-fall entrance and the flp hint pawn's drop. **Its gravity is also the pawn's own physics**: plate launch, poke jump, summit jolt, bounces, and its fall when the trap door opens under it | `iso/pawnEntrances.ts` → `fallFromHeight`; `iso/usePawnMotion.ts` via `pawnGravity()` |
 | `skyDrop` | A sky drop's falling tower (new cards landing, a swap's new tower) | `towerResizes.ts` → `SKY_DROP` |
-| `collapse` | A ghost collapse's settling runs | `iso/cardCollapse.ts` → `planCardCollapse` |
+| `collapse` | A shrink's settling runs (the card sweep's and the ghost collapse's) | `iso/cardCollapse.ts` → `planRuns` (via `planCardCollapse`, `iso/cardSweep.ts` → `planCardSweep`) |
 | `launchScreen` | The launch screen's pawn drop | `launch/LaunchScreen.tsx` → `planDrop` |
 
 | Parameter | Unit | Meaning | Lab range |

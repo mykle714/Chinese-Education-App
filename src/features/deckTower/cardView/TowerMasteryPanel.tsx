@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Box, Tooltip, Typography } from "@mui/material";
 import { COLORS } from "../../../theme/colors";
+import { HTML_CORNER_EXPONENT, g2RoundedRectPath } from "../../../theme/corners";
+import { useElementSize } from "../../../hooks/useElementSize";
 import { keycapPressSx } from "../../../theme/keycapPress";
 import { PLATE_WALL_PX, TOWER_PLATE_PRINT, TOWER_STUDY_FONT, towerPlateShadow } from "../../../theme/towerPlate";
 import { getBandMark } from "../../../utils/categoryColors";
@@ -188,6 +190,44 @@ const TrackKeycap: React.FC<{ track: MasteryWorldId; onNext: () => void }> = ({ 
 };
 
 /**
+ * The full bar's dashed outline, inset `inset` px on every side of its positioned parent.
+ * A PATH, not `<rect rx>`, so its ends follow the plate's corners on this engine
+ * (theme/corners.ts → HTML_CORNER_EXPONENT: G2 where CSS `corner-shape` draws the plate's
+ * ends, round where it does not). Path data needs pixels where the rect took "100%", hence
+ * the measured width.
+ */
+const BarOutline: React.FC<{ inset: number; stroke: string }> = ({ inset, stroke }) => {
+    const [svgRef, size] = useElementSize<SVGSVGElement>();
+    const height = BAR_HEIGHT_PX + PLATE_WALL_PX - inset * 2;
+    return (
+        <Box
+            component="svg"
+            ref={svgRef}
+            className="tower-mastery-panel__bar-outline"
+            sx={{
+                position: "absolute",
+                left: inset,
+                top: inset,
+                width: `calc(100% - ${inset * 2}px)`,
+                height,
+                overflow: "visible",
+            }}
+        >
+            {size && size.w > 0 && (
+                <path
+                    d={g2RoundedRectPath(0, 0, size.w, height, BAR_HEIGHT_PX / 2 - inset, HTML_CORNER_EXPONENT)}
+                    fill="none"
+                    stroke={stroke}
+                    strokeWidth={BAR_OUTLINE_PX}
+                    strokeDasharray={BAR_OUTLINE_DASH}
+                    strokeLinecap="round"
+                />
+            )}
+        </Box>
+    );
+};
+
+/**
  * The raised bar: a plate in the band's Mark tier whose LENGTH is the progress, laid over a
  * faded dashed outline of the full bar. Empty, the plate is `BAR_MIN_WIDTH_PX` long;
  * full (pbh 8), it fills the outline. In between it is that minimum plus the fraction of
@@ -237,31 +277,7 @@ const RaisedBar: React.FC<{ bar: MasteryBar; ink: string; night: boolean }> = ({
                     pointerEvents: "none",
                 }}
             >
-                <Box
-                    component="svg"
-                    className="tower-mastery-panel__bar-outline"
-                    sx={{
-                        position: "absolute",
-                        left: outlineInset,
-                        top: outlineInset,
-                        width: `calc(100% - ${outlineInset * 2}px)`,
-                        height: BAR_HEIGHT_PX + PLATE_WALL_PX - outlineInset * 2,
-                        overflow: "visible",
-                    }}
-                >
-                    <rect
-                        x={0}
-                        y={0}
-                        width="100%"
-                        height="100%"
-                        rx={BAR_HEIGHT_PX / 2 - outlineInset}
-                        fill="none"
-                        stroke={night ? BAR_OUTLINE_NIGHT : ink}
-                        strokeWidth={BAR_OUTLINE_PX}
-                        strokeDasharray={BAR_OUTLINE_DASH}
-                        strokeLinecap="round"
-                    />
-                </Box>
+                <BarOutline inset={outlineInset} stroke={night ? BAR_OUTLINE_NIGHT : ink} />
             </Box>
             <Box
                 className="tower-mastery-panel__bar-plate"

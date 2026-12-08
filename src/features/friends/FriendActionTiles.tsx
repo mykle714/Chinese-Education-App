@@ -13,7 +13,7 @@ import type { FriendsView } from "./friendsView";
  * the state and the slide; this file only draws it.
  *
  * The selected / dimmed / held states are the shared toggle-tile system
- * (src/components/bento/toggleTileSx.ts), also used by the Reader's collection tiles.
+ * (src/components/bento/toggleTileSx.ts).
  * Each tile keeps its action's valence colour (blue neutral, green affirmative, red
  * destructive).
  *

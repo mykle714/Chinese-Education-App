@@ -16,7 +16,10 @@ const DEFAULT_PAGE = 10;
  * POST /api/community/entryFeed    { entryKey, language?, excludeAuthors[], excludeKeys[], limit? }
  * GET  /api/community/myVotes
  * POST /api/community/vote          { ownerUserId, entryKey, language? }
- * POST /api/community/applyDesign  { ownerUserId, entryKey, language?, override? }
+ * POST /api/community/unvote        { ownerUserId, entryKey, language? }
+ * POST /api/community/designs/add    { ownerUserId, entryKey, language?, use? }
+ * POST /api/community/designs/remove { ownerUserId, entryKey, language? }
+ * POST /api/community/designs/forEntry { entryKey, language? }
  *
  * Feeds are POST (not GET) so the growing exclude lists aren't bound by URL length.
  * `excludeAuthors`/`excludeKeys` are parallel arrays naming already-shown (authorUserId, entryKey)
@@ -140,21 +143,64 @@ export class CommunityLayoutController {
     }
   }
 
-  /** POST /api/community/applyDesign */
-  async applyDesign(req: Request, res: Response): Promise<void> {
+  // Shared body parse for the three design-library writes: the design identity.
+  private parseDesignKey(req: Request, res: Response): { ownerUserId: string; entryKey: string } | null {
+    const { ownerUserId, entryKey } = req.body ?? {};
+    if (typeof ownerUserId !== 'string' || typeof entryKey !== 'string' || !entryKey.trim()) {
+      res.status(400).json({ error: 'ownerUserId and entryKey are required', code: 'ERR_INVALID_INPUT' });
+      return null;
+    }
+    return { ownerUserId, entryKey: entryKey.trim() };
+  }
+
+  /**
+   * POST /api/community/designs/add — "Add to Designs"; `use: true` also links the viewer's
+   * card ("Add to Design and use", the editor's use-mode Save, the tray's Undo). Migration 210.
+   */
+  async addDesign(req: Request, res: Response): Promise<void> {
     try {
       const userId = requireUserId(req, res);
       if (!userId) return;
-      const { ownerUserId, entryKey, override } = req.body ?? {};
-      if (typeof ownerUserId !== 'string' || typeof entryKey !== 'string' || !entryKey.trim()) {
-        res.status(400).json({ error: 'ownerUserId and entryKey are required', code: 'ERR_INVALID_INPUT' });
+      const key = this.parseDesignKey(req, res);
+      if (!key) return;
+      const language = await this.resolveLanguage(req, userId);
+      const result = await this.service.addDesign(userId, key.ownerUserId, key.entryKey, language, req.body?.use === true);
+      res.json(result);
+    } catch (error) {
+      handleControllerError(error, res, 'CommunityLayoutController.addDesign');
+    }
+  }
+
+  /** POST /api/community/designs/remove — remove from the library (unlinks the card if using it). */
+  async removeDesign(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      const key = this.parseDesignKey(req, res);
+      if (!key) return;
+      const language = await this.resolveLanguage(req, userId);
+      const result = await this.service.removeDesign(userId, key.ownerUserId, key.entryKey, language);
+      res.json(result);
+    } catch (error) {
+      handleControllerError(error, res, 'CommunityLayoutController.removeDesign');
+    }
+  }
+
+  /** POST /api/community/designs/forEntry — the viewer's saved designs for one word (use tray). */
+  async designsForEntry(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      const entryKey = req.body?.entryKey;
+      if (typeof entryKey !== 'string' || !entryKey.trim()) {
+        res.status(400).json({ error: 'entryKey is required', code: 'ERR_INVALID_INPUT' });
         return;
       }
       const language = await this.resolveLanguage(req, userId);
-      const result = await this.service.applyDesign(userId, ownerUserId, entryKey.trim(), language, override === true);
-      res.json({ result });
+      const designs = await this.service.getDesignLibraryForEntry(userId, entryKey.trim(), language);
+      res.json({ designs });
     } catch (error) {
-      handleControllerError(error, res, 'CommunityLayoutController.applyDesign');
+      handleControllerError(error, res, 'CommunityLayoutController.designsForEntry');
     }
   }
 }

@@ -175,8 +175,8 @@ Search's raw fetch calls it itself).
 
 | Piece | File | Role |
 |---|---|---|
-| Lever art | `src/features/deckTower/iso/IsoLever.tsx`, `iso/IsoHatch.tsx`, `iso/hatchGeometry.ts` | cream base, short thick ink stick, plain red ball (green `grnMk` in the writing world against its red sky, purple `purMk` in reading against its lime — `towerWorlds.ts` → `leverKnob`), on a lift in a two-flap hatch (ISO_ART_FRAMEWORK.md § IsoHatch, § IsoLever) |
-| Lever motion | `src/features/deckTower/useLeverMotion.ts`, `usePopUpMotion.ts` | `pull` tween; `sink` / `hatch` / sky fall from `usePopUpMotion` |
+| Lever art | `src/features/deckTower/iso/IsoLever.tsx`, `iso/IsoHatch.tsx`, `iso/hatchGeometry.ts` | cream base, short thick ink stick, plain ball — red (`redMk`, `towerWorlds.ts` → `leverKnob`, the same in every world) while focus is off, **green** (`grnMk`, `leverKnobFocus`) while it is on (`DeckTowerPlatform` → `knob`, from `useFocusLever` → `lever.focusOn`), on a lift in a two-flap hatch (ISO_ART_FRAMEWORK.md § IsoHatch, § IsoLever) |
+| Lever motion | `src/features/deckTower/useLeverMotion.ts`, `usePopUpMotion.ts` | `pull` tween; `sink` / `hatch` / sky fall from `usePopUpMotion`. The sweep's flinch is `IsoLever` → `flinch`, fed by `useTowerResize` → `sweep.landed` (DeckTowerPage → `lever.flinch`) |
 | Lever logic | `src/features/deckTower/useFocusLever.tsx` | when it shows, taps, its popups; one per world in `DeckTowerPage`. `onRecount` fires just before a flip's re-read, so the page holds the tower and resizes it when the new figure lands (`useTowerResize`, DECK_TOWER.md § Tower resizes) |
 | Placement | `towerPlatforms.ts` → `leverAt` (1.2, 9.85) | the floor's left corner on screen (low x, high y), beside the floor plate's near end; its hatch is a pawn obstacle drawn after the stack |
 | Popups | `src/features/focusMode/FocusDialog.tsx` | turn-on / turn-off / auto-on (§ 1a) / ended / game-blocked |
@@ -213,15 +213,28 @@ Search's raw fetch calls it itself).
 * **Tap while off** → it pulls toward the viewer and "Turn on focus mode?" opens. *No* → it
   springs back. *Yes* → focus goes on and the lever **stays pulled**; the tower re-reads its
   counts and **shrinks** to today's set (at most the world's cap) with a shrink from the tower-resize
-  library — today, the ghost collapse ([DECK_TOWER.md](./DECK_TOWER.md) § Tower resizes).
+  library — today, the **card sweep** ([DECK_TOWER.md](./DECK_TOWER.md) § Tower resizes): the
+  cards set aside slide out of the tower, the tower settles into the gaps, and the cards fly one
+  by one into the lever, which flinches as each lands; the cards in the air show the real
+  cards being set aside (`setAside`, § 6). It shows the cards being **stored** in
+  the lever, not deleted (the ghost collapse it replaced on 2026-12-07 read as half the deck
+  vanishing).
 * **Tap while on** → "Turn off focus mode?". *Yes* → it springs back and, once the full counts
   are re-read, the tower **grows** back to the pile with a grow from the same library — today,
-  the sky drop. If the full pile still
+  the sky drop, with a **launch** first (the card sweep in reverse, [DECK_TOWER.md](./DECK_TOWER.md)
+  § Tower resizes): the stored cards shoot back out of the lever one by one, each growing from
+  nothing as it curves up off the top of the screen, the lever flinching at each departure;
+  then the camera climbs and they come down on the tower as the sky drop. If the full pile still
   holds 80+ cards that is all — the lever stays. Only if it is under 80 does the lever then
-  recede into the platform and the flaps swing up to shut the hole. (While focus is on the
+  recede into the platform and the flaps swing up to shut the hole — once the whole resize is
+  over, never under the launching cards (`useFocusLever` → `keepUp`, the world's resize busy). (While focus is on the
   counts are narrowed to today's set, so `useFocusLever` holds the lever up until the re-read
   full counts arrive, rather than sinking it on the stale narrowed figure.)
 * Switching to the Mastered deck sinks it.
+* **The knob shows the state:** red while focus is off, green while it is on. It keys on focus
+  actually being on (`useFocusLever` → `focusOn`, a just-confirmed flip included), not on the
+  lever being pulled, so the turn-on popup holding it down leaves it red until *Yes*. The colour
+  switches at once, no fade.
 
 **A game is refused** when, in every world it can mark (a moded game picks its mode in-game),
 focus is on and fewer than `focusGameMinimum(gameId)` cards remain: its `CARD_BASELINES` entry,
@@ -234,13 +247,26 @@ break in a tower session needs 7 (`src/games/flpBreak/wordSearchBreak.ts`).
 | Endpoint | Body | Returns |
 |---|---|---|
 | `GET /api/focus` | — | `FocusStatusResponse`: per world `{ on, remaining, breakCards }` + `endedNotices` |
-| `POST /api/focus` | `{ world, on }` | the new `FocusStatusResponse` |
+| `POST /api/focus` | `{ world, on }` | `FocusSetResponse`: the new `FocusStatusResponse` + `setAside` (below) |
 | `POST /api/focus/notices/ack` | `{ worlds }` | 204 |
 | `PUT /api/users/goals` (not a focus route) | `{ readingGoal?, writingGoal? }` | the updated user + `focusAutoEnabled: MasteryWorldId[]` (§ 1a) |
 
 The language is always the account's selected one. Turning a world back on clears its owed
 notice. Turning focus off does **not** delete the day's snapshot, so switching off and on again
 the same day returns the same set rather than a fresh batch.
+
+**`setAside`** — the faces of the cards the switch moved, for the Deck Tower to print on the
+cards it sweeps into / launches out of the lever (§ 5): every off-cooldown card in the world
+OUTSIDE today's remaining set, in working-loop order, uncapped. Turning on, it is read after
+the switch (the new set); turning off, before it (the set being given up). A switch that
+changes nothing returns `[]`. Each `FocusCardFace` is `{ word, pinyin, gloss, iconId }`:
+the pinyin and gloss resolved with the flp's own sense rules (`server/utils/definitions.ts` →
+`resolveDisplayPronunciation`, `resolveDisplayDefinition`), the icon the card's own layout's
+first item else the det default (served from our copy, `GET /api/icons8/:iconId/image`).
+About 60 bytes a card (Reading's ~1,670 ≈ 100 KB).
+*Code: `server/contracts/focusMode.ts` → `FocusCardFace`, `FocusSetResponse`;
+`server/services/FocusModeService.ts` → `setFocus`, `cardFacesOutside`;
+`server/dal/implementations/FocusModeDAL.ts` → `listCardFaceRows`.*
 
 *Code: `server/controllers/FocusModeController.ts`, `server/routes/focusModeRoutes.ts`,
 `src/api/focusMode.ts`. Tests: `server/__tests__/focusMode.test.ts`.*

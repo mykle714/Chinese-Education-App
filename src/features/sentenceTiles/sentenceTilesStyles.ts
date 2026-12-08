@@ -11,22 +11,28 @@ import { shadowInk } from "../../theme/shadows";
  *
  * One hue: `moss`, a leafy green outside the v2 ramp (theme/colors.ts → COLORS.moss), worn by
  * nothing else. Tiles are drawn in the add-cards page's CARD STOCK look (acp,
- * features/discover/sortCardStock.ts): a cream face standing on a solid wall stepped down-right
+ * components/miniCardStock.ts): a cream face standing on a solid wall stepped down-right
  * along the iso (1, 1) vector, the hairline rounded edge on top, and — while a tile floats in
  * the rack — a near-solid cast shadow on the ground that reaches further and softens as the
  * tile is lifted. A tile set down on the board is GROUNDED: wall only, no cast shadow.
+ * Unlike acp's stock, every tile also carries the app's 1px outline (COLORS.border, CLAUDE.md
+ * § Buttons & cards) as an INSET ring on the face — the cream face alone lacked contrast
+ * against the light page. The rim light sits just inside the ring.
  *
  * The recipe is re-built here rather than imported because features/ are exclusive
  * (docs/FRONTEND_LAYERING.md § 1); the numbers are acp's, the wall a step thinner (3px, not
  * 4px) because a tile is half a mini card's size. Keep the two in step by hand.
  *
- * Depended on by: TileFace.tsx, DraggableRackTile.tsx, SentenceTilesBoard.tsx,
- * SentenceTilesPage.tsx, SentenceTilesGamePage.tsx.
+ * Depended on by: TileFace.tsx, DraggableRackTile.tsx, DraggableBoardTile.tsx,
+ * GrammarTray.tsx, SentenceTilesBoard.tsx, SentenceTilesPage.tsx,
+ * SentenceTilesGamePage.tsx.
  */
 
 export const TILES_HUE = RAMP.moss;
 
 
+/** The face's outline ring width, px. */
+const TILE_OUTLINE_PX = 1;
 /** Wall thickness, px (acp: 4 on a mini card). */
 const TILE_WALL_PX = 3;
 /** Cast shadow at rest (lift 0) and fully held (lift 1): y offset, blur, ink alpha. Rest = SHADOW.raised. */
@@ -39,7 +45,7 @@ export const TILE_RADIUS_PX = 7;
 const WALL_STEPS = Array.from({ length: TILE_WALL_PX }, (_, i) => i + 1);
 
 /** The wall under a face: cream faces stand on `cardWall`; tinted faces on their own colour one step darker. */
-function wallFor(face: string): string {
+export function tileWallFor(face: string): string {
     return face === COLORS.cardFace ? COLORS.cardWall : shadeHex(face, 0.12);
 }
 
@@ -48,8 +54,14 @@ function wallFor(face: string): string {
  * 0…1 = floating over the rack, the shadow reaching further as it rises.
  */
 export function tileStockShadow(face: string, lift: number | null): string {
-    const wall = wallFor(face);
-    const parts = [roundedEdgeRimLight(face), roundedEdgeFillet(face, wall), ...WALL_STEPS.map((k) => `${k}px ${k}px 0 ${wall}`)];
+    const wall = tileWallFor(face);
+    const parts = [
+        // Outline ring first, so it covers the rim light's overlap.
+        `inset 0 0 0 ${TILE_OUTLINE_PX}px ${COLORS.border}`,
+        roundedEdgeRimLight(face, TILE_OUTLINE_PX),
+        roundedEdgeFillet(face, wall),
+        ...WALL_STEPS.map((k) => `${k}px ${k}px 0 ${wall}`),
+    ];
     if (lift !== null) {
         const mix = (a: number, b: number) => a + (b - a) * lift;
         const y = mix(CAST_REST.y, CAST_HELD.y).toFixed(2);
@@ -59,7 +71,7 @@ export function tileStockShadow(face: string, lift: number | null): string {
     return parts.join(", ");
 }
 
-/** The face itself (no outline — the stock's edge is its wall, as acp's card stock). */
+/** The face itself (its outline is the inset ring in `tileStockShadow`, not a CSS border). */
 export function tileFaceSx(face: string = COLORS.cardFace): SxProps<Theme> {
     return { backgroundColor: face, borderRadius: `${TILE_RADIUS_PX}px` };
 }

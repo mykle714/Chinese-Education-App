@@ -10,10 +10,9 @@ import {
 } from '@mui/material';
 import type { Text } from '../../types';
 import { apiDelete } from '../../api/http';
-import { COLORS } from '../../theme/colors';
 import { FONTS } from '../../theme/fonts';
 import { LEADING, SIZE, WEIGHT } from '../../theme/scale';
-import { READER_CARD_RADIUS, readerMessageSx, readerPillButtonSx } from '../../reading/readerStyles';
+import { READER_CARD_RADIUS, readerKeySx, readerMessageSx } from '../../reading/readerStyles';
 import type { Tier2Look } from '../../timeOfDay/tier2Look';
 
 // Delete confirmation for the open document (ReaderDocumentPage header → trash icon)
@@ -24,9 +23,10 @@ import type { Tier2Look } from '../../timeOfDay/tier2Look';
 // Flat look (readerStyles.ts): a card on the host page's time-of-day `look` (white by
 // day, slate at night — the dialog portals to <body>, so the host hands its look in) at
 // SectionCard's 18px radius with the hairline and no elevation shadow, sentence-case
-// title, and the two actions as pills — Cancel the neutral surface pill, Delete the red
-// MID fill (the Friends panel's Remove, a pastel by day and night). An error is a plain
-// ink line, not an MUI Alert.
+// title, and the two actions as Reader keys (readerStyles → readerKeySx, half keycaps
+// since 2026-11-27) — Cancel the neutral key, Delete the red key (RAMP.red, the Friends
+// panel's Remove hue, a pastel by day and night). An error is a plain ink line, not an
+// MUI Alert.
 
 interface DeleteDocumentDialogProps {
     /** The host page's time-of-day look (ReaderPage / ReaderDocumentPage → useTier2Look). */
@@ -112,7 +112,7 @@ function DeleteDocumentDialog({ look, open, text, onClose, onSuccess }: DeleteDo
                     className="reader-delete-dialog__cancel"
                     onClick={handleClose}
                     disabled={loading}
-                    sx={readerPillButtonSx(look)}
+                    sx={readerKeySx(look)}
                 >
                     Cancel
                 </Button>
@@ -120,7 +120,7 @@ function DeleteDocumentDialog({ look, open, text, onClose, onSuccess }: DeleteDo
                     className="reader-delete-dialog__confirm"
                     onClick={handleDelete}
                     disabled={loading}
-                    sx={readerPillButtonSx(look, COLORS.redM)}
+                    sx={readerKeySx(look, { hue: 'red' })}
                 >
                     {loading ? 'Deleting…' : 'Delete'}
                 </Button>

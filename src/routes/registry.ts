@@ -52,6 +52,23 @@ export interface AppRoute extends RouteMeta {
 type RouteComponent = LazyExoticComponent<ComponentType>;
 
 /**
+ * td's page module, loaded by its route AND by `preloadDeckTower`. One function, so both ask
+ * for the same module (the browser and Vite share the one fetch).
+ */
+const loadDeckTower = () => import("../features/deckTower/DeckTowerPage");
+
+/**
+ * Start downloading td's chunk now (docs/LAUNCH_SCREEN.md § "td chunk preload"). A protected
+ * route renders nothing until auth has settled, so on a cold start td's chunk would only start
+ * downloading after the silent refresh; App.tsx calls this at boot on a launch that landed on
+ * `/`, so the two overlap under the falling pawn. The route's `lazy` later finds the module
+ * already loaded. A failure is dropped: the route's own import retries and reports it.
+ */
+export function preloadDeckTower(): void {
+  loadDeckTower().catch(() => {});
+}
+
+/**
  * Component for every non-game route, keyed by the exact `path` in routeMeta.ts.
  * Game components come from GAME_REGISTRY instead.
  *
@@ -61,9 +78,10 @@ type RouteComponent = LazyExoticComponent<ComponentType>;
 const PAGE_COMPONENTS: Record<string, RouteComponent> = {
   // The Deck Tower is the landing page and first tab (2026-11-04). There is no `/menu`:
   // the Menu tab raises a popover (src/components/menuPopover/MenuPopover.tsx, 2026-11-06).
-  "/": lazy(() => import("../features/deckTower/DeckTowerPage")),
+  "/": lazy(loadDeckTower),
   "/community": lazy(() => import("../features/community/CommunityPage")),
   "/arena": lazy(() => import("../features/arena/ArenaPage")),
+  "/word-map": lazy(() => import("../features/wordMap/WordMapPage")),
   "/lessons": lazy(() => import("../features/lessons/LessonsPage")),
   // No /friends/sent|requests|remove: since 2026-11-13 they are bodies the AccountSheet's
   // Friends tab slides in under its latching keys (docs/FRIENDS_FEATURE.md § "The action keys").
@@ -78,7 +96,8 @@ const PAGE_COMPONENTS: Record<string, RouteComponent> = {
   "/dictionary": lazy(() => import("../features/dictionary/DictionaryPage")),
   "/reader": lazy(() => import("../features/reader/ReaderPage")),
   // Adventures (docs/CYOA_FEATURE.md § 7), behind the `cyoa` flag.
-  "/adventures": lazy(() => import("../features/cyoa/AdventuresPage")),
+  // `/adventures` only forwards to the Reader's Adventures collection (since 2026-11-27).
+  "/adventures": lazy(() => import("../features/reader/AdventuresRedirect")),
   "/adventures/:id": lazy(() => import("../features/cyoa/StoryPlayPage")),
   "/adventures/:id/edit": lazy(() => import("../features/cyoa/StoryEditorPage")),
   "/adventures/:id/edit/:passageId": lazy(() => import("../features/cyoa/PassageEditorPage")),

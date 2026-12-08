@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
+import { useElementSize } from "../../../hooks/useElementSize";
 import { Box } from "@mui/material";
 import ShadowCell from "./ShadowCell";
 import SheetCloseX from "../../../components/sheet/SheetCloseX";
@@ -44,8 +45,15 @@ import { TEXT } from "../../../theme/typography";
  * a cell is open, so the canvas gets the height the 2×2 would take
  * (docs/WRITING_NOTEBOOK.md § "Canvas").
  *
+ * EMPTY MODE (`word` null, no word chosen yet): one BLANK shadow cell (frame + 米 guide,
+ * `ShadowCell` with no character), centred as a one-character word's would be, with the
+ * "Tap to choose a word" hint in the strip to its RIGHT — styled exactly like the
+ * stroke-order hint that sits LEFT of a real lone character. Tapping the blank cell calls
+ * `onChooseWord` (the page opens the word picker). The bar is the same height as a
+ * 1–2 character word's, so choosing one does not move the sheet.
+ *
  * Only the WIDTH is measured, so the height the cells produce never feeds back into
- * their own size. Renders nothing until a word is chosen.
+ * their own size.
  */
 interface NotebookWordBarProps {
     word: string | null;
@@ -54,6 +62,8 @@ interface NotebookWordBarProps {
     onCycleStrokeAid: (index: number) => void;
     /** Force the one-row size — the form drawn above the open cell editor. */
     compact?: boolean;
+    /** Empty mode only: the blank preview cell's tap (the page opens the word picker). */
+    onChooseWord?: () => void;
 }
 
 /** Shadow cells per row: two, so a 3–4 character word makes a 2×2. */
@@ -72,6 +82,8 @@ const STROKE_AID_LABEL: Record<StrokeAid, string> = {
  */
 /** A fixed three-line stack, so it never wraps differently by width. */
 const STROKE_HINT_LINES = ["Tap for", "stroke", "order"];
+/** Empty mode's hint, RIGHT of the blank cell — same stack, same styling. */
+const CHOOSE_HINT_LINES = ["Tap to", "choose", "a word"];
 /** Breathing room between the hint and the grid edge / the cell (px). */
 const STROKE_HINT_PAD_X = 8;
 
@@ -124,9 +136,44 @@ function useExpandMorph(
     }, [expanded]);
 }
 
-export default function NotebookWordBar({ word, strokeAids, onCycleStrokeAid, compact = false }: NotebookWordBarProps) {
-    const barRef = useRef<HTMLDivElement | null>(null);
-    const [width, setWidth] = useState(0);
+/**
+ * A side hint in the bare strip beside a lone centred cell (`side` = which edge of the
+ * grid it hugs). Pointer-transparent, so a tap there behaves as a tap on the bar's ground.
+ */
+function SideHint({ lines, side, width, className }: { lines: string[]; side: "left" | "right"; width: number; className: string }) {
+    return (
+        <Box
+            className={className}
+            aria-hidden
+            sx={{
+                ...TEXT.caption,
+                position: "absolute",
+                top: 0,
+                bottom: 0,
+                [side]: 0,
+                width: `${width}px`,
+                padding: `0 ${STROKE_HINT_PAD_X}px`,
+                boxSizing: "border-box",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                textAlign: "center",
+                color: COLORS.textSecondary,
+                pointerEvents: "none",
+            }}
+        >
+            {lines.map((line) => (
+                <span key={line} className={`${className}-line`}>{line}</span>
+            ))}
+        </Box>
+    );
+}
+
+export default function NotebookWordBar({ word, strokeAids, onCycleStrokeAid, compact = false, onChooseWord }: NotebookWordBarProps) {
+    // The bar's padding-box width: notebookGeometry lays the shadow grid out from it.
+    const [barRef, barSize] = useElementSize<HTMLDivElement>("client");
+    const width = barSize?.w ?? 0;
     // Compact only: the position blown up to full size, or null for the small row. Local
     // state — the compact bar mounts with the cell editor, so every open starts on the row.
     const [expanded, setExpanded] = useState<number | null>(null);
@@ -150,19 +197,8 @@ export default function NotebookWordBar({ word, strokeAids, onCycleStrokeAid, co
             : { outgoing: [], incoming: others };
     });
 
-    useLayoutEffect(() => {
-        const el = barRef.current;
-        if (!el) return;
-        const measure = () => setWidth(el.clientWidth);
-        measure();
-        const ro = new ResizeObserver(measure);
-        ro.observe(el);
-        return () => ro.disconnect();
-        // Re-attach when the bar mounts (it renders nothing until a word is chosen).
-    }, [word === null]);
-
-    if (!word) return null;
-    const chars = [...word];
+    // Empty mode is drawn as a one-character word with no character (see the header).
+    const chars: (string | null)[] = word ? [...word] : [null];
     const { gridWidth, gridLeft } = notebookGeometry(width);
     // N touching cells span N·size − (N − 1)·border; the size that makes N span the grid width.
     const sizeFor = (perRow: number) => Math.floor((gridWidth + (perRow - 1) * NOTEBOOK_CELL_BORDER) / perRow);
@@ -173,11 +209,11 @@ export default function NotebookWordBar({ word, strokeAids, onCycleStrokeAid, co
     // character word is the same either way).
     const perRow = compact ? Math.max(CELLS_PER_ROW, chars.length) : CELLS_PER_ROW;
     const cellSize = sizeFor(perRow);
-    const rows: string[][] = [];
+    const rows: (string | null)[][] = [];
     for (let i = 0; i < chars.length; i += perRow) rows.push(chars.slice(i, i + perRow));
     // A compact row narrower than full size: its cells expand on tap instead of cycling.
     const tapExpands = compact && cellSize < fullSize;
-    const expandedChar = tapExpands && expanded !== null ? chars[expanded] : undefined;
+    const expandedChar = tapExpands && expanded !== null ? chars[expanded] ?? undefined : undefined;
     const isExpanded = expandedChar !== undefined;
     // A one-character word: its single full-size cell sits centred, so the strip from the
     // grid's left edge to the cell's left edge is free for the stroke-order hint.
@@ -200,13 +236,31 @@ export default function NotebookWordBar({ word, strokeAids, onCycleStrokeAid, co
     /** One tappable shadow: cycles its stroke aid, or (small compact cell) expands it. */
     const renderCell = (
         c: number,
-        char: string,
+        char: string | null,
         size: number,
         marginLeft: number,
         expands: boolean,
         opts: { ref?: (el: HTMLElement | null) => void; hidden?: boolean } = {},
     ) => {
         const aid = strokeAids.get(c) ?? "off";
+        // The blank preview cell (empty mode): its tap opens the word picker.
+        if (char === null) {
+            const choose = () => onChooseWord?.();
+            return (
+                <Box
+                    key="blank"
+                    className="notebook-word-bar__blank-cell"
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Choose a word to practice"
+                    onClick={(e) => { e.stopPropagation(); choose(); }}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } }}
+                    sx={{ display: "flex", cursor: "pointer", marginLeft: marginLeft ? `-${marginLeft}px` : 0 }}
+                >
+                    <ShadowCell char={null} size={size} aid="off" />
+                </Box>
+            );
+        }
         const tap = (el: HTMLElement) => (expands ? expand(c, el) : onCycleStrokeAid(c));
         return (
             <Box
@@ -265,34 +319,9 @@ export default function NotebookWordBar({ word, strokeAids, onCycleStrokeAid, co
                         ...(compact ? { height: `${fullSize}px` } : {}),
                     }}
                 >
-                    {hintWidth > 2 * STROKE_HINT_PAD_X && (
-                        <Box
-                            className="notebook-word-bar__stroke-hint"
-                            aria-hidden
-                            // Spans the bare strip left of the lone cell, text centred in it.
-                            sx={{
-                                ...TEXT.caption,
-                                position: "absolute",
-                                top: 0,
-                                bottom: 0,
-                                left: 0,
-                                width: `${hintWidth}px`,
-                                padding: `0 ${STROKE_HINT_PAD_X}px`,
-                                boxSizing: "border-box",
-                                display: "flex",
-                                flexDirection: "column",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                textAlign: "center",
-                                color: COLORS.textSecondary,
-                                pointerEvents: "none",
-                            }}
-                        >
-                            {STROKE_HINT_LINES.map((line) => (
-                                <span key={line} className="notebook-word-bar__stroke-hint-line">{line}</span>
-                            ))}
-                        </Box>
-                    )}
+                    {hintWidth > 2 * STROKE_HINT_PAD_X && (word
+                        ? <SideHint className="notebook-word-bar__stroke-hint" lines={STROKE_HINT_LINES} side="left" width={hintWidth} />
+                        : <SideHint className="notebook-word-bar__choose-hint" lines={CHOOSE_HINT_LINES} side="right" width={hintWidth} />)}
                     {/* The row stays mounted while a cell is expanded (hidden), so its cells
                         can fade out from where they sit and back in to it. */}
                     {rows.map((row, r) => (

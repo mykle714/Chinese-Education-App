@@ -39,17 +39,21 @@ import { COLORS } from "./colors";
  * the smallest round that still shows (on a 1x desktop screen it may round away, leaving
  * only the rim light).
  *
- * Used by: src/features/deckTower/TowerFilterKeys.tsx (`keyShadow`),
+ * Used by: src/components/FilterKeycaps.tsx (`keyShadow`; td's filter keys),
  *          src/features/discover/sortCardStock.ts (`cardStockShadow`, the pressed stock),
  *          src/components/MobileFooter.tsx (`slabLipShadow`, the footer slab),
  *          src/components/shelf/Spine.tsx (`spineShadow`, the Account band spines),
+ *          src/features/beginnerKeyboard/KeyPreview.tsx (the key-press balloon — an SVG keyhole
+ *          painted with `rimLightColor` / `filletColor`, mirroring keycapStyle's straight lip),
  *          src/features/deckTower/iso/IsoSolid.tsx (`roundedEdge` — the SVG form of the same edge
  *          on the iso solids: cards, raised plates, the notebook, the lever base, the acp bins'
  *          top layers; it reuses these constants).
  *   Inset: no current users (the footer's active tab dropped its keycap lip 2026-11-10).
  *   Straight lip: theme/towerPlate.ts (`restShadow` — flp plate buttons, game-break plates),
- *          gameBreak/GameBreakCard.tsx (the game token), FlashcardsLearnPage/EipAddKey.tsx +
- *          reader/ReaderMoreInfoKey.tsx (rim light only — outlined keys skip the fillet),
+ *          gameBreak/GameBreakCard.tsx (the game token), FlashcardsLearnPage/EipAddKey.tsx
+ *          (full thickness; rim light only — outlined keys skip the fillet). NOT the half
+ *          keycap (theme/halfKeycap.ts — every Reader key, incl. reading/ReaderMoreInfoKey.tsx),
+ *          which draws no rounded edge: its rim light read as a side on a 2px lip (2026-11-27),
  *          FlashcardsLearnPage/EipEntryHeader.tsx (headword tile), discover/AddCardsPage.tsx
  *          (`keycapShadow`), dictionary/DictionaryPageParts.tsx (`Keycap`),
  *          beginnerKeyboard/keycapStyle.ts (`keycapShadow`, every bk key), games/match-speed/
@@ -73,14 +77,21 @@ export const RIM_LIGHT_PX = 1;
 export const roundedEdgeFillet = (face: string, wall: string) =>
     `${ROUNDED_EDGE_FILLET_PX}px ${ROUNDED_EDGE_FILLET_PX}px 0 ${filletColor(face, wall)}`;
 
-/** The rim-light inset box-shadow on the face's top-left edge. `face` may be a CSS variable. */
-export const roundedEdgeRimLight = (face: string) =>
-    `inset ${RIM_LIGHT_PX}px ${RIM_LIGHT_PX}px 0 0 ${rimLightColor(face)}`;
+/**
+ * The rim-light inset box-shadow on the face's top-left edge. `face` may be a CSS variable.
+ * `insideRingPx` pushes it inside an inset outline ring of that width (list the ring first,
+ * so it covers the overlap) — as `roundedEdgeRimLightTop` does for straight-lip keys.
+ */
+export const roundedEdgeRimLight = (face: string, insideRingPx = 0) =>
+    `inset ${RIM_LIGHT_PX + insideRingPx}px ${RIM_LIGHT_PX + insideRingPx}px 0 0 ${rimLightColor(face)}`;
 
-/** The rim light's colour: the face mixed RIM_LIGHT_WHITE_PCT toward white. */
-const rimLightColor = (face: string) => `color-mix(in srgb, ${face} ${100 - RIM_LIGHT_WHITE_PCT}%, ${COLORS.white})`;
-/** The fillet's colour: half-way from face to wall. */
-const filletColor = (face: string, wall: string) => `color-mix(in srgb, ${face}, ${wall})`;
+/**
+ * The rim light's colour: the face mixed RIM_LIGHT_WHITE_PCT toward white. Exported for SVG
+ * forms that paint the edge themselves (beginnerKeyboard/KeyPreview.tsx, the key-press balloon).
+ */
+export const rimLightColor = (face: string) => `color-mix(in srgb, ${face} ${100 - RIM_LIGHT_WHITE_PCT}%, ${COLORS.white})`;
+/** The fillet's colour: half-way from face to wall. Exported for the same SVG forms. */
+export const filletColor = (face: string, wall: string) => `color-mix(in srgb, ${face}, ${wall})`;
 
 /**
  * The fillet for a DIAGONAL wall drawn INSIDE the key's box (inset steps `inset -k px -k px`,

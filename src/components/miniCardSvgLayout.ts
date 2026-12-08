@@ -36,7 +36,7 @@ import {
     DEFINITION_MAX_LINES,
     MINI_CARD_CONTENT_LAYOUT,
     MINI_CARD_DIMENSIONS,
-    MINI_CARD_RADIUS,
+    MINI_CARD_RADIUS_PX,
     miniCardDefinitionBottom,
     miniCardDefinitionFontSize,
     miniCardWordFit,
@@ -54,7 +54,7 @@ import { isLatinScriptLang } from "./ForeignText";
  * collision shift, wrapping and clamping the gloss to two lines with an ellipsis, putting
  * each line's baseline where CSS's half-leading puts it — is redone here from the SAME
  * numbers the HTML reads:
- *   - miniCardFace → MINI_CARD_DIMENSIONS, MINI_CARD_RADIUS, MINI_CARD_CONTENT_LAYOUT,
+ *   - miniCardFace → MINI_CARD_DIMENSIONS, MINI_CARD_RADIUS_PX, MINI_CARD_CONTENT_LAYOUT,
  *     miniCardDefinitionBottom, DEFINITION_* (the numbers MiniCard itself renders with);
  *   - cpcdLayout → the cpcd size tables, buildCharItems (with tone sandhi) and the
  *     pinyin solver CPCDRow itself runs.
@@ -170,15 +170,15 @@ export function layoutMiniCardSvg(input: MiniCardSvgInput, measure: TextMeasurer
     return {
         width,
         height,
-        radius: parseFloat(MINI_CARD_RADIUS),
-        iconBox: { x: content.sideInset + (bodyWidth - content.iconSize) / 2, y: content.iconTop, size: content.iconSize },
+        radius: MINI_CARD_RADIUS_PX[size],
+        iconBox: { x: content.sideInset + (bodyWidth - wordFit.iconSize) / 2, y: wordFit.iconTop, size: wordFit.iconSize },
         showIcon: wordFit.showIcon,
         ...word,
         glyphFont,
         pinyinFont,
         separatorFont,
         plainFont,
-        ...layoutDefinition(input.definition, definitionFont, content, width, height, bodyWidth, measure),
+        ...layoutDefinition(input.definition, definitionFont, size, width, height, bodyWidth, measure),
         definitionFont,
     };
 }
@@ -326,12 +326,13 @@ function layoutPlainWord(
 function layoutDefinition(
     definition: string,
     font: FontSpec,
-    content: (typeof MINI_CARD_CONTENT_LAYOUT)[MiniCardSize],
+    size: MiniCardSize,
     width: number,
     height: number,
     bodyWidth: number,
     measure: TextMeasurer,
 ): Pick<MiniCardSvgLayout, "definitionLines" | "definitionCenterX" | "definitionClip"> {
+    const content = MINI_CARD_CONTENT_LAYOUT[size];
     const text = normalizeSpace(definition);
     // GlossText is given no `pos` by MiniCard, so any "classifier for …" gloss italicises its label.
     const { label, rest } = splitClassifierLabel(text);
@@ -340,7 +341,7 @@ function layoutDefinition(
 
     const lineHeight = font.sizePx * DEFINITION_LINE_HEIGHT;
     const baseline = baselineInLineBox(lineHeight, measure.metrics(font));
-    const contentBottom = height - (miniCardDefinitionBottom(false) - DEFINITION_DESCENDER_ROOM) - DEFINITION_DESCENDER_ROOM;
+    const contentBottom = height - (miniCardDefinitionBottom(false, size) - DEFINITION_DESCENDER_ROOM) - DEFINITION_DESCENDER_ROOM;
     const contentHeight = Math.max(lines.length * lineHeight, content.definitionMinHeight - DEFINITION_DESCENDER_ROOM);
     const contentTop = contentBottom - contentHeight;
     return {

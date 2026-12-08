@@ -351,7 +351,7 @@ export default function BeginnerKeyboardProvider({ children }: { children: React
 
   return (
     <BeginnerKeyboardInsetContext.Provider value={inset}>
-      {/* § 6z-15: the keyboard on screen, or null — `open` (not `field`) is "is it up". */}
+      {/* § 6z-16: the keyboard on screen, or null — `open` (not `field`) is "is it up". */}
       <ActiveKeyboardSourceContext.Provider value={open ? effectiveSource : null}>
         {children}
       </ActiveKeyboardSourceContext.Provider>

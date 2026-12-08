@@ -20,7 +20,9 @@ jumped colour a moment after opening.
 
 Built 2026-11-11 as a stage of td; moved to the app shell 2026-11-14 (every cold start,
 before auth). Client only: no route, no migration, no server change. It replaced the
-**home screen**, archived on `archive/home-screen` ([ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)).
+**home screen** on 2026-11-11; the home screen was revived on 2026-12-07 BEHIND it: on a cold
+start that lands on `/`, the circle opens onto td's home stage instead of the tower
+([HOME_SCREEN.md](./HOME_SCREEN.md)).
 ⚠️ The pawn drop is a **placeholder** for a real logo / animation (owner, 2026-11-11).
 
 ## Layers
@@ -37,6 +39,8 @@ before auth). Client only: no route, no migration, no server change. It replaced
 | Shared view | `src/features/deckTower/SpaceBackdrop.tsx` → `snapSky`, `SKY_FADE_MS` | td's sky follows the truth at once under the closed cover, and fades after (§ The sky fade) |
 | API | `src/api/weather.ts` → `fetchWeatherShared` | One weather request shared by the prefetch and td's first read (§ Weather prefetch) |
 | Shared hook | `src/hooks/useWeatherPrefetch.ts` → `useWeatherPrefetch`; `src/App.tsx` → `AppPrefetch` | Starts the weather request as soon as the user is known |
+| API + shared hook | `src/api/masteredCounts.ts` → `prefetchMasteredCounts`, `takeMasteredCountsPrefetch`; `src/hooks/useMasteredCountsPrefetch.ts` → `useMasteredCountsPrefetch` | Starts the Mastered count read as soon as the user is known, on a launch on `/` (§ Mastered count prefetch) |
+| Composition root | `src/routes/registry.ts` → `preloadDeckTower`, `loadDeckTower`; `src/App.tsx` (module level); `src/features/deckTower/home/homeLaunch.ts` → `launchedOnTd` | Downloads td's chunk at boot on a launch on `/` (§ td chunk preload) |
 | td | `src/features/deckTower/DeckTowerPage.tsx` → `launchReady`, `useHoldBootCover`, `launchUp`, `launchCovering` | Holds the cover until td is ready, holds td's events while it is up, snaps the sky while td is hidden |
 | Hold | `src/minutePoints/dailyBanking/DailyBankingContext.tsx` → `DailyBankingProvider` `held` | The banking run waits for the cover to go (§ What waits) |
 
@@ -190,7 +194,7 @@ While the cover is up (`useBootCover().up`, read by td as `launchUp`):
 |---|---|
 | The footer | `BootCoverSlot` → `useHideFooter` (and td's own `useHideFooter(study.active \|\| launchUp)`): away, and it slides in once the cover has gone |
 | The scroller | `overflow: hidden`, `touch-action: none`, `pointer-events: none` |
-| The world swipe, cards-page snap, platform stop | `panBlocked`; `useTowerCardsScroll` `enabled` / `snapEnabled` |
+| The world swipe, the move to the cards page, the rubber bands | `panBlocked`; `useTowerPager` `enabled`; `endsEnabled` |
 | The opening grow (DECK_TOWER.md § Opening at the last height) | The `resolveRecount` effect returns early and re-runs when `launchUp` clears |
 | Cooldown releases | `releaseCooldowns` skips the shown tower |
 | The daily banking run | `DailyBankingProvider held={launchUp}`: it is stamped seen as it starts, so starting it unseen would lose it for the day |
@@ -205,9 +209,10 @@ While the cover is up (`useBootCover().up`, read by td as `launchUp`):
   weather if it has arrived (owner, 2026-11-11). If the weather was not in yet (the cover
   timed out at `MAX_WAIT_MS`), td shows clear weather, and the weather fades in over 10 s
   when it lands. Clearing `snapSky` does not start a fade by itself.
-- **Any change of `palette.sky`** that is not a pan (the weather arriving or
-  changing, the clock's samples moving through a twilight) fades from the colour on screen
-  (`skyShown`) to the new one over **`SKY_FADE_MS` (10 s)**, smoothstepped in sRGB
+- **Any change of `palette.sky` or `palette.space`** that is not a pan (the weather arriving or
+  changing, the clock's samples moving through a twilight) fades from the colours on screen
+  (`skyShown`, a `SkyPair`) to the new ones over **`SKY_FADE_MS` (10 s)**, sky and space on one
+  clock (space is the night sky under the weather, DECK_TOWER.md § Sky → space), smoothstepped in sRGB
   (`mixHex`, like the twilight blend). Owner, 2026-11-11: "fade over much longer".
 - **`snapSky`** (`pan.busy`, the closed cover above, or the render carrying a weather tester pin tap — `DeckTowerPage` → `weatherPinTapped`): a world pan's per-frame blend, or a tapped pin's sky, is followed at once. It also
   cancels a fade in progress, so a pan started mid-fade jumps to the pan's blend.
@@ -230,3 +235,30 @@ setting is on. On a cold start that overlaps the request with td's chunk downloa
 request when one for that user started under `SHARE_MS` (60 s) ago. A failed request leaves
 the share at once, so the next caller retries. Later refreshes (every 30 min) call
 `fetchWeather` directly.
+
+## Mastered count prefetch
+
+Starts td's first Mastered count read (the Mastered tower on td's main world) while td's chunk
+is still downloading. The cover does **not** wait for this count: the launch's home stands on
+the device's saved count instead (HOME_SCREEN.md § The saved count). The read's answer also
+refreshes that saved count for the next launch.
+
+- `useMasteredCountsPrefetch(launchedOnTd())` (in `AppPrefetch`) calls
+  `prefetchMasteredCounts(userId)` as soon as `user?.id` is known, on a launch that landed on
+  `/` only.
+- **One-shot**: `useMasteredCounts`'s first read (`refreshKey` 0) **takes** it
+  (`takeMasteredCountsPrefetch`, which clears it); every other read goes to the server, so a
+  later reader (td's cards page, a retry) never gets the launch's answer. Unlike the weather's
+  60 s share, because a Mastered count changes as the learner studies.
+- Keyed by the user id, dropped after `PREFETCH_MAX_AGE_MS` (30 s) untaken, and dropped at
+  once on failure (the reader then fetches for itself).
+
+## td chunk preload
+
+`ProtectedRoute` renders nothing until auth has settled, so on a cold start td's code-split
+chunk would start downloading only after the silent refresh. `App.tsx` calls
+`preloadDeckTower()` at module load when `launchedOnTd()`, so the chunk downloads under the
+falling pawn alongside the refresh. The `/` route's `lazy` uses the same `loadDeckTower`
+loader and finds the module already loaded. A failed preload is dropped; the route's own
+import retries and surfaces the error. A signed-out launch on `/` preloads too (the learner
+lands on td after the sign-in).

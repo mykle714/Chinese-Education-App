@@ -24,7 +24,14 @@ import { heightAbovePlatform, towerSceneOf } from "./towerScroll";
  *     turns it into `t`, 0 below the band → 1 above it. The background colour blends
  *     the world's sky → space (`palette`) on a smoothstep of `t`, and the stars fade in on the last
  *     part of it (`STARS_FADE_FROM`), so they never show on a still-light sky.
+ *   - SPACE IS THE WORLD'S NIGHT SKY under the weather shown (`palette.space`, timeOfDay.ts →
+ *     `phaseSky(world, "night")`, owner 2026-12-07): by day the climb darkens into tonight's
+ *     version of today's sky; at night sky and space are the same colour, so the climb never
+ *     changes it (only the stars brighten, and the weather and aurora thin out).
  *   - It is altitude, not a timer: scrolling back down brings the sky back.
+ *   - The altitude is CAPPED at the tower's own top (`ceilingY`): the headroom above the
+ *     tower and any overscroll stretch past the top of the scroll do not climb further,
+ *     and a tower that never reaches the band never sees space.
  *   - The time of day (timeOfDay.ts) arrives through `palette.sky` (the world's sky at
  *     this hour) and `groundStars` (night's faint stars from the ground). At night it
  *     also hosts the ShootingStars layer (`shootingStars`), over the star field.
@@ -42,10 +49,12 @@ import { heightAbovePlatform, towerSceneOf } from "./towerScroll";
  *     frame as `band` — and the sky HOLDS it for the whole session. It does not follow
  *     the camera's dive or the tower's growth, so the sky never changes mid-study.
  *
- *   - THE SKY FADES (docs/LAUNCH_SCREEN.md § "The sky fade"). A change of `palette.sky` that is
- *     not a world pan (the weather arriving or changing, the clock moving through a
- *     twilight) eases from the colour on screen to the new one over SKY_FADE_MS instead of
- *     snapping. `snapSky` follows the palette at once instead: during a world pan, and while
+ *   - THE SKY FADES (docs/LAUNCH_SCREEN.md § "The sky fade"). A change of `palette.sky` or
+ *     `palette.space` that is not a world pan (the weather arriving or changing, the clock
+ *     moving through a twilight) eases from the colours on screen to the new ones over
+ *     SKY_FADE_MS instead of snapping. Sky and space fade TOGETHER, on one clock: space
+ *     follows the weather too, and a space that snapped while the sky faded would show a
+ *     colour change on a night climb for the length of the fade. `snapSky` follows the palette at once instead: during a world pan, and while
  *     the launch screen fully covers td (so the circle opens onto the true time of day and
  *     whatever weather is known by then). Only the backdrop (and
  *     the footer's cast shadow, which is derived from it) fades: the iso scene's own
@@ -61,7 +70,7 @@ import { heightAbovePlatform, towerSceneOf } from "./towerScroll";
  * same z-index, but earlier in the DOM, so the scroller (and the svg in it) paints over
  * it, and whatever covers the scroller covers it too.
  *
- * Depends on: iso/palette.ts (`mixHex`); StarField.tsx; AuroraLayer.tsx; ShootingStars.tsx; WeatherLayer.tsx; towerWorlds.ts (the palettes, via the page).
+ * Depends on: iso/palette.ts (`mixHex`); timeOfDay.ts (`phaseSky`, via the page — `palette.space`); StarField.tsx; AuroraLayer.tsx; ShootingStars.tsx; WeatherLayer.tsx; towerWorlds.ts (the palettes, via the page).
  * Depended on by: DeckTowerPage.tsx. Docs: docs/DECK_TOWER.md § "Sky → space", docs/LAUNCH_SCREEN.md § "The sky fade".
  */
 
@@ -74,6 +83,14 @@ export interface SpaceBand {
     yFrom: number;
     /** viewBox y where it is complete (the higher, smaller y). */
     yTo: number;
+    /**
+     * viewBox y of the settled tower's top on its axis: the HIGHEST altitude the sky ever
+     * reads. The view's middle is clamped to it, so (a) scrolling or rubber-banding past
+     * the tower's top (the native overscroll stretch, the TOP_HEADROOM above it) never
+     * darkens the sky further, and (b) a tower whose top stays below `yFrom` never sees
+     * space at all — one that stops inside the band gets only that far into it.
+     */
+    ceilingY: number;
 }
 
 interface SpaceBackdropProps {
@@ -109,6 +126,12 @@ interface SpaceBackdropProps {
     scrollerBottomInset?: number;
     /** Follow `palette.sky` at once, with no fade: a world pan is blending the palette, or the launch screen hides td (see the header). */
     snapSky?: boolean;
+}
+
+/** The two colours the sky fade eases: the sky at ground level and the space above it. */
+interface SkyPair {
+    sky: string;
+    space: string;
 }
 
 /**
@@ -149,13 +172,13 @@ const SpaceBackdrop: React.FC<SpaceBackdropProps> = ({ scrollerRef, band, palett
     const applyRef = useRef<(() => void) | null>(null);
 
     // ── The sky fade (see the header) ────────────────────────────────────────────
-    // `skyShown`: the sky colour on screen before the climb's mix into space, so a new
-    // fade starts from wherever the last one had got to. `skyFade`: the fade in progress.
-    const skyShown = useRef(palette.sky);
-    const skyFade = useRef<{ from: string; t0: number } | null>(null);
-    /** The sky right now (before the space mix): mid-fade, or the palette's own. */
-    const skyBase = (now: number): string => {
-        const target = paletteRef.current.sky;
+    // `skyShown`: the sky and space colours on screen before the climb's mix between them,
+    // so a new fade starts from wherever the last one had got to. `skyFade`: the fade in progress.
+    const skyShown = useRef<SkyPair>({ sky: palette.sky, space: palette.space });
+    const skyFade = useRef<{ from: SkyPair; t0: number } | null>(null);
+    /** The sky and space right now (before the climb's mix): mid-fade, or the palette's own. */
+    const skyBase = (now: number): SkyPair => {
+        const target = { sky: paletteRef.current.sky, space: paletteRef.current.space };
         const fade = skyFade.current;
         if (!fade) return target;
         const u = (now - fade.t0) / SKY_FADE_MS;
@@ -163,7 +186,8 @@ const SpaceBackdrop: React.FC<SpaceBackdropProps> = ({ scrollerRef, band, palett
             skyFade.current = null;
             return target;
         }
-        return mixHex(fade.from, target, smoothstep(0, 1, u));
+        const k = smoothstep(0, 1, u);
+        return { sky: mixHex(fade.from.sky, target.sky, k), space: mixHex(fade.from.space, target.space, k) };
     };
     const skyBaseRef = useRef(skyBase);
     skyBaseRef.current = skyBase;
@@ -197,11 +221,13 @@ const SpaceBackdrop: React.FC<SpaceBackdropProps> = ({ scrollerRef, band, palett
             // Rendered px per viewBox unit (the svg is full-width; its height follows).
             const scale = svgRect.width / band.viewBoxWidth;
             const viewHeight = scrollerRect.height - scrollerBottomInset;
-            const midY = altitudeRef.current ?? band.viewBoxMinY + (scrollerRect.top + viewHeight / 2 - svgRect.top) / scale;
+            const viewMidY = altitudeRef.current ?? band.viewBoxMinY + (scrollerRect.top + viewHeight / 2 - svgRect.top) / scale;
+            // Locked to the tower's height (`ceilingY`): a smaller y is higher, so max() caps the climb.
+            const midY = Math.max(viewMidY, band.ceilingY);
             const t = (band.yFrom - midY) / (band.yFrom - band.yTo);
             const base = skyBaseRef.current(performance.now());
             skyShown.current = base;
-            const skyNow = mixHex(base, paletteRef.current.space, smoothstep(0, 1, t));
+            const skyNow = mixHex(base.sky, base.space, smoothstep(0, 1, t));
             if (skyNow !== lastSky) {
                 lastSky = skyNow;
                 backdrop.style.backgroundColor = skyNow;
@@ -275,16 +301,17 @@ const SpaceBackdrop: React.FC<SpaceBackdropProps> = ({ scrollerRef, band, palett
         };
     }, [scrollerRef, band, scrollerBottomInset]);
 
-    // A new sky colour: under `snapSky` (a pan, the launch cover) it is taken at once;
-    // anything else fades to it from the colour on screen. Runs before the repaint effect
+    // A new sky or space colour: under `snapSky` (a pan, the launch cover) it is taken at once;
+    // anything else fades to it from the colours on screen. Runs before the repaint effect
     // below, so that repaint already reads the new fade.
     useLayoutEffect(() => {
+        const shown = skyShown.current;
         if (snapSky) skyFade.current = null;
-        else if (skyShown.current !== palette.sky) skyFade.current = { from: skyShown.current, t0: performance.now() };
+        else if (shown.sky !== palette.sky || shown.space !== palette.space) skyFade.current = { from: shown, t0: performance.now() };
         // `snapSky` is read, not a trigger: a pan ending (or the cover opening) must not start
         // a fade by itself.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [palette.sky]);
+    }, [palette.sky, palette.space]);
 
     // A new palette (a world pan's colour blend), or a study starting / ending (`altitudeY`), repaints straight away.
     useLayoutEffect(() => {
@@ -305,7 +332,7 @@ const SpaceBackdrop: React.FC<SpaceBackdropProps> = ({ scrollerRef, band, palett
         };
         raf = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(raf);
-    }, [palette.sky]);
+    }, [palette.sky, palette.space]);
 
     return (
         <Box

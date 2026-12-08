@@ -960,7 +960,7 @@ is [FLP_GAME_BREAKS.md](./FLP_GAME_BREAKS.md); what is specific to this game:
 | Marks | Reading marks. A correct, recorded mark on an owned card fires `onCardCleared`, skipping lent cards and `outsideFocus` cards. |
 | Chrome | No header and no panel. Leave + the title come from `GameFrame`, inside the rotated stage. No HUD; the board starts below Leave's row (see § Screen layout). |
 | Leave | During a live round: the run ends as **Run ended**, with no time, tiers, win or personal best. In the 20th answer's feedback window the run just ends finished. After the run: dismisses the lent-card offer. Before a deal: closes the break. |
-| Results | `onRunEnded`. A finished run: the "Finished!" heading and the run-tier panels (`FlpBreakResults.tiers`) — time + personal best in the speed panel, `n/20 · %` in the accuracy panel. An unfinished one: "Out of cards" / "Run ended", `n of 20 rounds` and `n/answered correct · no time recorded`. A lent-card sort offer holds the report until it is answered. |
+| Results | `onRunEnded`. A finished run: the "Done!" heading (`FINISHED_RUN_TITLE`, with the results card's confetti) and the run-tier panels (`FlpBreakResults.tiers`) — time + personal best in the speed panel, `n/20 · %` in the accuracy panel. An unfinished one: "Out of cards" / "Run ended", `n of 20 rounds` and `n/answered correct · no time recorded`. A lent-card sort offer holds the report until it is answered. |
 | Sideways cards | `sideways: true` on the adapter turns the break's card (buttons included) and its results card 90° the game's way (`SidewaysCardFace`, FLP_GAME_BREAKS.md § 5). |
 
 ---

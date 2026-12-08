@@ -15,6 +15,7 @@ import { fetchFriends, type FriendSummary } from "../../api/friends";
 import { createSentenceTilesGame, fetchSentenceTilesGames, sentenceTilesErrorMessage } from "../../api/sentenceTiles";
 import type { SentenceTilesGameSummary } from "../../../server/contracts/sentenceTiles";
 import { TILES_HUE, mutedTextSx, pillButtonSx, playerName, sectionLabelSx } from "./sentenceTilesStyles";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 /**
  * SentenceTilesPage — `/sentence-tiles`, your games (docs/SENTENCE_TILES_GAME.md § "Pages").
@@ -25,7 +26,8 @@ import { TILES_HUE, mutedTextSx, pillButtonSx, playerName, sectionLabelSx } from
  * Three groups: games waiting on you (including challenges to answer), games waiting on your
  * friend, and finished games. **New game** opens the friend picker inline; picking a friend
  * creates a draft and opens it, because the challenger plays the opening move to send the
- * challenge (the friend never sees a draft).
+ * challenge (the friend never sees a draft). Leaving that draft without an opening scraps it
+ * (useDiscardDraftOnLeave), so no draft ever appears in this list.
  *
  * No polling here — the list refreshes when the page opens. The game page is the one that polls.
  * Load effect keys on `user?.id`, never `token` (CLAUDE.md ⛔ rule).
@@ -174,7 +176,7 @@ function GameGroup({ label, games, onOpen, userId }: {
             <Box sx={{ display: "flex", flexDirection: "column", gap: "8px", padding: "0 16px" }}>
                 {games.map((g) => (
                     <Box key={g.id} component="button" type="button" className="sentence-tiles-game-row" onClick={() => onOpen(g.id)} sx={rowSx}>
-                        <Box sx={{ width: 10, height: 10, borderRadius: "50%", flexShrink: 0, backgroundColor: g.isYourTurn ? TILES_HUE.mark : COLORS.card }} />
+                        <Box sx={{ width: 10, height: 10, borderRadius: "50%", ...ROUND_CORNERS, flexShrink: 0, backgroundColor: g.isYourTurn ? TILES_HUE.mark : COLORS.card }} />
                         <Box sx={{ flex: 1, textAlign: "left", minWidth: 0 }}>
                             <Typography sx={rowTitleSx}>{playerName(g.opponent)}</Typography>
                             <Typography sx={rowMetaSx}>{statusLine(g, userId)}</Typography>
@@ -192,6 +194,8 @@ function GameGroup({ label, games, onOpen, userId }: {
 /** The one-line state of a game, from the viewer's side. */
 function statusLine(g: SentenceTilesGameSummary, userId: string | undefined): string {
     switch (g.status) {
+        // The list never returns a draft (it is scrapped on leave — useDiscardDraftOnLeave);
+        // the case stays for the exhaustive switch.
         case "draft": return "Play your opening to send the challenge";
         case "pending": return g.youAreChallenger ? "Waiting for them to accept" : "Challenged you — play to accept";
         case "active": return g.isYourTurn ? "Your turn" : "Their turn";

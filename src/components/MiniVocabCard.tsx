@@ -3,6 +3,7 @@ import { Box, IconButton, useTheme, type SxProps, type Theme } from "@mui/materi
 import MiniCard from "./MiniCard";
 import CardIconLayer from "../cardIcons/CardIconLayer";
 import { isAdvancedLayout } from "../cardIcons/cardIconLayout";
+import { resolveCardLook } from "../cardIcons/cardLook";
 import { resolveDisplayDefinition, resolveDisplayPronunciation } from "../utils/definitionUtils";
 import { resolveTextColor } from "../utils/cardTextColor";
 import { resolveCardColor } from "../utils/cardColor";
@@ -11,7 +12,7 @@ import RepeatIcon from "@mui/icons-material/Repeat";
 import type { VocabEntry } from "../types";
 import { masteryBar, type MasteryWorldId } from "../utils/masteryCompute";
 import { SHADOW } from "../theme/shadows";
-import { MINI_CARD_RING } from "./miniCardFace";
+import { MINI_CARD_RING, type MiniCardSize } from "./miniCardFace";
 
 interface MiniVocabCardProps {
     entry: VocabEntry;
@@ -59,8 +60,9 @@ interface MiniVocabCardProps {
     animationDelayMs?: number;
     /**
      * A CARD STOCK to print this card on instead of the theme's flat face — today only the
-     * Deck Tower's (td's cards page, docs/DECK_TOWER.md § "The cards page"), whose look
-     * lives in `features/discover/sortCardStock` and so cannot be imported here.
+     * Deck Tower's (components/miniCardStock.ts → `TOWER_CARD_STOCKS`: td's cards page,
+     * docs/DECK_TOWER.md § "The cards page", and the Community page's design grid). Passed
+     * in rather than imported so a card without a stock carries none of its styling.
      *   - `rim` replaces the face fill (the stock's cream rim);
      *   - `sx` is appended last (the stock's panel `::before`, wall and cast shadow), and
      *     MUST carry its own `&:hover` shadow — the face's hover elevation is dropped;
@@ -69,9 +71,12 @@ interface MiniVocabCardProps {
      * Must be referentially stable: every card in a long grid receives it.
      */
     stock?: { rim: string; sx: SxProps<Theme> };
+    /** The face size (MiniCard `size`): `large` on td's cards page in its 2-per-row
+     *  setting; `regular` everywhere else. A `stock` must be built for the same size. */
+    size?: MiniCardSize;
 }
 
-const MiniVocabCardComponent: React.FC<MiniVocabCardProps> = ({ entry, onClick, onDelete, onCycle, animationDelayMs, showMasteryStrip = true, lens = "core", stock }) => {
+const MiniVocabCardComponent: React.FC<MiniVocabCardProps> = ({ entry, onClick, onDelete, onCycle, animationDelayMs, showMasteryStrip = true, lens = "core", stock, size = "regular" }) => {
     const fc = useTheme().palette.flashcard;
     // The lens bar, or null when the strip is suppressed. Computed here from
     // `typedMarkHistory` rather than read off `entry.category`, because that column is the
@@ -84,14 +89,18 @@ const MiniVocabCardComponent: React.FC<MiniVocabCardProps> = ({ entry, onClick, 
     // shared isAdvancedLayout() gate (cardIconLayout.ts) rather than a hand-rolled length
     // check so single-icon advanced designs aren't dropped. CardIconLayer is fully
     // percentage-based, so it scales to the 92×132 card. See docs/CARD_ICON_LAYOUT.md.
-    const hasAdvancedLayout = isAdvancedLayout(entry.iconLayout);
+    // The look to PAINT: a card in USE mode shows its linked design's live look (migration 210,
+    // src/cardIcons/cardLook.ts). Only the four look fields are read off `look`; the callbacks
+    // below keep handing back the raw `entry`, whose own columns the icon editor seeds from.
+    const look = resolveCardLook(entry);
+    const hasAdvancedLayout = isAdvancedLayout(look.iconLayout);
     // Per-card background fill (migration 94): tint the thumbnail to match the flashcard's BACK
     // face (which this mini mirrors). Applied ONLY when the card is using an advanced layout —
     // same gate the flashcard face uses, INCLUDING a custom text placement (so pass textLayout
     // too), which is why this is a separate check from the icon-only `hasAdvancedLayout` above.
     // Falls back to the THEME's card face (matches `CardFace`'s `faceBg`).
-    const isUsingAdvancedLayout = isAdvancedLayout(entry.iconLayout, entry.textLayout);
-    const ownColor = isUsingAdvancedLayout ? resolveCardColor(entry.cardColor) : undefined;
+    const isUsingAdvancedLayout = isAdvancedLayout(look.iconLayout, look.textLayout);
+    const ownColor = isUsingAdvancedLayout ? resolveCardColor(look.cardColor) : undefined;
     // On a stock, the face IS the rim and the card's own colour moves onto the panel.
     const faceBg = stock ? stock.rim : ownColor ?? fc.flashCard;
     return (
@@ -106,14 +115,15 @@ const MiniVocabCardComponent: React.FC<MiniVocabCardProps> = ({ entry, onClick, 
             // sense (vet.selectedSense) rather than det's definitions[0].
             definition={resolveDisplayDefinition(entry)}
             iconId={entry.iconId}
-            iconLayer={hasAdvancedLayout ? <CardIconLayer layout={entry.iconLayout!} /> : undefined}
+            iconLayer={hasAdvancedLayout ? <CardIconLayer layout={look.iconLayout!} /> : undefined}
             background={faceBg}
             // Per-card Contrast text-color overrides (migration 89), same as the card face.
-            characterColor={resolveTextColor(entry.textColors?.foreign)}
-            definitionColor={resolveTextColor(entry.textColors?.english)}
+            characterColor={resolveTextColor(look.textColors?.foreign)}
+            definitionColor={resolveTextColor(look.textColors?.english)}
             hoverLift={!!onClick}
             animationDelayMs={animationDelayMs}
             masteryBar={bar}
+            size={size}
             style={stock && ownColor ? ({ "--mini-card-panel": ownColor } as React.CSSProperties) : undefined}
             sx={[
                 {

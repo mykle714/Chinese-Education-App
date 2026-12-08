@@ -16,6 +16,42 @@ This service (internally referred to as cow) is a web application to help non-ma
 The app is moving from the bento look to the Deck Tower's tower style. Before styling a
 surface, read [TOWER_STYLE_SHIFT.md](./TOWER_STYLE_SHIFT.md) to see which style it belongs to.
 
+## G2 corners (every rounded corner in the app)
+
+Every rounded corner is a **G2 (curvature-continuous) corner**: a quarter superellipse
+`|x|ⁿ + |y|ⁿ = 1` (n = 2^K, K = `CORNER_SUPERELLIPSE_K` = 1.5, so n ≈ 2.83) instead of a
+quarter circle. K was first CSS's `squircle` (2) and softened to 1.5 the same day because
+the squircle read too sharp (owner, 2026-12-07); lower K = rounder at the same radius. A circular corner meets its straight edge with a curvature jump (G1), which
+reads as a faint pinch; the superellipse's curvature falls to 0 at both ends, so the corner
+grows out of the edge. It fits the same r × r box as the circle (no layout moves) but is
+fuller, so the same radius reads a little tighter. Pills are included (their ends become
+G2); only **true circles/ellipses** stay round, because they have no straight edge.
+
+One module owns the curve: `src/theme/corners.ts`. Three renderers draw the same curve:
+
+| Renderer | How | Engines |
+|---|---|---|
+| HTML boxes (`border-radius`) | `src/index.css`'s global `corner-shape: superellipse(var(--corner-superellipse-k))` rule, behind `@supports`; `--corner-superellipse-k` mirrors `CORNER_SUPERELLIPSE_K` | **Chromium only** (Android app, desktop Chrome/Edge). WebKit (iOS app, Safari) and Firefox keep circular corners until they ship `corner-shape` |
+| SVG shapes | `g2RoundedRectPath` / `g2CornerPoints` paths instead of `<rect rx>` / `A` arcs: `MiniCardSvg`, the sort-bin speech bubble + number box (`SortBins`, `SortBinPrint`), `HoldProgressRing`, the mastery bar outline (`TowerMasteryPanel` → `BarOutline`), the pawn's scarf (`PawnIdleProps`), the key balloon (`balloonLayout.ts`) | every engine |
+| The iso world | `iso/geometry.ts` → `roundedRectWorld` (every platform, card, shadow, decal) | every engine |
+
+Rules:
+- **Write `border-radius` as usual**; the global rule makes it G2. Nothing to opt in to.
+- **A true circle opts out**: spread `ROUND_CORNERS` (`{ cornerShape: "round" }`) into its
+  `style`/`sx` — avatars, dots, round icon buttons, the voice orb, `50%` anything, and a
+  `999px` radius on a square box. MUI's circular parts (`.MuiIconButton-root`, the touch
+  ripple, `.MuiCircularProgress-root`) are opted out in `index.css`. The SVG and iso
+  renderers keep a shape round automatically when its radius leaves no straight edge
+  (`cornerExponentFor`).
+- **SVG that traces or stands in for an HTML box** uses `HTML_CORNER_EXPONENT` (G2 where
+  `corner-shape` is supported, circular where not), so an iPhone never shows a G2 outline
+  round a round box. Pure SVG art (the iso world, the bin bubble and number box, the
+  balloon's head) always uses the G2 corner.
+- A dash pattern fitted to a rounded outline measures it with `g2RoundedRectPerimeter`
+  (a superellipse corner is longer than πr/2).
+- **Known gaps** (docs/DEFERRED_WORK.md): HTML corners on WebKit/Firefox, and the
+  `clip-path: inset(… round r)` sites, whose round clip still cuts a circular corner.
+
 ## Buttons & raised objects
 
 ### The rounded edge (the standard for anything rectangular and raised)
@@ -32,9 +68,9 @@ object's wall:
 
 | Wall | Helpers | Rim light on | Users |
 |---|---|---|---|
-| Diagonal, outset (the tower style's (1, 1) extrusion) | `roundedEdgeFillet`, `roundedEdgeRimLight` | top + left edges | td filter keys (`TowerFilterKeys` → `keyShadow`), card-stock mini cards (`sortCardStock.ts`), the footer slab (`MobileFooter` → `slabLipShadow`), the Account band spines (`Spine` → `spineShadow`) |
+| Diagonal, outset (the tower style's (1, 1) extrusion) | `roundedEdgeFillet`, `roundedEdgeRimLight` | top + left edges | filter keys (`FilterKeycaps` → `keyShadow`; td's cards page), the home Dictionary key (`HomeButtons`), card-stock mini cards (`components/miniCardStock.ts`), the footer slab (`MobileFooter` → `slabLipShadow`), the Account band spines (`Spine` → `spineShadow`), Sentence Tiles tiles (`sentenceTilesStyles.ts` → `tileStockShadow`; `roundedEdgeRimLight(face, 1)` puts the rim light inside a 1px inset outline ring) |
 | Diagonal, inset (a key set into a slab) | `roundedEdgeInsetFillet`, `roundedEdgeRimLight` | top + left edges | none since 2026-11-10 (the footer's active tab, its one user, became a flat sliding selector) |
-| Straight lip (`0 Npx 0 wall`, the wall head-on) | `roundedEdgeFilletDown`, `roundedEdgeRimLightTop` | top edge | flp plate buttons + game-break plates (`towerPlate.ts`), the game-break token (`GameBreakCard`), eip Add key + headword tile, acp keycaps, Dictionary keycaps, every beginner-keyboard key (`keycapStyle.ts` → `keycapShadow`), Match Speed cards |
+| Straight lip (`0 Npx 0 wall`, the wall head-on) | `roundedEdgeFilletDown`, `roundedEdgeRimLightTop` | top edge | flp plate buttons + game-break plates (`towerPlate.ts`), the game-break token (`GameBreakCard`), eip Add key + headword tile, acp keycaps, Dictionary keycaps, every beginner-keyboard key (`keycapStyle.ts` → `keycapShadow`) and its SVG key-press balloon (`KeyPreview.tsx`, `rimLightColor` / `filletColor`, docs/BEGINNER_KEYBOARD.md § 6z-17), Match Speed cards |
 | Iso solid (SVG) | `IsoSolid` `roundedEdge={palette.edgeLight}` | the top's back edge | IsoCard, IsoPaperStack, raised IsoFloorLabel, IsoLever base, acp bins' top layers — [ISO_ART_FRAMEWORK.md](./ISO_ART_FRAMEWORK.md) § "The rounded edge" |
 
 Rules:
@@ -46,12 +82,40 @@ Rules:
   drop the fillet and keep just the rim light. The ring sits between the face and the
   fillet, so the fillet's face→wall blend shows as a pale seam directly under the outline
   on a 2×/3× screen. Users: the eip Add key (`EipAddKey.tsx`) and the Reader's More Info key
-  (`ReaderMoreInfoKey.tsx`), 2026-11-17.
-- **Exceptions:** an object whose edge is already a bevel (`IsoPlatform`, `IsoSortPlatform`'s
-  light rim) and a solid whose top is hidden under another (a card stack's body, a bin's
+  (`ReaderMoreInfoKey.tsx`), 2026-11-17 (since 2026-11-27 a half keycap, which draws no rounded edge at all).
+- **Exceptions:** the half keycap (§ "The half keycap" — its rim light read as a side on a
+  2px lip, owner 2026-11-27); td's menu row keys (`TowerMenuRow` — flat 2D keys with no side,
+  standing on a hard ink base shadow, owner 2026-12-07); an object whose edge is already a bevel (`IsoPlatform`'s light rim) and a solid whose top is hidden under another (a card stack's body, a bin's
   under-layers). Clouds are not rectangular.
 - Colours come from the caller's face + wall pair, so nothing leaves the colour framework;
   the HTML forms use CSS `color-mix`, so CSS variables (the Tier 2 night slate) work.
+
+### The half keycap (a 2px-lip raised key for dense control rows)
+
+Code: `src/theme/halfKeycap.ts` → `halfKeycapSx`, `HALF_KEYCAP_LIP_PX`, `HALF_KEYCAP_RADIUS_PX`;
+the Reader's wrapper `src/reading/readerStyles.ts` → `readerKeySx`.
+
+The app's raised keys stand on 3–5px lips (beginner keyboard 3, Dictionary 4, eip Add 5). The
+**half keycap** is the shallow member of that family, for rows of small controls where a full
+lip would be heavy: introduced 2026-11-27 for the Reader, where it is now every button.
+
+| Part | Value |
+|---|---|
+| Lip | **2px** solid, the caller's lip colour (`HALF_KEYCAP_LIP_PX`) |
+| Shape | rounded rectangle, **10px** corner (`HALF_KEYCAP_RADIUS_PX`); a caller may pass `radiusPx` to match a neighbour (the Reader's rdb keys keep the Add key's 12 / 11px) |
+| Edge | 1px outline as an inset ring only — **no rim light, no fillet** (an exception to the rounded edge: on a 2px lip the rim light's pale top line read as a side of the key, owner 2026-11-27) |
+| Press | `keycapPressSx` — snaps down 2px onto the lip, no easing |
+| Latched (ON) | **two states only**: OFF raised, ON fully down — flush, ring only, no lip (`halfKeycapSx` `latched`; owner 2026-11-27). Used for on/off keys instead of a fade. ⚠️ An MUI `Button` key needs the guard in `halfKeycapSx`: the theme's `disableElevation` sets `box-shadow: none` on `:hover` / focus-visible / disabled, which wiped the ring and lip — and touch keeps `:hover` on the last-tapped key, so a tapped key looked edgeless until the next tap elsewhere |
+| Colours | the caller's face / lip / outline. Neutral: a surface on its edge (Tier 2 `surface` / `surfaceEdge`). Hued: the RAMP **mid** face on the **mark** lip (the beginner keyboard's `hueKeySx` pairing) with ink text |
+
+The lip paints outside the key's box: an `overflow` or `clip-path` container needs 2px of room
+below (the Reader's search bar extends its clip by `-HALF_KEYCAP_LIP_PX` for this).
+
+Users: every Reader control (docs/USER_DOCUMENT_FEATURE_SUMMARY.md § Look → Keys), so also the
+cyoa story toolbar that shares them; `EipAddKey thickness="half"` (the Reader's rdb only); the
+`/reader` home's Documents / Journal keys (14px corner) and its document keys — whole grid cards
+and list rows as hued half keycaps (`features/reader/readerDocumentKey.ts`, 16px corner). A
+half keycap can be card-sized: the lip stays 2px whatever the face's size.
 
 ## Constructs
 You can understand the different constructs of this project by inspecting the tables in the Database Schema section below.

@@ -104,9 +104,8 @@ export function useBuildProgress(ready: boolean, count: number, animate = true):
 }
 
 /**
- * How long a corner fixture (the writing world's notebook paper stack, main's sort-platform
- * slab) takes to grow in when a deck swap lands on Learning (docs/DECK_TOWER.md § "The
- * notebook stack" / § "The sort platform"). The fixtures used to ride the tower's build-up;
+ * How long a corner fixture (the writing world's notebook paper stack) takes to grow in
+ * when a deck swap lands on Learning (docs/DECK_TOWER.md § "The notebook stack"). The fixtures used to ride the tower's build-up;
  * since 2026-11-09 the swap's new tower sky-drops in instead, so they grow on their own clock.
  */
 export const FIXTURE_GROW_MS = 900;
@@ -121,8 +120,8 @@ export const FIXTURE_GROW_MS = 900;
  * a world arrival, counts landing) snaps to 1, so only a deck swap plays the grow. Snaps
  * under prefers-reduced-motion too.
  *
- * Used by: DeckTowerPage (`fixtureProgress` → DeckTowerPlatform `notebook.progress`,
- * `sortBin.progress`, and through them the fixtures' intro labels).
+ * Used by: DeckTowerPage (`fixtureProgress` → DeckTowerPlatform `notebook.progress`, and
+ * through it the notebook's intro label).
  */
 export function useFixtureGrow(ready: boolean, animate: boolean): number {
     const [progress, setProgress] = useState(0);

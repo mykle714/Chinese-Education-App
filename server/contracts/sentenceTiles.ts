@@ -15,6 +15,8 @@
  * src/features/sentenceTiles/*.
  */
 
+import type { LongDefinitionPart } from './wire.js';
+
 // ── Rules ────────────────────────────────────────────────────────────────────
 
 /** The board is BOARD_SIZE × BOARD_SIZE cells; one tile per cell, whatever its character count. */
@@ -27,15 +29,86 @@ export const SENTENCE_TILES_CENTRE = 6;
  * keep 11 (slots are refilled in place, never added).
  */
 export const SENTENCE_TILES_RACK_SIZE = 12;
-/** Tiles per bag. */
-export const SENTENCE_TILES_BAG_SIZE = 100;
+/**
+ * The longest word (in characters) a bag may deal (owner, 2026-12-02). Tiles show the word in a
+ * single cpcd ROW with its pinyin inside the tile, and a 3–4-character row does not fit a square.
+ * The generated tile set (tileSet.zh.ts) still lists the longer words; bag.ts → POOLS skips them.
+ * Racks dealt before the cap keep any longer words they hold (TileFace falls back to the block
+ * layout for those).
+ */
+export const SENTENCE_TILES_MAX_WORD_CHARS = 2;
+/**
+ * The four BOTTOMLESS bags a tile is drawn from, by its word's part of speech (owner,
+ * 2026-12-02). A bag never runs out and repeats are allowed; within a bag a word's odds follow
+ * its playability (server/services/sentenceTiles/bag.ts → drawWord).
+ *   noun (nouns + pronouns) · verb · describer (adjectives + adverbs) · misc (interjections,
+ *   prepositions, conjunctions, everything else). The free grammar words are in no bag.
+ * (`misc` was `function` and held the pronouns until the owner moved them to `noun` the same day.)
+ */
+export type SentenceTilesBagId = 'noun' | 'verb' | 'describer' | 'misc';
+
+/**
+ * How a rack is split across the bags, in rack-slot order (3 × 4 = RACK_SIZE; 3 each since
+ * 2026-12-02, briefly 4 / 2 / 4 / 2 before that). Each slot
+ * keeps its bag for the whole game: a played or swapped tile is replaced from the bag it came from.
+ * The ORDER is the client's layout: the rack shows two rows of 6, so noun + describer fill the top
+ * row and verb + function the bottom, and every bag's coloured band sits inside one row
+ * (src/features/sentenceTiles/RackZones.tsx).
+ */
+export const SENTENCE_TILES_RACK_SPLIT: readonly { bag: SentenceTilesBagId; count: number }[] = [
+  { bag: 'noun', count: 3 },
+  { bag: 'describer', count: 3 },
+  { bag: 'verb', count: 3 },
+  { bag: 'misc', count: 3 },
+];
+
+/**
+ * Turns each player gets. The game ends after the last one (2 × this completed moves: plays,
+ * swaps and passes; rejected lines don't count) and the higher score wins. Replaced the
+ * finite-bag endings on 2026-12-02: with bottomless bags nobody can "go out".
+ */
+export const SENTENCE_TILES_TURNS_PER_PLAYER = 10;
 /** The first line on an empty board must hold at least this many tiles. */
 export const SENTENCE_TILES_MIN_OPENING_TILES = 2;
 /** A line of at least this many tiles earns LONG_LINE_BONUS (fires on ~15% of rack-11 turns). */
 export const SENTENCE_TILES_LONG_LINE_TILES = 6;
 export const SENTENCE_TILES_LONG_LINE_BONUS = 10;
-/** Consecutive scoreless turns (passes / exchanges, both players) that end the game. */
-export const SENTENCE_TILES_SCORELESS_END = 4;
+
+// ── Free grammar tiles (docs/SENTENCE_TILES_GAME.md § "Free grammar tiles") ──────
+
+/** One free grammar word: spawned from the Grammar menu, never drawn from the bag. */
+export interface SentenceTilesFreeWord {
+  word: string;
+  /** The PARTICLE reading. Authored here, not read from det: det's default sense for 得 / 过 / 地 is the content-word one (dé "to get", guò "to cross", dì "ground"). */
+  pinyin: string;
+  /** One- or two-word caption under the tile in the Grammar menu. */
+  label: string;
+  /** The info strip's definition when the tile is tapped. */
+  definition: string;
+}
+
+/**
+ * Grammar particles any player may place, as many as they like, on any turn (owner, 2026-12-02).
+ * They score 0 wherever they sit, are in no bag, and a play must still use at least one
+ * rack tile (so 吗 alone can't re-score a long line already on the board). The server checks
+ * every free placement against this list, so it is still true that no client text reaches the
+ * judge. Order = the Grammar menu's order.
+ */
+export const SENTENCE_TILES_FREE_WORDS: readonly SentenceTilesFreeWord[] = [
+  { word: '了', pinyin: 'le', label: 'done', definition: 'completed action / change of state' },
+  { word: '的', pinyin: 'de', label: "'s", definition: "possessive / modifier particle ('s, of)" },
+  { word: '吗', pinyin: 'ma', label: 'yes/no?', definition: 'yes/no question particle' },
+  { word: '吧', pinyin: 'ba', label: '…OK?', definition: 'suggestion / assumption particle (…, OK? / …, right?)' },
+  { word: '呢', pinyin: 'ne', label: 'and…?', definition: '"and what about…?" / ongoing-situation particle' },
+  { word: '得', pinyin: 'de', label: 'degree', definition: 'links a verb to how well / how much (跑得快 "runs fast")' },
+  { word: '地', pinyin: 'de', label: '-ly', definition: 'adverbial particle, before a verb (慢慢地走 "walk slowly")' },
+  { word: '着', pinyin: 'zhe', label: '-ing', definition: 'ongoing action or lasting state' },
+  { word: '过', pinyin: 'guo', label: 'have done', definition: 'past experience ("have ever done")' },
+  { word: '啊', pinyin: 'a', label: 'ah!', definition: 'exclamation / softening particle' },
+];
+
+/** The free words as a lookup set. */
+export const SENTENCE_TILES_FREE_WORD_SET: ReadonlySet<string> = new Set(SENTENCE_TILES_FREE_WORDS.map((f) => f.word));
 
 // ── AI spend limits (docs/SENTENCE_TILES_GAME.md § "Abuse protection") ──────────
 
@@ -57,17 +130,28 @@ export type SentenceTilesStatus = 'draft' | 'pending' | 'active' | 'finished' | 
 export type SentenceTilesDirection = 'across' | 'down';
 export type SentenceTilesMoveKind = 'play' | 'exchange' | 'pass' | 'resign' | 'rejected';
 
-/** A tile in the caller's own rack. `id` is the tile's number within this game's bag (0–99). */
+/**
+ * A tile in the caller's own rack. `id` is a random integer, unique among the game's live tiles
+ * (games dealt before 2026-12-02 still hold their old 0–99 ids), so it says nothing about the word.
+ */
 export interface SentenceTilesRackTile {
   id: number;
   word: string;
+  /**
+   * The bag this tile's slot draws from. Added to the caller's rack by the game view only (it is
+   * derived from the word, so it is never stored); the client colours the slot's band by it.
+   */
+  bag?: SentenceTilesBagId;
 }
 
-/** A tile on the board. `turn` is the turn number that placed it (lets the client tint the last play). */
+/**
+ * A tile on the board. `turn` is the turn number that placed it (lets the client tint the last play).
+ * `tileId` is null for a free grammar tile (SENTENCE_TILES_FREE_WORDS), which never came from a bag.
+ */
 export interface SentenceTilesBoardTile {
   row: number;
   col: number;
-  tileId: number;
+  tileId: number | null;
   word: string;
   turn: number;
 }
@@ -87,6 +171,8 @@ export interface SentenceTilesPlayerView {
 }
 
 export interface SentenceTilesMoveView {
+  /** The move's row id: GET …/:id/moves/:moveId/verdict reopens a play's / rejection's verdict popup. */
+  id: number;
   turnNumber: number;
   userId: string;
   kind: SentenceTilesMoveKind;
@@ -113,7 +199,8 @@ export interface SentenceTilesGameView {
   turnNumber: number;
   rack: SentenceTilesRackTile[];
   board: SentenceTilesBoardTile[];
-  bagCount: number;
+  /** The game's last turn number (2 × SENTENCE_TILES_TURNS_PER_PLAYER); it ends once that turn is played. */
+  turnLimit: number;
   /** Lines the caller has had rejected on the current turn (resets each turn). */
   rejectedThisTurn: number;
   /** Judge calls the caller has used today / the daily cap. */
@@ -148,8 +235,13 @@ export interface SentenceTilesCreateBody {
   opponentId: string;
 }
 
+/**
+ * One placed tile: EITHER a rack tile (`tileId`) OR a free grammar tile (`freeWord`, one of
+ * SENTENCE_TILES_FREE_WORDS). Exactly one of the two is set.
+ */
 export interface SentenceTilesPlacement {
-  tileId: number;
+  tileId?: number;
+  freeWord?: string;
   row: number;
   col: number;
 }
@@ -167,15 +259,45 @@ export interface SentenceTilesExchangeBody {
   tileIds: number[];
 }
 
+/**
+ * One judged line, as the verdict popup shows it (docs/SENTENCE_TILES_GAME.md § 9 → "The verdict
+ * popup"). Returned with a play, and by GET /api/sentenceTiles/games/:id/moves/:moveId/verdict
+ * when the moves log reopens it. Every Chinese text arrives pre-segmented for inline cpcd
+ * (`*Parts`, the long-definition shape); a `*Parts` is null when segmentation failed, and the
+ * client then shows the plain string.
+ */
+export interface SentenceTilesVerdictView {
+  /** The move this verdict belongs to. */
+  moveId: number;
+  /** Who laid the line. */
+  userId: string;
+  turnNumber: number;
+  legal: boolean;
+  /** Points the line scored (0 on a rejection). */
+  points: number;
+  lineWords: string[];
+  /** The line as ONE foreign part whose segments are its tiles (pinyin from the tile words). */
+  lineParts: LongDefinitionPart[];
+  /** The judge's sentence: a translation on an accept, what is wrong on a rejection. */
+  reason: string;
+  reasonParts: LongDefinitionPart[] | null;
+  /**
+   * How a native speaker would most naturally say it, with ANY words — the player's rack may not
+   * have held them, so the popup frames it as a note, not a correction. Null when the line is
+   * already natural, and on verdicts made before judge v4.
+   */
+  naturalPhrasing: string | null;
+  naturalParts: LongDefinitionPart[] | null;
+  /** One free-grammar-particle tip, or null. */
+  grammarTip: string | null;
+  grammarTipParts: LongDefinitionPart[] | null;
+}
+
 /** Every move endpoint answers with the new state, plus the verdict for a play. */
 export interface SentenceTilesMoveResponse {
   /** play only: whether the judge accepted the line. Non-play moves are always 'accepted'. */
   outcome: 'accepted' | 'rejected';
-  /** play: the line as judged. */
-  lineWords?: string[];
-  /** play: the judge's one-sentence reason (always on a rejection). */
-  reason?: string | null;
-  /** play: points scored (0 on a rejection). */
-  points?: number;
+  /** play: the verdict popup's contents (accepted or rejected). */
+  verdict?: SentenceTilesVerdictView;
   game: SentenceTilesGameView;
 }

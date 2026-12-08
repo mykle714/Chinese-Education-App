@@ -25,7 +25,7 @@ import { hueTones, plateButtonSx } from "./gameBreak/interimCardPlate";
  *   done — "Done for the day!": nothing more to deal (a focused world, which never lends,
  *          or a dictionary with nothing left to lend). Title only, celebrated with a
  *          confetti burst as it lands (ConfettiBurst). It stays put; the learner leaves
- *          with the back arrow.
+ *          with its Exit plate (`onExit` — the same exit as the header's back arrow).
  */
 export type ReadyOutKind = "pending" | "lend" | "done";
 
@@ -61,8 +61,9 @@ function prefersReducedMotion(): boolean {
  * while it is up). A swipe either way flies it off from where the finger let go; a tap
  * anywhere on it — "Got it!" included — throws it off (cardThrow.ts). `onGone` fires
  * when the flight ends.
- * `done` and `pending`: static. Taps on them do nothing; the learner leaves with the
- * header's back arrow.
+ * `done` and `pending`: static — the card itself never moves. `done` carries an Exit
+ * plate that calls `onExit` (the page's back-arrow exit); a `pending` card wearing the
+ * `done` look shows the same plate, live too, since leaving mid-deal is always safe.
  *
  * `backing`: the same card drawn UNDER the stack instead of over it, behind the loop's
  * last card, so the learner sees what comes after it (FlashcardsLearnPage →
@@ -83,7 +84,9 @@ const ReadyOutCardLayer: React.FC<{
     backing?: boolean;
     /** A `pending` card's face; absent = blank, with the slow-deal spinner. */
     look?: Exclude<ReadyOutKind, "pending">;
-}> = ({ kind, onGone, backing = false, look }) => {
+    /** The `done` face's Exit plate: leave the session (the page's back-arrow exit). */
+    onExit?: () => void;
+}> = ({ kind, onGone, backing = false, look, onExit }) => {
     // Only a real (top) `lend` card can be sent off.
     const sendable = kind === "lend" && !backing;
     const layerRef = useRef<HTMLDivElement | null>(null);
@@ -197,6 +200,23 @@ const ReadyOutCardLayer: React.FC<{
                                 sx={{ ...plateButtonSx(hueTones(RAMP[LEARNING_HUE].mid)), width: "100%" }}
                             >
                                 Got it!
+                            </ButtonBase>
+                        )}
+                        {face === "done" && (
+                            // The same plate as "Got it!", so the two interim cards read as
+                            // one family. Drawn on the backing preview too (inert there, the
+                            // layer takes no touches) so the hand-over to the top card
+                            // doesn't pop a button in.
+                            <ButtonBase
+                                className="flp-ready-out-card__exit"
+                                onClick={(event) => {
+                                    if (backing) return;
+                                    event.stopPropagation();
+                                    onExit?.();
+                                }}
+                                sx={{ ...plateButtonSx(hueTones(RAMP[LEARNING_HUE].mid)), width: "100%" }}
+                            >
+                                Exit
                             </ButtonBase>
                         )}
                     </Box>

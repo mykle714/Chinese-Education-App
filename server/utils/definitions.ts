@@ -383,6 +383,30 @@ export function resolveDisplayDefinition(entry: {
 }
 
 /**
+ * Server twin of `resolveCommonality` in `src/utils/definitionUtils.ts` — the 1–5
+ * commonality score of the sense whose English `resolveDisplayDefinition` shows, so a
+ * payload's meter and its gloss always describe one sense (干 "shield" must not inherit
+ * 干 "to do"'s 5).
+ *
+ * Same gate as dd (`resolveSelectedCluster`, ≥2 displayable clusters, matched by the
+ * learner's `selectedSense` label, else the default sense). Falls back to the entry-level
+ * `frequencyScore` when there is no sense choice or the chosen cluster's scoring pass
+ * failed (null) — exactly the client twin's fallback.
+ *
+ * Used where the clusters do not travel to the client: the eip "Used In" list rows
+ * (`VocabEntryDAL` → `toUsedInItem`). Docs: docs/DEFINITION_CLUSTERS.md § "Where the
+ * per-cluster `frequencyScore` surfaces".
+ */
+export function resolveDisplayFrequencyScore(entry: {
+  frequencyScore?: number | null;
+  definitionClusters?: SenseCluster[] | null;
+  selectedSense?: string | null;
+}): number | null {
+  const chosen = resolveSelectedCluster(entry);
+  return chosen?.frequencyScore ?? entry.frequencyScore ?? null;
+}
+
+/**
  * Server twin of `readingCluster` in `src/utils/definitionUtils.ts` — the cluster whose
  * `reading` supplies an entry's DISPLAY pinyin. Split out of `resolveDisplayPronunciation`
  * because pinyin and dd resolve through DIFFERENT gates; see the asymmetry note there.

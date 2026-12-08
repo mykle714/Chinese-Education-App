@@ -15,13 +15,13 @@ is not a `FooterTab` key (`src/components/MobileFooter.tsx` → `FooterTab`). On
 `?set=provisional` sort offers) keep working.
 
 ```
-Deck Tower (/) — main world's mini sort platform
-  (DeckTowerPage → sortBin, state.exitTo = SORT_EXIT)
+Deck Tower (/) — menu row's Sort Cards key (any world)
+  (DeckTowerPage → menuItems, state.exitTo = towerExit(world))
                                │
                                ▼
 /discover/sort/:language
   ← Add Cards (AddCardsPage): drag-to-sort.
-    Node page (keeps footer, Flashcards tab lit). Back → / (main world).
+    Node page (keeps footer, Flashcards tab lit). Back → / (the world it was opened from).
     Hold Skip 2 s → skipped-cards sheet (hidden).
 ```
 
@@ -37,10 +37,10 @@ Deck Tower (/) — main world's mini sort platform
   the horizontal slide. Its `ROUTE_META` row (`src/routes/routeMeta.ts`) sets
   `footerTab: "deck"` — acp is a Deck Tower drill-in.
   - **Back arrow:** in normal mode `onBack` (`AddCardsPage` → `leave`) follows the
-    launch's `state.exitTo`: the Deck Tower's mini sort platform opens acp with the
-    dash transition (the world pan's camera dash) and `exitTo` = the tower's main world
-    (`SORT_EXIT`), and Back dashes back onto the tower and returns there ([DECK_TOWER.md](./DECK_TOWER.md)
-    § The sort platform). Without `exitTo` (a deep link) Back goes to `/` with
+    launch's `state.exitTo`: the Deck Tower's menu row Sort Cards key opens acp with the
+    dash transition (the world pan's camera dash) and `exitTo` = the td world it was tapped on
+    (`towerExit(world)`), and Back dashes back onto the tower and returns there ([DECK_TOWER.md](./DECK_TOWER.md)
+    § "The menu row"). Without `exitTo` (a deep link) Back goes to `/` with
     `state.towerWorld: "core"`. With `exitTo`, the footer's Flashcards tab plays Back too
     (`backOnFooterTab = "deck"`). In **set mode** (`?set=provisional`, a sort offer) it
     calls `exitToOrigin` instead (`src/features/discover/AddCardsPage.tsx` →
@@ -112,7 +112,7 @@ route + default language. It returns only `sortPath`:
 
 | Member          | Value                          | Used by                              |
 | --------------- | ------------------------------ | ------------------------------------ |
-| `sortPath`      | `/discover/sort/{language}`    | the Deck Tower's mini sort platform (`DeckTowerPage` → `sortBin`) |
+| `sortPath`      | `/discover/sort/{language}`    | the Deck Tower's menu row Sort Cards key (`DeckTowerPage` → `menuItems`) |
 
 `language` resolves from `user.selectedLanguage`, defaulting to `zh`. The hub members
 `discoverPath` / `goToDiscover` were removed with the hub (2026-10-17).

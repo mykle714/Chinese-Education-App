@@ -5,6 +5,7 @@ import { FONTS } from "../../../theme/fonts";
 import { WEIGHT } from "../../../theme/scale";
 import { keycapPressSx } from "../../../theme/keycapPress";
 import { roundedEdgeRimLightTop } from "../../../theme/roundedEdge";
+import { halfKeycapSx } from "../../../theme/halfKeycap";
 import type { LearningToggleState } from "../../../hooks/useLearningToggle";
 import { useEipColors } from "./useEipPalette";
 import { EIP_ADD_KEY_SIZES, type EipAddKeySize } from "./eipAddKeySizes";
@@ -23,7 +24,12 @@ import { EIP_ADD_KEY_SIZES, type EipAddKeySize } from "./eipAddKeySizes";
  *   Added!, held sunk 4px, no lip
  *
  * The key's resting height drops by 3px once added (5px lip → 2px), so "Added!" reads as a
- * key that has been pressed and stayed down. Still a button when added: tap = remove, no
+ * key that has been pressed and stayed down.
+ *
+ * `thickness="half"` (the Reader's dictionary keycap, 2026-11-27 — every Reader control is
+ * a half keycap) draws it as theme/halfKeycap.ts instead: Add on a 2px lip, Added! LATCHED
+ * (pressed fully down, flush) — the same "pressed and stayed down" read.
+ * Width, type, icon and corner stay this key's. The eip itself keeps the full key. Still a button when added: tap = remove, no
  * confirmation (removal demotes to 'provisional'; see useLearningToggle). No glow.
  *
  * Fixed 92px width so "Add" → "Added!" never moves the trail beside it; the label is
@@ -52,14 +58,15 @@ const KEY_SIZES = EIP_ADD_KEY_SIZES;
 
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
-const EipAddKey: React.FC<{ state: LearningToggleState; size?: EipAddKeySize }> = ({ state, size = "regular" }) => {
+const EipAddKey: React.FC<{ state: LearningToggleState; size?: EipAddKeySize; thickness?: "full" | "half" }> = ({ state, size = "regular", thickness = "full" }) => {
     const k = KEY_SIZES[size];
     const { available, inLibrary, toggle } = state;
     const colors = useEipColors();
     if (!available || inLibrary === undefined) return null;
 
     // The outline ring: the app's border token on the light palette, a faint white ring on the dark slate.
-    const ring = `inset 0 0 0 1px ${colors.dark ? "rgba(255, 255, 255, 0.12)" : COLORS.border}`;
+    const outline = colors.dark ? "rgba(255, 255, 255, 0.12)" : COLORS.border;
+    const ring = `inset 0 0 0 1px ${outline}`;
     const lip = inLibrary ? k.lipAdded : k.lipAdd;
     // The hairline rounded edge (theme/roundedEdge.ts, straight-lip form) — rim light ONLY:
     // it sits under the ring (listed after it, so it shows as the 1px just inside the
@@ -101,12 +108,16 @@ const EipAddKey: React.FC<{ state: LearningToggleState; size?: EipAddKeySize }> 
                 // The app's raised-key press (theme/keycapPress.ts — it snaps, no easing):
                 // lifted 1px at rest (an added key sits 2px LOW, as if it stayed pressed);
                 // held, it jumps 4px down with the lip gone, and jumps back.
-                ...keycapPressSx({
-                    restShadow: `${ring}, ${rim}, 0 ${lip}px 0 ${colors.edge}`,
-                    pressedShadow: `${ring}, ${rim}`,
-                    restY: inLibrary ? k.restAddedY : k.restAddY,
-                    pressedY: k.sink,
-                }),
+                ...(thickness === "half"
+                    // The half keycap: Add raised on 2px, Added! latched (fully down, flush). Keeps this
+                    // key's own corner.
+                    ? halfKeycapSx({ face: colors.face, lip: colors.edge, outline, latched: inLibrary, radiusPx: k.radius })
+                    : keycapPressSx({
+                        restShadow: `${ring}, ${rim}, 0 ${lip}px 0 ${colors.edge}`,
+                        pressedShadow: `${ring}, ${rim}`,
+                        restY: inLibrary ? k.restAddedY : k.restAddY,
+                        pressedY: k.sink,
+                    })),
             }}
         >
             <Icon

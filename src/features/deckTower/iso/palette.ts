@@ -4,7 +4,8 @@
  * The "Good Job!" look is a strict three-family palette — a saturated warm yellow
  * environment, a mid cerulean ground, and cream "stuff" — each drawn in exactly three
  * flat tones: TOP (lightest, it faces the upper-left light), LEFT wall (mid) and RIGHT
- * wall (darkest). No gradients, no outlines.
+ * wall (darkest). No gradients, no outlines (one exception: `cloudOutline`, the home
+ * screen's cloud bed — IsoSolid § "The outline").
  *
  * Every BASE colour below is a `COLORS` token. ⚠️ The wall tones are NOT: the framework
  * has no darker tier for `gld` / `bluMk` / `cardBeige` (v2 retired the ink tier), so the
@@ -17,7 +18,7 @@
  * receiver.
  *
  * Depended on by: every object component in this folder, light.ts, DeckTowerPage.tsx,
- * SpaceBackdrop.tsx (`space`, `star`, `mixHex`).
+ * SpaceBackdrop.tsx (`star`, `mixHex`).
  */
 import { COLORS } from "../../../theme/colors";
 import { mixHex, shadeHex } from "../../../theme/shadeHex";
@@ -51,8 +52,7 @@ export function bandMaterial(band: string): Material {
  * A card UNDER the top one in a short coloured deck: the card colour stepped down,
  * alternating by layer index `k` so the seams between layers read.
  * ⚠️ UNUSED since 2026-11-09: acp's bins (SortBins.tsx → `SortBin`), its last caller,
- * switched their decks to cream card stock. The Deck Tower's mini sort platform
- * (IsoSortPlatform) does not use it either. Delete if nothing picks it up.
+ * switched their decks to cream card stock. Delete if nothing picks it up.
  */
 export function deckUnderLayerMaterial(color: string, k: number): Material {
     return {
@@ -117,27 +117,12 @@ export function platformTone(base: string): PlatformTone {
     return { material: material(base, 0.07, 0.15), rim: slabRim(base) };
 }
 
-/**
- * Outer space over a sky: the sky's own hue taken down to a deep night tone, so a
- * sky → space blend keeps its hue the whole way. ⚠️ Derived, not a token: the framework
- * has no dark tier.
- */
-export function spaceOver(sky: string): string {
-    return shadeHex(sky, 0.55);
-}
-
 const GOLD_PLATFORM = platformTone(COLORS.gld);
 
 export const ISO = {
     /** The sky the platform floats in — the main world's day sky (towerWorlds.ts uses each world's own). */
     sky: COLORS.bluMk,
-    /**
-     * Outer space, above the sky — the sky's own blue taken down to a deep navy (same
-     * hue, so the sky → space blend stays blue all the way). ⚠️ Derived, not a token:
-     * the framework has no dark blue.
-     */
-    space: spaceOver(COLORS.bluMk),
-    /** The stars scattered over `space`. */
+    /** The stars scattered over the Deck Tower's space (SpaceBackdrop). */
     star: COLORS.white,
 
     /** The floating platform — `gld` is the palette's one saturated warm yellow. */
@@ -183,6 +168,14 @@ export const ISO = {
      * flagged divergence as the other wall tones (no darker-white tier in the framework).
      */
     cloud: material(COLORS.white, 0.06, 0.14),
+    /**
+     * The outline round each puff of the home screen's cloud bed (HomeCloudBed → IsoSolid
+     * `outline`), so puffs packed edge to edge still read one by one. ⚠️ Not a token: the
+     * cloud's right wall stepped down further with `shadeHex` (the opaque stand-in for a
+     * stronger `--line2`, which is an rgba the wash cannot take) — the same flagged
+     * divergence as the wall tones.
+     */
+    cloudOutline: shadeHex(COLORS.white, 0.1),
 
     /**
      * The rare red balloon (IsoBalloon) that sometimes drifts by in place of a cloud:
@@ -209,16 +202,20 @@ export const ISO = {
      */
     rain: COLORS.white,
     snow: COLORS.white,
+    /** Hail pellets (WeatherLayer, IsoHail) — white like every weather mark. */
+    hail: COLORS.white,
     fog: COLORS.white,
     lightning: COLORS.white,
 
     /**
      * The focus lever (IsoLever): a cream base like card stock, an ink stick like the
      * pawns' silhouettes, and a red ball — Good Job's switch-knob red, `redMk` (the red
-     * ramp's mark tier).
+     * ramp's mark tier). While focus mode is on the ball turns green (`leverKnobFocus`,
+     * `grnMk`, the green ramp's mark tier) — the lever's on-state (docs/FOCUS_MODE.md § 5).
      */
     leverBase: { top: COLORS.cardFace, left: COLORS.cardBeige, right: COLORS.cardWall } as Material,
     leverKnob: COLORS.redMk,
+    leverKnobFocus: COLORS.grnMk,
 
     /** Characters and printed text: pure ink silhouettes. */
     ink: COLORS.onSurface,

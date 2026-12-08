@@ -5,7 +5,8 @@
  * LAYER: reference-data integrity check (read-only). Run on PPE after authoring a pack
  * (PPE is the source of truth for sort_packs; dev receives it via /data-ppe-to-dev —
  * docs/SORT_PACKS_IMPLEMENTATION.md § 2.1), or in CI. Flags structural problems: empty/oversized packs, non-existent
- * entryIds, entryWords drift, and cards with no det.difficulty. A pack's level is
+ * entryIds, entryWords drift, cards with no det.difficulty, and a word of 3+ characters
+ * in a multi-card pack (server/utils/sortPackRules.ts). A pack's level is
  * DERIVED (MAX det.difficulty over its cards, migration 177 — mirrors
  * SortPacksDAL → _packsWithLevelSql), so an unlevelled card silently lowers its pack
  * and an all-unlevelled pack is never served; both are violations here.
@@ -18,6 +19,7 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '.env' });
 import db from '../db.js';
 import { dictTableForLanguage } from '../dal/shared/dictTable.js';
+import { isTooLongForMultiCardPack, MULTI_CARD_PACK_MAX_WORD_CHARS } from '../utils/sortPackRules.js';
 
 // Mirrored by src/features/discover/AddCardsPage.tsx → MAX_CARDS_PER_PACK (undo depth +
 // the compact dock layout, docs/SORT_CARDS_REQUIREMENTS.md §4.5, are sized off it).
@@ -77,6 +79,17 @@ async function main(): Promise<void> {
       for (const id of pack.entryIds) {
         if (!byId.has(id)) {
           violations.push(`${where}: entryId ${id} not found in ${det}`);
+        }
+      }
+
+      // A multi-card pack holds short words only (server/utils/sortPackRules.ts). The
+      // serve path drops an offending card rather than serving it in the pack, so a
+      // violation here means the pack ships with fewer cards than it was authored with.
+      if (pack.entryIds.length > 1) {
+        for (const c of cards) {
+          if (isTooLongForMultiCardPack(c.word1, pack.language)) {
+            violations.push(`${where}: card ${c.id} (${c.word1}) has more than ${MULTI_CARD_PACK_MAX_WORD_CHARS} characters — a multi-card pack may not hold it (it is served as a single instead)`);
+          }
         }
       }
 

@@ -4,6 +4,7 @@ import { useAuth } from "../../AuthContext";
 import { sendStepUpCode, verifyStepUp } from "../../api/auth";
 import { phoneAuthConfigured, sendSmsCode, type PendingSms } from "../../utils/firebasePhone";
 import { formatPhone } from "../login/identifier";
+import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
 
@@ -12,7 +13,9 @@ import { FONTS } from "../../theme/fonts";
  * Q24): adding or changing the email or phone, and deleting an account with no password.
  *
  * Offers whichever proofs the account HAS, in this order: its password, a code to its email,
- * a text to its phone (Firebase). Success yields a 10-minute step-up token from the server
+ * a text to its phone (Firebase). With the `verificationCodes` flag off
+ * (server/contracts/featureFlags.ts) no code can be sent, so only the password is offered (the
+ * server accepts nothing else then); an account without one sees the "no way to confirm" line. Success yields a 10-minute step-up token from the server
  * (SignInService.verifyStepUp), handed to `onConfirmed` for the change itself.
  *
  * Layer: page view (src/pages/account/). Used by AccountIdentitySection and AccountSecurityPage.
@@ -28,7 +31,7 @@ export default function StepUpPanel({ onConfirmed, onCancel }: StepUpPanelProps)
     const { user } = useAuth();
     const methods: Method[] = [
         ...(user?.hasPassword ? (["password"] as const) : []),
-        ...(user?.email ? (["email"] as const) : []),
+        ...(user?.email && isFeatureEnabled("verificationCodes") ? (["email"] as const) : []),
         ...(user?.phone && phoneAuthConfigured() ? (["phone"] as const) : []),
     ];
     const [method, setMethod] = useState<Method | undefined>(methods[0]);

@@ -54,15 +54,25 @@ export interface SentenceTilesMoveRow {
   placements: unknown[] | null;
   lineWords: string[] | null;
   points: number;
+  /** play / rejected: the verdict this move got (migration 209). NULL for other kinds and pre-209 moves. */
+  verdictId: number | null;
   createdAt: Date;
 }
 
 export interface SentenceTilesVerdictRow {
+  /** Row id. Absent only on a verdict not yet stored (saveVerdict's input). */
+  id?: number;
   language: string;
   line: string;
   legal: boolean;
   reason: string | null;
+  /** Judge v4+: the most natural way to say the line, with any words (migration 209). */
+  naturalPhrasing: string | null;
+  /** Judge v4+: one free-grammar-particle tip (migration 209). */
+  grammarTip: string | null;
   model: string;
+  /** The judge setup that made the verdict (sentenceJudge.ts → SENTENCE_JUDGE_VERSION). */
+  judgeVersion: number;
 }
 
 export interface SentenceTilesPlayerIdentity {
@@ -78,8 +88,18 @@ export interface ISentenceTilesDAL {
    */
   lockUsers(userIds: string[], client: PoolClient): Promise<void>;
 
-  /** Games the user is in whose status is draft / pending / active. */
+  /**
+   * Games the user is in whose status is draft / pending / active — minus other players'
+   * drafts against them, which they cannot see (and which are scrapped soon anyway).
+   */
   countUnfinishedGames(userId: string, client?: PoolClient): Promise<number>;
+
+  /**
+   * Hard-delete the challenger's drafts (games with no move played; their moves cascade).
+   * `gameId` narrows it to one game; null sweeps them all. A draft whose opening is with the
+   * judge right now (`judgeStartedAt` newer than `staleSeconds`) is kept. Returns the count.
+   */
+  deleteDrafts(challengerId: string, gameId: string | null, staleSeconds: number, client?: PoolClient): Promise<number>;
 
   insertGame(
     game: Pick<SentenceTilesGameRow, 'language' | 'playerAId' | 'playerBId' | 'turnUserId' | 'rackA' | 'rackB' | 'bag'>,
@@ -106,13 +126,18 @@ export interface ISentenceTilesDAL {
 
   getPlayerIdentities(userIds: string[]): Promise<SentenceTilesPlayerIdentity[]>;
 
+  /** Insert a move; returns its id. `verdictId` is set on play / rejected moves only. */
   insertMove(
-    move: Pick<SentenceTilesMoveRow, 'gameId' | 'userId' | 'turnNumber' | 'kind' | 'placements' | 'lineWords' | 'points'>,
+    move: Pick<SentenceTilesMoveRow, 'gameId' | 'userId' | 'turnNumber' | 'kind' | 'placements' | 'lineWords' | 'points'> &
+      Partial<Pick<SentenceTilesMoveRow, 'verdictId'>>,
     client?: PoolClient
-  ): Promise<void>;
+  ): Promise<number>;
 
   /** Every move of a game, oldest first. */
   listMoves(gameId: string, client?: PoolClient): Promise<SentenceTilesMoveRow[]>;
+
+  /** One move of one game, or null (a move id from another game misses). */
+  findMove(gameId: string, moveId: number): Promise<SentenceTilesMoveRow | null>;
 
   /** Moves that ended a turn (anything but 'rejected'). The current turn number is this + 1. */
   countCompletedTurns(gameId: string, client?: PoolClient): Promise<number>;
@@ -120,9 +145,19 @@ export interface ISentenceTilesDAL {
   /** Rejected attempts by `userId` on turn `turnNumber`. */
   countRejected(gameId: string, userId: string, turnNumber: number, client?: PoolClient): Promise<number>;
 
-  findVerdict(language: string, line: string): Promise<SentenceTilesVerdictRow | null>;
+  /** The cached verdict for `line` made by judge version `judgeVersion`; other versions miss. */
+  findVerdict(language: string, line: string, judgeVersion: number): Promise<SentenceTilesVerdictRow | null>;
 
-  /** Insert a verdict; a concurrent insert of the same line wins and is returned instead. */
+  /** A verdict by id, whatever its judge version. */
+  findVerdictById(id: number): Promise<SentenceTilesVerdictRow | null>;
+
+  /**
+   * The newest-version verdict for `line` — the fallback for a move made before migration 209,
+   * which has no `verdictId`. It may be from a later judge version than the one the move got.
+   */
+  findLatestVerdict(language: string, line: string): Promise<SentenceTilesVerdictRow | null>;
+
+  /** Insert a verdict; a concurrent insert of the same line + judge version wins and is returned instead. */
   saveVerdict(
     verdict: SentenceTilesVerdictRow & { requestedBy: string }
   ): Promise<SentenceTilesVerdictRow>;

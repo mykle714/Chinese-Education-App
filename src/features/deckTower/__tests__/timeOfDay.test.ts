@@ -93,7 +93,7 @@ describe("skies and light", () => {
     it("keeps a grey day grey at night, and a saturated day at full night chroma", () => {
         const chroma = (hex: string) => hexToOklch(hex)[1];
         const blueNight = phaseSky({ sky: "#59BFFF" }, "night");
-        const greyNight = phaseSky({ sky: "#B3C6DE" }, "night"); // overcast (weatherSky.ts)
+        const greyNight = phaseSky({ sky: "#B3C6DE" }, "night"); // a blue-grey (overcast's sky until 2026-11-27)
         expect(chroma(blueNight)).toBeCloseTo(0.08, 2);
         expect(chroma(greyNight)).toBeLessThan(0.04);
         expect(greyNight).not.toBe(blueNight);

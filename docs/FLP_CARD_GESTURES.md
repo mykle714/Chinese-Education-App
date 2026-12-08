@@ -1,13 +1,14 @@
 # flp card stack & gestures
 
-How the flp's card stack is laid out, and how a press on its front card becomes a flip, a
-tap, a swipe or a snap-back. Linked from [DECK_TOWER.md](./DECK_TOWER.md) § "Studying the
+How the flp's card stack is laid out, and how a press on its front card, or anywhere on
+the study area around it, becomes a flip, a tap, a swipe or a snap-back. Linked from [DECK_TOWER.md](./DECK_TOWER.md) § "Studying the
 tower" → "The session".
 
 ## Layers / components
 
 | Layer | File → symbol | Responsibility |
 |---|---|---|
+| Gesture surface | `src/features/flashcards/FlashcardsLearnPage/useCardGestureSurface.ts` → `useCardGestureSurface`; attached to `FlashcardsLearnPage.tsx` → `ContentArea` (`cardGestureSurface`) | Decides which presses on the study area belong to the front card, and hands them to the active gesture hook (§ "The gesture surface") |
 | Gesture hook | `src/features/flashcards/FlashcardsLearnPage/useCardDrag.ts` → `useCardDrag`, `classifyRelease` | Tracks a press in refs and document listeners, classifies the lift-off, runs the flip and the locks |
 | Thresholds | `src/features/flashcards/constants.ts` → `CARD_TAP_SLOP`, `CARD_FLICK_MIN_VELOCITY`, `CARD_FLICK_MIN_DISTANCE`, `CARD_FLICK_WINDOW_MS`, `CARD_DISMISS_THRESHOLD_VW`, `CARD_DRAG_SENSITIVITY`, `CARD_FLY_OUT_MS`, `LAST_CARD_RETURN_MS` | The numbers |
 | Loop state | `src/features/flashcards/FlashcardsLearnPage/useWorkingLoop.ts` → `CardSlot`, `FlyOut` (`returnsAlone`), `handleCardDismiss`, `deepEntry` | Slot rotation, fly-out arming and timing |
@@ -74,7 +75,7 @@ like it had done nothing. Instead:
 The whole move takes `LAST_CARD_RETURN_MS` (800). The loop's fly-out timer waits that long
 instead of `CARD_FLY_OUT_MS`. The front slot is hidden and takes no taps for the whole
 move, so the flying copy is the only card on screen; when the fly-out ends the front takes
-over at the same pose. The front card's id does not change (it is the same card), so
+over at the same pose. The hide is an `opacity: 0`, so no animation that touches opacity may run on the hidden front: the writing flp's `writingPromote` is skipped there (`FlashCardSection.tsx` → `hiddenForReturn` / `hiddenForVacated`), since a running keyframe beats the hide and the card showed twice, growing in place behind its returning copy. The front card's id does not change (it is the same card), so
 useCardDrag's per-card reset never fires: the loop calls `cardDragRef.resetCard()` once the fly-out is
 armed, and the page's bridge also wipes a writing card's graded attempt.
 
@@ -119,6 +120,35 @@ card's incorrect return (`FlyOut.returnsAlone`) and a re-deal (`dealLoop`), whic
 the card already showing. Undo calls `restoreFlipped(cardId)`, which survives the reset
 effect for that one card; when the restored card is already the one showing, no effect is
 coming, so `restoreFlipped` clears its marker itself.
+
+## The gesture surface
+
+`useCardGestureSurface.ts` → `useCardGestureSurface`, `SURFACE_EXCLUDE`;
+`FlashcardsLearnPage.tsx` → `cardGestureSurface` (on `ContentArea`).
+
+The whole study area, between the study header and the footer, takes the front card's
+tap and drag (owner, 2026-12-07). A tap in the margin beside the card, or in the empty
+space above or below it, flips the card. A drag started there moves the card by the
+finger's travel, as if the press had begun on the card. Every world has it, the writing
+flp included: there, a tap or swipe attempt off the card submits the front or sends off
+the graded back, the same as on the card body.
+
+The handlers sit on `ContentArea` only. `FlashCardSection` attaches none to the front slot
+(its old `handlers` / `onCardClick` / `editMode` props are gone), so each press arrives
+once. The surface then picks the presses that belong to the card:
+
+| Where the press lands | Card gesture? |
+|---|---|
+| Outside the surface's DOM: a portaled eip, Compare sheet, Dialog (the writing focus editor), tooltip or game break area. React still bubbles these presses to `ContentArea`. | Never |
+| Anywhere, while the icon editor is open | Never |
+| On the front card (`cardRef`) | Always, as before the surface. The card's own controls either stop propagation (SensePicker, WritingSourceWords, EipAddKey, a writing cell's click) or belong to the card's press. |
+| Elsewhere in `.mobile-demo-card-frame`: the break's card, the out-of-ready-cards card, or the frame showing through a hidden front | Never |
+| On a control off the card (`SURFACE_EXCLUDE`): buttons, links, inputs, `[role=button]`, the word-tools rail, the More Info pill, the hint pawn, or anything marked `data-card-gesture="off"` | Never |
+| On bare surface | Only while `outsideLive` holds: not parked, the stack not covered, no break card on top (`stackHold` null or `"due"`), no out-of-ready-cards card, no vacated front, no last-card return in flight, no eip or Compare open, and a front card exists |
+
+The surface changes only which presses reach the gesture, so the locks and the release
+classification below apply unchanged. Mark a new control placed on the study area with
+`data-card-gesture="off"` unless it is already a `button` or `[role=button]`.
 
 ## Release classification
 

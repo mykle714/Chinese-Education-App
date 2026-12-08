@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Box } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
 import { COLORS } from "../theme/colors";
+import { HTML_CORNER_EXPONENT, g2RoundedRectPath } from "../theme/corners";
 
 /**
  * HoldProgressRing — the press-and-hold timer: one ink stroke that traces its host's
@@ -16,7 +17,9 @@ import { COLORS } from "../theme/colors";
  * Sizing: it fills the nearest positioned ancestor (`position: absolute; inset: 0`) and
  * measures that box once on mount, so one component fits any host — a 92×132 MiniCard or
  * the 24px-tall Skip button. The host must be positioned (`relative`) and should pass
- * its own corner radius so the stroke follows its outline. Hosts that resize MID-HOLD are
+ * its own corner radius so the stroke follows its outline. The stroke is a path with the
+ * engine's HTML corner (theme/corners.ts → HTML_CORNER_EXPONENT: G2 where CSS
+ * `corner-shape` draws the host's corners, round where it does not), so it hugs the host. Hosts that resize MID-HOLD are
  * not tracked; a hold is ~2s and none of today's hosts change size during one.
  *
  * Layer: shared presentational (src/components).
@@ -58,12 +61,15 @@ export default function HoldProgressRing({ durationMs, radius, strokeWidth = 2.5
         >
             {size && (
                 <Box
-                    component="rect"
-                    x={inset}
-                    y={inset}
-                    width={Math.max(size.w - strokeWidth, 0)}
-                    height={Math.max(size.h - strokeWidth, 0)}
-                    rx={Math.max(radius - inset, 0)}
+                    component="path"
+                    d={g2RoundedRectPath(
+                        inset,
+                        inset,
+                        Math.max(size.w - strokeWidth, 0),
+                        Math.max(size.h - strokeWidth, 0),
+                        Math.max(radius - inset, 0),
+                        HTML_CORNER_EXPONENT,
+                    )}
                     // pathLength=1 makes the dash math independent of the host's size.
                     pathLength={1}
                     sx={{

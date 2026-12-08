@@ -29,12 +29,16 @@ import { WEIGHT } from "../../../theme/scale";
  * as few other strokes and as little shadow as a nearby spot allows, clear of the other
  * numbers, and clearly nearer its own stroke than any other.
  *
+ * `char` null draws the BLANK replica — frame + 米 guide only — the empty-mode preview
+ * (NotebookWordBar, no word chosen yet).
+ *
  * Presentational, no taps of its own (NotebookWordBar wraps each cell in its own
  * per-position stroke-aid toggle).
  */
 
 interface ShadowCellProps {
-    char: string;
+    /** The character to shadow; null for a blank cell (no word chosen). */
+    char: string | null;
     /** Outer side, border included (px). */
     size: number;
     aid: StrokeAid;
@@ -54,10 +58,10 @@ const ShadowCell = memo(function ShadowCell({ char, size, aid }: ShadowCellProps
     // A cached glyph paints on the first frame; otherwise it loads (and the cell shows
     // its empty guide meanwhile). A miss (char not in the corpus) stays an empty cell.
     const [loaded, setLoaded] = useState<{ char: string; data: GlyphData | null } | null>(null);
-    const glyph = peekGlyph(char) ?? (loaded?.char === char ? loaded.data : null);
+    const glyph = char === null ? null : peekGlyph(char) ?? (loaded?.char === char ? loaded.data : null);
 
     useEffect(() => {
-        if (peekGlyph(char)) return;
+        if (char === null || peekGlyph(char)) return;
         let cancelled = false;
         void loadGlyph(char).then((data) => { if (!cancelled) setLoaded({ char, data }); });
         return () => { cancelled = true; };

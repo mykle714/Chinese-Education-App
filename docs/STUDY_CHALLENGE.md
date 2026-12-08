@@ -1008,6 +1008,12 @@ feature; promote to `src/components/` if a second surface needs it),
   conversation-frequency badge and the icons8 icon. The English is not decoration: "do
   I already know this word" cannot be answered from the characters alone, because a
   learner may know a different sense of a word they recognise.
+  The card is printed on the Deck Tower's card stock (`src/components/miniCardStock.ts` →
+  `towerCardStockSx`: cream rim, beige panel, two-sided diagonal wall + cast shadow),
+  pushed back on press only while strikeable. Selected fills the **panel** blue
+  (`--mini-card-panel`) and adds a 2px ink ring over the stock's shadow. The hosts set the
+  shadow's ground: `ChallengePanel` (white sheet, via a `display: contents` wrapper) and
+  `ChallengeDetailPage` (paper, on `.challenge-detail-page__words`).
 
   **Striking is TWO TAPS on the card itself** (changed 2026-09-01). The first tap only
   SELECTS: the card fills with the mastered blue — the same ink the app uses for a

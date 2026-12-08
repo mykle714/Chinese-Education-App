@@ -24,9 +24,10 @@ import { LEADING, SIZE, WEIGHT } from "../../../theme/scale";
  *   it and its dd under it, truncated with an ellipsis.
  * - "See all N" appears only when there are more than 3. It opens `SourceWordsPopover`,
  *   the whole list, anchored under the button.
- * - The card's character is drawn as `?` (`maskChar`) unless the level previews the whole
- *   character anyway (levels 1–3; `previewShowsWholeCharacter`), the rule the hint pawn's
- *   used-in hint followed before this strip replaced it (2026-11-22).
+ * - On the card FRONT the character is drawn as `?` (`maskChar`) unless the level previews
+ *   the whole character anyway (levels 1–3; `previewShowsWholeCharacter`), the rule the hint
+ *   pawn's used-in hint followed before this strip replaced it (2026-11-22). The BACK (the
+ *   reveal) never masks — the host (WritingCardFace) passes `maskChar` undefined there.
  * - Renders nothing when there are no words (a character in the deck only as the
  *   learner's own 1-character card).
  *

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Box, Typography, CircularProgress } from "@mui/material";
+import { Box, Typography } from "@mui/material";
 import CommunityDesignCard from "./CommunityDesignCard";
+import type { VoteChange } from "./designVote";
 import CommunityDesignZoom from "./CommunityDesignZoom";
 import { designKey } from "../../types";
 import type { CommunityDesign, Language } from "../../types";
-import { COLORS } from "../../theme/colors";
-import { SIZE, WEIGHT } from "../../theme/scale";
+import type { Tier2Look } from "../../timeOfDay/tier2Look";
+import { communityMutedTextSx, communitySectionTitleSx } from "./communityStyles";
+import type { DesignLibraryState, DesignLibraryStatus } from "./designLibraryState";
 import { useDragScroll } from "../../hooks/useDragScroll";
 import { useScrollStretch } from "../../hooks/useScrollStretch";
 
@@ -16,16 +18,27 @@ const PAGE_SIZE = 10;
  * (docs/COMMUNITY_PAGE.md). Tracks the set of already-shown design keys and passes them as the
  * server's exclude lists so pages never repeat. A trailing sentinel + IntersectionObserver loads
  * the next page as it scrolls into view. Owns the zoom for a tapped design.
+ *
+ * Each tile is `CommunityDesignCard`: td's mini preview card (`MiniVocabCard`, regular size),
+ * on td's two-sided card stock (`TOWER_CARD_STOCKS`) — with the designer's name, the vote key and the Add key under it.
+ *
+ * Tier 2 look (CommunityPage → `look`): the title in the look's ink, the empty hint and the
+ * "Loading…" line as the Reader's plain muted text (no spinners, as on the Reader list).
  */
 const CommunityFeedRow: React.FC<{
+  /** The page's time-of-day look (CommunityPage → useTier2Look). */
+  look: Tier2Look;
   title: string;
   fetchPage: (excludeAuthors: string[], excludeKeys: string[], limit: number) => Promise<CommunityDesign[]>;
   votedKeys: Set<string>;
   voteDeltas: Map<string, number>;
-  onVoteChange: (design: CommunityDesign, voted: boolean) => void;
+  onVoteChange: VoteChange;
+  /** The page's design-library session store, passed to every tile's Add key and the zoom (migration 210). */
+  library: DesignLibraryState;
+  onLibraryChange: (design: CommunityDesign, status: DesignLibraryStatus) => void;
   language: Language;
   emptyHint: string;
-}> = ({ title, fetchPage, votedKeys, voteDeltas, onVoteChange, language, emptyHint }) => {
+}> = ({ look, title, fetchPage, votedKeys, voteDeltas, onVoteChange, library, onLibraryChange, language, emptyHint }) => {
   const [designs, setDesigns] = useState<CommunityDesign[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
@@ -101,16 +114,21 @@ const CommunityFeedRow: React.FC<{
       {title && (
         <Typography
           className="community-feed-row__title"
-          sx={{ fontSize: SIZE.subtitle, fontWeight: WEIGHT.bold, color: COLORS.onSurface, px: 2, mb: 1 }}
+          sx={{ ...communitySectionTitleSx(look), px: 2, mb: 1 }}
         >
           {title}
         </Typography>
       )}
 
-      {loadedOnce && designs.length === 0 ? (
+      {!loadedOnce ? (
+        // First page in flight: the Reader list's plain "Loading…" line, not a spinner.
+        <Typography className="community-feed-row__loading" sx={{ ...communityMutedTextSx(look), py: 2 }}>
+          Loading…
+        </Typography>
+      ) : designs.length === 0 ? (
         <Typography
           className="community-feed-row__empty"
-          sx={{ fontSize: SIZE.body, color: COLORS.textSecondary, px: 2, py: 2 }}
+          sx={{ ...communityMutedTextSx(look), textAlign: "left", px: 2, py: 1 }}
         >
           {emptyHint}
         </Typography>
@@ -133,34 +151,45 @@ const CommunityFeedRow: React.FC<{
           {designs.map((d) => (
             <CommunityDesignCard
               key={designKey(d)}
+              look={look}
               design={d}
+              size="regular"
               voted={votedKeys.has(designKey(d))}
               voteDeltas={voteDeltas}
               language={language}
               onVoteChange={onVoteChange}
               onOpen={setZoomed}
+              library={library}
+              onLibraryChange={onLibraryChange}
             />
           ))}
 
-          {/* Trailing sentinel / loading spinner. */}
+          {/* Trailing sentinel; a muted ellipsis while the next page loads. */}
           <Box
             ref={sentinelRef}
             className="community-feed-row__sentinel"
             sx={{ flexShrink: 0, width: 40, display: "flex", alignItems: "center", justifyContent: "center" }}
           >
-            {loading && hasMore && <CircularProgress size={20} />}
+            {loading && hasMore && (
+              <Typography className="community-feed-row__loading-more" sx={{ ...communityMutedTextSx(look), py: 0 }}>
+                …
+              </Typography>
+            )}
           </Box>
         </Box>
       )}
 
       {zoomed && (
         <CommunityDesignZoom
+          look={look}
           design={zoomed}
           voted={votedKeys.has(designKey(zoomed))}
           voteDeltas={voteDeltas}
           language={language}
           onClose={() => setZoomed(null)}
           onVoteChange={onVoteChange}
+          library={library}
+          onLibraryChange={onLibraryChange}
         />
       )}
     </Box>

@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Box, Dialog } from "@mui/material";
 import WritingStage from "../../../components/handwriting/WritingStage";
 import WritingFocusEditor from "../../../components/handwriting/WritingFocusEditor";
-import { levelPreview, WRITING_FOCUS_SIZE } from "../../../components/handwriting/levelBehavior";
+import { WRITING_FOCUS_SIZE } from "../../../components/handwriting/levelBehavior";
 import { recognizeHandwriting } from "../../../components/handwriting/recognize";
 import { findLookalike, type LookalikeMatch } from "../../../components/handwriting/lookalikes";
 import type { Ink, WritingAttempt } from "../../../components/handwriting/types";
 import { PHONE_OVERLAY_SX } from "../../../components/phoneGeometry";
-import { modeOfLevel, writingLevelForMastery } from "../../../../server/contracts/writingLevels";
+import { writingLevelForMastery } from "../../../../server/contracts/writingLevels";
 import type { VocabEntry } from "../../../types";
 import { resolveDisplayPronunciation } from "../../../utils/definitionUtils";
 import { COLORS } from "../../../theme";
@@ -386,7 +386,7 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
                 )}
             </Dialog>
 
-            {/* Back face: one character enlarged, the learner's ink over the outline.
+            {/* Back face: one character enlarged — the outline with its stroke order looping, no ink.
                 The dim is the Dialog's own backdrop (the theme's `COLORS.modalScrim`); this
                 full-paper box is only the tap-anywhere-to-close target. It used to paint a
                 second modalScrim over the backdrop, dimming the screen twice. */}
@@ -404,10 +404,10 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
                                 drawable={false}
                                 showGuide
                                 guideVisible
-                                loopAnimation={false}
-                                // Snap ink is snapped strokes: paint them as printed shapes.
-                                snap={levelPreview(modeOfLevel(level)).snap}
-                                initialInk={live.inks[inspecting] ?? []}
+                                // The zoom is a clean study view: the stroke order plays on the
+                                // outline with NO ink over it (the learner's attempt stays on the
+                                // card's back face behind this dialog).
+                                loopAnimation
                                 result={live.results ? (live.results[inspecting] ? "correct" : "wrong") : "idle"}
                             />
                         </Box>

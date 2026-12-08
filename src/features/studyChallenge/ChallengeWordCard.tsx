@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type CSSProperties } from "react";
 import { Box, ButtonBase } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import MiniCard, { MiniCardFrequencyBadge } from "../../components/MiniCard";
@@ -11,7 +11,18 @@ import {
 } from "./challengeStyles";
 import type { ChallengeReviewWord } from "./reviewWord";
 import { SHADOW } from "../../theme/shadows";
-import { MINI_CARD_RING } from "../../components/miniCardFace";
+import { GROUND_SHADOW_VAR, cardStockShadow, towerCardStockSx } from "../../components/miniCardStock";
+
+// The Deck Tower card stock (components/miniCardStock.ts), built once: pushed back on press
+// while the card is strikeable (a tap selects it), still when it is read-only. Its cast
+// shadow reads `--tower-cards-ground-shadow`, which the HOST sets from its ground —
+// ChallengePanel (the white sheet) and ChallengeDetailPage (the paper ground).
+const PRESSABLE_STOCK_SX = towerCardStockSx("regular", true);
+const STILL_STOCK_SX = towerCardStockSx("regular", false);
+// Selected: an outer 2px ink ring round the face, composed over the stock's wall + shadow
+// (not replacing them) so a selected card is still the same slab with a mark on it. Also
+// pinned on hover, which the stock otherwise resets to its bare shadow.
+const SELECTED_SHADOW = `0 0 0 2px ${COLORS.onSurface}, ${cardStockShadow(false, GROUND_SHADOW_VAR)}`;
 
 interface ChallengeWordCardProps {
     word: ChallengeReviewWord;
@@ -107,24 +118,23 @@ const ChallengeWordCardComponent: React.FC<ChallengeWordCardProps> = ({
                 // may know a different sense of a word they recognise.
                 definition={stripParentheses(word.definition ?? "")}
                 iconId={word.iconId}
-                // Selected fills with the mastered blue — the same ink the app uses for a
-                // comfortable/mastered card everywhere else, which is exactly the claim the
-                // strike is about to make.
-                background={selected ? COLORS.blu : undefined}
-                sx={{
-                    // A ButtonBase defaults to centred flow content; everything inside
-                    // this card is absolutely positioned, so the display must stay block
-                    // or the icon slot and the gloss both drift.
-                    display: "block",
-                    textAlign: "initial",
-                    // Selection adds an OUTER 2px ring on top of the face's hairline —
-                    // composed rather than replacing it, so a selected card is still the
-                    // same tile with a mark on it.
-                    ...(selected && {
-                        boxShadow: `0 0 0 2px ${COLORS.onSurface}, ${MINI_CARD_RING}, ${SHADOW.raised}`,
-                    }),
-                    transition: "background-color 140ms ease, box-shadow 140ms ease",
-                }}
+                // The stock's cream rim. Selected fills the PANEL with the mastered blue (the
+                // stock's `--mini-card-panel`, the rule a card with its own colour follows) —
+                // the same ink the app uses for a comfortable/mastered card everywhere else,
+                // which is exactly the claim the strike is about to make.
+                background={COLORS.cardFace}
+                style={selected ? ({ "--mini-card-panel": COLORS.blu } as CSSProperties) : undefined}
+                sx={[
+                    strikeable ? PRESSABLE_STOCK_SX : STILL_STOCK_SX,
+                    {
+                        // A ButtonBase defaults to centred flow content; everything inside
+                        // this card is absolutely positioned, so the display must stay block
+                        // or the icon slot and the gloss both drift.
+                        display: "block",
+                        textAlign: "initial",
+                        ...(selected && { boxShadow: SELECTED_SHADOW, "&:hover": { boxShadow: SELECTED_SHADOW } }),
+                    },
+                ]}
             >
                 {/* Conversation-frequency badge — real information for this decision: a
                     rare word is a fair thing to strike. */}

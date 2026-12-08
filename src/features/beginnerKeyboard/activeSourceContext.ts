@@ -4,7 +4,7 @@
  * LAYER: client feature context. Published by `BeginnerKeyboardProvider`, read through
  * `useActiveKeyboardSource()`.
  *
- * Spec: docs/BEGINNER_KEYBOARD.md § 6z-15.
+ * Spec: docs/BEGINNER_KEYBOARD.md § 6z-16.
  *
  * The value is the EFFECTIVE source (field lock → field default → session choice), and only
  * while the keyboard is up (`open`, not `field`: the field outlives `open` by one exit

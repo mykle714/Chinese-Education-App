@@ -29,7 +29,7 @@ import GameHintBar from "../shared/GameHintBar";
 import WritingGridHintMenu from "./WritingGridHintMenu";
 import { GameCountdown } from "../shared/GameCountdown";
 import { useGameCountdown } from "../shared/useGameCountdown";
-import { gradeSpeed } from "../shared/runTiers";
+import { FINISHED_RUN_TITLE, gradeSpeed } from "../shared/runTiers";
 import type { GameStageFrameProps } from "../types";
 import type { FlpBreakResults } from "../flpBreak/types";
 
@@ -377,7 +377,7 @@ const WritingGridStage: React.FC<WritingGridStageProps> = ({
         if (phase !== "ended") return;
         const bestBefore = personalBest.best;
         onRunEnded?.({
-            title: gaveUp ? "Run ended" : "Finished!",
+            title: gaveUp ? "Run ended" : FINISHED_RUN_TITLE,
             tiers: gaveUp ? null : { speed: gradeSpeed(finalMs, SPEED_TIERS) },
             score: gaveUp
                 ? `${gaveUpCorrect} of ${cells.length} written`

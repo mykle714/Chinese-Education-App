@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import UndoIcon from "@mui/icons-material/Undo";
 import VerifiedIcon from "@mui/icons-material/Verified";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import MiniVocabCardGrid from "../../components/MiniVocabCardGrid";
+import { GROUND_SHADOW_VAR_NAME } from "../../components/miniCardStock";
+import { shadowTone } from "../../theme/shadeHex";
 import {
     acceptChallenge,
     declineChallenge,
@@ -450,21 +452,30 @@ function ChallengePanel({ target, onClose, onChanged }: ChallengePanelProps) {
                 </Typography>
             )}
 
-            <MiniVocabCardGrid
-                containerClassName="challenge-panel__words"
-                classPrefix="challenge-panel"
-                loading={loading}
-                entries={gridEntries}
-                emptyMessage="No words are available for this challenge right now."
-                onCardClick={() => {}}
-                renderCard={renderCard}
-                // Editable rows carry a pill that overhangs the card's bottom edge, so
-                // they need the extra gutter; the settled set does not.
-                cardHeightPx={challengeWordCardHeight(editable)}
-                // The list is exactly nine, so there is nothing to pace: render them all
-                // and let the first cards fan in.
-                staggerReveal
-            />
+            {/* The word cards are printed on the Deck Tower's card stock; their cast shadow
+                is cut from the sheet's white surface. `display: contents` so this wrapper
+                only carries the variable and adds no box to the sheet's layout. */}
+            <Box
+                className="challenge-panel__words-ground"
+                style={{ [GROUND_SHADOW_VAR_NAME]: shadowTone(COLORS.white) } as CSSProperties}
+                sx={{ display: "contents" }}
+            >
+                <MiniVocabCardGrid
+                    containerClassName="challenge-panel__words"
+                    classPrefix="challenge-panel"
+                    loading={loading}
+                    entries={gridEntries}
+                    emptyMessage="No words are available for this challenge right now."
+                    onCardClick={() => {}}
+                    renderCard={renderCard}
+                    // Editable rows carry a pill that overhangs the card's bottom edge, so
+                    // they need the extra gutter; the settled set does not.
+                    cardHeightPx={challengeWordCardHeight(editable)}
+                    // The list is exactly nine, so there is nothing to pace: render them all
+                    // and let the first cards fan in.
+                    staggerReveal
+                />
+            </Box>
         </ChallengeSheet>
     );
 }

@@ -18,8 +18,8 @@ import type { SnowTrail } from "./snowTrail";
  *                through it and HOLES dug through it — the base of every flat cover, and
  *                of the floor's snow (IsoSnowFloor.tsx), whose channel is the pawns' trail
  *                and whose hole is the brushed-off deck plate.
- *   IsoSnowCap   a slab of snow lying on a rounded-rect top face (the sort platform,
- *                the notebook's top sheet, a fully covered card).
+ *   IsoSnowCap   a slab of snow lying on a rounded-rect top face (the notebook's top
+ *                sheet, a fully covered card).
  *   IsoCardSnow  a card's snow: a full cap, hiding the print.
  *   IsoBallSnow  a cap of snow on a ball (the focus lever's knob), in screen space.
  *
@@ -30,7 +30,7 @@ import type { SnowTrail } from "./snowTrail";
  * A PART, not an object: no shadow (the snow sits inside its object's own silhouette). The
  * object draws it last, after its own top face.
  *
- * Depended on by: IsoCardStack, IsoSortPlatform, IsoPaperStack, IsoLever,
+ * Depended on by: IsoCardStack, IsoPaperStack, IsoLever,
  * src/features/deckTower/TowerCoverCard.tsx.
  */
 

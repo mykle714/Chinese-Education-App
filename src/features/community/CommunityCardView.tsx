@@ -2,8 +2,11 @@ import { useMemo } from "react";
 import { Box, useTheme } from "@mui/material";
 import CardIconLayer from "../../cardIcons/CardIconLayer";
 import { ChineseBlock, EnglishBlock } from "../../features/flashcards/FlashcardsLearnPage/FlashCardSection";
-import type { CommunityDesign, VocabEntry } from "../../types";
+import type { CommunityDesign } from "../../types";
 import { SHADOW } from "../../theme/shadows";
+import { designPreviewEntry } from "../../cardIcons/cardLook";
+import { isAdvancedLayout } from "../../cardIcons/cardIconLayout";
+import { resolveCardColor } from "../../utils/cardColor";
 
 /**
  * Large read-only render of a community design used by the zoom (docs/COMMUNITY_PAGE.md). Lays
@@ -13,6 +16,12 @@ import { SHADOW } from "../../theme/shadows";
  * geometry (`top: 66.67%`, padding `clamp(16px,7%,72px) 30px`) as `CardFaceSide` in
  * FlashCardSection.tsx. The interactive audio button is omitted (no `onSpeak`) since this
  * is a preview.
+ *
+ * The face is filled with the design's own card colour (`cardColor`, migration 94) by the same
+ * rule as its mini preview (MiniVocabCard → `ownColor`) and the flashcard face (CardFace →
+ * `customBg`): painted when the design is an advanced layout, else the theme's card face.
+ * Text colours ride on the entry into the blocks. ⚠️ The design's text PLACEMENT
+ * (`textLayout`) is not honoured here — the blocks sit at the default spot.
  */
 const CommunityCardView: React.FC<{
   design: CommunityDesign;
@@ -23,19 +32,13 @@ const CommunityCardView: React.FC<{
 
   // Adapt to the VocabEntry shape the back-face blocks consume.
   const entry = useMemo(
-    () =>
-      ({
-        id: 0,
-        entryKey: design.entryKey,
-        language: design.language,
-        pronunciation: design.pronunciation,
-        definition: design.definition,
-        iconLayout: design.iconLayout,
-      }) as unknown as VocabEntry,
+    () => designPreviewEntry(design),
     [design],
   );
 
   const hasIcons = !!design.iconLayout && design.iconLayout.length > 0;
+  // The design's card fill, or the theme's face (the mini preview's rule — see the header).
+  const ownColor = isAdvancedLayout(design.iconLayout, design.textLayout) ? resolveCardColor(design.cardColor) : undefined;
 
   return (
     <Box
@@ -45,7 +48,7 @@ const CommunityCardView: React.FC<{
         height,
         flexShrink: 0,
         position: "relative",
-        backgroundColor: fc.flashCard,
+        backgroundColor: ownColor ?? fc.flashCard,
         borderRadius: "12px",
         overflow: "hidden",
         boxShadow: SHADOW.lifted,

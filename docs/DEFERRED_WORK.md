@@ -426,7 +426,7 @@ any accessibility pass.
 
 | | |
 |---|---|
-| **What** | `src/features/deckTower/iso` is imported from outside the Deck Tower feature by **four** acp files as of 2026-11-08: `SortBins.tsx`, `sortTimeOfDay.ts`, `sortCardStock.ts` and `SkippedCardsSheet.tsx` (all in `src/features/discover/`), plus the flp's hint pawn (`src/features/flashcards/FlashcardsLearnPage/hintPawn/HintPawn.tsx`, docs/HINT_PAWN.md). The kit's own index says it moves to `src/components/iso/` once that happens. **The "third importer" trigger has been met.** |
+| **What** | `src/features/deckTower/iso` is imported from outside the Deck Tower feature by **three** acp files: `SortBins.tsx`, `sortTimeOfDay.ts` and `SkippedCardsSheet.tsx` (`sortCardStock.ts` stopped on 2026-12-07, when the card stock moved to `src/components/miniCardStock.ts` and `shadowTone` to `src/theme/shadeHex.ts`) (all in `src/features/discover/`), plus the flp's hint pawn (`src/features/flashcards/FlashcardsLearnPage/hintPawn/HintPawn.tsx`, docs/HINT_PAWN.md). The kit's own index says it moves to `src/components/iso/` once that happens. **The "third importer" trigger has been met.** One file in the kit, `iso/sortPlatformMetrics.ts` (acp's bin geometry), has had no Deck Tower reader since td's in-scene sort platform was replaced by the menu tray (2026-11-27); in that move it belongs with acp in `src/features/discover/` rather than in the shared kit |
 | **Why deferred** | A wide `git mv` across files other sessions were editing on the same day; the cross-feature import works meanwhile |
 | **Cost of leaving it** | A layering violation (features/ importing another feature's internals) that the next importer will copy |
 | **Trigger** | The next quiet day on `src/features/deckTower/`, or a third importer |
@@ -563,18 +563,6 @@ study time**, not with open tabs.
 | **Trigger** | Next change to either game's clock |
 | **References** | the files above; GAMES_FEATURE.md § Backgrounding pauses the clock |
 
-### 41. Code the archived home screen left without a caller
-
-*Added 2026-11-11.*
-
-| | |
-|---|---|
-| **What** | Two generalisations built for the home screen have no caller on `main`: `SpeedLines.tsx` → the vertical form (`axis="y"`), and `DeckTowerPlatform.tsx` → `plate?` / `lever?`, which are optional only because the home screen's platform omitted them (td always passes both, so make them required) |
-| **Why deferred** | A revival of the home screen (ARCHIVED_FEATURES.md) would need them back |
-| **Cost of leaving it** | A dead branch in SpeedLines, and two props whose optionality no caller uses |
-| **Trigger** | The archive is judged dead, or the launch screen's real animation lands without them |
-| **References** | the files above; LAUNCH_SCREEN.md; ARCHIVED_FEATURES.md § Home Screen |
-
 ### 42. The gsa cannot segment AABB / ABB reduplication
 
 *Added 2026-11-11. Docs: [EXAMPLE_SENTENCES.md](./EXAMPLE_SENTENCES.md) (Segmentation audit row).*
@@ -665,7 +653,7 @@ to matter yet.
 **Trigger.** One release after migration 187 reaches PPE (UUID path), or before any public
 launch (rate limit).
 
-### 50. OWNER: Resend + mren.me mail DNS (blocks the login-rework deploy)
+### 50. OWNER: Resend + mren.me mail DNS (blocks turning `verificationCodes` on)
 
 *Added 2026-11-14. Owner-only: accounts and DNS, nothing in the repo can do it. Code:
 `server/services/auth/EmailSender.ts` → `createEmailSender` / `ResendEmailSender`. Docs:
@@ -685,12 +673,17 @@ launch (rate limit).
 
 **Why it waits on the owner.** Account creation, billing and DNS for `mren.me`.
 
-**Cost to leave.** The login rework cannot ship: on PPE every email code send fails (503).
-That means no new sign-ups, no code sign-in and no password reset. Password sign-in still works.
+**Cost to leave.** The login rework shipped to PPE 2026-11-14 without it, so every email code send
+failed (503). Since 2026-12-07 every code flow is behind the `verificationCodes` feature flag,
+OFF ([FEATURE_FLAGS.md](./FEATURE_FLAGS.md) § 2l, [LOGIN_REWORK.md](./LOGIN_REWORK.md) § 4f):
+PPE runs password-only (email + password sign-up, unverified; no code sign-in, no password reset).
 
-**Done when.** Runbook check V6 passes: a real "Send code" (email verification window) reaches the inbox, not spam.
+**Done when.** The key is on PPE, `verificationCodes` is flipped ON (both containers rebuilt), and
+runbook check V6 passes: a real "Send code" (email verification window) reaches the inbox, not spam.
+Phone sign-in additionally needs item 51; with the flag on and no Firebase the phone field just
+greys out again.
 
-**Trigger.** Before the login-rework deploy.
+**Trigger.** When the owner wants code sign-in / sign-up verification on PPE (the flag flip).
 
 ### 51. OWNER: Firebase phone sign-in (needed for phone sign-in on PPE)
 
@@ -748,18 +741,6 @@ build time, so rebuild the frontend (`up --build frontend`) after adding them.
 boxes on `/login` are enabled.
 
 **Trigger.** Item 51 is done.
-
-### 53. Community's Apply Design toast is the last MUI Snackbar
-
-*Added 2026-11-14. Docs: [NOTIFICATIONS.md](./NOTIFICATIONS.md), [COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md).*
-
-| | |
-|---|---|
-| **What** | MUI `Snackbar` was removed from the app in favour of the app notification system (`useNotify`), except in `src/features/community/ApplyDesignButton.tsx` ("Added card & design!" / "Couldn't add"). Community is flagged OFF, so the toast is unreachable and was left as is. Replace it with `useNotify().notify({ tone: "success" \| "error", … })` |
-| **Why deferred** | The whole feature is behind an OFF flag; migrating unreachable code was not asked for |
-| **Cost of leaving it** | None while Community is off; on revival it would show the one off-framework MUI toast in the app |
-| **Trigger** | Switching the `community` feature flag on, or any work on Community |
-| **References** | `src/features/community/ApplyDesignButton.tsx` → `toast` state + `<Snackbar>` |
 
 ### 54. The es dictionary-AI prompt still refuses to correct typos
 
@@ -878,7 +859,49 @@ below lost its last caller in that pass, but was outside what the owner approved
 | **Trigger** | Any plan to switch `studyChallenge` back on: lower the round count, or make another game challenge-eligible |
 | **References** | `server/contracts/wire.ts` → `CHALLENGE_GAMES`, `CHALLENGE_ROUND_COUNT`; `src/games/__tests__/challengePool.test.ts`; [STUDY_CHALLENGE.md](./STUDY_CHALLENGE.md) § 5.1 |
 
+### 66. Writing Notebook's `lastWord` has no client reader
+
+*Added 2026-11-29.*
+
+| | |
+|---|---|
+| **What** | The notebook page now starts each session empty and remembers the session's word in `sessionStorage` (WRITING_NOTEBOOK.md § "Change-word button"), so `GET /api/writingNotebook/summary` → `lastWord` is computed (`WritingNotebookService.getSummary` → `notebookDAL.findLastWord`) but read by nobody. The only remaining summary caller is the tower's paper stack (`useNotebookTotal`), which reads `totalCount` |
+| **Why deferred** | A contract change (server/contracts/writingNotebook.ts → `NotebookSummary`) the user has not yet approved; harmless meanwhile |
+| **Cost of leaving it** | One extra indexed query per summary call; a field that reads as live |
+| **Trigger** | The next edit to the notebook's server side, or a decision that cross-session reopen should come back |
+| **References** | `server/services/WritingNotebookService.ts` → `getSummary`; `server/contracts/writingNotebook.ts` → `NotebookSummary`; `src/api/writingNotebook.ts` → `fetchNotebookSummary` |
+
+### 67. Sentence Tiles' finite-bag leftovers: the `bag` column and the pilot's bag recipe
+
+*Added 2026-12-02, when the game moved to four bottomless POS bags (SENTENCE_TILES_GAME.md § 2).*
+
+| | |
+|---|---|
+| **What** | (a) `sentence_tile_games.bag` (jsonb): new games write `[]` and nothing reads it. Games dealt before 2026-12-02 still hold their old bag, which is now ignored. A contract migration can drop it, together with `bag` in `ISentenceTilesDAL` (`SentenceTilesGameRow`, `SentenceTilesGameState`, `insertGame`) and `SentenceTilesDAL`. (b) `sentence_tile_games."scorelessTurns"` is still counted but no longer ends anything (the turn limit replaced it). Drop it, or show it. (c) `ZH_POS_QUOTA` in the generated `server/services/sentenceTiles/tileSet.zh.ts` has no reader (`ZH_FORCED_COUNTS` is still read, as the core-word list). Remove it in `server/scripts/analysis/wordScrabblePilot/export-tile-set.py`, not by hand |
+| **Why deferred** | A column drop needs a contract migration and the owner's OK. The bottomless bags shipped as code only |
+| **Cost of leaving it** | Fields that read as live; a little dead jsonb per game row |
+| **Trigger** | The next Sentence Tiles migration, or once no pre-2026-12-02 game is still unfinished |
+| **References** | `server/services/sentenceTiles/bag.ts`; `server/services/SentenceTilesService.ts` → `createGame`, `advanceTurn`; `database/migrations/204-create-sentence-tiles.sql` |
+
+### 68. G2 corners on WebKit/Firefox, and the `clip-path: inset(… round r)` sites
+
+*Added 2026-12-07, when every rounded corner went G2 (designGuidelines.md § "G2 corners").*
+
+| | |
+|---|---|
+| **What** | (a) HTML boxes get G2 corners only from CSS `corner-shape`, which only Chromium ships (Android app, desktop Chrome/Edge). The iOS app (WebKit `WKWebView`), Safari and Firefox still draw circular `border-radius` corners. A cross-engine fallback was weighed and rejected for now: a superellipse mask cannot carve a same-radius round box (the superellipse corner CONTAINS the circle), so the box would have to go square under the mask, which then clips its `border`, its outer `box-shadow` (the tower style's extruded walls, drop shadows) and its outline; restoring those means a structural change (an extra masked ring layer, walls rebuilt as `filter: drop-shadow`, or an SVG redraw) on each of ~190 components. (b) Four `clip-path: inset(… round r)` sites still cut CIRCULAR corners, so on Chromium the clipped content's corner is circular inside a G2 box: `components/miniCardStock.ts` + `features/flashcards/card/CardFace.tsx` (`--card-panel-clip`, the icon layer's cut at the printed panel), `components/handwriting/useProjectionMorph.ts` (the morph's resting clip — the morphed panel shows circular corners while open), `features/reader/ReaderSearchBar.tsx` (`growFromKey`, transient). They can move to CSS `shape()` (Chromium and Safari 18.4+, percentage-friendly), built with `HTML_CORNER_EXPONENT` |
+| **Why deferred** | (a) waits on WebKit shipping `corner-shape`, after which the iOS app gets G2 with an iOS update and no app release. (b) is follow-up polish, kept out of the first pass |
+| **Cost of leaving it** | iOS users see the old circular corners on HTML boxes (SVG and iso shapes are G2 everywhere, and SVG that traces an HTML box follows the box). On Chromium, the four clip sites show circular corners |
+| **Trigger** | (a) WebKit ships `corner-shape` (re-check `CSS.supports("corner-shape", "squircle")` in Safari), or iOS users report the mismatch. (b) any work on those four components |
+| **References** | `src/theme/corners.ts` → `HTML_CORNERS_ARE_G2`, `HTML_CORNER_EXPONENT`; `src/index.css` (the `@supports (corner-shape …)` block) |
+
 ## Recently closed
+
+### 41. Code the archived home screen left without a caller (closed 2026-12-07 — callers back)
+
+The home screen was revived ([HOME_SCREEN.md](./HOME_SCREEN.md)), so `SpeedLines.tsx` →
+`axis="y"` and `DeckTowerPlatform.tsx`'s optional `plate?` / `lever?` have their caller
+again (`DeckTowerPage` → the home shifts; `home/HomeScene.tsx`).
 
 ### 60. Remove the cyoa copies of the Reader's style fragments (closed 2026-11-21 — DONE)
 

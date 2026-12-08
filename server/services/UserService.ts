@@ -39,7 +39,13 @@ export interface NewAccountInput {
   email?: string | null;
   /** E.164, already verified by Firebase. */
   phone?: string | null;
-  /** RAW password (hashed here). Email accounts only; required for one (Q9). */
+  /**
+   * Whether the channel was PROVED (a redeemed code / a Firebase token). Default true. False only
+   * for an unverified sign-up ticket (verificationCodes flag OFF): the row gets no
+   * emailVerifiedAt stamp. Docs: docs/LOGIN_REWORK.md § "Verification codes flag".
+   */
+  channelVerified?: boolean;
+  /** RAW password (hashed here). Optional for either channel (migration 191); SignInService.completeSignUp requires it on an unverified sign-up. */
   password?: string | null;
   /** As typed; normalized + validated here. */
   username: string;
@@ -196,14 +202,15 @@ export class UserService {
     // inserted too, and an explicit null says the same thing on purpose.
     const demographics = validateDemographics({ gender: input.gender, birthDate: input.birthDate });
     const now = new Date();
+    const verifiedAt = input.channelVerified === false ? null : now;
     const newUser = await this.userDAL.create({
       email,
       phone,
       password: hashedPassword,
       username,
       name,
-      emailVerifiedAt: email ? now : null,
-      phoneVerifiedAt: phone ? now : null,
+      emailVerifiedAt: email ? verifiedAt : null,
+      phoneVerifiedAt: phone ? verifiedAt : null,
       timezone: resolveTimezone(input.timezone),
       gender: demographics.gender ?? null,
       birthDate: demographics.birthDate ?? null,

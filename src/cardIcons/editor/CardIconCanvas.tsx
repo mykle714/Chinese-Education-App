@@ -26,6 +26,7 @@ import {
     textItemTransform,
     TEXT_BLOCKS,
 } from "../cardTextLayout";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 /** Live snap toggles fed from the toolbar — each quantizes its gesture to a discrete
  *  increment (move grid / 22.5° rotation / 5%-of-width size). Canonical type lives in
@@ -937,7 +938,7 @@ const CardIconCanvas: React.FC<{
                                             bottom: "-12px",
                                             width: "24px",
                                             height: "24px",
-                                            borderRadius: "50%",
+                                            borderRadius: "50%", ...ROUND_CORNERS,
                                             backgroundColor: locked ? "#E0A82E" : "#fff",
                                             boxShadow: "0 1px 4px rgba(0,0,0,0.35)",
                                             display: "flex",
@@ -1029,7 +1030,7 @@ const CardIconCanvas: React.FC<{
                                     bottom: "-12px",
                                     width: "24px",
                                     height: "24px",
-                                    borderRadius: "50%",
+                                    borderRadius: "50%", ...ROUND_CORNERS,
                                     // Golden fill in the locked state; white otherwise.
                                     backgroundColor: locked ? "#E0A82E" : "#fff",
                                     boxShadow: "0 1px 4px rgba(0,0,0,0.35)",

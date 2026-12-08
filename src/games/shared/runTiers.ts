@@ -16,6 +16,16 @@
  * (`FlpBreakResults.tiers`), and every game's `SPEED_TIERS` / `ACCURACY_TIERS`.
  */
 
+/**
+ * The results card's heading for a FINISHED run (one with tiers), shared by every game so
+ * the moment reads the same everywhere. The break's results card celebrates it with a
+ * confetti burst (GameBreakResultCard). An unfinished run keeps its own heading
+ * ("Run ended", "Out of cards"); Memory Map's whole-map clear keeps "Map complete!".
+ *
+ * Referenced by: docs/FLP_GAME_BREAKS.md § 5b, every game Stage's `onRunEnded` title.
+ */
+export const FINISHED_RUN_TITLE = "Done!";
+
 /** A tier on one axis: 1 is the best, 7 the lowest. */
 export type RunTier = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 

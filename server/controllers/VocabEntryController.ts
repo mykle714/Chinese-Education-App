@@ -185,15 +185,15 @@ export class VocabEntryController {
         return;
       }
       // textLayout is optional, same tri-state contract as snapConfig/textColors: omit =
-      // leave the column untouched (community copy path), null = clear (default layout),
+      // leave the column untouched, null = clear (default layout),
       // object = the movable-text placement (validated by the service). The editor always
       // sends it with the layout (migration 91).
       if (textLayout !== undefined && textLayout !== null && (typeof textLayout !== 'object' || Array.isArray(textLayout))) {
         res.status(400).json({ error: 'textLayout must be an object or null' });
         return;
       }
-      // cardColor is optional, same tri-state contract: omit = leave the column untouched
-      // (community copy path), null = clear (follow theme), string = a hex fill (the service
+      // cardColor is optional, same tri-state contract: omit = leave the column untouched,
+      // null = clear (follow theme), string = a hex fill (the service
       // validates it against the offered palette). The editor always sends it with the
       // layout (migration 94).
       if (cardColor !== undefined && cardColor !== null && typeof cardColor !== 'string') {

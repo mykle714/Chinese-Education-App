@@ -36,9 +36,11 @@ import type {
 export type {
   AiDictionaryEntry,
   ApiResponse,
-  ApplyDesignResult,
+  AddDesignResult,
   BreakdownMap,
   CommunityDesign,
+  RemoveDesignResult,
+  UsingDesignLook,
   DefinitionCluster,
   DictionaryMatchKind,
   DictionarySearchRanking,
@@ -170,7 +172,10 @@ export interface UserCreateData {
   username: string;
   /** E.164, already verified (Firebase); null for an email account. */
   phone?: string | null;
-  /** Set at creation: an account is only ever created AFTER its channel's code checked out (Q14). */
+  /**
+   * Set at creation when the channel's code checked out (Q14). NULL for an account made through
+   * an unverified sign-up ticket (verificationCodes flag OFF; SignInService.startUnverifiedSignUp).
+   */
   emailVerifiedAt?: Date | null;
   phoneVerifiedAt?: Date | null;
   /**

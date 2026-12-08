@@ -10,9 +10,9 @@ create/edit/delete flows.
 > through them → [READER_SEGMENTATION.md](./READER_SEGMENTATION.md).
 > **Page archetypes** (Node list page + footerless document drill-in, header
 > actions, edit toolbar) → [LEAF_NODE_PAGES.md](./LEAF_NODE_PAGES.md) § Reader.
-> **Choose Your Own Adventure** (cyoa, DESIGN) — a branching-story reader built on this
-> page's reading engine, which is to be extracted into a shared pane →
-> [CYOA_FEATURE.md](./CYOA_FEATURE.md).
+> **Choose Your Own Adventure** (cyoa, BUILT) — branching stories read in this page's
+> reading engine (shared in `src/reading/`); their list is the Reader's **Adventures**
+> collection (§ Collections) → [CYOA_FEATURE.md](./CYOA_FEATURE.md).
 
 ## Data model — `texts`
 
@@ -24,7 +24,7 @@ and `src/types.ts`).
 |---|---|
 | `id` | uuid, `uuid_generate_v4()` |
 | `userId` | owner; `ON DELETE CASCADE` |
-| `title` | typed into the header on create, else **derived from the content** (see below); renamable in edit mode (§ Editing) |
+| `title` | typed into the header on create, else **derived from the content** (see below) — a journal entry's untyped title is instead its **date**; renamable in edit mode (§ Editing) |
 | `content` | the document body, sanitized on write (`sanitizeDocumentContent`) |
 | `language` | `zh` / `es`; set on create, immutable afterwards |
 | `characterCount` | `content.length`, recomputed on every content update |
@@ -82,6 +82,13 @@ alone is longer than 20 characters it is hard-cut; an empty body gives `Untitled
 The title is derived **once**, and only when the draft's header title field was left
 blank: later content edits do not retitle the document.
 
+**Journal entries default to the date** (owner's call 2026-12-07). A journal draft's header
+shows today's date (`formatJournalDate`, e.g. "Mon, Dec 7, 2026") as its placeholder, and
+if no title is typed, the first Save sends that date as `title`. The client formats it,
+so it is the learner's local date, not the server's. The server never derives a journal
+title from content. Code: `src/features/reader/ReaderDocumentPage.tsx` → `blankDraft`,
+`saveNewDraft`.
+
 ### Limits
 
 Code: `TextService.validateTextData` / `validateUpdateData` / `createText`.
@@ -100,8 +107,11 @@ means whichever of the two folders holds it.
 |---|---|
 | `ReaderPage.tsx` | `/reader` list (Node page); optimistic swipe-delete (`handleDelete`) |
 | `TextSidebar.tsx` | the list body (despite the name — not a sidebar): the top tile row (`ReaderCollectionTiles`) + the grid (`ReaderDocumentGrid`) or a `RowList` of `Row`s (§ List views) |
-| `ReaderCollectionTiles.tsx` | the top row: the **Documents / Journal** toggle pair (§ Collections) |
-| `ReaderListToolbar.tsx` | the row under it: **New document** pill · sort · grid/list (§ List toolbar) |
+| `ReaderCollectionTiles.tsx` | the top row: the **Documents / Journal / Adventures** switch keys (§ Collections) |
+| `ReaderListToolbar.tsx` | the row under it: **New document** key · sort · grid/list (§ List toolbar) |
+| `ReaderStoryCollection.tsx` | the Adventures collection's body: green story keys, grid or list (§ Collections → Adventures) |
+| `useReaderStories.ts` | the Adventures collection's data: GET /api/stories once on arrival (§ Collections → Adventures) |
+| `AdventuresRedirect.tsx` | `/adventures` → `/reader` with Adventures selected (old links) |
 | `ReaderSortMenu.tsx` | the toolbar's sort icon + menu (§ Sorting) |
 | `readerListOrder.ts` | pure list logic: `filterByCollection`, `sortTexts`, `formatJournalDate`, `readerDocumentHue` / `readerDocumentGlyph` |
 | `useStoredChoice.ts` | the per-device localStorage choice behind `useReaderListView`, `useReaderCollection` (`reader.collection`), `useReaderListSort` (`reader.listSort`) |
@@ -115,8 +125,8 @@ means whichever of the two folders holds it.
 | `ReaderCpcdView.tsx` **(reading)** | the **Pinyin** display mode: the document as inline cpcd words + the Reader's own highlight (§ Display modes) |
 | `useReaderSettings.ts` | auto word-select (always on) + the per-device `displayMode` (held by `useReaderDisplayMode.ts` **(reading)**, shared with the cyoa story page) |
 | `useSegmentOverrides.ts` **(reading)** | the tiebreak switches made in the Pinyin view (docs/READER_SEGMENTATION.md § Tiebreak alternatives) |
-| `ReaderDisplayToggle.tsx` **(reading)** | the Pinyin pill (§ Display modes) |
-| `ReaderPhraseToggle.tsx` + `useReaderStepMode.ts` **(reading)** | the Phrase pill, left of the Pinyin pill (Chinese documents), and its per-device `reader.stepMode` (READER_SEGMENTATION.md § "Phrase stepping") |
+| `ReaderDisplayToggle.tsx` **(reading)** | the Pinyin key (§ Display modes) |
+| `ReaderPhraseToggle.tsx` + `useReaderStepMode.ts` **(reading)** | the Phrase key, left of the Pinyin key (Chinese documents), and its per-device `reader.stepMode` (READER_SEGMENTATION.md § "Phrase stepping") |
 | `phraseChunking.ts`, `wordRoles.ts`, `phrasePick.ts`, `readerDrill.ts` **(reading)** | phrase stepping's pure logic: the grammar rules, one role per word, the split keycap's pick-2, tap-inside-the-selection (READER_SEGMENTATION.md § "Phrase stepping") |
 | `ReaderPhraseSplitFace.tsx` **(reading)** | the keycap's split-screen face for a selected phrase (§ Split-screen keycap) |
 | `englishTranslation.ts` + `useEnglishTranslations.ts` **(reading)** | English word → the Chinese det entry it translates to, for the keycap (§ English words) |
@@ -142,7 +152,7 @@ means whichever of the two folders holds it.
 Code: `src/components/VocabDisplayCard.tsx`, `src/components/SenseList.tsx`;
 `ReaderDocumentPage.tsx` → the surface's `title`, `look`; `ReaderPage.tsx` → `look`;
 `readerStyles.ts` → `READER_CARD_RADIUS`, `READER_TEXT_GUTTER_PX`, `READER_PAGE_PAD_PX`, `READER_TEXT_PADDING_SX`, `readerMenuPaperSx`, `readerMutedTextSx`,
-`readerMessageSx`, `readerPillButtonSx`; `src/timeOfDay/useTier2Look.ts`;
+`readerMessageSx`, `readerKeySx`, `READER_KEY_HEIGHT_PX`; `src/theme/halfKeycap.ts` → `halfKeycapSx`; `src/timeOfDay/useTier2Look.ts`;
 `src/components/primitives/Row.tsx` → `tones`; `src/components/NodePageHeader.tsx` →
 `titleColor`; every component in the table above.
 
@@ -154,16 +164,17 @@ colours (since 2026-11-17 — the Dictionary's look, SHELF_REDESIGN.md § 7b "Ti
   once and passes the `look` down to every piece that paints a surface or text; the
   `readerStyles.ts` fragments all take it. By **day** the ground is the pale sky tint
   (#E0F3FF) with white surfaces and the app's ink; at **night** the ground is #1E2735 with
-  #2A3446 surfaces (grid cards, list rows via `Row` `tones`, menus, the
-  delete dialog, the edit toolbar's icon button, the neutral Cancel / idle Read pills) and
+  #2A3446 surfaces (menus, the
+  delete dialog, every neutral key — Cancel, idle Read, Pinyin, Phrase, the icon keys) and
   light ink — the page title and back arrow included (NodePage `headerTitleColor`,
   `NodePageHeader` `titleColor`). The selection tint is a touch stronger at night
   (`selectionColors`, keyed on `look.dark`, no longer the Settings theme). In the Pinyin
   display mode `ReaderCpcdView` `inkColor` colours the characters and uncoloured pinyin.
   The tap-zone flash lifts (translucent white) at night instead of multiplying grey
   (`ReaderTapOverlay` `night`).
-  **Not themed:** pastel fills (Documents / Journal tiles, icon tiles and row avatars, Save,
-  New document, playing Read, Delete, status pills — pastels stay pastel on slate), the
+  **Not themed:** pastel fills (the Documents / Journal keys, the document keys — grid cards
+  and list rows — Save, New document, playing Read, Delete, status pills — pastels stay
+  pastel on slate), the
   **dictionary keycap** (stays the white day keycap — its contents follow the Settings theme,
   owner's call 2026-11-17), the eip sheet and `IconPickerDialog` (Settings theme), and the
   slab footer (Settings theme, `footerChrome.ts`).
@@ -199,8 +210,11 @@ colours (since 2026-11-17 — the Dictionary's look, SHELF_REDESIGN.md § 7b "Ti
   More Info's capsule; no ↑ arrow) — eip palette `face` on an `edge` lip, the 1px outline ring, rounded edge, press and label type, sizes
   shared via `eipAddKeySizes.ts`, and the Add key's fixed width at each size) and the eip's **Add ⇄ Added!**
   key (`EipAddKey`). A word already in Learning shows "Added!"; tapping it removes the word.
+  Both are **half keycaps** in the Reader (since 2026-11-27, § Look → Keys): a 2px lip, Add
+  raised and Added! latched fully down, flush (`EipAddKey thickness="half"`), on the Add key's 12 / 11px
+  corner; the eip keeps the full-depth Add key.
   **Side by side** (Add, then More Info at the far right) when the header row has room; **stacked, in both controls' `compact`
-  size, More Info on top, spread by three equal flex spacers (6px floor each; lips and the rest lift counted) between the face's top edge and the divider** when a long headword leaves too little
+  size, More Info on top, spread by three equal flex spacers (6px floor each; each key's 2px lip counted, `HALF_KEYCAP_LIP_PX`) between the face's top edge and the divider** when a long headword leaves too little
   (the face's 12px sides and a 4px header gap keep a 2-character headword side by side on a
   ~390px phone) (`VocabDisplayCard` → ACTION LAYOUT: a
   ResizeObserver compares the row's room after the headword with the controls' recorded
@@ -265,10 +279,32 @@ colours (since 2026-11-17 — the Dictionary's look, SHELF_REDESIGN.md § 7b "Ti
   the content padding, 2026-11-23) so its scrollbar sits on the screen's edge; both amounts
   live on the scroll surface as `READER_TEXT_PADDING_SX`, which the textarea
   (`TextArea.tsx`) and the Pinyin view (`ReaderCpcdView.tsx`) share so both break lines at
-  the same margin. Shared with cyoa (docs/CYOA_FEATURE.md). A user document's row has a blue avatar glyph
-  (`description`), a built-in text's a grey one (`menu_book`).
-- **Actions** — New document is a blue pill in the list toolbar (§ List toolbar). Buttons are pills with a ramp MID fill and ink text (`readerPillButtonSx`):
-  Save blue, Delete red, Cancel the neutral surface pill (`readerPillButtonSx(look)`, no fill). Undo/redo are bare icon buttons.
+  the same margin. Shared with cyoa (docs/CYOA_FEATURE.md). A user document's row shows the `description`
+  glyph, a built-in text's `menu_book`; both are purple document keys (§ List views).
+- **Keys (half keycaps, since 2026-11-27)** — EVERY Reader button is a **half keycap**
+  (`src/theme/halfKeycap.ts` → `halfKeycapSx`; docs/designGuidelines.md § "The half keycap"):
+  a rounded rectangle (10px corner) on a **2px** lip, the 1px outline as an inset ring, and the
+  app's snap press. No rounded edge (no rim light, no fillet): the rim light's pale top line
+  read as a side of the key on so shallow a lip (owner, 2026-11-27).
+  The Reader's recipe is `readerStyles.ts` → `readerKeySx(look, { hue?, latched? })`:
+  neutral = the look's `surface` on its `surfaceEdge` lip; `hue` = the ramp's MID face on its
+  MARK lip with ink text (Save and New document blue, Delete red, a playing Read blue).
+  **On/off keys latch** with two states: ON is pressed fully down (flush, ring only), OFF
+  is raised (Pinyin, Phrase, a playing Read, the sort key while its menu is open).
+  `halfKeycapSx` re-states the ring + lip on `:hover` / focus-visible / disabled, because the
+  theme's MUI `disableElevation` clears `box-shadow` there and touch keeps `:hover` on the
+  last-tapped key. That replaced the old 45% "off" fade.
+  Covered: the display strip (Read, Search, Phrase, Pinyin), the search bar's ˄ ˅ ✕, the edit
+  toolbar (undo, redo, icon, Cancel, Save), the delete dialog, the list toolbar (New
+  document, sort, grid/list), the rdb's More Info / Explain / Add keys (`ReaderKeycapButton`;
+  `EipAddKey thickness="half"`), and on `/reader` the Documents / Journal keys (§ Collections)
+  and every **document** — grid card and list row alike are hued document keys
+  (`readerDocumentKey.ts`, § List views). **Not** converted: the page header's chrome (back,
+  Edit, Delete, the tap-to-hear chip). Until 2026-11-27 these were flat pills
+  (`readerPillButtonSx`, now used only by cyoa's and Voice's own re-exports), bare / outlined
+  icon buttons, Bento tiles and flat hairlined cards / rows.
+  ⚠️ The strip's keys live in `src/reading`, so cyoa's story toolbar (Read, fold key, Phrase,
+  Pinyin) wears them too.
 - **States** — loading, empty, not-found and errors are plain text lines
   (`readerMutedTextSx` / `readerMessageSx`), not spinners or MUI Alerts. A failed
   swipe-delete's line dismisses on tap.
@@ -330,7 +366,7 @@ in both display modes (Pinyin mode draws English as plain text, no pinyin under 
 ### Split-screen keycap
 
 Built 2026-11-23. While the selection is **exactly a run of two or more whole gsa words** (a
-phrase the Phrase pill stepped to, or a search match across words) and not a sentence, the
+phrase the Phrase key stepped to, or a search match across words) and not a sentence, the
 keycap shows two compact entries side by side instead of one entry:
 
 - **Which two**: a two-word phrase shows both. From three words up, `phrasePick.ts` →
@@ -367,11 +403,11 @@ Code: `src/reading/useReaderDisplayMode.ts` → `ReaderDisplayMode`, `useReaderD
 `selectionRange`, `selectRange`, `selectSpanAtOffset`, `clearSelection`; `documentSegmentation.ts` → `buildReaderPronunciationMap`.
 
 A **display strip** sits under the dictionary keycap (inside the keyboard-lift fold): a row
-whose right edge holds `ReaderDisplayToggle`: a single **Pinyin** pill with two style
-states — off = Text mode (the neutral `readerPillButtonSx` pill faded to
-`READER_PILL_OFF_OPACITY` 0.45, readerStyles.ts), on = Pinyin mode (the same pill at full
-opacity); no hue for "on" (owner's call 2026-11-18; it replaced a "Text ◯━ Pinyin" MUI
-switch). Just left of it, in Chinese documents, the **Phrase** pill (`ReaderPhraseToggle`,
+whose right edge holds `ReaderDisplayToggle`: a single **Pinyin** key with two states —
+off = Text mode (the neutral half keycap, raised), on = Pinyin mode (the same key LATCHED
+fully down, flush; `readerKeySx` `latched`); no hue for "on" (owner's call 2026-11-18; it
+replaced a "Text ◯━ Pinyin" MUI switch; until 2026-11-27 "off" was a 45% fade). Just left
+of it, in Chinese documents, the **Phrase** key (`ReaderPhraseToggle`,
 same two states; per-device `reader.stepMode`) switches tap-to-navigate between words and
 phrases (READER_SEGMENTATION.md § "Phrase stepping"). Its left edge holds the read-aloud button (§ Read aloud), then the search key (§ Find in
 document); the tap-to-hear audio chip lives in the page header (§ Tap-to-hear). While editing, the strip's controls are `visibility: hidden`
@@ -647,7 +683,7 @@ page's header). It is the app-wide audio chip's skin
 (same glyphs, labels and cycle order: **mute → default → media**) bound to a **separate
 setting** (owner's call 2026-11-17), because "speak each word I move to" is a different
 behaviour from the flp's card-flip narration. Its ink is the look's primary `look.ink`, the
-Read pill's text ink (`readerStyles.ts` → `readerPillButtonSx`), rather than the secondary
+Read key's text ink (`readerStyles.ts` → `readerKeySx`), rather than the secondary
 `ink2` the app's other audio chips use (2026-11-18, from when it sat beside Read in the strip).
 
 - **default / media** — moving the selection to a new word speaks it, as if the keycap's
@@ -824,7 +860,8 @@ Find-in-document, like a browser's find.
 
 Code: `useReaderListView.ts` → `useReaderListView`, `ReaderListView`; `ReaderPage.tsx` →
 `pendingDelete`, `handleConfirmedDelete`; `ReaderListToolbar.tsx` → `.reader-page__view-toggle`;
-`TextSidebar.tsx` → `view`; `ReaderDocumentGrid.tsx`.
+`TextSidebar.tsx` → `view`; `ReaderDocumentGrid.tsx`; `readerDocumentKey.ts` →
+`documentKeySx`, `documentKeyRowTones`, `DOCUMENT_KEY_RADIUS_PX`; `SwipeToDeleteRow.tsx`.
 
 `/reader` draws its documents one of two ways, under the same selector and toolbar.
 The toolbar's right-most icon (§ List toolbar) switches between them. Its glyph
@@ -832,55 +869,104 @@ names the view a tap switches *to*: `view_list` in the grid, `grid_view` in the 
 choice is saved **per device** (localStorage `reader.listView`, like `reader.displayMode`).
 An unset or unknown value means the grid.
 
-- **Grid (default)** — `ReaderDocumentGrid`: a 2-column CSS grid with the Bento's gutters
-  (16px sides, 10px gap), so its two columns line up with the Documents / Journal tiles. Each card is a
-  **4:5 portrait** cell (`aspectRatio: 4 / 5`; 2:3 and A4 read too tall), with the icon and title centred vertically. Each card has
-  the `Row`'s flat skin (white, `rowBorder` hairline, 16px radius, no rounded edge because
-  it isn't raised). The document's icon sits centred in a 64px pastel tile (`RAMP[hue].mid` +
-  `markOutline` ring; yellow for a journal entry, blue for your own documents, grey for
-  built-ins — `readerDocumentHue`). A card without `iconId` shows the fallback glyph
-  (`readerDocumentGlyph`: `auto_stories` / `description` / `menu_book`). A journal entry's
+**Both views draw each document as a DOCUMENT KEY** (since 2026-11-27, owner's call "redo
+the grid style documents"; `readerDocumentKey.ts`): the whole card / row is a half keycap
+(designGuidelines.md § "The half keycap") in the document's hue — `readerDocumentHue`:
+each item wears its collection's hue: yellow for a journal entry, purple for every
+document (your own and built-ins alike; until 2026-12-07 own = blue, built-in = grey) — a
+`RAMP[hue].mid` face on a 2px `RAMP[hue].mark` lip, the look's outline ring, a 16px corner
+and the snap press. A pastel, so the same by day and night; everything on it is ink
+(`COLORS.onSurface`; the journal date `COLORS.textSecondary`). The icon sits **bare** on the
+face (no inner pastel tile or avatar box): the picked icon (`iconId`) or the fallback glyph
+(`readerDocumentGlyph`: `auto_stories` / `description` / `menu_book`). The keys' lip paints
+below their box, so each body pads its foot by the lip (the collection viewport clips), and
+`SwipeToDeleteRow`'s clip carries 2px of lip room (its Delete button stops above it).
+(Until 2026-11-27: flat white / slate cards and rows on a hairline, with the icon in a 64px
+pastel tile / 36px avatar.)
+
+- **Grid (default)** — `ReaderDocumentGrid`: a 2-column CSS grid with the same gutters as the
+  Documents / Journal keys (16px sides, 10px gap), so the columns line up. Each card is a
+  **4:5 portrait** cell (`aspectRatio: 4 / 5`; 2:3 and A4 read too tall), with the icon
+  (52px image / 36px glyph) and title centred vertically. A journal entry's
   card adds its `createdAt` date (`formatJournalDate`, e.g. "Tue, Nov 17, 2026") under the
-  title; in the list view the same date is the row's subtitle. The title sits below the tile, centred, and wraps
+  title; in the list view the same date is the row's subtitle. The title sits below the icon, centred, and wraps
   to two lines before an ellipsis. Your own documents carry a **⋯** button in the top-right
-  corner (a sibling of the card's button, not nested inside it). It opens a one-item menu,
+  corner (a sibling of the card's button, not nested inside it): a bare ink glyph that sinks
+  with the card while the card is held (a `:has(…:active, ….keycap--pressed)` rule on the
+  grid item), so it reads as printed on the key. It opens a one-item menu,
   **Delete**, which opens `DeleteDocumentDialog` (§ Deleting a document). Built-in texts
   have no ⋯.
-- **List** — the `RowList` of `Row`s with swipe-to-delete, described in § Look and
-  § Deleting a document.
+- **List** — the `RowList` of `Row`s, each a document key (`Row` `sx` = `documentKeySx`,
+  `tones` = `documentKeyRowTones`, the icon passed bare through `avatar`), with a chevron and
+  swipe-to-delete (§ Deleting a document).
 
 Neither view renames; renaming happens in the open document's edit mode (§ Editing).
 
-### Collections (Documents / Journal)
+### Collections (Documents / Journal / Adventures)
 
-Code: `ReaderCollectionTiles.tsx`; `src/components/bento/toggleTileSx.ts` → `toggleTileSx`;
-`readerListOrder.ts` → `ReaderCollection`, `READER_COLLECTION_ORDER`, `filterByCollection`;
+Code: `ReaderCollectionTiles.tsx` (`COLLECTION_KEYS`); `src/theme/halfKeycap.ts` → `halfKeycapSx`;
+`readerListOrder.ts` → `ReaderCollection`, `READER_COLLECTIONS`, `READER_COLLECTION_ORDER`,
+`asReaderCollection`, `filterByCollection`;
 `useReaderCollection.ts`; `ReaderPage.tsx` → `handleSelectCollection`, `visibleTexts`,
 `handleCreateNew`; `TextSidebar.tsx` → `collection`, `slideFrom`, `EMPTY_MESSAGE`;
 `readerPaths.ts` → `newDocumentPath`; `ReaderDocumentPage.tsx` → `draftKind`, `blankDraft`;
 server: `TextController.createText` / `TextService.createText` (`kind`, validated against
 `TEXT_KINDS` in `server/contracts/wire.ts`); migration 194.
 
-The top of `/reader` is a 2-up row of `compact` Bento tiles (the default 2-column `Bento`,
-the Friends tab's action-tile shape):
+The top of `/reader` is one row of **hued half keycaps** (since 2026-11-27; until then
+`compact` Bento tiles with `toggleTileSx`'s scale press): a 60px-tall key per collection,
+`RAMP[hue].mid` face on its `.mark` lip, 14px corner, the look's outline ring, an ink icon
+**above** a one-line label (three keys leave ~103px each on a phone, too narrow for
+"Adventures" beside an icon — owner's pick 2026-11-27), and the snap press:
 
-| Tile | Hue | Role |
-|---|---|---|
-| **Documents** | `pur` | press to show only `kind = 'document'` (built-in texts included) |
-| **Journal** | `yel` | press to show only `kind = 'journal'` |
+| Key | Hue | Icon | Role |
+|---|---|---|---|
+| **Documents** | `pur` | `description` | press to show only `kind = 'document'` (built-in texts included) |
+| **Journal** | `yel` | `auto_stories` | press to show only `kind = 'journal'` |
+| **Adventures** | `grn` | `alt_route` | press to show the cyoa story list (§ Adventures below). Only while `FEATURE_FLAGS.cyoa` is on; with it off the row is two keys |
 
-Documents and Journal are plain **switch buttons**: pressing one shows that collection
-(**Documents by default**; pressing the current one does nothing). Neither tile shows a
-selected state — both always rest at their MID fill (owner, 2026-11-17: no Friends-style
-two-state look). They borrow only the shared press feel (`toggleTileSx` with
-`dimmed = false`: a press sinks the tile to `scale(0.76)` and it springs back). There is no
-"everything" view (a stored `all` from the first build reads as Documents). Changing the selection slides the list body in from the
-side of the new position (Documents 0 · Journal 1), as Friends' views
-do; reduced motion skips the slide. The selection persists per device
-(`reader.collection`).
+The keys are plain **switch buttons**: pressing one shows that collection
+(**Documents by default**; pressing the current one does nothing). No key shows a
+selected state — all always rest raised (owner, 2026-11-17: no Friends-style two-state
+look; re-confirmed 2026-11-27 over latching the current one down). There is no
+"everything" view (a stored `all` from the first build reads as Documents, and so does a
+stored `adventure` once the cyoa flag is off). Changing the selection slides the list body
+in from the side of the new position (Documents 0 · Journal 1 · Adventures 2), as Friends'
+views do; reduced motion skips the slide. The selection persists per device
+(`reader.collection`). Arriving with router state `readerCollection` (the story pages' Back,
+`/adventures`) adopts that collection before the first paint
+(`ReaderPage` → the mount `useLayoutEffect`; `src/routes/adventuresPaths.ts` →
+`ADVENTURES_LIST_STATE`).
+
+#### Adventures
+
+Code: `useReaderStories.ts`; `ReaderStoryCollection.tsx`; `ReaderPage.tsx` →
+`handleStoryOpen`, `createNewStory`; `TextSidebar.tsx` (`stories`, `onStoryOpen`);
+`AdventuresRedirect.tsx`; `src/routes/adventuresPaths.ts`; `src/api/stories.ts`.
+
+The cyoa story list ([CYOA_FEATURE.md](./CYOA_FEATURE.md) § 7) — which until 2026-11-27 was
+its own Menu destination, `/adventures` (owner: "move the adventures into the reader
+alongside documents and journal"; the Menu row and the page were removed, `/adventures` now
+redirects here).
+- **Data**: GET `/api/stories` once on arrival at `/reader` (beside the texts), so the
+  collection opens with no loading line. `isAuthor` comes with it.
+- **Order**: the server's — most common first, then newest (CYOA_FEATURE § 6.2a). The sort
+  menu is hidden under Adventures.
+- **Story keys**: green (`grn`) document keys (`readerDocumentKey.ts` → `documentKeySx`) in
+  the toolbar's view, grid or list. A card shows the story's icon bare (else `alt_route`),
+  the title, a meta line (the 5-circle commonality meter · "Endings f/t", muted ink) and a
+  corner chip, **Draft** (outline only — an author's own unpublished story) or **In
+  progress** (white fill, so it reads on green). A list row carries the meta as its
+  subtitle and the chip as `trailing`. No ⋯ menu and no swipe: a story is deleted in its
+  editor, by its author.
+- **Opening**: a story card opens `/adventures/:id`, except an author's own draft, which
+  opens its editor (`/adventures/:id/edit`). The story pages' Back, the end panel's "Back to
+  Adventures" and the editor's Back/Delete return to `/reader` with Adventures selected.
+- **New story** (authors only; a non-author sees no create key): creates "Untitled story"
+  server-side and opens its editor. A failure shows above the list, like a failed delete.
 
 A **journal entry** is an ordinary document in every other respect (same editor, reading
-view, icon, delete). It is created by tapping the toolbar's pill while Journal is selected (it then reads **New
+view, icon, delete). It is created by tapping the toolbar's New key while Journal is selected (it then reads **New
 entry** and opens `/reader/new?kind=journal`); the draft's
 `?kind=journal` is sent as `kind` on the first Save and is fixed afterwards (there is no
 "move to journal" yet). Its date is its `createdAt`.
@@ -889,11 +975,14 @@ entry** and opens `/reader/new?kind=journal`); the draft's
 
 Code: `ReaderListToolbar.tsx` (`TOOLBAR_CONTROL_PX`); `ReaderSortMenu.tsx`; `ReaderPage.tsx`.
 
-One row under the selector, on the 16px gutters: **New document** on the left — a blue
-filled pill (`readerPillButtonSx(COLORS.bluM)`, text only; "New entry" while
-Journal is selected) — and on the right the **sort** menu then the **grid ⇄ list** toggle,
-both the `outlined` `HeaderIconButton` skin (36px box with the --line2 ring; off the header
-a button needs its own edge). Every control is 36px tall. The page header carries no
+One row under the selector, on the 16px gutters: **New document** on the left — the blue
+Reader key (`readerKeySx(look, { hue: "blu" })`, text only; "New entry" while
+Journal is selected, "New story" under Adventures for an author and absent for anyone
+else — `createLabel`) — and on the right the **sort** menu (hidden under Adventures —
+`showSort`) then the **grid ⇄ list** toggle,
+both square neutral Reader keys (`ReaderIconKey` `sizePx` 36; the sort key latches down
+while its menu is open). All three are half keycaps (§ Look → Keys) and 36px tall. (Until
+2026-11-27 a flat pill and two outlined `HeaderIconButton`s.) The page header carries no
 actions. (Until 2026-11-17 sort and view were header icons and New document a Bento tile.)
 
 ### Sorting

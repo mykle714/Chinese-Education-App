@@ -15,7 +15,7 @@ est = example sentence tab (in the extra info card)
 et = expansion tab (in the extra info card)
 flp = the flashcard study session (`FlashcardsLearnPage`), run in place inside the Deck Tower — no route of its own since 2026-11-04
 gsa = greedy segmentation algorithm
-acp = add cards page (formerly ancp "add new cards page" → renamed 2026-11-05; before that scp, renamed 2026-11-04) — the drag-to-sort page at `/discover/sort/:language` (reached from the Deck Tower's sort platform; Back returns to `/`, main world — the `/discover` hub was deleted 2026-10-17)
+acp = add cards page (formerly ancp "add new cards page" → renamed 2026-11-05; before that scp, renamed 2026-11-04) — the drag-to-sort page at `/discover/sort/:language` (reached from the Deck Tower menu tray's Sort Cards key; Back returns to `/`, on the world it was opened from — the `/discover` hub was deleted 2026-10-17)
 hp = hub menu — the Menu popover (`src/components/menuPopover/MenuPopover.tsx`; Reader, Tester Dashboard, …) raised by the footer Menu tab; there is no `/menu` route (the bento page was deleted 2026-11-06). `/` (footer Flashcards tab) is the Deck Tower (td)
 tdp = tester dashboard page — `/tester-dashboard` (former landing content: study time, streak, calendar, leaderboard)
 cdp = card detail page
@@ -84,6 +84,20 @@ Do not write content descibing what you just completed; you should write the sta
 - **Server Development**: See [server/README.md](./server/README.md)
 - **General Reference**: See [AI_REFERENCE.md](./AI_REFERENCE.md)
 - **Which machine am I on?**: See [machineEnvironment.md](./machineEnvironment.md) — present on all machines (gitignored); read the file to determine if this is dev or PPE
+
+## 📱 Target Platforms
+Users will eventually all be on one of three clients: the **iOS app**, the **Android app**,
+and **desktop** in a browser of their choosing. The iOS and Android apps will be **Capacitor**
+shells around this web app (not built yet; as of 2026-12-07 `package.json` has no
+`@capacitor/*` dependency). What this means for decisions:
+- **The iOS app renders in WebKit**: Capacitor iOS uses `WKWebView`, the same engine as
+  Safari, and its version follows the device's iOS version (the app cannot ship a newer
+  engine). So any CSS/JS platform feature must work in **Safari/WebKit**, not just Chromium.
+- **The Android app renders in Chromium** (the auto-updating Android System WebView).
+- **Desktop means any modern browser**: Chrome, Safari, Firefox, Edge.
+- A Chromium-only feature (e.g. CSS `corner-shape`) may be used only as a **progressive
+  enhancement** with an acceptable fallback; a feature the design depends on needs a
+  cross-engine implementation.
 
 ## 💾 Database Tasks
 
@@ -218,7 +232,7 @@ An hourly Postgres cron on the PPE server. For each **(user, language)** balance
 → See [docs/BENTO_SYSTEM.md](./docs/BENTO_SYSTEM.md) — the shared `Bento`/`BentoTile`/`BentoStrip` primitive, whose one live caller is the AccountSheet's Friends tab (`FriendsBody`; the Menu/Games hub pages built on it were deleted 2026-11-06): the 2-column mosaic, the hero/base/low tile weights, ramp-hue tiles (`RAMP`, hue keys not hex), the ghost glyph, and the Bento-vs-Shelf choice rule. Replaced `HubMenu` (deleted 2026-08-21) — the old `docs/HUB_MENU_SYSTEM.md` was renamed into this file.
 
 ### Feature Flags
-→ See [docs/FEATURE_FLAGS.md](./docs/FEATURE_FLAGS.md) — the app's one on/off registry, `FEATURE_FLAGS` + `GAME_FLAGS` in `server/contracts/featureFlags.ts`, read by BOTH halves (the server declines to mount a router; the client drops the route from `ROUTE_META` and hides its entry points). Covers the per-feature flags, the per-game flags, the chokepoint checklist — and specifically **the second entry point each feature leaks through**, which is the part that gets missed (community is also served by `GET /api/users/:userId/designs` in `userRoutes.ts`; a challenge board is also served by `?challengeId=` on `/api/onDeck/*`) — why DI wiring in `dal/setup.ts` is deliberately never gated, and why a flip needs BOTH containers rebuilt. **Study Challenge, Community, `standaloneGames` and `voiceAssistant` are currently the only flags switched OFF.**
+→ See [docs/FEATURE_FLAGS.md](./docs/FEATURE_FLAGS.md) — the app's one on/off registry, `FEATURE_FLAGS` + `GAME_FLAGS` in `server/contracts/featureFlags.ts`, read by BOTH halves (the server declines to mount a router; the client drops the route from `ROUTE_META` and hides its entry points). Covers the per-feature flags, the per-game flags, the chokepoint checklist — and specifically **the second entry point each feature leaks through**, which is the part that gets missed (community is also served by `GET /api/users/:userId/designs` in `userRoutes.ts`; a challenge board is also served by `?challengeId=` on `/api/onDeck/*`) — why DI wiring in `dal/setup.ts` is deliberately never gated, and why a flip needs BOTH containers rebuilt. **Study Challenge, `standaloneGames`, `voiceAssistant` and `verificationCodes` (all emailed/texted codes; the app runs password-only) are currently the only flags switched OFF.**
 
 ### Games
 → See [docs/GAMES_FEATURE.md](./docs/GAMES_FEATURE.md)
@@ -252,7 +266,7 @@ so the progress survives.
 → See [docs/FRIENDS_FEATURE.md](./docs/FRIENDS_FEATURE.md) — the friend graph (`friendships`, migration 138): the hp Friends row and its three NodePages (`/friends`, `/friends/sent`, `/friends/requests`), adding a friend by pasted user ID, the one-row-per-pair model (a friendship IS an accepted request; declining deletes the row), and the crossing-request auto-accept rule.
 
 ### Arena (weekly global division leaderboard)
-→ See [docs/ARENA_FEATURE.md](./docs/ARENA_FEATURE.md) — **DEPLOYED to PPE**: the Arena page (`/arena`, a Menu popover drill-in), a weekly cluster of 25 players ranked by minutes earned while the arena is live. Covers the Tue 04:00 → **Sun 16:00** cycle and its 36-hour break/opt-in period (the app's only non-04:00 boundary, and why), 12 divisions held **per (user, language)** on `user_languages`, clustering as a **sort-and-chunk over a geohash cell** (a space-filling curve, so the stored location format *is* the sort key) inside a hard (timezone, division) partition, synthetic padding that lives in `arena_members` rather than `users`, ±5 promotion/relegation, and the opt-in location flow for `users."geoCell"` (a ~5 km cell truncated **on the device**; coordinates never reach the server).
+→ See [docs/ARENA_FEATURE.md](./docs/ARENA_FEATURE.md) — **DEPLOYED to PPE**: the Arena page (`/arena`, a Menu popover row), a weekly cluster of 25 players ranked by minutes earned while the arena is live. Covers the Tue 04:00 → **Sun 16:00** cycle and its 36-hour break/opt-in period (the app's only non-04:00 boundary, and why), 12 divisions held **per (user, language)** on `user_languages`, clustering as a **sort-and-chunk over a geohash cell** (a space-filling curve, so the stored location format *is* the sort key) inside a hard (timezone, division) partition, synthetic padding that lives in `arena_members` rather than `users`, ±5 promotion/relegation, and the opt-in location flow for `users."geoCell"` (a ~5 km cell truncated **on the device**; coordinates never reach the server).
 
 ### Study Challenge (weekly head-to-head between friends)
 → See [docs/STUDY_CHALLENGE.md](./docs/STUDY_CHALLENGE.md) — **PHASE 1 BUILT** (async; the "DESIGN/DRAFT" this line used to claim was stale, and the set is **9** words, not 10 — `CHALLENGE_WORD_COUNT`): a Monday-issued, Friday-played challenge between two friends — the same-word vs different-word variants, the 04:00-local week boundaries, the nine words join both players' cards on accept (no study deck since 2026-11-04), the `mastered-first` provisioning mode, the per-game contested/filler scoring contract, and results/no-contest. The **2026-09-01 shelf-system redesign** changed behaviour as well as looks: the opponent's rounds are now revealed per submitted round (reversing the anti-anchoring rule), issue/withdraw/accept became a sheet over the list (two routes deleted), View Challenge became two swipeable pages, and taunts arrived (migration 156). Live (synchronous) mode is deferred to phase 2.
@@ -334,8 +348,8 @@ belong in the owning doc's question log).
 ### Archived features (removed from main, code kept on a branch)
 → See [docs/ARCHIVED_FEATURES.md](./docs/ARCHIVED_FEATURES.md) — features deleted from `main` with
 their code, docs and schema frozen on an `archive/*` git branch for a quick revival. Currently
-**Night Market + Immersive World** (removed 2026-11-09; tables dropped by migration 185), the
-**Home Screen** (removed 2026-11-11), and **Bubble Match + Hydra Bubbles + Bucket Drop** (removed
+**Night Market + Immersive World** (removed 2026-11-09; tables dropped by migration 185) and
+**Bubble Match + Hydra Bubbles + Bucket Drop** (removed
 2026-11-23 with the shared bubble field; their rows deleted by migration 206). Do not
 reintroduce their names, tables or routes piecemeal — revive from the branch's `archive/REVIVAL.md`.
 

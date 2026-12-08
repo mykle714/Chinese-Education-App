@@ -6,13 +6,11 @@ import { Box } from "@mui/material";
 import LeafPage from "../../../components/LeafPage";
 import { HeaderActionChip } from "../../../components/PageHeader";
 import Icon from "../../../components/Icon";
-import PawnLoader from "../../../components/PawnLoader";
 import { FIRE_COUNT_INK } from "../../../minutePoints/FireCount";
 import { OUTLINED_CHIP_ICON_PX, OUTLINED_CHIP_PAD_Y_PX, OUTLINED_CHIP_TEXT_PX } from "../../../components/pageHeaderSizing";
 import { useAuth } from "../../../AuthContext";
 import { usePageTitle } from "../../../hooks/usePageTitle";
 import { useBlockEdgeSwipe } from "../../../hooks/useBlockEdgeSwipe";
-import { fetchNotebookSummary } from "../../../api/writingNotebook";
 import {
     decodeNotebookInk,
     encodeNotebookInk,
@@ -180,6 +178,32 @@ interface EditingCell {
     compactBar: boolean;
 }
 
+/**
+ * The word open in the notebook THIS SESSION (docs/WRITING_NOTEBOOK.md § "Change-word
+ * button"). The first visit of a session lands on the empty sheet; later visits in the
+ * same session reopen the word last chosen. sessionStorage rather than React state so it
+ * survives leaving the page (and a reload of the tab), and rather than localStorage so a
+ * fresh session starts empty again. Scoped per account so a different login in the same
+ * tab never inherits it. Storage can be blocked (private mode): fail to "no word".
+ */
+const SESSION_WORD_KEY_PREFIX = "writingNotebook.sessionWord.";
+
+function readSessionWord(userId: string | number): string | null {
+    try {
+        return sessionStorage.getItem(SESSION_WORD_KEY_PREFIX + userId);
+    } catch {
+        return null;
+    }
+}
+
+function writeSessionWord(userId: string | number, word: string): void {
+    try {
+        sessionStorage.setItem(SESSION_WORD_KEY_PREFIX + userId, word);
+    } catch {
+        // Blocked storage — the in-page state still carries the word for this visit.
+    }
+}
+
 /** Every shadow off — a word nobody has tapped yet. */
 const NO_STROKE_AIDS: ReadonlyMap<number, StrokeAid> = new Map();
 
@@ -189,7 +213,9 @@ export default function WritingNotebookPage() {
     const { user } = useAuth();
     const language = user?.selectedLanguage === "zh" ? "zh" : null;
 
-    const [word, setWord] = useState<string | null>(null);
+    // Seeded synchronously from this session's word so a return visit never flashes the
+    // empty hint; the effect below covers an account that loads after the first render.
+    const [word, setWord] = useState<string | null>(() => (user?.id && language ? readSessionWord(user.id) : null));
     const [pickerOpen, setPickerOpen] = useState(false);
     // The grid (for the toolbar's back-to-top) and whether it is scrolled away from the top.
     const gridRef = useRef<NotebookGridHandle | null>(null);
@@ -218,25 +244,14 @@ export default function WritingNotebookPage() {
     // Drawing near a screen edge must not trigger the OS back swipe.
     useBlockEdgeSwipe(editing !== null);
 
-    // Reopen the last word. Keyed on the account (never the token — CLAUDE.md "never
-    // reload on a silent token refresh").
-    //
-    // `summarySettled` holds the empty sheet's "Tap Choose" hint back until this lookup has
-    // answered: before it, the page cannot know whether a word is about to reopen, and the
-    // hint flashed up and was replaced a moment later. A FAILED lookup settles too — the
-    // hint is still true then (Choose works without the summary), so it has no message of
-    // its own; the GET is retried quietly first (docs/NOTIFICATIONS.md § 3a "Failures").
+    // Restore this session's word (see `readSessionWord`). Keyed on the account (never the
+    // token — CLAUDE.md "never reload on a silent token refresh"); the stored word is
+    // account-scoped too, so a different login in the same tab starts empty.
     const userId = user?.id;
-    const [summarySettled, setSummarySettled] = useState(false);
     useEffect(() => {
         if (!userId || !language) return;
-        let cancelled = false;
-        setSummarySettled(false);
-        fetchNotebookSummary(language)
-            .then((summary) => { if (!cancelled && summary.lastWord) setWord((w) => w ?? summary.lastWord); })
-            .catch((err) => console.error("Writing Notebook: summary failed", err))
-            .finally(() => { if (!cancelled) setSummarySettled(true); });
-        return () => { cancelled = true; };
+        const stored = readSessionWord(userId);
+        if (stored) setWord((w) => w ?? stored);
     }, [userId, language]);
 
     // Back returns where the notebook was opened from: the launch's `state.exitTo` (the
@@ -257,6 +272,9 @@ export default function WritingNotebookPage() {
     const sheetRef = useRef<HTMLDivElement | null>(null);
     const { cells, saveCell } = sheet;
     const openCell = useCallback((cellIndex: number, origin: HTMLElement) => {
+        // Empty mode: the blank sheet's cells lead to the word picker (there is no sheet
+        // to write on until a word is chosen).
+        if (!word) { setPickerOpen(true); return; }
         const encoded = cells.get(cellIndex);
         let initialInk: NotebookInk = [];
         try {
@@ -285,6 +303,7 @@ export default function WritingNotebookPage() {
     const pickWord = (picked: string) => {
         setPickerOpen(false);
         setWord(picked);
+        if (userId) writeSessionWord(userId, picked);
     };
 
     // The open cell's editor. Hosted in the sheet's box (dims the sheet only), or — when
@@ -330,7 +349,7 @@ export default function WritingNotebookPage() {
                     {/* Everything under the toolbar — positioned, so a COMPACT-bar editor can
                         cover the word bar + sheet (never the header or toolbar). */}
                     <Box className="writing-notebook-page__body" sx={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-                        <NotebookWordBar word={word} strokeAids={strokeAids} onCycleStrokeAid={cycleStrokeAid} />
+                        <NotebookWordBar word={word} strokeAids={strokeAids} onCycleStrokeAid={cycleStrokeAid} onChooseWord={() => setPickerOpen(true)} />
                         {sheet.saveError && (
                             <Box className="writing-notebook-page__save-error" role="status" sx={{ padding: "6px 16px", fontFamily: FONTS.sans, fontSize: 13, color: COLORS.redMain }}>
                                 Your last cell didn't save. Open it and try again.
@@ -339,18 +358,17 @@ export default function WritingNotebookPage() {
                         {/* The sheet's box — positioned, so the usual editor dims ONLY the sheet and
                             the full word bar above stays lit and tappable as the reference. */}
                         <Box ref={sheetRef} className="writing-notebook-page__sheet" sx={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-                            {word ? (
-                                // Keyed on the word: a new word is a new sheet, scrolled to its top.
-                                <NotebookGrid key={word} ref={gridRef} sheet={sheet} onOpenCell={openCell} onScrolledAwayChange={setScrolledAway} />
-                            ) : !summarySettled ? (
-                                // The last word may be about to reopen: no hint yet, and the
-                                // loader if the lookup is slow (docs/DECK_TOWER.md § "Loading feedback").
-                                <PawnLoader label="Opening your notebook" />
-                            ) : (
-                                <Box className="writing-notebook-page__empty" sx={{ padding: "40px 24px", textAlign: "center", fontFamily: FONTS.sans, fontSize: 14, color: COLORS.textSecondary }}>
-                                    Tap Choose above to pick a word to practice.
-                                </Box>
-                            )}
+                            {/* Keyed on the word: a new word is a new sheet, scrolled to its top.
+                                No word yet (empty mode): the same grid, blank — every cell
+                                shows its guide and a tap opens the word picker. */}
+                            <NotebookGrid
+                                key={word ?? "__blank"}
+                                ref={gridRef}
+                                sheet={sheet}
+                                blank={!word}
+                                onOpenCell={openCell}
+                                onScrolledAwayChange={setScrolledAway}
+                            />
                             {editing && !editing.compactBar && editor}
                         </Box>
                         {editing?.compactBar && editor}

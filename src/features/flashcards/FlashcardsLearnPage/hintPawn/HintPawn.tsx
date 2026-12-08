@@ -134,7 +134,7 @@ const UNIT = 39;
  * that at unit 39. About 76 px wide; the bigger pawn stands on it. Its floor is z = 0.
  */
 const PLATFORM_SCALE = 13 / UNIT;
-const PLATFORM: WorldRect = { x: 0, y: 0, w: 2.6 * PLATFORM_SCALE, d: 2.6 * PLATFORM_SCALE, r: 0.35 * PLATFORM_SCALE };
+const PLATFORM: WorldRect = { x: 0, y: 0, w: 2.6 * PLATFORM_SCALE, d: 2.6 * PLATFORM_SCALE, r: 0.37 * PLATFORM_SCALE };
 const PLATFORM_THICKNESS = 0.7 * PLATFORM_SCALE;
 /** The pawn stands in the middle of the floor. */
 const PAWN_AT = { x: PLATFORM.w / 2, y: PLATFORM.d / 2 };

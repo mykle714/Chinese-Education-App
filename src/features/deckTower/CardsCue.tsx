@@ -1,11 +1,10 @@
-import React, { useEffect, useRef, useState, type RefObject } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Box, ButtonBase, Typography } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
 import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import { ISO, prefersReducedMotion } from "./iso";
 import { FLOAT_MS, floatPhaseDelay } from "./skyCueFloat";
-import { heightAbovePlatform } from "./towerScroll";
 
 /**
  * CardsCue — "Cards" over a small down chevron at the bottom centre of the Deck Tower,
@@ -22,13 +21,13 @@ import { heightAbovePlatform } from "./towerScroll";
  * cues move in step. Boxless, so like them an
  * exception to the app-wide outline rule (CLAUDE.md § Buttons & cards).
  *
- * It FADES OUT as the cards page rises: fully shown at or above the platform line, gone
- * `FADE_PX` below it. Written straight to the button's `opacity` from its own scroll
- * listener, never through state — it runs every scroll frame (towerScroll's header push
- * does the same). `hidden` (a pan, a deck swap, a resize, a study) multiplies in on top.
+ * It FADES OUT as the cards page rises: fully shown with the tower page at rest, gone once
+ * the pager has moved `FADE_PX`. Written straight to the button's `opacity` from the pager's
+ * per-frame offset (towerPager → `subscribe`), never through state. `hidden` (a pan, a deck
+ * swap, a resize, a study) multiplies in on top.
  *
- * Depends on: towerScroll (`heightAbovePlatform`), skyCueFloat (`FLOAT_MS`,
- * `floatPhaseDelay`). Depended on by: DeckTowerPage.tsx (`toCards` is its glide).
+ * Depends on: towerPager (`subscribe`), skyCueFloat (`FLOAT_MS`, `floatPhaseDelay`).
+ * Depended on by: DeckTowerPage.tsx (its tap is the pager's `goTo(1)`).
  */
 
 /** The bob's full travel, px (label and chevron together). */
@@ -41,7 +40,7 @@ const ROW_PX = 32;
 const CHEVRON_W = 16;
 const CHEVRON_H = 7;
 const CHEVRON_GAP_PX = 6;
-/** How far below the platform line (px) the cue has fully faded. */
+/** How far the pager has moved toward the cards page (px) when the cue has fully faded. */
 const FADE_PX = 48;
 
 // Centred on the resting line: half the travel above it, half below, so on average the
@@ -52,9 +51,9 @@ const bobDown = keyframes`
 `;
 
 interface CardsCueProps {
-    /** The tower's scroller — its position drives the fade. */
-    scrollerRef: RefObject<HTMLDivElement | null>;
-    /** Glide down to the cards page (DeckTowerPage `toCards`). */
+    /** The pager's per-frame offset (towerPager → `subscribe`) — it drives the fade. */
+    subscribe: (listener: (offsetPx: number) => void) => () => void;
+    /** Glide down to the cards page (the pager's `goTo(1)`). */
     onTap: () => void;
     /** Hidden (a pan, deck swap, resize or study is running). */
     hidden: boolean;
@@ -64,7 +63,7 @@ interface CardsCueProps {
     color?: string;
 }
 
-const CardsCue: React.FC<CardsCueProps> = ({ scrollerRef, onTap, hidden, bottom, color = ISO.white }) => {
+const CardsCue: React.FC<CardsCueProps> = ({ subscribe, onTap, hidden, bottom, color = ISO.white }) => {
     const [phaseDelay] = useState(floatPhaseDelay);
     const buttonRef = useRef<HTMLButtonElement>(null);
     // The scroll fade, kept in a ref so a re-render (`hidden` flipping) does not reset it.
@@ -81,21 +80,18 @@ const CardsCue: React.FC<CardsCueProps> = ({ scrollerRef, onTap, hidden, bottom,
         button.style.pointerEvents = opacity < 0.05 ? "none" : "";
     };
 
-    useEffect(() => {
-        const el = scrollerRef.current;
-        if (!el) return;
-        const onScroll = () => {
-            const below = -heightAbovePlatform(el);
-            const next = Math.max(0, Math.min(1, 1 - below / FADE_PX));
-            if (next === scrollFade.current) return;
-            scrollFade.current = next;
-            paint();
-        };
-        onScroll();
-        el.addEventListener("scroll", onScroll, { passive: true });
-        return () => el.removeEventListener("scroll", onScroll);
-        // The scroller mounts once with the page; `paint` reads refs only.
-    }, [scrollerRef]);
+    useEffect(
+        () =>
+            subscribe((offsetPx) => {
+                // The offset is negative as the cards page rises.
+                const next = Math.max(0, Math.min(1, 1 + offsetPx / FADE_PX));
+                if (next === scrollFade.current) return;
+                scrollFade.current = next;
+                paint();
+            }),
+        // `subscribe` is stable (towerPager); `paint` reads refs only.
+        [subscribe]
+    );
 
     // `hidden` changes go through the same writer as the scroll fade.
     useEffect(paint, [hidden]);

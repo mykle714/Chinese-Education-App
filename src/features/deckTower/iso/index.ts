@@ -23,14 +23,8 @@ export { default as IsoCardStack } from "./IsoCardStack";
 export { default as IsoCardImprint } from "./IsoCardImprint";
 export { default as IsoFloorPrint } from "./IsoFloorPrint";
 export { default as IsoPaperStack } from "./IsoPaperStack";
-export { default as IsoSortPlatform } from "./IsoSortPlatform";
 export {
-    sortPlatformTopZ,
     sortBinCellOffset,
-    sortMiniScale,
-    sortMiniThickness,
-    SORT_PLATFORM_JUMP,
-    SORT_BIN_ASPECT,
     SORT_BIN_CELLS,
     SORT_BIN_GAP,
     SORT_BIN_PLATFORM,
@@ -45,8 +39,12 @@ export {
     leverFootprint,
     openingSweepPath,
     LEVER_HOLE,
+    LEVER_INTAKE_Z,
 } from "./hatchGeometry";
 export { default as IsoCardRuns } from "./IsoCardRuns";
+export { default as IsoCardSweep } from "./IsoCardSweep";
+export { default as IsoCardLaunch } from "./IsoCardLaunch";
+export type { IsoCardWord } from "./IsoCardWordPrint";
 export { default as IsoSmokePuff } from "./IsoSmokePuff";
 export { default as IsoPawn } from "./IsoPawn";
 export { default as IsoPawnStill } from "./IsoPawnStill";
@@ -79,6 +77,7 @@ export { default as IsoFog, type IsoFogPiercer } from "./IsoFog";
 export { planFogClouds, FOG_LEVELS, type FogCloud, type FogCover } from "./fogClouds";
 export { default as IsoRain, type IsoRainFall, type IsoRainSolid } from "./IsoRain";
 export { default as IsoSnow, type IsoSnowFall } from "./IsoSnow";
+export { default as IsoHail, type IsoHailFall } from "./IsoHail";
 export { IsoSnowCap, IsoCardSnow, IsoBallSnow, IsoSnowShed, SnowSlab, SNOW_CAP_DEPTH, SNOW_SHED_MS, type SnowCover } from "./IsoSnowCap";
 export { IsoFloorSnow, IsoSnowSkirt, FLOOR_SNOW_DEPTH } from "./IsoSnowFloor";
 export { newSnowTrail, MAX_TRAIL_POINTS, type SnowTrail } from "./snowTrail";
@@ -95,7 +94,7 @@ export { planSidePath, useSkyTraffic, prefersReducedMotion, type SkyRegion, type
 // Rules + math
 export * from "./geometry";
 export { dimetricView, makeCameraProjector, type CameraView } from "./camera";
-export { bandMaterial, deckUnderLayerMaterial, floorSlabMaterial, holeTone, ISO, mixHex, platformTone, shadeHex, snowMaterial, spaceOver, type Material, type PlatformTone } from "./palette";
+export { bandMaterial, deckUnderLayerMaterial, floorSlabMaterial, holeTone, ISO, mixHex, platformTone, shadeHex, snowMaterial, type Material, type PlatformTone } from "./palette";
 export { shadowFootprint, shadowSpread, shadowTone, type IsoSurface } from "./light";
 export {
     blendWash,
@@ -115,3 +114,4 @@ export { useIsoPalette, useIsoWash } from "./sceneContext";
 export { BOB_HEIGHT, BOB_PERIOD_MS, frozenBobOffsetPx } from "./levitation";
 export { cardStackMetrics, CARD_THICKNESS, type CardStackMetrics } from "./cardStackMetrics";
 export { planCardCollapse, cardsShowingAt, shadowLandTiming, type CardCollapsePlan, type CollapseRun, type GhostChunk } from "./cardCollapse";
+export { planCardSweep, sweptShowingAt, sweptLandedAt, planCardLaunch, launchedAt, sweepFaceRanks, launchFaceRanks, FACE_WINDOW, type CardSweepPlan, type SweptCard, type CardLaunchPlan } from "./cardSweep";

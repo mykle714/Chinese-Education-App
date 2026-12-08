@@ -146,6 +146,14 @@ interface IsoPawnProps {
      */
     vest?: boolean;
     /**
+     * An id for the figure's silhouette (body, vest and head, already sunk in any snow; no
+     * shadow, emote or tap target). The figure is drawn in absolute screen space, so a
+     * `<use href>` of it in a sibling's coordinates lands on the pawn. The Deck Tower cuts it
+     * out of its rain, snow and hail when the pawn stands behind a solid
+     * (DeckTowerPlatform → `precipMask`; docs/ISO_ART_FRAMEWORK.md § "IsoRain").
+     */
+    silhouetteId?: string;
+    /**
      * Degrees the pawn faces off the camera, + toward screen-right. Default 0, facing the
      * viewer. Turns the vest (pawnFigure.ts → `pawnVest`: its open front and arm holes turn
      * with it) and aims the back stretch, which curls away from it (usePawnMotion's
@@ -325,6 +333,7 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
     facing = 0,
     idle,
     onTap,
+    silhouetteId,
 }) => {
     const proj = useIsoProjector();
     const palette = useIsoPalette();
@@ -464,7 +473,7 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
                     <clipPath id={sunkClipId} className="iso-pawn__sunk-clip">
                         <path ref={refs.sunkClip} />
                     </clipPath>
-                    <g className="iso-pawn__sunk" ref={refs.sunk}>
+                    <g className="iso-pawn__sunk" id={silhouetteId} ref={refs.sunk}>
                         <path className="iso-pawn__body" id={bodyId} ref={refs.body} fill={palette.ink} />
                         {/* The night vest, painted ON the body: clipped to the body's live outline
                             (a <use> of the body path, so it follows every frame's rewrite);

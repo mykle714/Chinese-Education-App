@@ -21,11 +21,13 @@ import {
     type CloudSky,
     type IsoRainFall,
     type IsoSnowFall,
+    type IsoHailFall,
     type WindSky,
     blendWash,
     NO_WASH,
 } from "./iso";
 import { useAuth } from "../../AuthContext";
+import { readSavedCoreMasteredCount } from "../../utils/savedMasteredCount";
 import { useTestingFeatures } from "../../hooks/useTestingFeatures";
 import { useFlpReadyCounts } from "../../hooks/useFlpReadyCounts";
 import { useFocusLever, type FocusLever } from "./useFocusLever";
@@ -54,11 +56,11 @@ import { useWorldPan, type PanCarry } from "./useWorldPan";
 import { FLOOR_Z, PLATFORM_THICKNESS, TOWER_LAYOUT } from "./towerPlatforms";
 import { TOWER_WORLDS, WORLD_ORDER, type TowerWorldId } from "./towerWorlds";
 import { useTowerStudy } from "./useTowerStudy";
-import { litWorld } from "./timeOfDay";
+import { litWorld, phaseSky } from "./timeOfDay";
 import { useHintPawnVisit } from "../flashcards/FlashcardsLearnPage/hintPawn/hintPawnVisit";
 import { useTimeOfDay } from "./useTimeOfDay";
 import { useTowerWeather } from "./useTowerWeather";
-import { RAIN_ALPHA, RAIN_LEAN, RAIN_STROKE_PX, SNOW_ALPHA, SNOW_R, SNOW_SPEED, SNOW_SWAY, SNOW_SWAY_RATE, isEffectless, weatherCloudCount, weatherEffect } from "./towerWeather";
+import { HAIL_ALPHA, HAIL_R, HAIL_SPEED, RAIN_ALPHA, RAIN_LEAN, RAIN_STROKE_PX, SNOW_ALPHA, SNOW_R, SNOW_SPEED, SNOW_SWAY, SNOW_SWAY_RATE, isEffectless, weatherCloudCount, weatherEffect } from "./towerWeather";
 import { useTowerSnow } from "./useTowerSnow";
 import { SNOW_COMPONENTS, type SnowComponent } from "./towerSnow";
 import BalloonSpawnChip from "./BalloonSpawnChip";
@@ -101,16 +103,26 @@ import { NOTEBOOK_PATH, useNotebookTotal } from "../flashcards/writingNotebook/n
 import { useDiscoverNavigation } from "../../hooks/useDiscoverNavigation";
 import { useCategoryCounts } from "../../hooks/useCategoryCounts";
 import { LEARN_NOW_LOW_THRESHOLD } from "../../../server/contracts/wire";
+import type { FocusCardFace } from "../../../server/contracts/focusMode";
 import type { GameExit } from "../../games/runtime/gameExit";
 import { useBlockEdgeSwipe } from "../../hooks/useBlockEdgeSwipe";
 import { useClaimStudySurface } from "../../minutePoints/studySurface";
 import TowerCardsPage from "./TowerCardsPage";
 import { useBootCover, useHoldBootCover } from "../../hooks/useBootCover";
-import { TOWER_SCENE_CLASS, TOWER_SECTION_CLASS, heightAbovePlatform, platformScrollTop, towerSceneOf, useTowerCardsScroll } from "./towerScroll";
+import HomeStage from "./home/HomeStage";
+import { useHomeEntrance } from "./home/useHomeEntrance";
+import { useHomePull, type PullRelease } from "./home/useHomePull";
+import { useScrollEdgeBand } from "../../hooks/useScrollEdgeBand";
+import { homeDueOnLaunch, markHomeTaken } from "./home/homeLaunch";
+import type { ScreenPoint } from "../../utils/pageTransition";
+import { TOWER_SCENE_CLASS, TOWER_SECTION_CLASS, heightAbovePlatform, platformScrollTop, towerSceneOf } from "./towerScroll";
+import { useTowerPager } from "./towerPager";
 import TowerCardView from "./cardView/TowerCardView";
 import { CARD_VIEW_EASING, CARD_VIEW_MOTION_MS } from "./cardView/cardViewTiming";
 import { useTowerCardView } from "./cardView/useTowerCardView";
 import type { VocabEntry } from "../../types";
+import TowerMenuRow, { type TowerMenuItem } from "./TowerMenuRow";
+import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 
 /**
  * The flp session a study lays over the tower (docs/DECK_TOWER.md § "Studying the tower"):
@@ -217,6 +229,12 @@ const LANDING_ON_SCREEN = 0.62;
 const CAMERA_BASE_MS = 260;
 const CAMERA_MS_PER_PX = 0.5;
 const CAMERA_MAX_MS = 900;
+/**
+ * A focus-off launch's cards (towerResizes.ts → `SKY_DROP` `launch`) end this many world
+ * units over the view's top edge — about a card's projected height, so each one is wholly
+ * off the screen when it stops.
+ */
+const LAUNCH_CLEARANCE = 7;
 /** The drop's underside starts this many world units over the screen's top edge… */
 const DROP_CLEARANCE = 1;
 /** …and never less than this far above its landing. */
@@ -421,6 +439,9 @@ function fitScene(proj: Projector, towerCount: number, skyCards: number) {
         viewBoxWidth: width,
         yFrom: axisY(SPACE_BAND_CARDS.from),
         yTo: axisY(SPACE_BAND_CARDS.to),
+        // The settled tower's top on its axis: the sky's altitude never reads above it
+        // (SpaceBackdrop → `ceilingY`), so only a tower that reaches the band sees space.
+        ceilingY: proj.project(LAYOUT.card.x + LAYOUT.card.w / 2, LAYOUT.card.y + LAYOUT.card.d / 2, towerTop).y,
     };
     // How far the tower must drop to clear the screen when a transition sends it down:
     // its top (or the platform's back corner, which stands above the pawn's head, when
@@ -461,7 +482,7 @@ function readTowerWorldState(state: unknown): TowerWorldId | undefined {
 
 /**
  * Stamp the world on screen into td's OWN history entry, as `{ towerWorld }` route state —
- * the same shape an exit (`NOTEBOOK_EXIT`, `SORT_EXIT`) pushes and `readTowerWorldState`
+ * the same shape an exit (`NOTEBOOK_EXIT`, `towerExit`) pushes and `readTowerWorldState`
  * reads at mount.
  *
  * Why: the header arrow on a page launched from td (notebook, acp) lands on the right
@@ -503,11 +524,11 @@ function useRememberTowerWorld(world: TowerWorldId): void {
 const NOTEBOOK_EXIT: GameExit = { path: "/", label: "Deck Tower", state: { towerWorld: "writing" } };
 
 /**
- * Where Add Cards' Back leads when it was opened from the main world's mini sort platform
- * (docs/DECK_TOWER.md § "The sort platform"): back here, on main. acp reads it as
- * `state.exitTo` (AddCardsPage → `leave`).
+ * Where a DASHED page's Back leads when it was opened from the menu row (Sort Cards → acp,
+ * Community; docs/DECK_TOWER.md § "The menu row"): back here, on the world it was opened
+ * from. The page reads it as `state.exitTo` (AddCardsPage → `leave`, CommunityPage → `leave`).
  */
-const SORT_EXIT: GameExit = { path: "/", label: "Deck Tower", state: { towerWorld: "core" } };
+const towerExit = (world: TowerWorldId): GameExit => ({ path: "/", label: "Deck Tower", state: { towerWorld: world } });
 
 /** Notebook points per sheet on the writing world's paper stack — keeps a busy notebook's stack small. */
 const NOTEBOOK_POINTS_PER_SHEET = 20;
@@ -533,11 +554,11 @@ const DeckTowerPage: React.FC = () => {
     // sheets. Undefined while loading, on failure, with the `writingNotebook` flag off or
     // for a non-Chinese account — no stack is drawn then.
     const notebookTotal = useNotebookTotal();
-    // Add Cards (acp) for the account's language — the main world's mini sort platform opens it.
+    // Add Cards (acp) for the account's language — the menu row's Sort Cards key opens it.
     const { sortPath } = useDiscoverNavigation();
     // "Cards low": the core Learning count (U+T+C, cooling or not — NOT the tower's own
-    // off-cooldown figure) under LEARN_NOW_LOW_THRESHOLD. It makes the main world's mini
-    // sort platform hop (`hopping` below), nudging the learner toward Add Cards.
+    // off-cooldown figure) under LEARN_NOW_LOW_THRESHOLD. It makes the menu row's Sort
+    // Cards key hop (`menuItems` below), nudging the learner toward Add Cards.
     // Keyed on `ok`, not `loaded`: a failed fetch reads as 0 and must not make it jump.
     // (`learningLow` itself is derived below, once `mastered` is in scope.)
     const coreCategoryCounts = useCategoryCounts("core");
@@ -625,11 +646,12 @@ const DeckTowerPage: React.FC = () => {
     const observedWeatherFx = useMemo(() => {
         const fx = weatherEffect(weather);
         return isEffectless(fx) ? undefined : fx;
-    }, [weather?.kind, weather?.intensity]); // eslint-disable-line react-hooks/exhaustive-deps
+        // wmoCode as well as kind: hail is told apart by code (towerWeather.ts → `HAIL_CODES`).
+    }, [weather?.kind, weather?.intensity, weather?.wmoCode]); // eslint-disable-line react-hooks/exhaustive-deps
     // The same rain in iso space: drops falling in front of the tower and splashing on the
     // platform (DeckTowerPlatform → IsoRain). The sky's canvas rain is behind the svg, so
     // without this the platform and the tower hid every drop that would have reached them.
-    // Drizzle, rain and storm all draw it; snow and fog do not.
+    // Drizzle, rain and storm all draw it (except their hail codes, which draw IsoHail instead); snow and fog do not.
     const rainFall = useMemo<IsoRainFall | undefined>(
         () =>
             observedWeatherFx && observedWeatherFx.rainDensity > 0
@@ -660,16 +682,33 @@ const DeckTowerPage: React.FC = () => {
                 : undefined,
         [observedWeatherFx],
     );
+    // The same hail in iso space: pellets falling in front of the tower and bouncing once off
+    // the platform (DeckTowerPlatform → IsoHail), with the sky's pellet look (towerWeather.ts HAIL_*).
+    const hailFall = useMemo<IsoHailFall | undefined>(
+        () =>
+            observedWeatherFx && observedWeatherFx.hailDensity > 0
+                ? { density: observedWeatherFx.hailDensity, alpha: HAIL_ALPHA, radius: HAIL_R, speed: HAIL_SPEED }
+                : undefined,
+        [observedWeatherFx],
+    );
     // The worlds as the sky sees them: main's day sky follows the weather. Memoised on the
     // hex, because `light.skyOf` caches per world object.
     const mainDaySky = weatherDaySky(weather);
     const skyWorlds = useMemo(() => worldsUnderWeather(mainDaySky), [mainDaySky]);
+    // Space is each world's NIGHT sky under the weather shown (owner, 2026-12-07): the sky a
+    // tall tower climbs into is tonight's version of today's sky, so at night the climb never
+    // changes colour (docs/DECK_TOWER.md § "Sky → space"). Memoised with `skyWorlds`: the
+    // pan's `paletteOf` runs every frame of a swipe.
+    const spaceSkies = useMemo(
+        () => Object.fromEntries(Object.entries(skyWorlds).map(([id, w]) => [id, phaseSky(w, "night")])) as Record<TowerWorldId, string>,
+        [skyWorlds],
+    );
     // td opens on the world its route state names: an exit's arrow push (`NOTEBOOK_EXIT`,
-    // `SORT_EXIT`), or — on a browser-owned Back (edge swipe, back button) — the world td
+    // `towerExit`), or — on a browser-owned Back (edge swipe, back button) — the world td
     // stamped into its own entry before leaving (`useRememberTowerWorld`).
     const location = useLocation();
     const pan = useWorldPan(
-        (id) => ({ sky: dayLight.skyOf(skyWorlds[id]), space: skyWorlds[id].space, aurora: auroraOf(id) }),
+        (id) => ({ sky: dayLight.skyOf(skyWorlds[id]), space: spaceSkies[id], aurora: auroraOf(id) }),
         readTowerWorldState(location.state),
     );
     useRememberTowerWorld(pan.world);
@@ -755,6 +794,8 @@ const DeckTowerPage: React.FC = () => {
     });
 
     const world = useMemo(() => litWorld(skyWorlds[worldId], light), [skyWorlds, worldId, light]);
+    // The home screen's platform always stands in the MAIN world's colours, lit for the hour.
+    const homeWorld = useMemo(() => litWorld(skyWorlds.core, light), [skyWorlds, light]);
     const worldIndex = shownWorlds.indexOf(worldId);
     const leftWorld = worldIndex > 0 ? shownWorlds[worldIndex - 1] : undefined;
     const rightWorld = worldIndex < shownWorlds.length - 1 ? shownWorlds[worldIndex + 1] : undefined;
@@ -809,7 +850,7 @@ const DeckTowerPage: React.FC = () => {
     // the platform is empty mid-swap, then the build-up (from 0 cards until counts arrive).
     const stackDrawn = swap.outgoing !== null || swap.towerOnStage;
     const stackProgress = swap.outgoing?.frozenProgress ?? progress[worldId];
-    // The corner fixtures (notebook stack, sort platform) grow in on their own clock after a
+    // The corner fixture (the notebook stack) grows in on its own clock after a
     // swap lands on Learning — the tower itself sky-drops in, so there is no build-up for
     // them to ride. Only the world on screen draws fixtures, so one clock serves every world.
     // Leaving Learning they fall at full height (towerOnStage stays true until `clearedMs`).
@@ -817,8 +858,8 @@ const DeckTowerPage: React.FC = () => {
     // They wait on `mayGrow`, which needs the tower's figure, so while the counts LOAD they
     // stand flat (progress 0) and grow in with the tower. A FAILED Learning count (§ "Loading
     // feedback" → "Counts that fail") has no figure either, but it is not a moment that
-    // passes, so the fixtures stand at full height beside the retry imprint: the sort platform
-    // and the notebook do not depend on the count, and a flat "Add cards" read as broken.
+    // passes, so the fixtures stand at full height beside the retry imprint: the notebook does
+    // not depend on the count, and a flat button read as broken.
     // (The fixtures draw only beside the Learning tower, so Learning's `failed` is the flag.)
     const fixturesReady = mayGrow(worldId) || (swap.towerOnStage && readyCounts[worldId].failed);
     const fixtureProgress = useFixtureGrow(fixturesReady, swap.busy);
@@ -893,7 +934,6 @@ const DeckTowerPage: React.FC = () => {
             plate: snowCover("plate"),
             tower: swap.towerDeck === "learn-now" && study.towerPrintShown ? snowCover("tower") : undefined,
             lever: snowCover("lever"),
-            sortBin: snowCover("sortBin"),
             notebook: snowCover("notebook"),
         },
         coverText: snowCoverText,
@@ -944,6 +984,56 @@ const DeckTowerPage: React.FC = () => {
     const skyCardsFor = (count: number) => (alwaysHasSky ? Math.max(count, SKILL_WORLD_SKY_CARDS) : count);
     const skyCards = skyCardsFor(fitCount);
     const scene = useMemo(() => fitScene(proj, fitCount, skyCards), [proj, fitCount, skyCards]);
+    // Open a menu-row page with the world pan's DASH (src/hooks/pageDash.ts): the camera
+    // travels RIGHT onto the page, in this world's washed streaks. The streak colour rides
+    // along in `state.dash`, so the page's Back dashes back LEFT and returns to this world
+    // (`towerExit`). Used by Sort Cards (acp) and Community.
+    const dashTo = (path: string) => {
+        const from = scrollerRef.current;
+        if (!from) return;
+        const dash = { lineColor: light.wash(ISO.wind) };
+        slideNavigate(path, { dash: { ...dash, from }, state: { exitTo: towerExit(worldId), dash } });
+    };
+    // The menu row's keys, left to right (docs/DECK_TOWER.md § "The menu row").
+    const menuItems: TowerMenuItem[] = [
+        {
+            // Add Cards (acp). In with the world pan's dash (`dashTo`). It hops while the core Learning count is low (`learningLow`).
+            key: "sort",
+            label: "Sort Cards",
+            icon: "style",
+            // Comfortable's band hue, the colour the in-scene sort bin it replaced wore.
+            hue: "grn",
+            hopping: learningLow,
+            // TEST (2026-11-27): a standing notification to exercise the menu keys' dots; no real source yet.
+            notify: true,
+            onTap: () => dashTo(sortPath),
+        },
+        // Word Map — a PLACEHOLDER for the map of all words: a "coming soon" page for now
+        // (features/wordMap/WordMapPage.tsx). `blu` is a hue no other key wears. Back is a
+        // history Back (Community's dashes back since 2026-12-07).
+        {
+            key: "word-map",
+            label: "Word Map",
+            icon: "map",
+            hue: "blu",
+            onTap: () => slideNavigate("/word-map"),
+        },
+        // Community (docs/COMMUNITY_PAGE.md) — its only entry point since 2026-12-07, when it
+        // took Arena's key (Arena went back to the Menu popover). `org` + `groups` are the hue
+        // and icon it wore as a Menu row. In with acp's dash (`dashTo`, since 2026-12-07), and
+        // its Back dashes back onto the world it was opened from (CommunityPage → `leave`).
+        ...(isFeatureEnabled("community")
+            ? [
+                  {
+                      key: "community",
+                      label: "Community",
+                      icon: "groups",
+                      hue: "org" as const,
+                      onTap: () => dashTo("/community"),
+                  },
+              ]
+            : []),
+    ];
     // The fog's field (iso/fogClouds.ts), planned per framing against the FIXED view so the
     // study camera re-projects the same pills rather than re-planning them. Only under fog.
     const fogOn = (weatherFx?.fog ?? 0) > 0;
@@ -1041,10 +1131,9 @@ const DeckTowerPage: React.FC = () => {
     // altitude the learner last scrolled to (`climb`, px above the PLATFORM LINE — the svg's
     // height differs per world, so a scrollTop would not carry over). A shorter tower clips
     // it at its top, but `climb` keeps the altitude asked for, so panning on to a taller
-    // world climbs back to it. `climb` is NEGATIVE down in the cards page (towerScroll), and
-    // an arrival keeps that depth too, in the next world's cards. A refit WITHIN a world (its
-    // counts arriving, a deck swap's refit) opens on the platform — unless the learner is
-    // down in the cards, where the refit happens out of sight and keeps their place. Keyed
+    // world climbs back to it. A refit WITHIN a world (its counts arriving, a deck swap's
+    // refit) opens on the platform. All of this is the TOWER page's scroller: the cards page
+    // is its own page (towerPager.ts), which keeps its own place across an arrival. Keyed
     // on the world and the viewBox, which only change with those, so a silent token refresh
     // or the build-up never yanks it.
     const scrollerRef = useRef<HTMLDivElement>(null);
@@ -1076,6 +1165,17 @@ const DeckTowerPage: React.FC = () => {
     // (navigation, not the launch) sees it already gone.
     // A failed count (useFlpReadyCounts `failed`) is settled too: the cover opens on the retry imprint.
     const launchReady = towerWeather.settled && (readyCounts[worldId].loaded || readyCounts[worldId].failed);
+    // The home screen on this launch (§ The home screen, below). It stands on the device's
+    // SAVED Mastered count (utils/savedMasteredCount.ts; owner, 2026-12-07: the count need not
+    // be exact), read once here, so the cover never waits for the server's count:
+    //   - saved and > 0 → the home shows, its tower at the saved height;
+    //   - saved as 0, or nothing saved on this device yet → no home, the launch lands on td.
+    // `launchDue` is whether this mount is the launch's td at all (spent either way).
+    const [launchDue] = useState(homeDueOnLaunch);
+    const [homeLaunchCount] = useState(() =>
+        launchDue && user ? readSavedCoreMasteredCount(user.id, user.selectedLanguage ?? "zh") : null,
+    );
+    const homeOnLaunch = launchDue && homeLaunchCount !== null && homeLaunchCount > 0;
     useHoldBootCover(!launchReady);
     const { up: launchUp, covering: launchCovering } = useBootCover();
     // A page dash bringing td in (acp's Back, docs/DECK_TOWER.md § "Back from Add Cards"):
@@ -1085,38 +1185,141 @@ const DeckTowerPage: React.FC = () => {
     // `launchCovering` is true until the circle starts to open: while td is fully hidden its
     // sky takes every change at once (SpaceBackdrop `snapSky`), so the circle opens onto the
     // true time of day and the real weather if it has arrived, else clear.
-    // The footer slides away while a session is up. Under the cover the cover's slot hides it.
-    // Also hidden under the card view, whose More Info plate stands where the flp's does.
-    useHideFooter(study.active || launchUp || cardViewUp);
-    // ── The cards page under the platform (§ "The cards page") ────────────────────
-    // Its root (the header hand-off measures its top; a world swipe slides it with the
-    // scene) and the page header's layer, which its title row pushes off. The platform stop
-    // and the hand-off are useTowerCardsScroll's (towerScroll.ts).
-    const cardsPageRef = useRef<HTMLDivElement>(null);
-    const headerLayerRef = useRef<HTMLDivElement>(null);
-    const cardsScroll = useTowerCardsScroll({
+
+    // ── The home screen (docs/HOME_SCREEN.md) ─────────────────────────────────────
+    // The HOME STAGE (home/HomeStage.tsx) stands ABOVE the tower: its own platform and pawn
+    // over td's sky, with Dictionary and Enter under it. A cold start that lands on td opens
+    // on it, the launch cover's circle opening onto it (launch → home → td); Enter takes the
+    // camera down to the deck's top and scrolls on down to the platform, and a fresh pull
+    // past the deck's top takes it back up (home/useHomeEntrance.ts, home/useHomePull.ts).
+    // While it is up: no header, no footer, no world swipe, and the tower's own events (the
+    // opening grow, cooldown drops, the banking run) WAIT, as they wait for the launch cover.
+    useEffect(() => {
+        if (launchDue) markHomeTaken();
+    }, [launchDue]);
+    // The sky's altitude through a shift's cruise, as viewBox y's (SpaceBackdrop `altitudeY`):
+    // from where the shift left to where it lands. Measured by `onCruise`.
+    const homeAltitudes = useRef<{ from: number; to: number } | null>(null);
+    // Set while a shift holds the scroller at the tower's top (a refit must keep it there):
+    // from Enter's cruise to its landing, and from a return's start to its cruise.
+    const homeAtTop = useRef(false);
+    /** viewBox y at the middle of the view for a given scrollTop — SpaceBackdrop's own altitude
+     * formula. Both rects carry the scroller's shift transform, so it cancels. */
+    const altitudeAt = (el: HTMLDivElement): ((top: number) => number) | null => {
+        const svg = towerSceneOf(el);
+        if (!svg) return null;
+        const svgRect = svg.getBoundingClientRect();
+        const scale = svgRect.width / scene.width;
+        const svgContentTop = svgRect.top - el.getBoundingClientRect().top + el.scrollTop;
+        const viewH = el.clientHeight - footerPx();
+        return (top) => scene.minY + (top + viewH / 2 - svgContentTop) / scale;
+    };
+    const home = useHomeEntrance({
+        shown: homeOnLaunch,
         scrollerRef,
-        headerLayerRef,
-        cardsPageRef,
-        isPlaced: (top) => placedScrollTop.current !== null && Math.abs(top - placedScrollTop.current) < 1,
-        // The platform stop and every glide frame (the cue, the up arrow, the snap zone).
-        // The altitude to keep is wherever it put the view: 0 on the platform, negative in
-        // the cards page.
+        // Nothing is on screen: move the scroller to where the shift lands, and blend the sky there.
+        onCruise: (direction) => {
+            const el = scrollerRef.current;
+            if (!el) return;
+            const midAt = altitudeAt(el);
+            // Enter lands on the tower's top; a return parks the scroller on the platform line,
+            // where it stands under the home (the launch's own state).
+            const to = direction === "enter" ? 0 : platformScrollTop(el);
+            homeAltitudes.current = midAt ? { from: midAt(el.scrollTop), to: midAt(to) } : null;
+            el.scrollTop = to;
+            placedScrollTop.current = el.scrollTop;
+            climb.current = heightAbovePlatform(el);
+            homeAtTop.current = direction === "enter";
+        },
+        descentTarget: () => (scrollerRef.current ? platformScrollTop(scrollerRef.current) : 0),
         onPlaced: (top) => {
             placedScrollTop.current = top;
-            const el = scrollerRef.current;
-            climb.current = el ? heightAbovePlatform(el) : 0;
         },
-        enabled: !study.active && !launchUp,
-        // The snap stays out of the way of the page's own camera moves (the same set that
-        // blocks a pan — `panBlocked` below, which is declared after this hook).
-        snapEnabled: !(pan.busy || swap.busy || resize.busy || study.active || launchUp),
+        onLanded: () => {
+            homeAtTop.current = false;
+            homeAltitudes.current = null;
+            const el = scrollerRef.current;
+            if (el) {
+                el.scrollTop = platformScrollTop(el);
+                placedScrollTop.current = el.scrollTop;
+            }
+            climb.current = 0;
+        },
+        onHome: () => {
+            homeAtTop.current = false;
+            homeAltitudes.current = null;
+        },
     });
-    // The header layer remounts when a session's camera comes back up: re-apply the push.
+    const homeUp = home.phase !== "done";
+    const homeShifting = home.phase === "enter" || home.phase === "return";
+    // The home stage itself is on screen (at rest and through both shifts; not the descent).
+    const homeStageShown = home.phase === "home" || homeShifting;
+    const homePhaseRef = useRef(home.phase);
+    homePhaseRef.current = home.phase;
+    // td's own events wait while EITHER cover is up: the launch screen, then the home stage.
+    const towerHeld = launchUp || homeUp;
+    // The sky's altitude override through a shift, once its cruise has measured it (null = follow the scroll).
+    const homeAltitudeY =
+        homeShifting && homeAltitudes.current
+            ? homeAltitudes.current.from + (homeAltitudes.current.to - homeAltitudes.current.from) * home.frame.altitudeT
+            : null;
+    // The banking run is held only until the learner first leaves the home: a later return home
+    // must not cancel a run already playing (it is stamped seen as it starts).
+    const homeLeftOnce = useRef(!homeOnLaunch);
+    if (!homeUp) homeLeftOnce.current = true;
+    const bankingHeld = launchUp || (homeUp && !homeLeftOnce.current);
+    // THE HOME'S TOWER (docs/HOME_SCREEN.md § "The saved count"). Until the learner first leaves
+    // the launch's home it stands at the SAVED count, even once the server's answer is in (owner,
+    // 2026-12-07: the tower must not jump under the learner). From then on — td's own Mastered
+    // tower, every return home — it is the live count, falling back to the saved one while the
+    // live count is unknown (still loading, or failed: useMasteredCounts does not re-fetch).
+    const liveCoreMastered = deckCountsFor("core").mastered;
+    const homeTowerCount = !homeLeftOnce.current ? homeLaunchCount ?? undefined : liveCoreMastered ?? homeLaunchCount ?? undefined;
+    // NO MASTERED CARDS, NO HOME (owner, 2026-12-07): the home stands on the Mastered tower, so
+    // with none the pull home is off. Only a count KNOWN to be 0 does this: an unknown count
+    // keeps the pull (the home then stands empty). The launch's own home is decided above from
+    // the saved count and is never > 0-then-skipped mid-stay, since `homeTowerCount` holds the
+    // saved figure until the learner leaves.
+    const homeReachable = homeTowerCount !== 0;
+    const homeSkip = home.phase === "home" && !homeReachable;
+    const skipHome = home.skip;
+    useEffect(() => {
+        if (homeSkip) skipHome();
+    }, [homeSkip, skipHome]);
+    // Dictionary from home: the circle grows out of the key; its Back comes to td (the home
+    // screen is spent by then), closing the circle onto the same point (DictionaryPage → `homeBack`).
+    const openDictionaryFromHome = (at: ScreenPoint) =>
+        slideNavigate("/dictionary", { circleFrom: at, state: { circleFrom: at, homeBack: true } });
+
+    // The footer slides away while a session is up. Under the cover the cover's slot hides it.
+    // Also hidden under the card view, whose More Info plate stands where the flp's does, and
+    // while the home stage is on screen (it slides back in as the descent starts).
+    useHideFooter(study.active || launchUp || cardViewUp || homeStageShown);
+    // ── The two pages: the tower and the cards page (§ "Scrolling: two pages") ─────
+    // Each page is its own scroller, so each one's ends are real ends: a fling stops at the
+    // platform and at the top of the cards page natively. The move between them is a pull
+    // past that boundary, handed 1:1 to the pager (towerPager.ts), which moves both pages
+    // and td's header layer together. Refs: the pager's track, the cards page's scroller and
+    // root (a world swipe slides the root with the scene), and the header layer.
+    const pagerTrackRef = useRef<HTMLDivElement>(null);
+    const cardsScrollerRef = useRef<HTMLDivElement>(null);
+    const cardsPageRef = useRef<HTMLDivElement>(null);
+    const headerLayerRef = useRef<HTMLDivElement>(null);
+    const pager = useTowerPager({
+        trackRef: pagerTrackRef,
+        cardsScrollerRef,
+        headerLayerRef,
+        // Not while anything else moves the camera (the set `panBlocked` below names, which is
+        // declared after this hook), nor under the card view.
+        enabled: !(pan.busy || swap.busy || resize.busy || study.active || towerHeld || cardViewUp),
+    });
+    // The cards cue's tap: glide down to the cards page. Stable (`goTo` reads refs only).
+    const pagerGoTo = pager.goTo;
+    const goToCards = useCallback(() => pagerGoTo(1), [pagerGoTo]);
+    // The header layer remounts when a session's camera comes back up: re-apply the offset.
     useLayoutEffect(() => {
-        if (!study.cameraDown) cardsScroll.syncHeader();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- cardsScroll's methods read refs
-    }, [study.cameraDown]);
+        if (!study.cameraDown) pager.syncHeader();
+    }, [study.cameraDown, pager]);
     // A card in the cards page opens the card view through that world's lens, zooming out of
     // the tapped tile — the swipe's closing click (a desktop drag) is not a tap, the guard
     // the tower's own tap uses. Read through a ref so the handler the memoized cards page
@@ -1146,12 +1349,18 @@ const DeckTowerPage: React.FC = () => {
     useLayoutEffect(() => {
         const el = scrollerRef.current;
         if (!el) return;
+        // The home move owns the scroller: through the shift it stands at the tower's top, and
+        // the descent reads the platform line live every frame (useHomeEntrance).
+        if (homePhaseRef.current === "descend") return;
+        if ((homePhaseRef.current === "enter" || homePhaseRef.current === "return") && homeAtTop.current) {
+            el.scrollTop = 0;
+            placedScrollTop.current = el.scrollTop;
+            return;
+        }
         const keepClimb = keepClimbFor.current === scene.viewBox;
         keepClimbFor.current = null;
-        // A refit places the scroller itself: a glide still running would drag it off.
-        cardsScroll.cancelGlide();
         const line = platformScrollTop(el);
-        if (scrolledWorld.current !== worldId || keepClimb || climb.current < 0) {
+        if (scrolledWorld.current !== worldId || keepClimb) {
             scrolledWorld.current = worldId;
             el.scrollTop = line - climb.current; // the browser clamps at both ends
             placedScrollTop.current = el.scrollTop;
@@ -1161,8 +1370,6 @@ const DeckTowerPage: React.FC = () => {
             climb.current = 0;
             placedScrollTop.current = el.scrollTop;
         }
-        cardsScroll.syncHeader();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- cardsScroll's methods read refs
     }, [worldId, scene.viewBox]);
 
     // ── The deck switch (the world's floor plate) ────────────────────────────────
@@ -1217,9 +1424,14 @@ const DeckTowerPage: React.FC = () => {
             skyEntrance,
             // The auto-on popup waits for a real visit (docs/FOCUS_MODE.md § 1a).
             onScreen: worldId === id,
+            // Not sinking under a focus-off launch's cards (or mid-resize at all).
+            keepUp: resizes[id].busy,
             // Hold the tower where it stands until the flipped counts land (`resolveRecount`).
-            onRecount: () => {
-                if (swaps[id].towerDeck === "learn-now") resizes[id].hold(towerCounts[id] ?? 0, readyCounts[id].version);
+            onRecount: (setAside: FocusCardFace[]) => {
+                // `fromLever`: a grow it resolves to (focus off) launches the cards back out of the lever first.
+                // `faces`: the moved cards' faces, printed on the cards in flight either way.
+                if (swaps[id].towerDeck === "learn-now")
+                    resizes[id].hold(towerCounts[id] ?? 0, readyCounts[id].version, { fromLever: true, faces: setAside });
             },
         };
     };
@@ -1242,10 +1454,13 @@ const DeckTowerPage: React.FC = () => {
     };
     // `camera: false` drops onto the view as it stands (the deck swap's drop: the scroller is
     // already snapped to the platform, whose floor is the landing).
-    const startResize = (fromCards: number, toCards: number, opts: { camera?: boolean } = {}) => {
+    // `launchFromLever`: the focus lever's grow (focus off) — the cards first fly out of the
+    // lever up off the screen (towerResizes.ts → `SKY_DROP` `launch`), then the drop plays.
+    // `faces`: what the swept / launched cards print in flight (the focus lever's `setAside`).
+    const startResize = (fromCards: number, toCards: number, opts: { camera?: boolean; launchFromLever?: boolean; faces?: FocusCardFace[] | null } = {}) => {
         const toScene = keepClimbThroughRefit(toCards);
         if (toCards <= fromCards) {
-            resize.play(pickTowerShrink().plan({ fromCards, toCards }));
+            resize.play(pickTowerShrink().plan({ fromCards, toCards }), opts.faces);
             return;
         }
         const grow = pickTowerGrow();
@@ -1276,13 +1491,19 @@ const DeckTowerPage: React.FC = () => {
         // camera's end), so the whole drop falls in from out of sight.
         const screenTopY = toScene.minY + (end - svgTop) / scale;
         const screenTopZ = (toScene.axisYAtZ(FLOOR_Z) - screenTopY) / proj.heightUnit;
+        // A launch plays BEFORE the camera moves, so its cards fly up past the top edge of the
+        // view as it stands now (the kept altitude, `from`), clearing it by a card's height.
+        const nowTopY = toScene.minY + (from - svgTop) / scale;
+        const nowTopZ = (toScene.axisYAtZ(FLOOR_Z) - nowTopY) / proj.heightUnit;
         resize.play(
             grow.plan({
                 fromCards,
                 toCards,
                 skyAbove: Math.max(DROP_MIN_LIFT, screenTopZ + DROP_CLEARANCE - landingZ),
                 cameraMs: travel < 2 ? 0 : Math.min(CAMERA_MAX_MS, CAMERA_BASE_MS + travel * CAMERA_MS_PER_PX),
-            })
+                launch: opts.launchFromLever ? { skyZ: nowTopZ + LAUNCH_CLEARANCE } : undefined,
+            }),
+            opts.faces
         );
     };
     // ── A deck swap's new tower (docs/DECK_TOWER_TRANSITIONS.md § "The new tower's sky drop")
@@ -1318,16 +1539,16 @@ const DeckTowerPage: React.FC = () => {
             r.release();
             return;
         }
-        startResize(r.heldCards ?? 0, toCards);
+        startResize(r.heldCards ?? 0, toCards, { launchFromLever: r.holdFromLever, faces: r.holdFaces });
     };
     // Held while the launch screen is up: the opening grow plays once the circle has opened,
     // where it can be seen (docs/LAUNCH_SCREEN.md § "What waits"). Held likewise while a
     // page dash is still bringing td in: the cards gained in acp drop once td has slid into
     // view (docs/DECK_TOWER.md § "Back from Add Cards").
     useEffect(() => {
-        if (launchUp || dashArriving) return;
+        if (towerHeld || dashArriving) return;
         for (const id of WORLD_ORDER) resolveRecount.current(id);
-    }, [readyCounts.core.version, readyCounts.reading.version, readyCounts.writing.version, launchUp, dashArriving]);
+    }, [readyCounts.core.version, readyCounts.reading.version, readyCounts.writing.version, towerHeld, dashArriving]);
     // ── Cooldown releases (docs/DECK_TOWER.md § "Cooldown releases") ────────────────
     // A card whose cooldown ends while the page is up joins the tower then, as its OWN sky
     // drop: useFlpReadyCounts holds the release schedule and reports cards that came due
@@ -1351,7 +1572,7 @@ const DeckTowerPage: React.FC = () => {
                 continue;
             }
             const fromCards = towerCounts[id];
-            if (pan.busy || launchUp || dashArriving || fromCards === undefined) continue;
+            if (pan.busy || towerHeld || dashArriving || fromCards === undefined) continue;
             startResize(fromCards, fromCards + 1);
             r.applyReleases(1);
         }
@@ -1363,7 +1584,7 @@ const DeckTowerPage: React.FC = () => {
         resizes.core.busy, resizes.reading.busy, resizes.writing.busy,
         swaps.core.busy, swaps.reading.busy, swaps.writing.busy,
         swaps.core.towerDeck, swaps.reading.towerDeck, swaps.writing.towerDeck,
-        pan.busy, study.active, worldId, launchUp, dashArriving,
+        pan.busy, study.active, worldId, towerHeld, dashArriving,
     ]);
     // Back from a hidden tab: re-read every world (timers sleep in the background, and
     // another device may have marked cards meanwhile). The tower shown is held first, so
@@ -1393,7 +1614,6 @@ const DeckTowerPage: React.FC = () => {
     useEffect(() => {
         const el = scrollerRef.current;
         if (cameraKey === undefined || !el) return;
-        cardsScroll.cancelGlide(); // the camera owns the scroller for its move
         const from = el.scrollTop;
         const to = cameraTarget.current;
         const settle = () => {
@@ -1417,12 +1637,64 @@ const DeckTowerPage: React.FC = () => {
         };
         raf = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(raf);
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- cardsScroll's methods read refs
     }, [cameraKey, cameraMs]);
 
     // ── Moving between worlds ────────────────────────────────────────────────────
     // Not while this world's deck swap runs: its fall is measured for the scene on screen.
-    const panBlocked = pan.busy || swap.busy || resize.busy || study.active || launchUp;
+    const panBlocked = pan.busy || swap.busy || resize.busy || study.active || towerHeld;
+    // Back up to the home: a FRESH pull past the deck's top (momentum stops there — useHomePull).
+    // Not while anything else is moving the camera (`panBlocked` covers the home move itself),
+    // nor under the card view.
+    //
+    // THE RELEASE CARRIES ON (docs/HOME_SCREEN.md § "Back to home"). The pull stretches td's
+    // rubber band (useScrollEdgeBand, below): at release the tower stands stretched down by it
+    // and the band is about to spring back. Left alone, the shift would start from rest after
+    // the tower snapped back up. So, in the release's own event: end the band (`takeOver`, which
+    // returns its stretch), lock the scroll at 0 and hold the content down by the stretch with a
+    // transform, then hand the stretch and its speed to the shift, whose out phase starts from
+    // there. React's own overflow/transform take over on the shift's first commit (`pinnedPull`
+    // below). A native bounce (a negative scrollTop) is still read, should a browser ignore
+    // `overscroll-behavior: none`.
+    const pinnedPull = useRef(false);
+    // THE ENDS (docs/DECK_TOWER.md § "Scrolling: two pages", useScrollEdgeBand): the tower's
+    // top and the cards page's bottom GIVE on the app's drawn rubber band, the same on every
+    // platform (the scrollers turn the native bounce off); the tower's bottom and the cards
+    // page's top are the BOUNDARY between the pages, a pull past which the pager follows 1:1.
+    // Only a pull drives an end: a fling just stops there. Off whenever the scrollers are
+    // locked or out of the learner's hands.
+    const endsEnabled = !(study.active || towerHeld || cardViewUp);
+    const edgeBand = useScrollEdgeBand(scrollerRef, { enabled: endsEnabled, top: "band", bottom: pager.towerBottom });
+    useScrollEdgeBand(cardsScrollerRef, { enabled: endsEnabled, top: pager.cardsTop, bottom: "band" });
+    const pullHome = (release: PullRelease) => {
+        const el = scrollerRef.current;
+        if (!el || homePhaseRef.current !== "done") return;
+        // The drawn band's stretch (useScrollEdgeBand, ended here) or a native one (iOS, if a
+        // browser still bounces despite `overscroll-behavior: none`).
+        const drawn = Math.max(0, edgeBand.current.takeOver());
+        const stretch = Math.max(drawn, -el.scrollTop);
+        const stageH = el.offsetHeight || 1;
+        if (stretch > 0) {
+            el.style.overflowY = "hidden";
+            el.scrollTop = 0;
+            placedScrollTop.current = 0;
+            el.style.transform = `translateY(${stretch.toFixed(2)}px)`;
+            pinnedPull.current = true;
+        }
+        // The band gives less than the finger travels (its resistance), so the content moved
+        // at the finger's speed scaled by the share of the travel it shows.
+        const give = release.travel > 0 ? Math.min(1, stretch / release.travel) : 0;
+        home.returnHome({ shift: stretch / stageH, velocity: (release.speed * give) / stageH });
+    };
+    useHomePull({ scrollerRef, enabled: !panBlocked && !cardViewUp && homeReachable, onPull: pullHome });
+    // Hand the pinned band back to React once the shift's first frame has committed (its
+    // transform starts at the same offset), before that frame paints.
+    useLayoutEffect(() => {
+        const el = scrollerRef.current;
+        if (!pinnedPull.current || !el || home.phase === "done") return;
+        pinnedPull.current = false;
+        el.style.overflowY = "";
+        el.style.transform = "";
+    }, [home.phase]);
     const goTo = (to: TowerWorldId | undefined, carry?: PanCarry) => {
         if (to && !panBlocked) pan.go(to, carry);
     };
@@ -1634,9 +1906,14 @@ const DeckTowerPage: React.FC = () => {
                 ? "Updating your cards"
                 : null;
 
+    // The header layer's controls (header, tester rows, menu row keys) take taps except
+    // during a study's dive and under the card view, when the layer is fading or hidden.
+    const headerInteractive = !study.active && !cardViewUp;
+
     return (
         // The banking run waits for the launch screen to go (it is stamped seen as it starts).
-        <DailyBankingProvider held={launchUp}>
+        // So does the home screen, until the learner first leaves it.
+        <DailyBankingProvider held={bankingHeld}>
             <MobileTabScreen
                 // The world's title ("Flashcards", "Reading", "Writing")
                 // is the header's title. It stays put through a pan and swaps text mid-pan,
@@ -1661,11 +1938,17 @@ const DeckTowerPage: React.FC = () => {
                                 ...TOWER_TYPE_SX,
                                 // The card view hides it with the rest of the page (it eases;
                                 // the dive's fade is per-frame, so no transition mid-study).
-                                opacity: cardView.hostHidden ? 0 : towerUiOpacity,
-                                transition: study.active ? undefined : CARD_VIEW_FADE,
-                                pointerEvents: study.active || cardViewUp ? "none" : undefined,
+                                // Away while the home stage is up; fades in as the descent starts.
+                                opacity: homeStageShown || cardView.hostHidden ? 0 : towerUiOpacity,
+                                transition: study.active ? undefined : homeUp ? "opacity 320ms ease-out" : CARD_VIEW_FADE,
+                                // The layer itself is pass-through: its box now reaches down past
+                                // the menu row, and a transparent box still catches a drag
+                                // meant for the tower. The header and tester rows below turn
+                                // events back on (`headerInteractive`); the row turns on only its keys.
+                                pointerEvents: "none",
                             }}
                         >
+                            <Box className="deck-tower-page__header-controls" sx={{ pointerEvents: headerInteractive ? "auto" : "none" }}>
                             {header}
                             {/* Feature-tester chips (docs/DECK_TOWER.md § "Feature-tester rows").
                                 The short groups pair up on a TesterSharedRow — sky looks
@@ -1690,6 +1973,15 @@ const DeckTowerPage: React.FC = () => {
                                     {loaderPreview && <PawnLoader delayMs={0} label="Loading (tester preview)" />}
                                 </>
                             )}
+                            </Box>
+                            {/* The menu row sits under the header (and any tester rows), in
+                                the header layer, so it rides with the tower page as the pager
+                                moves (TowerMenuRow header § IN FLOW). */}
+                            <TowerMenuRow
+                                items={menuItems}
+                                busy={swap.busy || pan.busy || resize.busy || study.active}
+                                interactive={headerInteractive}
+                            />
                         </Box>
                     )
                 }
@@ -1728,7 +2020,7 @@ const DeckTowerPage: React.FC = () => {
                         // To the screen's bottom edge, not the footer's top: the slab footer
                         // floats, so sky shows in the gaps beside and below it.
                         bottom={0}
-                        altitudeY={studyAltitudeY}
+                        altitudeY={studyAltitudeY ?? homeAltitudeY}
                         // Mid-pan the sky follows the blend at once; any other change of colour
                         // (the weather, the clock) fades (SKY_FADE_MS). Under the closed launch
                         // screen it also follows at once, so the circle opens onto the truth; and
@@ -1737,44 +2029,62 @@ const DeckTowerPage: React.FC = () => {
                         scrollerBottomInset={footerSpacerPx}
                     />
 
-                    {/* The one scroll surface (vertical only — the app's opt-in scrolling, see
-                        docs/UX_AND_NAVIGATION.md). It runs under the footer slab. The scene's
-                        `marginTop: auto` pins it to the bottom, so a short tower sits on the
-                        footer with sky above it; a tall one overflows and scrolls. (NOT
-                        `justify-content: flex-end` — that overflows past the TOP edge, where a
-                        scroll container cannot reach, and the tower's top would be lost.)
-                        It is also the world-swipe surface: `touch-action: pan-y` leaves the
-                        vertical scroll native and hands horizontal drags to `worldSwipe`.
-                        It runs to the screen's BOTTOM edge, its last SLAB_FOOTER_TOTAL_HEIGHT a
-                        spacer under the footer slab, so a fully-scrolled tower rests its platform
-                        on the slab's top. The band is NOT clipped: the slab floats, so a tall
-                        tower scrolling down passes behind it and shows in the gaps beside and
-                        below it. Locked (no scroll) while a session is up: the camera aims
-                        through the frame on screen. */}
+                    {/* THE PAGER (§ "Scrolling: two pages", towerPager.ts): the TOWER page and the
+                        CARDS page, each its own scroller, stacked on a TRACK the pager moves 1:1
+                        under a pull past their shared boundary. The viewport clips the page that
+                        is off screen. It covers the WHOLE screen down to the screen's bottom edge
+                        — under the header and the floating slab footer — and is the world-swipe
+                        surface for both pages: each scroller's `touch-action: pan-y` leaves the
+                        vertical scroll native and hands horizontal drags to `worldSwipe`. The card
+                        view fades both pages out (the sky, SpaceBackdrop, stays as its ground) —
+                        all but the tapped tile, which its zoom ghost stands in for
+                        (cardView/TowerCardView). */}
                     <Box
-                        ref={scrollerRef}
-                        className="deck-tower-page__scroller"
+                        className="deck-tower-page__pager"
                         data-swipe-id="world"
                         {...worldSwipe.handlers}
-                        onScroll={recordClimb}
                         sx={{
                             position: "absolute",
                             zIndex: 1,
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
-                            overflowX: "hidden",
-                            // Locked through a study and under the launch screen.
-                            overflowY: study.active || launchUp ? "hidden" : "auto",
-                            overscrollBehavior: "contain",
-                            touchAction: study.active || launchUp ? "none" : "pan-y",
-                            pointerEvents: launchUp || cardViewUp ? "none" : undefined,
-                            // The card view fades the whole scene and cards page out (the sky,
-                            // SpaceBackdrop, stays as its ground) — all but the tapped tile,
-                            // which its zoom ghost stands in for (cardView/TowerCardView).
+                            inset: 0,
+                            overflow: "hidden",
+                            pointerEvents: towerHeld || cardViewUp ? "none" : undefined,
                             opacity: cardView.hostHidden ? 0 : 1,
                             transition: CARD_VIEW_FADE,
+                        }}
+                    >
+                    <Box ref={pagerTrackRef} className="deck-tower-page__pager-track" sx={{ position: "absolute", inset: 0 }}>
+                    {/* PAGE 0 — the TOWER scroller (vertical only — the app's opt-in scrolling, see
+                        docs/UX_AND_NAVIGATION.md). The scene's `marginTop: auto` pins it to the
+                        bottom, so a short tower sits on the footer with sky above it; a tall one
+                        overflows and scrolls. (NOT `justify-content: flex-end` — that overflows past
+                        the TOP edge, where a scroll container cannot reach, and the tower's top
+                        would be lost.) Its last SLAB_FOOTER_TOTAL_HEIGHT is a spacer under the
+                        footer slab, so the scroll's END rests the platform on the slab's top — the
+                        platform line. The band is NOT clipped: the slab floats, so a tall tower
+                        scrolling down passes behind it and shows in the gaps beside and below it.
+                        Locked (no scroll) while a session is up: the camera aims through the frame
+                        on screen. */}
+                    <Box
+                        ref={scrollerRef}
+                        className="deck-tower-page__scroller deck-tower-page__page deck-tower-page__page--tower"
+                        aria-hidden={pager.page === 1 || undefined}
+                        onScroll={recordClimb}
+                        sx={{
+                            position: "absolute",
+                            inset: 0,
+                            overflowX: "hidden",
+                            // Locked through a study and under the launch screen.
+                            // Locked through the home move too (the descent scrolls it itself).
+                            overflowY: study.active || towerHeld ? "hidden" : "auto",
+                            // No native bounce, and no chaining: the drawn band and the pager own the ends.
+                            overscrollBehavior: "none",
+                            touchAction: study.active || towerHeld ? "none" : "pan-y",
+                            // The home stage: the tower is laid out (measurable) but unseen;
+                            // Enter raises it in from below, a return drops it off the bottom
+                            // (`towerY`, stage heights).
+                            visibility: home.phase === "home" ? "hidden" : undefined,
+                            transform: homeShifting ? `translateY(${(home.frame.towerY * 100).toFixed(2)}%)` : undefined,
                             // No visible scrollbar (desktop draws a chunky grey one over the sky).
                             // Wheel / trackpad / touch scrolling all still work.
                             scrollbarWidth: "none",
@@ -1796,10 +2106,10 @@ const DeckTowerPage: React.FC = () => {
                             balloonRequest={balloonRequest}
                             cloudFillRequest={towerWeather.pinTaps}
                         />
-                        {/* The TOWER SECTION: the scene and the band under the footer slab. At least
-                            a screen tall, the scene pinned to its bottom (`marginTop: auto`), so a
-                            short tower still rests on the footer with sky above it now that the
-                            cards page runs on below. Its bottom edge is the platform line
+                        {/* The TOWER SECTION: the scene and the band under the footer slab — the
+                            tower page's whole content. At least a screen tall, the scene pinned to
+                            its bottom (`marginTop: auto`), so a short tower still rests on the
+                            footer with sky above it. Its bottom edge is the platform line
                             (towerScroll). */}
                         <Box
                             className={TOWER_SECTION_CLASS}
@@ -1848,6 +2158,8 @@ const DeckTowerPage: React.FC = () => {
                                               label: TOWER_DECKS[swap.towerDeck].label,
                                               bandColor: TOWER_DECKS[swap.towerDeck].band,
                                               collapse: resize.collapse,
+                                              sweep: resize.sweep,
+                                              launch: resize.launch,
                                               drop: resize.drop,
                                               dropFigure: resize.toCards ?? undefined,
                                               onTap: countsFailed
@@ -1881,13 +2193,16 @@ const DeckTowerPage: React.FC = () => {
                                     face: faceFor(swap.titleDeck),
                                     ariaLabel: `Show ${TOWER_DECKS[otherTowerDeck(swap.titleDeck)].title}`,
                                     onTap: onPlateTap,
-                                    // Pressing it brushes the snow off it, like the sort platform's tap.
+                                    // Pressing it brushes the snow off it, like the notebook's tap.
                                     onPress: () => towerSnow.clear(worldId, "plate", { brush: true }),
                                     busy: swap.busy || pan.busy || resize.busy || study.active,
                                 }}
                                 // Pulling the lever brushes the snow off its ball (docs/TOWER_SNOW.md).
                                 lever={{
                                     ...focusLevers[worldId].lever,
+                                    // Each card a focus-on sweep puts into the lever, or a
+                                    // focus-off launch takes out of it, flinches it.
+                                    flinch: resize.sweep?.landed ?? resize.launch?.launched,
                                     onTap: () => {
                                         focusLevers[worldId].lever.onTap();
                                         towerSnow.clear(worldId, "lever", { brush: true });
@@ -1913,30 +2228,6 @@ const DeckTowerPage: React.FC = () => {
                                           }
                                         : undefined
                                 }
-                                sortBin={
-                                    // The notebook's rules, on main: only with the Learning tower drawn,
-                                    // falling with it, growing in on the slam (docs/DECK_TOWER.md § "The sort platform").
-                                    worldId === "core" && stackDrawn && swap.towerDeck === "learn-now"
-                                        ? {
-                                              progress: fixtureProgress,
-                                              hopping: learningLow,
-                                              ariaLabel: "Add cards",
-                                              // In with the world pan's dash (src/hooks/pageDash.ts): the camera
-                                              // travels RIGHT onto acp, in this world's washed streaks. The streak
-                                              // colour rides along in `state.dash`, so acp's Back dashes back LEFT
-                                              // and returns here (`SORT_EXIT`).
-                                              onTap: () => {
-                                                  const from = scrollerRef.current;
-                                                  if (!from) return;
-                                                  // Its snow brushes off as the dash leaves (concurrent, not before).
-                                                  towerSnow.clear(worldId, "sortBin", { brush: true });
-                                                  const dash = { lineColor: light.wash(ISO.wind) };
-                                                  slideNavigate(sortPath, { dash: { ...dash, from }, state: { exitTo: SORT_EXIT, dash } });
-                                              },
-                                              busy: swap.busy || pan.busy || resize.busy || study.active,
-                                          }
-                                        : undefined
-                                }
                                 // Clouds and wind on the tower's BACK sides (under it) and FRONT
                                 // sides (over it) — SkyTraffic.tsx.
                                 behind={<SkyTrafficLayer store={skyTraffic} side="behind" opacity={skyTrafficOpacity} />}
@@ -1954,6 +2245,7 @@ const DeckTowerPage: React.FC = () => {
                                 lightning={platformLightning}
                                 // Not during a study, like the rain.
                                 snowFall={study.active || auroraUp ? undefined : snowFall}
+                                hailFall={study.active || auroraUp ? undefined : hailFall}
                                 snow={platformSnow}
                             />
                         </IsoScene>
@@ -1962,7 +2254,7 @@ const DeckTowerPage: React.FC = () => {
                         {/* THE BOTTOM ROW OF CUES — part of the scrolling content, not fixed to the
                             screen: positioned in this section (its bottom = the footer spacer's
                             bottom), so at rest they sit just above the footer slab, and they move
-                            with the platform (up and away as the cards page rises, down out of
+                            with the platform (up and away with the tower page, down out of
                             view as a tall tower is climbed). Hidden while the camera dashes or a
                             deck swap runs (neither swipe nor arrow works then). */}
                         {leftWorld && (
@@ -1973,13 +2265,36 @@ const DeckTowerPage: React.FC = () => {
                         )}
                         {/* The way down to the cards page, between the two world arrows; it also
                             fades as the cards page rises. */}
-                        <CardsCue scrollerRef={scrollerRef} onTap={cardsScroll.toCards} hidden={panBlocked} bottom={SLAB_FOOTER_TOTAL_HEIGHT} color={skyInk} />
+                        <CardsCue subscribe={pager.subscribe} onTap={goToCards} hidden={panBlocked} bottom={SLAB_FOOTER_TOTAL_HEIGHT} color={skyInk} />
                         </Box>
+                    </Box>
 
-                        {/* THE CARDS PAGE — the world's card library under the platform
-                            (§ "The cards page"). Keyed by world: a pan mounts the next world's
-                            page, on its own lens. It slides with the scene through a pan, and
-                            fades with the tower's UI on a study's dive. */}
+                    {/* PAGE 1 — the CARDS scroller: the world's card library (§ "The cards page"),
+                        one screen below the tower page on the track. Its own scroll, so its top is
+                        a real end (the boundary back to the tower) and so is its bottom (a band).
+                        NOT keyed by world, so an arrival keeps the learner's place in the next
+                        world's cards (the browser clamps it). */}
+                    <Box
+                        ref={cardsScrollerRef}
+                        className="deck-tower-page__page deck-tower-page__page--cards deck-tower-page__cards-scroller"
+                        aria-hidden={pager.page === 0 || undefined}
+                        sx={{
+                            position: "absolute",
+                            left: 0,
+                            right: 0,
+                            top: "100%",
+                            height: "100%",
+                            overflowX: "hidden",
+                            overflowY: study.active ? "hidden" : "auto",
+                            overscrollBehavior: "none",
+                            touchAction: study.active ? "none" : "pan-y",
+                            scrollbarWidth: "none",
+                            "&::-webkit-scrollbar": { display: "none" },
+                        }}
+                    >
+                        {/* Keyed by world: a pan mounts the next world's page, on its own lens. It
+                            slides with the scene through a pan, and fades with the tower's UI on
+                            a study's dive. */}
                         <TowerCardsPage
                             key={worldId}
                             ref={cardsPageRef}
@@ -1987,10 +2302,12 @@ const DeckTowerPage: React.FC = () => {
                             ink={skyInk}
                             sky={pan.palette.sky}
                             onOpenCard={onOpenTowerCard}
-                            onUp={cardsScroll.up}
+                            onUp={pager.up}
                             style={cardsPageStyle}
                             refreshKey={cardView.refreshKey}
                         />
+                    </Box>
+                    </Box>
                     </Box>
 
                     {/* The study session (docs/DECK_TOWER.md § "Studying the tower"): the flp,
@@ -2063,6 +2380,39 @@ const DeckTowerPage: React.FC = () => {
                     {/* The dash between worlds: streaks racing past, over the (empty) sky. */}
                     {pan.busy && pan.direction !== 0 && (
                         <SpeedLines direction={pan.direction} strength={pan.speed} bottom={0} color={light.wash(ISO.wind)} />
+                    )}
+                    {/* The home shifts: the pan's streaks turned vertical — rising as Enter takes the camera
+                        down, falling as a return takes it back up. */}
+                    {homeShifting && (
+                        <SpeedLines axis="y" direction={home.phase === "return" ? 1 : -1} strength={home.frame.speed} bottom={0} color={light.wash(ISO.wind)} />
+                    )}
+
+                    {/* THE HOME STAGE (docs/HOME_SCREEN.md) — over everything td draws, on td's sky.
+                        Under the launch cover on a cold start: the cover's circle opens onto it. */}
+                    {homeStageShown && (
+                        <HomeStage
+                            proj={proj}
+                            // td's frame: its width and bottom edge are the same for every tower.
+                            frame={scene}
+                            world={homeWorld}
+                            wash={light.wash}
+                            rain={auroraUp ? undefined : rainFall}
+                            snowFall={auroraUp ? undefined : snowFall}
+                            fog={fogClouds && weatherFx ? { opacity: weatherFx.fog, clouds: fogClouds } : undefined}
+                            sky={pan.palette.sky}
+                            shiftY={homeShifting ? home.frame.homeY : 0}
+                            busy={home.phase !== "home" || launchUp}
+                            // The main world's Mastered deck stands on the home platform (HomeScene):
+                            // the saved count until first left, then the live one (`homeTowerCount`).
+                            masteredCount={homeTowerCount}
+                            // The launch's landing pan: empty sky → down past the tower's top to the
+                            // platform, starting as the circle opens (HomeStage § THE LANDING PAN).
+                            // Only the first time the stage is up; a return home arrives at rest.
+                            landing={!homeLeftOnce.current}
+                            landingGo={!launchCovering}
+                            onDictionary={openDictionaryFromHome}
+                            onEnter={home.enter}
+                        />
                     )}
 
                 </Box>

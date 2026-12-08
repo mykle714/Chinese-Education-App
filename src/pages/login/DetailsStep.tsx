@@ -29,7 +29,10 @@ type GenderAnswer = UserGender | "prefer-not" | "";
  *   - name: optional;
  *   - password: OPTIONAL, for email and phone sign-ups alike (owner, 2026-11-15; migration 191):
  *     a code always signs the learner in, and a password enables "Sign in with password" on the
- *     verification window. Left blank, the account has none (Settings can add one later);
+ *     verification window. Left blank, the account has none (Settings can add one later).
+ *     REQUIRED on an unverified ticket (`next.verified === false`, the verificationCodes flag
+ *     off): no code can sign that account in, so the password is its only way back
+ *     (SignInService.completeSignUp enforces the same);
  *   - gender + date of birth: OPTIONAL (owner, 2026-11-15). Gender offers Female · Male ·
  *     Non-binary (migration 192) · Prefer not to answer; "Prefer not to answer" and leaving it
  *     blank are both sent as null. A blank date of birth is sent as null
@@ -46,6 +49,8 @@ interface DetailsStepProps {
 
 export default function DetailsStep({ next, onStartOver, onTestFinished }: DetailsStepProps) {
     const isTest = isTestSignUp(next);
+    // An unverified ticket (verificationCodes off) has no code to sign in with: see the header.
+    const passwordRequired = !next.verified;
     const { establishSession } = useAuth();
     const [username, setUsername] = useState(next.suggestedUsername);
     const [usernameStatus, setUsernameStatus] = useState<{ ok: boolean; message: string | null }>({ ok: true, message: null });
@@ -88,6 +93,7 @@ export default function DetailsStep({ next, onStartOver, onTestFinished }: Detai
         if (!usernameStatus.ok) next.username = usernameStatus.message ?? "Choose another username";
         // Date of birth is optional: only a typed date is checked.
         if (birthDate) next.birthDate = birthDateProblem(birthDate);
+        if (passwordRequired && !password) next.password = "Choose a password";
         if (password && passwordConfirm !== password) next.passwordConfirm = "The passwords don't match";
         setErrors(next);
         return Object.values(next).every((v) => !v);
@@ -165,7 +171,7 @@ export default function DetailsStep({ next, onStartOver, onTestFinished }: Detai
             />
             <Field
                 className="login-details-step__password"
-                label="Password (optional)"
+                label={passwordRequired ? "Password" : "Password (optional)"}
                 type="password"
                 value={password}
                 onChange={(e) => {
@@ -181,9 +187,11 @@ export default function DetailsStep({ next, onStartOver, onTestFinished }: Detai
                         <Box component="span" className="login-details-step__password-rules" sx={{ display: "block" }}>
                             At least 8 characters, with a letter and a number.
                         </Box>
-                        <Box component="span" className="login-details-step__password-why" sx={{ display: "block" }}>
-                            A password lets you sign in without a code.
-                        </Box>
+                        {!passwordRequired && (
+                            <Box component="span" className="login-details-step__password-why" sx={{ display: "block" }}>
+                                A password lets you sign in without a code.
+                            </Box>
+                        )}
                     </>
                 }
             />

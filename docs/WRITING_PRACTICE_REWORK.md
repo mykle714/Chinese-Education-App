@@ -286,7 +286,9 @@ More Info pill below it, laid out as on the core flp — with only its CONTENT c
 `useWritingFlashcard.renderFace`, which draws `WritingCardFace` into the face's full-card
 `CardFaceSide.fill` slot (no icons). The card never follows a drag;
 the hook flips the card (`setIsFlipped(true)`) and dismisses it (`handleCardDismiss`). In
-place of useCardDrag's handlers it passes `useWritingFlashcard.swipeHandlers`: a press that
+place of useCardDrag's handlers the page's gesture surface (`useCardGestureSurface`, on the
+whole study area — [FLP_CARD_GESTURES.md](./FLP_CARD_GESTURES.md) § "The gesture surface")
+dispatches to `useWritingFlashcard.swipeHandlers`, so a press off the card counts too: a press that
 travels ≥ `SWIPE_ATTEMPT_PX` (10 px) is read as the tap on the face showing — on the front
 it is the submit tap (`submitOrNudge`: grade + flip once every cell is filled, else the
 wiggle), on the graded back the dismiss tap (`sendOff`), the card still going right/left by
@@ -315,8 +317,8 @@ so it opens only after the submit tap.
   the card's **icon** (`WritingCardFace` → `headerIconId`: the largest-scale icon of a saved
   custom arrangement, else `iconId`; omitted when the card has none).
 - **Source words** (both faces) — under the header, the "From your words" strip: up to 3
-  of the learner's words containing the character, masked, with "See all N" for the rest
-  (§ 3b).
+  of the learner's words containing the character, masked on the front (unmasked on the
+  back), with "See all N" for the rest (§ 3b).
 - **Cell size** — ONE cell, as large as the grid area allows on both axes
   (`WritingCardFace` → `useCellSize`), centred. Beside a look-alike notice (back face only)
   it takes the old 2×2 cell size instead — half the area — and the notice the other half
@@ -331,7 +333,8 @@ so it opens only after the submit tap.
   is **locked** once its editor closes (reopening would reset the clock). There is **no
   Submit button**: the bottom line reads "Tap the card to submit" followed by a small tap icon on its right
   (`TouchApp`; the back's "Tap the card to continue" carries the same icon), and a tap on the card
-  body (`useWritingFlashcard.handleCardClick` via `FlashCardSection.onCardClick`) verifies
+  body or anywhere else on the study area (`useWritingFlashcard.handleCardClick` via the
+  gesture surface's `onTap`) verifies
   the character and flips the card — but only once the cell has ink (a level-8
   locked cell counts as filled, since it can never be reopened). Otherwise the card plays
   the core flp's `cardShake` wiggle (the hook's own `shakeNonce`, passed to
@@ -360,9 +363,13 @@ so it opens only after the submit tap.
   `loaderAllowed`). A failed load settles the cue and leaves the cell blank (no retry).
   Only faces that draw a guide report, so Memorize / Flash / Blank / Timed fronts never
   show it.
-- **Back** — the same, with ✓ / ✗ (stamped in once the flip finishes — see below) and the whole outline behind the ink. Tapping
-  the **cell** inspects it enlarged; tapping **anywhere else** on the card
-  (`FlashCardSection.onCardClick`) sends it off — right iff the character was correct.
+- **Back** — the same, with ✓ / ✗ (stamped in once the flip finishes — see below) and the whole outline behind the ink,
+  the character's **stroke-order animation looping** on that outline under the ink (every level; only on the
+  interactive card, not the flying one). Its first pass waits out the flip (`WritingCardFace` →
+  `loopDelayMs={TOWER_CARD_FLIP_MS}` → `HanziGuide.loopDelayMs`), so it does not start while the card is edge-on.
+  Tapping the **cell** zooms it (`useWritingFlashcard` → the `inspecting` Dialog): the outline with the stroke
+  order looping and **no ink**, a clean look at how the character is written; tapping **anywhere else** on the card
+  or the study area around it (the gesture surface's `onTap`) sends it off — right iff the character was correct.
   The learner never drags. A wrong cell read as a listed look-alike gets the
   **look-alike notice** (§ 3c) in place of the bottom line.
 - The dismissal calls `useWorkingLoop` → `handleCardDismiss(direction, { level, perChar })`,
@@ -436,7 +443,7 @@ FROM YOUR WORDS                 (See all 7 ›)
 | order | most frequent first: `frequencyScore DESC NULLS LAST`, then shortest, then `entryKey` |
 | on the card | the first **3** (`WritingSourceWords` → `STRIP_WORDS`), each a `sm` cpcd with pinyin over it and its dd under it, truncated |
 | see all | a **"See all N"** pill, only when there are more than 3. It opens a popover anchored under the pill: the whole list, one row per word (cpcd + dd, two lines), scrolling when long |
-| mask | the character is drawn as `?` (`ForeignText` → `maskChar`) except at levels **1–3** (Walk-through / Trace / Step-through), whose card front already previews the whole character — `levelBehavior.ts` → `previewShowsWholeCharacter(mode)`. Same on both faces |
+| mask | the character is drawn as `?` (`ForeignText` → `maskChar`) except at levels **1–3** (Walk-through / Trace / Step-through), whose card front already previews the whole character — `levelBehavior.ts` → `previewShowsWholeCharacter(mode)`. **Front face only** — the back is the reveal and always shows the character (`WritingCardFace` → `maskChar`; changed 2026-12-07, was both faces) |
 | none | a character in the deck only as the learner's own 1-character card has no source words; the strip renders nothing |
 | tap | the words are **inert** (the eip is gated until submit on the writing flp). The pill and the popover stop every press from reaching the card, whose click submits / dismisses and whose touch handlers read a slipping press as a swipe attempt (`useWritingFlashcard` → `swipeHandlers`) |
 

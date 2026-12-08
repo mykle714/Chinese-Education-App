@@ -9,7 +9,7 @@ One registry file switches whole features, and individual games, on and off:
 | Flag | Gates | State |
 |---|---|---|
 | `studyChallenge` | Weekly head-to-head between friends ([STUDY_CHALLENGE.md](./STUDY_CHALLENGE.md)) | **OFF** |
-| `community` | **Sharing** card designs with other learners ([COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md)) | **OFF** (since 2026-10-30) |
+| `community` | **Sharing** card designs with other learners ([COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md)) | ON (again since 2026-12-07; off 2026-10-30 → 12-07) |
 | `arena` | Weekly global division leaderboard ([ARENA_FEATURE.md](./ARENA_FEATURE.md)) | ON |
 | `writingNotebook` | The Writing Notebook page and its entry, the paper stack on the Deck Tower's writing world ([WRITING_NOTEBOOK.md](./WRITING_NOTEBOOK.md)) | ON |
 | `superpositionStoredGroups` | A data path, not a feature: Superposition reads the AI-authored tile groups stored on det instead of computing them ([SUPERPOSITION_GAME.md](./SUPERPOSITION_GAME.md) § Stored groups) | ON (since 2026-11-03) |
@@ -17,9 +17,10 @@ One registry file switches whole features, and individual games, on and off:
 | `cyoa` | Adventures — branching stories + the author editor ([CYOA_FEATURE.md](./CYOA_FEATURE.md)). Learner pages partly built (plain-text passages, no editor yet) | ON (since 2026-11-20; needs migration 196) |
 | `voiceAssistant` | Voice Tutor — the spoken Mandarin tutor ([VOICE_ASSISTANT.md](./VOICE_ASSISTANT.md)). Built end to end; needs migration 202 + `VOICE_AI_API_KEY` | OFF (default per VOICE_ASSISTANT.md § 10) |
 | `sentenceTiles` | Sentence Tiles — the two-player correspondence word-tile game judged by AI ([SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md)). Needs migration 204 + `SENTENCE_TILES_AI_API_KEY`; feature testers only while testing | ON (testers only) |
+| `verificationCodes` | Every one-time code the app sends: emailed (Resend) and texted (Firebase) sign-in, sign-up, reset, step-up and channel-change codes ([LOGIN_REWORK.md](./LOGIN_REWORK.md) § "Verification codes flag"). A **swap**, not a hide: off, sign-in and sign-up run on passwords alone | **OFF** (since 2026-12-07, until the sender accounts exist: [DEFERRED_WORK.md](./DEFERRED_WORK.md) items 50–52) |
 | `GAME_FLAGS['<gameId>']` | One switch per game, eight of them ([GAMES_FEATURE.md](./GAMES_FEATURE.md)); `writing-grid` also gates the server's `/api/writingGrid/*` router (`server/server.ts`) | all ON |
 
-**`studyChallenge`, `community`, `standaloneGames` and `voiceAssistant` are the only things currently switched off.** Every other
+**`studyChallenge`, `standaloneGames` and `voiceAssistant` are the only things currently switched off.** Every other
 flag exists so it *can* be switched off, and documents what would go away if it were.
 
 Before this, the app had no flag mechanism at all — CLAUDE.md records the previous house
@@ -72,18 +73,20 @@ Referenced by: `server/contracts/featureFlags.ts` (the file's own header points 
 a challenge that was already live still resolves or expires on schedule instead of hanging
 mid-week. No `study_challenges` row is touched.
 
-### 2b. `community` — OFF
+### 2b. `community` — ON
 
 Gates **sharing**, not **authoring**.
 
 | Layer | Site |
 |---|---|
-| Server mount | `server/server.ts` → `app.use(communityRoutes)` — the 7 `/api/community/*` endpoints (feeds, vote, unvote, `applyDesign`) |
+| Server mount | `server/server.ts` → `app.use(communityRoutes)` — the 9 `/api/community/*` endpoints (feeds, vote, unvote, and the design library's `designs/add` / `designs/remove` / `designs/forEntry`) |
 | **Leak** | `server/routes/userRoutes.ts` → `GET /api/users/:userId/designs` is registered inside an `isFeatureEnabled('community')` block. It serves the same designs from **outside** `communityRoutes.ts`, so not mounting that router would otherwise leave it live |
 | Routes | `src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS` removes `/community` |
-| Entry points | `src/components/menuPopover/menuDestinations.ts` → `useMenuDestinations` — the Community row of the footer's Menu popover, the **only** navigational entry |
+| Entry points | `src/features/deckTower/DeckTowerPage.tsx` → `menuItems` — the Deck Tower menu row's Community key, the **only** navigational entry (since 2026-12-07; a Menu popover row before) |
 | | `src/features/profile/ProfileDesignGrid.tsx` (another account's designs, with its own vote flow) — **unreachable** since its only host, the profile page, was deleted 2026-11-13 |
 | | `src/data/tips.ts` — the Community tip (`feature: "community"`), which would otherwise point at a 404 |
+| **Leak** | `server/dal/shared/usingDesign.ts` → `usingDesignSelect`: every card read (`VocabEntryDAL`, `OnDeckVocabDAL`) carries a linked card's borrowed design as `usingDesign`. Off, it emits `NULL`, so linked cards render their own look. The `usingDesignOwnerId` links are kept and come back when the flag does (migration 210) |
+| | `src/cardIcons/editor/useCardIconEditor.ts` → `useModeAvailable`: the card editor's **use** toggle and tray (hidden when off; a linked card opens in basic/adv) |
 
 **NOT gated:** designing your own cards. The card icon editor, `CardIconLayer`,
 `cardIconLayout.ts`, `VocabEntryService.updateIconLayout` and the `author` column
@@ -95,7 +98,7 @@ Gates **sharing**, not **authoring**.
 |---|---|
 | Server mount | `server/server.ts` → `app.use(arenaRoutes)`. **Arena has no leaked endpoint** — all six `/api/arena*` paths live in `arenaRoutes.ts`, so this single mount is the whole server gate |
 | Routes | `src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS` removes `/arena` |
-| Entry point | `src/components/menuPopover/menuDestinations.ts` → `useMenuDestinations` — the Menu popover's Arena row, the only navigational entry (no footer tab since 2026-11-10, no row on `/friends`) |
+| Entry point | `src/components/menuPopover/menuDestinations.ts` → `useMenuDestinations` — the Arena row of the footer's Menu popover, the only navigational entry (a footer tab until 2026-11-10, a Menu row 11-10 → 11-27, a td menu key 11-27 → 12-07, a Menu row again since) |
 
 **NOT gated, and worth knowing:**
 
@@ -177,7 +180,7 @@ migration 196 first**, or every `/api/stories` call 500s on the missing tables.
 | Layer | Site |
 |---|---|
 | Server | `server/server.ts` → `if (isFeatureEnabled('cyoa')) app.use(storyRoutes)`. **No second entry point**: every story read and write is in `server/routes/storyRoutes.ts`. users."isAuthor" is read only by `StoryDAL.isAuthor` (not by `UserDAL.findById`), so nothing outside the router touches the new schema |
-| Client | `src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS` drops `/adventures` and `/adventures/:id`; `src/components/menuPopover/menuDestinations.ts` → `useMenuDestinations` hides the **Adventures** row. No other entry point: nothing else links to `/adventures`, and `src/api/stories.ts` is called only from `src/features/cyoa/` |
+| Client | `src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS` drops `/adventures` (a redirect to `/reader`), `/adventures/:id` and the two editor routes; `src/features/reader/readerListOrder.ts` → `READER_COLLECTIONS` drops the Reader's **Adventures** key (the story list's only entry point since 2026-11-27, when the Menu row was removed), and `src/features/reader/useReaderStories.ts` skips GET /api/stories. `src/api/stories.ts` is called only from those Reader files and `src/features/cyoa/` |
 
 ### 2j. `voiceAssistant` — OFF
 
@@ -207,6 +210,28 @@ unavailable".
 |---|---|
 | Server | `server/server.ts` → `if (isFeatureEnabled('sentenceTiles')) app.use(sentenceTilesRoutes)`. **No second entry point**: every endpoint is in `server/routes/sentenceTilesRoutes.ts`, and nothing else reads the four `sentence_tile_*` tables |
 | Client | `src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS` drops `/sentence-tiles` and `/sentence-tiles/:gameId`; `src/components/menuPopover/menuDestinations.ts` → `useMenuDestinations` hides the **Sentence Tiles** row (the only entry point). `src/api/sentenceTiles.ts` is called only from `src/features/sentenceTiles/` |
+
+### 2l. `verificationCodes` — OFF
+
+Added 2026-12-07 (owner): the login rework ([LOGIN_REWORK.md](./LOGIN_REWORK.md)) shipped to PPE
+on 2026-11-14 without its sender accounts, so every email code failed (no `RESEND_API_KEY`) and,
+because sign-up was verify-first, **nobody could sign up on PPE**. This flag is the app's only
+one that **swaps** behaviour instead of hiding a feature: sign-in, sign-up and the settings
+changes must keep working with it off, so each code flow has a password-only stand-in. The
+owner's choices (2026-12-07): email + password sign-up stays open, phone is hidden, Settings is
+password-only. Turning it on needs `RESEND_API_KEY` (+ DNS) on PPE first, and Firebase for
+phone; see DEFERRED_WORK items 50–52.
+
+| Layer | Site |
+|---|---|
+| Server routes | `server/routes/authRoutes.ts` → `codesOn`. ON mounts `email/sendCode`, `email/verifyCode`, `password/reset`, `password/resetWithPhone`, `phone/verify` (+ the dev phone pair), `stepUp/sendCode`, `email/startChange`, `email/confirmChange`, `phone/change`. OFF mounts none of those and mounts `POST /api/auth/email/startSignUp` and `POST /api/auth/email/change` instead. `password/signIn`, `signUp`, `stepUp/verify`, `password/set` and the username/name endpoints are mounted either way |
+| **Leak** (service) | `server/services/auth/SignInService.ts`: `verifyStepUp` accepts only `{ password }` while off (a code or phone proof would otherwise still be checked); `completeSignUp` refuses an **unverified** ticket while ON (a ticket minted just before the flip has a 30-minute life); `startUnverifiedSignUp` / `changeEmailUnverified` throw 404 while ON (`assertCodesOff`), the service's own guard behind the route gate |
+| **Leak** (methods) | `server/controllers/SignInController.ts` → `methodsImpl` answers `phone: false` while off, whatever Firebase says |
+| Client | `src/utils/firebasePhone.ts` → `phoneAuthConfigured` is false while off: the one gate for every phone surface (login field, StepUpPanel's text proof, the settings phone row). `src/pages/login/IdentifierStep.tsx` → `FIRST_IDENTIFIER_MODE` opens on email and drops "Continue with phone"; `CodeStep.tsx` → `CODES_ON` swaps the code accordion for the password-only window ("Sign in with password", "Create an account", no "Forgot password?"); `DetailsStep.tsx` requires the password when `next.verified` is false; `src/pages/account/StepUpPanel.tsx` offers the password only; `AccountIdentitySection.tsx` → `CODES_ON` saves an email change at once (`changeEmailUnverified`) |
+| Data | An account made or re-addressed while off has `users."emailVerifiedAt"` NULL. `SignInService.redeemSignInCode` stamps it on that account's first code sign-in once the flag is on. No column, table or migration was added |
+
+Tests: `server/__tests__/signInService.test.ts` → "verificationCodes flag OFF" (the flag module
+is mocked there; the rest of the suite runs with it ON).
 
 ---
 
@@ -264,7 +289,7 @@ the same reason, and its game assertions from `GAME_REGISTRY`, which is already 
 1. Add one boolean to `FEATURE_FLAGS` with a comment saying what it gates.
 2. Guard the feature's `app.use(...)` in `server/server.ts`.
 3. **Find the leaks** — any endpoint, or column, serving the same feature from elsewhere.
-   Two of the six feature flags have one; assume yours does too until you have checked.
+   Several of the feature flags have one; assume yours does too until you have checked.
 4. Add its paths to `FLAGGED_OFF_PATHS` in `src/routes/routeMeta.ts`.
 5. Guard every client entry point (tiles, shelves, buttons, badge fetches, tips).
    For tips, tag the entry in `src/data/tips.ts` with `feature:` (or `game:` for a game) —

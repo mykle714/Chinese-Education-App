@@ -47,7 +47,8 @@ export const API_BASE_URL = import.meta.env.MODE === 'production'
 export const MINUTE_POINTS_ELIGIBLE_PAGES = [
   '/dictionary',
   '/reader',
-  // Adventures earns like the Reader (docs/CYOA_FEATURE.md § 8).
+  // Adventures' story pages earn like the Reader (docs/CYOA_FEATURE.md § 8); their list is
+  // the Reader's Adventures collection, under '/reader'.
   '/adventures',
   '/discover/sort',
   '/games/word-search',

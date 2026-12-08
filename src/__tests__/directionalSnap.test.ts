@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { directionalSnapTarget, nextSnapDirection } from "../utils/directionalSnap";
 
 // The shared two-stop rule (src/utils/directionalSnap.ts), as the sheet uses it: the open
-// height 600 → max 1000, a 400px gap. towerScroll.test.ts covers td's use of it.
+// height 600 → max 1000, a 400px gap.
 const OPEN = 600;
 const MAX = 1000;
 

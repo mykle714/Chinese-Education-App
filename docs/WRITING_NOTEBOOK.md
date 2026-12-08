@@ -51,16 +51,27 @@ the Deck Tower's writing world (§ Entry point).
   **swap_horiz** + "Change" (its aria-label also names the current word). Styled as the
   Deck Tower study header's outlined audio chip, in ink2 on the paper header. Tapping it opens the word picker. Words are **one to four characters**
   (all-Han; `NOTEBOOK_MAX_WORD_LENGTH`, enforced by the picker and the server).
-  - Before any word has ever been chosen the page opens nothing on its own. Later visits
-    reopen the most recently opened word, at the top of its sheet.
-  - **While that lookup is out** (`GET /summary`) the empty sheet shows no hint: the "Tap
-    Choose above…" line waits until the lookup has answered, so it never flashes up before
-    the last word reopens. A slow lookup shows `PawnLoader` ("Opening your notebook") after
-    its delay. A failed lookup also ends the wait and shows the hint, because Choose still
-    works (`WritingNotebookPage` → `summarySettled`).
+  - **The first visit of a session lands in EMPTY MODE** (see § "Empty mode" below), even if the learner has sheets from earlier sessions. Later visits
+    in the same session reopen the word last chosen in it, at the top of its sheet. The word
+    is held in `sessionStorage` under `writingNotebook.sessionWord.<userId>`: it survives
+    leaving the page and reloading the tab, a new session (new tab / relaunched app) starts
+    empty, and a different account in the same tab never inherits it
+    (`WritingNotebookPage` → `readSessionWord` / `writeSessionWord`). No server lookup is
+    involved, so empty mode shows at once with no loading state.
   - Stays lit but is ignored while a cell is open (a word switch mid-edit would land the
     pending save on the new sheet).
-- **Word bar** (`NotebookWordBar`) — renders nothing until a word is chosen; the shadow grid
+- **Empty mode** (no word chosen). The page keeps its full anatomy, blank:
+  - **Preview:** the word bar draws ONE blank shadow cell (frame + 米 guide; `ShadowCell`
+    with `char` null), centred like a one-character word's, with a "Tap to / choose / a
+    word" hint in the strip to its **right**, styled exactly like the stroke-order hint that
+    sits left of a real lone character (`NotebookWordBar` → `SideHint`, `CHOOSE_HINT_LINES`).
+    Same height as a 1–2 character bar, so choosing a word does not move the sheet.
+  - **Sheet:** the usual `NotebookGrid` with `blank` set — every cell counts as loaded and
+    shows its guide, no ink, nothing fetched, the jump never shows.
+  - **Taps:** the blank preview cell and every blank grid cell open the word picker
+    (`onChooseWord`; `WritingNotebookPage` → `openCell` routes to the picker while `word`
+    is null), the same as the toolbar's Choose chip.
+- **Word bar** (`NotebookWordBar`) — blank in empty mode (above); otherwise the shadow grid
   sits on the page directly, not inside a button frame.
   - **Writing shadows in replica cells, not cpcd.** Each character is drawn as its writing
     shadow inside an exact replica of a sheet cell (`ShadowCell`): same square, 1px outline,
@@ -157,7 +168,7 @@ light shelf look (`eipShelfLook(EIP_LIGHT_PALETTE)`: its sheet is white in every
 body as the infinite-scroll root (`.notebook-word-picker`). The sheet's title ("Choose a word")
 is its only label — the search has no heading of its own. Results are filtered to `isNotebookWord` (all-Han, one to
 four characters — the server's own rule). Picking a word unmounts the sheet and opens that word's
-sheet (`POST /sheets/open`, which also makes it the word the page reopens on).
+sheet (`POST /sheets/open`, which also stamps it as the sheet's last-opened time — the source of `GET /summary` → `lastWord`, which the page no longer reads; see DEFERRED_WORK).
 Focusing its search field grows the sheet to full height as the keyboard rises (shared
 by every paneled dictionary — docs/UX_AND_NAVIGATION.md § "Keyboard and popups").
 

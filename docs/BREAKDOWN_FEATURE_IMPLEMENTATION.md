@@ -106,6 +106,15 @@ Breakdown enrichment is two ordered passes over `dictionaryentries_zh.breakdown`
   cluster labels; invalid/missing → falls back to the most-frequent cluster and
   prints a `⚠ BREAKDOWN SENSE REVIEW` line (stable marker, greppable by the
   mark-discoverable agent — same convention as the clusterer).
+- **Grammatical-role senses lose to meaning-bearing ones** (`TAGGER_SYSTEM` rule, added
+  2026-12-02). Some characters carry a sense group whose label only names a grammatical
+  role: 边 "locality suffix", 头 "noun suffix", 子 "noun suffix". The tagger may pick
+  one only when the character adds no meaning of its own (桌子, 石头). Where the meaning
+  survives, it must pick the meaning-bearing sense: 边 in 上边 / 东边 is "side", and 头 in
+  前头 / 里头 is "side". Before this rule the tagger tagged 10 X边 place words as
+  "locality noun suffix" and 6 X头 place words as "suffix for nouns". Meanwhile 面 in
+  上面 read "surface" and 方 in 上方 read "direction", because those characters have no
+  role-only sense group to choose. Those 16 rows were patched by hand on PPE that day.
 - **Depends on** 5a (breakdown must exist) **and** the component characters being
   clustered by `backfill-cluster-definitions.js` first; an un-clustered component
   char is carried through unchanged and fixed on a later re-run.

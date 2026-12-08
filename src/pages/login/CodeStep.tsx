@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Box } from "@mui/material";
 import { useAuth } from "../../AuthContext";
-import { passwordSignIn, resetPassword, sendEmailCode, verifyEmailCode, type CodeSent, type SignUpNext } from "../../api/auth";
-import { ACCORDION_SECTION_GAP, Accordion, CodeLinksRow, Field, FormMessage, IdentifierLine, PlateButton, StepHeading, SwapText } from "./loginUi";
+import { passwordSignIn, resetPassword, sendEmailCode, startUnverifiedSignUp, verifyEmailCode, type CodeSent, type SignUpNext } from "../../api/auth";
+import { ACCORDION_SECTION_GAP, Accordion, CodeLinksRow, Field, FormMessage, IdentifierLine, OrDivider, PlateButton, StepHeading, SwapText } from "./loginUi";
+import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 import { errorMessage } from "./identifier";
 import { useResendCountdown } from "./useResendCountdown";
 import PasswordSignInForm from "./PasswordSignInForm";
@@ -34,8 +35,17 @@ import {
  * The code field is always laid out (disabled until a code is sent) and the primary button's
  * label swaps "Send code" → "Continue", so sending moves nothing on the card.
  *
+ * verificationCodes flag OFF (server/contracts/featureFlags.ts; owner, 2026-12-07): no code can be
+ * sent, so the sign-in window is password-only: "Sign in with password" (no "Forgot password?"),
+ * an "or", and "Create an account", which asks the server for an UNVERIFIED sign-up ticket
+ * (startUnverifiedSignUp) and moves to the details step, where the password is then required.
+ * The reset window is unreachable.
+ *
  * Layer: page view (src/pages/login/). Rendered by src/pages/LoginPage.tsx.
  */
+/** Whether codes can be sent (server/contracts/featureFlags.ts → verificationCodes). Off: the password-only window. */
+const CODES_ON = isFeatureEnabled("verificationCodes");
+
 interface CodeStepProps {
     email: string;
     purpose: "sign-in" | "reset";
@@ -139,6 +149,20 @@ export default function CodeStep({ email, purpose, initialSent, onSignUp, onRese
         establishSession(signedIn.user, signedIn.token);
     };
 
+    // ── verificationCodes OFF: "Create an account" (see the header) ──
+    const [creating, setCreating] = useState(false);
+    const [createError, setCreateError] = useState<string | null>(null);
+    const createAccount = async () => {
+        setCreating(true);
+        setCreateError(null);
+        try {
+            onSignUp(isTest ? (await testDelay(), testSignUpNext("email")) : await startUnverifiedSignUp(email));
+        } catch (err) {
+            setCreateError(errorMessage(err));
+            setCreating(false);
+        }
+    };
+
     const forgotPassword = async () => {
         onResetCodeSent(isTest ? (await testDelay(), TEST_CODE_SENT) : await sendEmailCode(email, "reset"));
     };
@@ -222,6 +246,20 @@ export default function CodeStep({ email, purpose, initialSent, onSignUp, onRese
             <Box className="login-code-step login-code-step--reset" sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 <StepHeading title="Reset your password" sub={`If ${email} has an account, we sent it a code.`} />
                 {codeFlow}
+            </Box>
+        );
+    }
+
+    if (!CODES_ON) {
+        return (
+            <Box className="login-code-step login-code-step--password-only" sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <StepHeading title="Continue with email" sub={<IdentifierLine className="login-code-step__identifier" text={email} onChange={onBack} disabled={creating} />} />
+                <PasswordSignInForm username={email} onSignIn={signInWithPassword} disabled={creating} />
+                <OrDivider />
+                <PlateButton className="login-code-step__create-account" variant="secondary" onClick={createAccount} busy={creating}>
+                    Create an account
+                </PlateButton>
+                {createError && <FormMessage className="login-code-step__create-error">{createError}</FormMessage>}
             </Box>
         );
     }

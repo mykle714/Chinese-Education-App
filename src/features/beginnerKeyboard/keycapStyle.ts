@@ -19,7 +19,8 @@
  * (CandidateRow's scroller pads its bottom for exactly this).
  *
  * Read by: PinyinToneKeyboard, BeginnerKeyboard (ink keys), ComponentBuffer (parts chips),
- * CandidateRow (candidate chips + scroll arrows), KeyboardSwitchBar (switch + close keys).
+ * CandidateRow (candidate chips + scroll arrows), KeyboardSwitchBar (switch + close keys),
+ * KeyPreview (the press balloon redraws the key's face, lip and edge as one SVG silhouette).
  * Docs: docs/BEGINNER_KEYBOARD.md § 6z-12 (the keycap look).
  */
 import { RAMP, type RampHue } from '../../theme/colors';
@@ -56,8 +57,10 @@ export const keyFaceHeightForShownAspect = (width: number, aspect: number) => wi
  */
 export const CHAR_KEY_FACE = 38;
 
-/** Every keyboard key's corner radius (artboard `.tp` keys). */
-export const KEY_RADIUS = '9px';
+/** Every keyboard key's corner radius, px (artboard `.tp` keys). Numeric for KeyPreview's SVG path. */
+export const KEY_RADIUS_PX = 9;
+/** The same radius as a CSS length, for `borderRadius`. */
+export const KEY_RADIUS = `${KEY_RADIUS_PX}px`;
 
 /**
  * The resting shadow: outline ring, rim light, fillet, lip. `ringPx` is the outline's

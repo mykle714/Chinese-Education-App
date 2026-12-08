@@ -3,6 +3,7 @@ import {
   ddCollisionKey,
   ddt,
   generateShortDefinition,
+  resolveDisplayFrequencyScore,
   resolveSelectedCluster,
   resolveSenseGloss,
   stripParentheses,
@@ -252,6 +253,38 @@ describe('resolveSelectedCluster — the ONE sense-pick rule', () => {
  * player would SEE as a duplicate, and strict enough not to merge two glosses they could
  * genuinely tell apart.
  */
+describe('resolveDisplayFrequencyScore — the used-in row meter', () => {
+  // 干: a polyseme whose word-level score belongs to its top sense only.
+  const gan = {
+    frequencyScore: 5,
+    definitionClusters: [
+      { sense: 'do', glosses: ['to do'], frequencyScore: 5 },
+      { sense: 'shield', glosses: ['shield'], frequencyScore: 1 },
+    ],
+  };
+
+  it("follows the learner's chosen sense, not the word-level score", () => {
+    expect(resolveDisplayFrequencyScore({ ...gan, selectedSense: 'shield' })).toBe(1);
+  });
+
+  it('uses the default (highest) sense when nothing is chosen', () => {
+    expect(resolveDisplayFrequencyScore({ ...gan, selectedSense: null })).toBe(5);
+  });
+
+  it('falls back to the word-level score with no sense choice or a failed cluster score', () => {
+    expect(resolveDisplayFrequencyScore({ frequencyScore: 4, definitionClusters: null })).toBe(4);
+    expect(resolveDisplayFrequencyScore({
+      frequencyScore: 4,
+      selectedSense: 'b',
+      definitionClusters: [
+        { sense: 'a', glosses: ['a'], frequencyScore: 4 },
+        { sense: 'b', glosses: ['b'], frequencyScore: null },
+      ],
+    })).toBe(4);
+    expect(resolveDisplayFrequencyScore({})).toBeNull();
+  });
+});
+
 describe('ddCollisionKey', () => {
   it('collides two entries whose dd differs only in case or spacing', () => {
     expect(ddCollisionKey({ definition: 'Happy' })).toBe(ddCollisionKey({ definition: 'happy' }));

@@ -13,7 +13,8 @@
  * the Dictionary page passes its time-of-day look; the Compare panel a look derived from
  * the eip palette (eipPalette.ts → `eipShelfLook`).
  *
- * Depended on by: DictionarySearchResults.tsx, features/dictionary/DictionarySearchHistoryPanel.tsx.
+ * Depended on by: DictionarySearchResults.tsx, features/dictionary/DictionarySearchHistoryPanel.tsx,
+ * features/community/CommunitySearchBar.tsx (`DictionaryResultSlab` round each section header).
  * Docs: docs/SHELF_REDESIGN.md § Part B entry 7 (Dictionary); docs/WORD_COMPARE_FEATURE.md § The search.
  */
 import { useEffect, useRef } from 'react';

@@ -89,7 +89,7 @@ describe("Word Search board scoring", () => {
 
 describe("Word Search break results", () => {
     it("names a finished run and its finish time", () => {
-        expect(runResultTitle(true)).toBe("Finished!");
+        expect(runResultTitle(true)).toBe("Done!");
         expect(runResultTiers(true, 45_000)).toEqual({ speed: { tier: 1, elapsedMs: 45_000 } });
         expect(runResultScore(9, 9, 45_000)).toBe("All 9 found in 0:45");
     });

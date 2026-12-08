@@ -35,6 +35,15 @@
  * clean, buffer clean".
  *
  * ─────────────────────────────────────────────────────────────────────────────
+ * KEY PREVIEW (§ 6z-17, 2026-11-29)
+ *
+ * Every chip — append or commit, scroller or direct section — raises the iOS-style
+ * keyhole balloon while it is held (KeyPreview.tsx). Preview only: the chip still
+ * acts on its own click, i.e. on release. There is no iOS slide-to-another-chip here,
+ * because a horizontal swipe on this strip is a SCROLL; the browser takes the gesture
+ * (pointercancel) and the balloon drops at once.
+ *
+ * ─────────────────────────────────────────────────────────────────────────────
  * DESKTOP-ONLY SCROLL ARROWS
  *
  * The strip overflows horizontally whenever the matcher returns more chips than
@@ -75,6 +84,7 @@ import { useHintBubblePresence, type PresenceItem } from '../../components/hintB
 import type { Candidate, CandidateMode } from './useComposition';
 import { KEYBOARD_COLORS } from './keyboardColors';
 import { CHAR_KEY_FACE, KEY_LIP, KEY_RADIUS, keyFaceHeightForShownAspect, keyPressSx, whiteKeySx } from './keycapStyle';
+import { useKeyPreview } from './useKeyPreview';
 
 interface CandidateRowProps {
   candidates: Candidate[];
@@ -177,6 +187,7 @@ export default function CandidateRow({
   onSelectHint,
 }: CandidateRowProps) {
   const style = MODE_STYLE[mode];
+  const preview = useKeyPreview();
 
   // Desktop-only paging arrows for the overflowing chip strip; see the shared hook. The
   // candidate list is replaced on every stroke, so it is the re-measure trigger.
@@ -319,6 +330,16 @@ export default function CandidateRow({
       ref={ref}
       className={`beginner-keyboard__candidate beginner-keyboard__candidate--${candidate.action}${extraClass}`}
       onClick={() => onSelect(candidate)}
+      // § 6z-17: the press balloon, in the chip's own white face / grey lip / border ring.
+      // An append chip's part draws through ComponentGlyph, the same as on the chip.
+      {...preview.pressProps({
+        content: candidate.action === 'append' ? <ComponentGlyph glyph={candidate.text} /> : candidate.text,
+        length: candidate.action === 'append' ? 1 : [...candidate.text].length,
+        fontFamily: FONTS.hanziComponents,
+        face: style.chip,
+        lip: KEYBOARD_COLORS.keyEdge,
+        outline: COLORS.border,
+      })}
       sx={{
         flexShrink: 0,
         // 38×38 face (owner, 2026-11-15; was 44×44): the 22px glyph had 11px of air
@@ -510,6 +531,9 @@ export default function CandidateRow({
       </Box>
 
       {arrow(1)}
+
+      {/* § 6z-17: the held chip's balloon — portalled to the frame, so its place here is nominal. */}
+      {preview.node}
 
       {/* Mounted while ANY bubble is up — including popping ones after the hints
           are gone (a commit, a cleared canvas), so the pop gets to play. */}

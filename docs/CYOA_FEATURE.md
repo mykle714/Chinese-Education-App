@@ -36,13 +36,13 @@ of **up to four choices**, which leads to the next passage. Stories are written 
 |---|---|---|
 | Search (the search `ReaderIconKey`, `ReaderSearchBar`, `useReaderSearch`) | ❌ removed | passages are short |
 | Edit / Delete (header icons, `ReaderEditToolbar`, `DeleteDocumentDialog`) | ❌ for non-authors | stories are authored content; authors edit in the cyoa editor (§ 5) |
-| Display strip (the row under the keycap) | ✅ as the story TOOLBAR (2026-11-23, reversing 2026-11-21's "just the rdb") | built in the space the rdb's pull-down tab used to take, laid out like the Reader's strip: Read aloud + the rdb's fold key left, Phrase + Pinyin pills right (§ 3.1, § 3.4) |
+| Display strip (the row under the keycap) | ✅ as the story TOOLBAR (2026-11-23, reversing 2026-11-21's "just the rdb") | built in the space the rdb's pull-down tab used to take, laid out like the Reader's strip: Read aloud + the rdb's fold key left, Phrase + Pinyin keys right (§ 3.1, § 3.4) |
 | Header title text | ❌ dropped | more space at the top (§ 3.1) |
 | rdb keycap, eip, Sentence Explain, tiebreak alternatives, English words | ✅ kept | part of the shared engine |
 | Read aloud (`ReaderReadAloudButton`, `useReaderReadAloud`) | ✅ in the toolbar (2026-11-23; the header 2026-11-21 → 11-23) | reads the passage from its caret (§ 3.1) |
 | Tap-to-hear audio chip (`ReaderAudioChip`) | ✅ in the header (2026-11-21) — where the Reader keeps it too | the SAME setting as the Reader's chip (`useReaderAudioSettings`, per device), so autoplay is configurable from either page (§ 3.1) |
-| Pinyin pill (`ReaderDisplayToggle`) + the Pinyin display mode (`ReaderCpcdView`) | ✅ in the toolbar (2026-11-23) | the SAME per-device `reader.displayMode` as the Reader's pill; the passage only (§ 3.1) |
-| Phrase pill (`ReaderPhraseToggle`) + phrase stepping, the split-screen keycap, tap-inside-the-selection | ✅ in the toolbar (2026-11-23), Chinese stories only | the SAME per-device `reader.stepMode` as the Reader's pill; the passage AND the inspected label step by it (docs/READER_SEGMENTATION.md § "Phrase stepping") |
+| Pinyin key (`ReaderDisplayToggle`) + the Pinyin display mode (`ReaderCpcdView`) | ✅ in the toolbar (2026-11-23) | the SAME per-device `reader.displayMode` as the Reader's key; the passage only (§ 3.1) |
+| Phrase key (`ReaderPhraseToggle`) + phrase stepping, the split-screen keycap, tap-inside-the-selection | ✅ in the toolbar (2026-11-23), Chinese stories only | the SAME per-device `reader.stepMode` as the Reader's key; the passage AND the inspected label step by it (docs/READER_SEGMENTATION.md § "Phrase stepping") |
 
 ---
 
@@ -108,15 +108,19 @@ of **up to four choices**, which leads to the next passage. Stories are written 
     Tap-to-hear stands down while it plays (`useReadingKeycap` `readAloudPlaying`). Then
     the rdb's **fold key** (`ReaderIconKey`, ▴ / ▾), in the slot the Reader gives Search
     (§ 3.4).
-  - right — the **Phrase pill** (`ReaderPhraseToggle`, Chinese stories only) on the Reader's
+  - right — the **Phrase key** (`ReaderPhraseToggle`, Chinese stories only) on the Reader's
     per-device `reader.stepMode` (`src/reading/useReaderStepMode.ts`): step the passage —
     and the inspected label — by phrase instead of by word (docs/READER_SEGMENTATION.md
-    § "Phrase stepping"). Then the **Pinyin pill** (`ReaderDisplayToggle`): Text ⇄ Pinyin for
+    § "Phrase stepping"). Then the **Pinyin key** (`ReaderDisplayToggle`): Text ⇄ Pinyin for
     the **passage**, on the Reader's per-device `reader.displayMode`
     (`src/reading/useReaderDisplayMode.ts`). Pinyin mode is the Reader's `ReaderCpcdView`
     (tiebreak alternatives included, `src/reading/useSegmentOverrides.ts`); the tap region
     scrolls the cpcd box. The inspected choice label stays plain text (§ 3.2).
   Not on the toolbar: the search key (Reader only) and the audio chip (header, as on the Reader).
+  Every toolbar key is the Reader's **half keycap** (`readerStyles.ts` → `readerKeySx`,
+  `src/theme/halfKeycap.ts`, since 2026-11-27 — docs/USER_DOCUMENT_FEATURE_SUMMARY.md § Look
+  → Keys): the components are shared, so the toolbar follows the Reader. Pinyin, Phrase and a
+  playing Read latch fully down (flush) when on.
   Code: `StoryPlayPage.tsx` → `.story-play-toolbar`, `showCpcd`, `readAloud`, `stepMode`.
 - **Reading pane.** The Reader's reading box (`src/reading/TextArea.tsx`) with its tap
   region (`ReadingTapRegion`), full-bleed to the screen's edges (scrollbar on the edge), filling
@@ -379,7 +383,7 @@ Only author accounts (§ 6.1) see it; the server enforces the same check on ever
 | `StoryChoiceDraftRow.tsx` | presentation | label field (wraps and grows to show the whole label; stays one logical line — Enter inserts nothing, pasted line breaks become spaces) + a native `<select>` target picker: Not written yet / every passage (no "create a passage" option — authors link passages they made with **New passage**) |
 | `StoryConfirmDialog.tsx` | presentation | the delete confirmation (the Reader delete dialog's look) |
 
-Entry points: the list's **New story** pill (authors only; creates "Untitled story" and opens
+Entry points: the Reader Adventures collection's **New story** key (authors only; creates "Untitled story" and opens
 its editor), an author's own **draft** card (opens the editor instead of the play page), and
 the play page's header **Edit** icon on the author's own story.
 
@@ -689,11 +693,15 @@ soon"; **403** for a non-author or another author's story.
 
 ## 7. Routing and entry point
 
-User-facing name: **Adventures** (owner's call 2026-11-20). Entry point: a **Menu
-popover** row next to Reader, behind `FEATURE_FLAGS.cyoa`.
-- `/adventures` — the story list: a **node** page that keeps the footer with the Menu tab
-  lit, exactly like `/reader` (this section said "Leaf" before it was built; node is what
-  a Menu destination is everywhere else)
+User-facing name: **Adventures** (owner's call 2026-11-20). Entry point: the **Reader's
+third collection key** — Documents · Journal · **Adventures** on `/reader` — behind
+`FEATURE_FLAGS.cyoa` (since 2026-11-27, owner: "move the adventures into the reader alongside
+documents and journal"). The list, its cards and New story are specified in
+[USER_DOCUMENT_FEATURE_SUMMARY.md](./USER_DOCUMENT_FEATURE_SUMMARY.md) § "Collections" →
+Adventures. (2026-11-20 → 11-27 it was a Menu popover row next to Reader opening its own
+`/adventures` node page; both were removed.)
+- `/adventures` — a **redirect** to `/reader` with Adventures selected, kept for old links
+  (`src/features/reader/AdventuresRedirect.tsx`)
 - `/adventures/:id` — the reader: a footerless node-style drill-in, like `/reader/:id`
 - `/adventures/:id/edit` — the author's story editor, and `/adventures/:id/edit/:passageId`
   — the passage editor (§ 5.1). Both footerless node drill-ins; open to any signed-in user
@@ -705,24 +713,27 @@ Recorded in docs/ACTIVE_DUTY_PAGES.md § "Routes".
 
 All in `src/features/cyoa/` unless noted (presentation + client-state layers,
 docs/FRONTEND_LAYERING.md). Nothing imports from `src/features/reader/`; the reading engine
-comes from `src/reading/` (§ 4).
+comes from `src/reading/` (§ 4), and the paths both features use from `src/routes/`.
 
 | File | Layer | What it is |
 |---|---|---|
 | `src/api/stories.ts` | API | `fetchStories`, `fetchStoryPlay`, `chooseStoryChoice`, via `src/api/http.ts`; wire types from `server/contracts/stories.ts` |
-| `adventuresPaths.ts` | constants | `ADVENTURES_LIST_PATH`, `storyPlayPath` |
-| `AdventuresPage.tsx` | page | `/adventures`: a 2-column grid of 4:5 cards in the Reader grid's skin, in the server's order. A card shows the icon (green ramp tile), title, the commonality meter + "Endings f/t", and a corner chip: **Draft** (author's unpublished) or **In progress** |
+| `src/routes/adventuresPaths.ts` | route constants (shared with the Reader) | `ADVENTURES_LIST_PATH` (= `/reader`) + `ADVENTURES_LIST_STATE` (selects the Adventures collection), `storyPlayPath`, `storyEditPath`, `passageEditPath` |
+| `src/features/reader/useReaderStories.ts`, `ReaderStoryCollection.tsx` | Reader feature | the story LIST, as the Reader's Adventures collection: green document keys (grid or list) in the server's order. A card shows the icon, title, the commonality meter + "Endings f/t", and a corner chip: **Draft** (author's unpublished) or **In progress**. Replaced `AdventuresPage.tsx` (deleted 2026-11-27) |
 | `useStoryPlay.ts` | client state | load `/play`, `choose()`: shows the prefetched `next[choiceId]` at once and confirms with `/choose` in the background (a pick before the confirmation lands is queued and replayed); on a 400 (stale choice) re-reads `/play` and shows a notice; on 404 → "no longer available"; on a network failure puts the previous passage back. Keeps `endingsFoundBefore` for the end panel's tick. The decisions are pure functions in `storyPlayModel.ts` |
 | `storyPlayModel.ts` | model (pure, tested) | `planPick` (queue / predict / wait), `planChooseFailure` (unavailable / re-read / revert), `shouldReplayQueued`, `endingsFoundBeforeFor` — tests in `__tests__/storyPlayModel.test.ts` |
-| `StoryPlayPage.tsx` | page | `/adventures/:id`: header with no title (Back → `location.state.from` when the opener set it, else the list), the rdb + its toolbar (Read aloud, fold key, Phrase + Pinyin pills), the passage's reading box, the foot (notice, choice stack or end panel, bottom tab), the eip. Composes the engine: `useContentVocabulary` over passage + labels, two `useReadingText`s (passage, inspected label), `useReadingKeycap` on the active one, `useReadingVocabSync` |
+| `StoryPlayPage.tsx` | page | `/adventures/:id`: header with no title (Back → `location.state.from` when the opener set it, else the Reader's Adventures list), the rdb + its toolbar (Read aloud, fold key, Phrase + Pinyin keys), the passage's reading box, the foot (notice, choice stack or end panel, bottom tab), the eip. Composes the engine: `useContentVocabulary` over passage + labels, two `useReadingText`s (passage, inspected label), `useReadingKeycap` on the active one, `useReadingVocabSync` |
 | `StoryChoiceStack.tsx` | presentation | the choice keys with the inspect key in a sunken `look.well` socket; inspect mode (✕, others dim and lock, the label becomes the page's `inspectedLabel` reading box and does not pick); unavailable choices faded with "Coming soon" |
 | `StoryEdgeTab.tsx` | presentation | the choices' chevron tab, on the stack's upper edge (§ 3.4); the rdb's top-edge variant was removed 2026-11-23 when it became the toolbar's fold key |
-| `StoryEndPanel.tsx` | presentation | `kind="ending"` (name or "The End", **New!** badge, endings count ticking from the old value) and `kind="toBeContinued"`; both have one action, Back to Adventures |
+| `StoryEndPanel.tsx` | presentation | `kind="ending"` (name or "The End", **New!** badge, endings count ticking from the old value) and `kind="toBeContinued"`; both have one action, Back to Adventures (→ `/reader`, Adventures selected) |
 | `cyoaStyles.ts` | styles | muted / message / pill fragments (re-exported from `src/reading/readerStyles.ts`), `storyKeyShadow` (rounded edge + straight lip), the editor's card / field / chip fragments |
 
-Wiring outside the feature: `src/routes/routeMeta.ts` (four rows — the two editor routes are § 5.1 — + a `FLAGGED_OFF_PATHS` entry),
-`src/routes/registry.ts`, `src/components/menuPopover/menuDestinations.ts` (Adventures row,
-`auto_stories`, `grn`, right after Reader), `src/constants.ts` → `MINUTE_POINTS_ELIGIBLE_PAGES`.
+Wiring outside the feature: `src/routes/routeMeta.ts` (four rows — `/adventures` is the
+redirect, the two editor routes are § 5.1 — + a `FLAGGED_OFF_PATHS` entry),
+`src/routes/registry.ts`, the Reader (`src/features/reader/readerListOrder.ts` →
+`READER_COLLECTIONS`, `ReaderCollectionTiles.tsx` — the green `alt_route` key,
+`ReaderPage.tsx` → `handleStoryOpen` / `createNewStory`, `AdventuresRedirect.tsx`),
+`src/constants.ts` → `MINUTE_POINTS_ELIGIBLE_PAGES`. No Menu row since 2026-11-27.
 
 Behaviour as built, where the design left room:
 - **A pick never waits** (§ 3.3) — the targets are prefetched (`next`, § 6.3). The stack
@@ -759,7 +770,7 @@ just keystrokes, because on a phone the OS keyboard's taps never reach the docum
 This is **suppression, not a pause**: a running clock still drains its 15 s idle window
 (docs/MINUTE_POINTS_SYSTEM.md § "Suppressed activity"). Code:
 `src/features/cyoa/useAbcTypingIsNotActivity.ts`, called by `StoryEditorPage` and
-`PassageEditorPage`; reads `useActiveKeyboardSource()` (docs/BEGINNER_KEYBOARD.md § 6z-15).
+`PassageEditorPage`; reads `useActiveKeyboardSource()` (docs/BEGINNER_KEYBOARD.md § 6z-16).
 
 ## 9. Build order (proposed)
 
@@ -788,7 +799,7 @@ This is **suppression, not a pause**: a running clock still drains its 15 s idle
 | Q-5 | Are choice labels read with the engine too? | **yes — via the inspect key's in-button mini reader** (2026-11-20, § 3.2). **no English by design, but not enforced** (§ 6.2c) |
 | Q-6 | Is progress saved? | **yes** (2026-11-20, § 3.3). **choices are final**, no step back |
 | Q-7 | What does an ending show? | **the endings-found stat, e.g. 2/7** (2026-11-20, § 3.6). **No start over** — back to the list only; reaching an ending clears the resume point (§ 3.6) |
-| Q-8 | Name, routes, entry point | **Adventures, `/adventures`, Menu popover row** (2026-11-20) |
+| Q-8 | Name, routes, entry point | **Adventures, `/adventures`, Menu popover row** (2026-11-20) → **the Reader's third collection key**; `/adventures` redirects to `/reader` (2026-11-27, § 7) |
 | Q-9 | Box-less Reader edit field: keep? | **keep** (2026-11-20) |
 | Q-10 | Inspect mode details (§ 3.2) | **main rdb; other buttons dim + lock; key swaps to ✕; passage selection parked and restored** (2026-11-20). **must close inspect mode before picking** |
 | Q-11 | Story difficulty rule | **90% coverage of distinct words, stored in `stories."difficulty"`** (2026-11-20, § 6.2a). **Superseded 2026-11-21:** the same rule on commonality, stored in `stories."commonality"` (migration 200) |

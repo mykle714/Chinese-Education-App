@@ -15,12 +15,14 @@ import type {
  *   GET  /api/sentenceTiles/games                       → SentenceTilesListResponse
  *   POST /api/sentenceTiles/games {opponentId}          → SentenceTilesGameView (a draft; you move first)
  *   GET  /api/sentenceTiles/games/:id[?since=N]         → SentenceTilesGameView, or 204 when still at version N
+ *   GET  /api/sentenceTiles/games/:id/moves/:moveId/verdict → SentenceTilesVerdictView (the moves log's popup)
  *   POST /api/sentenceTiles/games/:id/play              → SentenceTilesMoveResponse
  *   POST /api/sentenceTiles/games/:id/exchange          → SentenceTilesMoveResponse
  *   POST /api/sentenceTiles/games/:id/pass              → SentenceTilesMoveResponse
  *   POST /api/sentenceTiles/games/:id/resign            → SentenceTilesMoveResponse
  *   POST /api/sentenceTiles/games/:id/decline           → SentenceTilesMoveResponse (opponent, unaccepted)
- *   POST /api/sentenceTiles/games/:id/cancel            → SentenceTilesMoveResponse (challenger, unaccepted)
+ *   POST /api/sentenceTiles/games/:id/cancel            → SentenceTilesMoveResponse (challenger, pending)
+ *   DELETE /api/sentenceTiles/games/:id                 → 204 (scrap your draft; no-op otherwise)
  *
  * Every request may carry `tz` (query on GET, body on POST): the caller's IANA zone, which
  * decides the local day the judge budget counts against — the dictionary AI cap's convention.
@@ -76,6 +78,18 @@ export class SentenceTilesController {
     }
   }
 
+  /** Reopen one judged move's verdict popup (the moves log). */
+  async getMoveVerdict(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      const moveId = /^\d+$/.test(req.params.moveId ?? '') ? Number(req.params.moveId) : NaN;
+      res.json(await this.service.getMoveVerdict(userId, req.params.id, moveId));
+    } catch (error) {
+      handleControllerError(error, res, 'SentenceTilesController.getMoveVerdict');
+    }
+  }
+
   async play(req: Request, res: Response): Promise<void> {
     try {
       const userId = requireUserId(req, res);
@@ -114,6 +128,18 @@ export class SentenceTilesController {
 
   async cancel(req: Request, res: Response): Promise<void> {
     await this.simpleMove(req, res, 'cancel');
+  }
+
+  /** Scrap the caller's draft (fired on leaving the page). Always 204 — it is a no-op on anything else. */
+  async discardDraft(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      await this.service.discardDraft(userId, req.params.id);
+      res.status(204).end();
+    } catch (error) {
+      handleControllerError(error, res, 'SentenceTilesController.discardDraft');
+    }
   }
 
   /** The four body-less moves share one shape. */

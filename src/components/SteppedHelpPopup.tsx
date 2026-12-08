@@ -10,6 +10,7 @@ import { FONTS } from "../theme/fonts";
 import { SIZE, WEIGHT } from "../theme/scale";
 import { SHADOW } from "../theme/shadows";
 import type { HelpStep } from "./steppedHelp";
+import { ROUND_CORNERS } from "../theme/corners";
 
 interface SteppedHelpPopupProps {
     open: boolean;
@@ -141,7 +142,7 @@ function SteppedHelpPopup({ open, steps, resolveShot, tokens, onClose }: Stepped
                                 onClick={onClose}
                                 onPointerDown={(e) => e.stopPropagation()}
                                 aria-label="Close"
-                                sx={{ position: "absolute", top: 14, right: 14, borderRadius: "999px", p: 0.75, backgroundColor: "rgba(255,255,255,.9)", color: COLORS.onSurface }}
+                                sx={{ position: "absolute", top: 14, right: 14, borderRadius: "999px", ...ROUND_CORNERS, p: 0.75, backgroundColor: "rgba(255,255,255,.9)", color: COLORS.onSurface }}
                             >
                                 <Icon name="close" size={18} color={COLORS.onSurface} />
                             </ButtonBase>

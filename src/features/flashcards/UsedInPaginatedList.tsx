@@ -127,6 +127,7 @@ export function UsedInPaginatedList({
                     character={item.entryKey}
                     pinyin={item.pronunciation ?? ""}
                     definition={item.definition ?? ""}
+                    frequencyScore={item.frequencyScore}
                     size="sm"
                     showPinyin={showPinyin}
                     showPinyinColor={showPinyinColor}

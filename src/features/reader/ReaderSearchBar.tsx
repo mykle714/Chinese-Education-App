@@ -5,6 +5,7 @@ import Icon from "../../components/Icon";
 import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import ReaderIconKey from "../../reading/ReaderIconKey";
+import { HALF_KEYCAP_LIP_PX, HALF_KEYCAP_RADIUS_PX } from "../../theme/halfKeycap";
 import type { Tier2Look } from "../../timeOfDay/tier2Look";
 
 /**
@@ -13,9 +14,10 @@ import type { Tier2Look } from "../../timeOfDay/tier2Look";
  *
  *   [🔍 find in text…           2/7] [˄] [˅] [✕]
  *
- * A pill FIELD in the Reader's neutral pill look (the look's surface, ink and outline,
- * 30px tall like the Read pill) holding the query and the "current / total" count, then
- * three ReaderIconKeys: previous match, next match, close.
+ * A flat FIELD in the Reader's neutral look (the look's surface, ink and outline, 30px
+ * tall like the Read key, on the half keycap's corner) holding the query and the
+ * "current / total" count, then three ReaderIconKeys (half keycaps): previous match, next
+ * match, close. The field is not a key, so it has no lip.
  *
  * OPENING: the bar is laid over the strip (absolute, full row) and GROWS out of the
  * search key — a clip-path inset that starts at the key's box (`origin`, measured by the
@@ -41,9 +43,13 @@ const BAR_GAP_PX = 6;
 
 // Clip from the key's box (CSS vars set per open) to the whole row. The contents fade in
 // over the first part so they don't slide out from under a moving edge.
+// The bottom inset is NEGATIVE by the half keycap's lip: the keys' lip paints below the
+// row (theme/halfKeycap.ts ⚠️), and the animation's `both` fill keeps the end clip for as
+// long as the bar is open, so a 0 bottom would shave every key flat. The start corner is
+// the search key's (HALF_KEYCAP_RADIUS_PX), so it reads as that key stretching.
 const growFromKey = keyframes`
-    from { clip-path: inset(0 var(--reader-search-from-right) 0 var(--reader-search-from-left) round 999px); }
-    to { clip-path: inset(0 0 0 0 round 0px); }
+    from { clip-path: inset(0 var(--reader-search-from-right) -${HALF_KEYCAP_LIP_PX}px var(--reader-search-from-left) round ${HALF_KEYCAP_RADIUS_PX}px); }
+    to { clip-path: inset(0 0 -${HALF_KEYCAP_LIP_PX}px 0 round 0px); }
 `;
 
 interface ReaderSearchBarProps {
@@ -124,7 +130,7 @@ function ReaderSearchBar({
         >
             <Box
                 className="reader-search-bar__field"
-                // A tap anywhere on the pill (the icon, the count) puts the caret in the field.
+                // A tap anywhere on the field (the icon, the count) puts the caret in it.
                 onMouseDown={(event) => {
                     if (event.target !== inputRef.current) {
                         event.preventDefault();
@@ -143,7 +149,8 @@ function ReaderSearchBar({
                     boxSizing: "border-box",
                     backgroundColor: look.surface,
                     border: `1px solid ${look.outline}`,
-                    borderRadius: "999px",
+                    // The half keycap's corner, so the field matches the keys beside it.
+                    borderRadius: `${HALF_KEYCAP_RADIUS_PX}px`,
                     cursor: "text",
                 }}
             >

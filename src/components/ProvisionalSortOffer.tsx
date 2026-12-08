@@ -1,9 +1,8 @@
-import { alpha } from "@mui/material/styles";
+import { alpha, useTheme } from "@mui/material/styles";
 import React, { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Box, Button, Typography } from "@mui/material";
 import MinimizablePopup from "./MinimizablePopup";
-import PawnLoader from "./PawnLoader";
 import ProvisionalCardGrid from "./ProvisionalCardGrid";
 import { useProvisionalEntries } from "../hooks/useProvisionalEntries";
 import { COLORS, SIZE, WEIGHT } from "../theme";
@@ -25,8 +24,9 @@ import type { Language } from "../types";
  * the end popup to the top-right in the neutral card color, this one to the TOP-LEFT
  * in the blue accent (its minimize button matches its puck). Minimizing it is the
  * "not right now, but don't take it away" answer; "Not now" dismisses it outright.
- * On flp there is no game field to return to, so the popup gates the exit instead and
- * is not minimizable — see FlashcardsLearnPage.
+ * On flp there is no game field to return to: the back arrow leaves at once and the
+ * popup opens on the Deck Tower once the climb-out lands; it is not minimizable — see
+ * FlashcardsLearnPage → `handleBack`.
  *
  * WHAT IT SHOWS
  * The same mini-card grid as the pre-round notice — the app's real MiniVocabCard
@@ -73,14 +73,6 @@ export interface ProvisionalSortOfferProps {
     dismissLabel?: string;
     /** Render in place rather than at the frame — see MinimizablePopup's `inPlace`. */
     inPlace?: boolean;
-    /**
-     * Show the app's PawnLoader (screen-centred, after its usual delay) while the lookup
-     * runs. For a host whose learner is WAITING on the offer — flp's back arrow, which
-     * does nothing visible until the lookup decides whether to offer. Off by default: a
-     * game's offer stacks over its end popup, which already fills the wait. The host
-     * passes false whenever a loader must not show (flp: a parked session).
-     */
-    showLoader?: boolean;
 }
 
 const ProvisionalSortOffer: React.FC<ProvisionalSortOfferProps> = ({
@@ -96,11 +88,13 @@ const ProvisionalSortOffer: React.FC<ProvisionalSortOfferProps> = ({
     zIndex = 210,
     dismissLabel = "Not now",
     inPlace,
-    showLoader = false,
 }) => {
     const navigate = useNavigate();
     const location = useLocation();
     const { entries, loading } = useProvisionalEntries(language, words, undefined, open);
+    // The popup's surface (MinimizablePopup paints `flashcard.flashCard`): the lent cards'
+    // cast shadow is cut from it.
+    const popupSurface = useTheme().palette.flashcard.flashCard;
 
     useEffect(() => {
         if (open && !loading && entries.length === 0) onNothingToOffer?.();
@@ -111,7 +105,6 @@ const ProvisionalSortOffer: React.FC<ProvisionalSortOfferProps> = ({
     // Nothing to offer: either the round used no lent cards, or every one of them has
     // since been sorted. Also stay silent while the lookup is in flight so the popup
     // never pops in empty and then reflows as the grid lands.
-    if (open && loading && showLoader) return <PawnLoader label="Checking your borrowed cards" zIndex={zIndex} />;
     if (!open || loading || entries.length === 0) return null;
 
     // Navigate on the SERVER's list, not the caller's: the entries are already narrowed
@@ -166,7 +159,7 @@ const ProvisionalSortOffer: React.FC<ProvisionalSortOfferProps> = ({
                 {offerWords.length === 1 ? " it" : " them"} into your deck — your progress comes along.
             </Typography>
 
-            <ProvisionalCardGrid entries={entries} maxHeight={200} />
+            <ProvisionalCardGrid entries={entries} maxHeight={200} ground={popupSurface} />
 
             <Box
                 className="provisional-sort-offer__actions"

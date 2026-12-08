@@ -49,7 +49,11 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
   // Shared SELECT list for a feed row: design identity + det render fields + this-week tally.
   // `$1` is always the viewer's id (also the `u` row), so the correlated vote-count subquery's
   // ${WEEK_BOUNDARY} resolves against the viewer's timezone.
-  private feedSelect(voteCountAlias = 'voteCountThisWeek'): string {
+  //
+  // `inDesigns` / `usingThis` (migration 210) read the VIEWER's design library and card through
+  // `u.id` (every caller joins the viewer as `u`), so they need no extra bind parameter.
+  private feedSelect(language: string, voteCountAlias = 'voteCountThisWeek'): string {
+    const viewerTable = vetTableForLanguage(language);
     return `
       ve."userId"     AS "ownerUserId",
       owner.name      AS "ownerName",
@@ -58,6 +62,21 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
       ve."entryKey"   AS "entryKey",
       ve.language     AS language,
       ve."iconLayout" AS "iconLayout",
+      -- The rest of the design's look, so a preview matches what a card in USE mode will show
+      -- (the owner's whole look travels with a link — docs/COMMUNITY_PAGE.md).
+      ve."textLayout" AS "textLayout",
+      ve."textColors" AS "textColors",
+      ve."cardColor"  AS "cardColor",
+      EXISTS (
+        SELECT 1 FROM design_library dl
+        WHERE dl."userId" = u.id AND dl."ownerUserId" = ve."userId"
+          AND dl."entryKey" = ve."entryKey" AND dl.language = ve.language
+      ) AS "inDesigns",
+      EXISTS (
+        SELECT 1 FROM ${viewerTable} using_card
+        WHERE using_card."userId" = u.id AND using_card."entryKey" = ve."entryKey"
+          AND using_card.language = ve.language AND using_card."usingDesignOwnerId" = ve."userId"
+      ) AS "usingThis",
       de.pronunciation,
       de.tone,
       de.script,
@@ -114,7 +133,7 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
       return await client.query(`
         SELECT * FROM (
         SELECT
-          ${this.feedSelect()},
+          ${this.feedSelect(language)},
           TRUE AS "inLibrary",         -- feed 1 is, by definition, words the viewer is learning
           ${this.dupRank}
         FROM ${vetReadFrom(language)}
@@ -164,7 +183,7 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
       return await client.query(`
         SELECT * FROM (
         SELECT
-          ${this.feedSelect()},
+          ${this.feedSelect(language)},
           EXISTS (
             SELECT 1 FROM ${libTable} mine
             WHERE mine."userId" = $1 AND mine.language = $2 AND mine."entryKey" = ve."entryKey"
@@ -221,7 +240,7 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
       //     prolific designer's list is scrolled.
       return await client.query(`
         SELECT
-          ${this.feedSelect()},
+          ${this.feedSelect(language)},
           EXISTS (
             SELECT 1 FROM ${libTable} mine
             WHERE mine."userId" = $1 AND mine.language = $3 AND mine."entryKey" = ve."entryKey"
@@ -259,7 +278,7 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
       return await client.query(`
         SELECT * FROM (
         SELECT
-          ${this.feedSelect()},
+          ${this.feedSelect(language)},
           EXISTS (
             SELECT 1 FROM ${libTable} mine
             WHERE mine."userId" = $1 AND mine.language = $2 AND mine."entryKey" = ve."entryKey"
@@ -385,22 +404,136 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
     return result.recordset[0] ?? null;
   }
 
-  async findViewerEntry(
+  // ── Design library + USE mode (migration 210, docs/COMMUNITY_PAGE.md) ──────────────────
+
+  async addToDesignLibrary(
+    userId: string,
+    ownerUserId: string,
+    entryKey: string,
+    language: string,
+  ): Promise<boolean> {
+    if (!userId) throw new ValidationError('userId is required');
+    if (!ownerUserId) throw new ValidationError('ownerUserId is required');
+    // ON CONFLICT DO NOTHING on uq_design_library_entry: a repeat "Add" is a no-op, reported as
+    // `false` so the client can say "already in Designs" rather than erroring.
+    const result = await this.dbManager.executeQuery<{ id: number }>(async (client) => {
+      return await client.query(`
+        INSERT INTO design_library ("userId", "ownerUserId", "entryKey", language)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT ("userId", "ownerUserId", "entryKey", language) DO NOTHING
+        RETURNING id
+      `, [userId, ownerUserId, entryKey, language]);
+    });
+    return result.recordset.length > 0;
+  }
+
+  async removeFromDesignLibrary(
+    userId: string,
+    ownerUserId: string,
+    entryKey: string,
+    language: string,
+  ): Promise<{ removed: boolean; wasUsing: boolean }> {
+    if (!userId) throw new ValidationError('userId is required');
+    if (!ownerUserId) throw new ValidationError('ownerUserId is required');
+    const table = vetTableForLanguage(language);
+    // ONE statement, so the library row and the card's link go together: a card must never be
+    // left linked to a design that is no longer in its owner's library. `wasUsing` lets the
+    // client's Undo put the link back (addToDesignLibrary + setUsingDesign).
+    const result = await this.dbManager.executeQuery<{ removed: number; wasUsing: number }>(async (client) => {
+      return await client.query(`
+        WITH del AS (
+          DELETE FROM design_library
+          WHERE "userId" = $1 AND "ownerUserId" = $2 AND "entryKey" = $3 AND language = $4
+          RETURNING 1
+        ), unlink AS (
+          UPDATE ${table} SET "usingDesignOwnerId" = NULL
+          WHERE "userId" = $1 AND "entryKey" = $3 AND language = $4 AND "usingDesignOwnerId" = $2
+          RETURNING 1
+        )
+        SELECT (SELECT COUNT(*) FROM del)::int AS removed, (SELECT COUNT(*) FROM unlink)::int AS "wasUsing"
+      `, [userId, ownerUserId, entryKey, language]);
+    });
+    const row = result.recordset[0];
+    return { removed: (row?.removed ?? 0) > 0, wasUsing: (row?.wasUsing ?? 0) > 0 };
+  }
+
+  async setUsingDesign(
+    userId: string,
+    entryKey: string,
+    language: string,
+    ownerUserId: string,
+  ): Promise<boolean> {
+    if (!userId) throw new ValidationError('userId is required');
+    if (!ownerUserId) throw new ValidationError('ownerUserId is required');
+    const table = vetTableForLanguage(language);
+    // Writes ONLY the link. The card's own iconLayout / textLayout / textColors / cardColor are
+    // left untouched, so leaving USE mode later restores the learner's own work. False when the
+    // viewer has no row for the word (the zoom's "Add to Design and use" needs the card).
+    const result = await this.dbManager.executeQuery<{ id: number }>(async (client) => {
+      return await client.query(`
+        UPDATE ${table} SET "usingDesignOwnerId" = $4
+        WHERE "userId" = $1 AND "entryKey" = $2 AND language = $3
+        RETURNING id
+      `, [userId, entryKey, language, ownerUserId]);
+    });
+    return result.recordset.length > 0;
+  }
+
+  async getDesignLibraryForEntry(
     viewerUserId: string,
     entryKey: string,
     language: string,
-  ): Promise<{ id: number; iconLayout: unknown[] | null } | null> {
+  ): Promise<CommunityDesign[]> {
     if (!viewerUserId) throw new ValidationError('viewerUserId is required');
-    const table = vetTableForLanguage(language);
+    if (!entryKey) throw new ValidationError('entryKey is required');
 
-    const result = await this.dbManager.executeQuery<{ id: number; iconLayout: unknown[] | null }>(async (client) => {
+    // Starts FROM the library row and LEFT-joins the owner's card, so a saved design that has
+    // since gone away (card deleted, reset to basic) still comes back — flagged
+    // `available = false` — and the learner can still see and remove it from the tray.
+    // An unavailable design's look columns are nulled so a stale layout is never rendered.
+    const result = await this.dbManager.executeQuery<CommunityDesign>(async (client) => {
       return await client.query(`
-        SELECT id, "iconLayout" FROM ${table}
-        WHERE "userId" = $1 AND "entryKey" = $2 AND language = $3
+        SELECT
+          dl."ownerUserId"                         AS "ownerUserId",
+          owner.name                               AS "ownerName",
+          COALESCE(ve.author, dl."ownerUserId")    AS "authorUserId",
+          author_u.name                            AS "authorName",
+          dl."entryKey"                            AS "entryKey",
+          dl.language                              AS language,
+          (ve.id IS NOT NULL AND ${IS_ADVANCED_LAYOUT}) AS available,
+          CASE WHEN ${IS_ADVANCED_LAYOUT} THEN ve."iconLayout" END AS "iconLayout",
+          CASE WHEN ${IS_ADVANCED_LAYOUT} THEN ve."textLayout" END AS "textLayout",
+          CASE WHEN ${IS_ADVANCED_LAYOUT} THEN ve."textColors" END AS "textColors",
+          CASE WHEN ${IS_ADVANCED_LAYOUT} THEN ve."cardColor"  END AS "cardColor",
+          TRUE                                     AS "inDesigns",
+          EXISTS (
+            SELECT 1 FROM ${vetTableForLanguage(language)} mine
+            WHERE mine."userId" = $1 AND mine."entryKey" = dl."entryKey" AND mine.language = dl.language
+          ) AS "inLibrary",
+          EXISTS (
+            SELECT 1 FROM ${vetTableForLanguage(language)} using_card
+            WHERE using_card."userId" = $1 AND using_card."entryKey" = dl."entryKey"
+              AND using_card.language = dl.language AND using_card."usingDesignOwnerId" = dl."ownerUserId"
+          ) AS "usingThis",
+          de.pronunciation,
+          de.tone,
+          de.script,
+          de.definition,
+          de."definitionClusters",
+          ve."selectedSense",
+          0 AS "voteCountThisWeek"
+        FROM design_library dl
+        JOIN users owner ON owner.id = dl."ownerUserId"
+        LEFT JOIN ${vetReadFrom(language)}
+          ON ve."userId" = dl."ownerUserId" AND ve."entryKey" = dl."entryKey" AND ve.language = dl.language
+        LEFT JOIN users author_u ON author_u.id = COALESCE(ve.author, dl."ownerUserId")
+        ${DICT_JOIN}
+        WHERE dl."userId" = $1 AND dl."entryKey" = $2 AND dl.language = $3
+        ORDER BY dl."addedAt" DESC, dl.id DESC   -- newest saved first
       `, [viewerUserId, entryKey, language]);
     });
 
-    return result.recordset[0] ?? null;
+    return result.recordset.map(this.normalize);
   }
 
   // pg returns jsonb already parsed and the COUNT cast as a JS number; coerce defensively so
@@ -421,6 +554,10 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
       definition: resolveDisplayDefinition({ ...row, definitionClusters, selectedSense }),
       voteCountThisWeek: Number(row.voteCountThisWeek) || 0,
       inLibrary: row.inLibrary === true,
+      inDesigns: row.inDesigns === true,
+      usingThis: row.usingThis === true,
+      // Tray rows only (getDesignLibraryForEntry); feed rows are advanced by construction.
+      ...(row.available !== undefined ? { available: row.available === true } : {}),
     };
   }
 }

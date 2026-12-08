@@ -160,7 +160,7 @@ const ProvisionalCardsNotice: React.FC<ProvisionalCardsNoticeProps> = ({
                         : `You didn't have enough cards for ${surfaceName}, so we've added some temporary ones to your round.`}
                 </p>
 
-                {itemized && <ProvisionalCardGrid entries={previewEntries} maxHeight={190} />}
+                {itemized && <ProvisionalCardGrid entries={previewEntries} maxHeight={190} ground={COLORS.infoCard} />}
 
                 <p
                     className="provisional-notice__footnote"

@@ -6,6 +6,7 @@ import { SIZE, WEIGHT } from "../../theme/scale";
 import type { Tier2Look } from "../../timeOfDay/tier2Look";
 import type { VoiceOrbState } from "../../../server/contracts/voice";
 import { ORB_HUE, ORB_LABEL } from "./voiceStyles";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 /**
  * VoiceOrb — the one orb in three states (docs/VOICE_ASSISTANT.md § 1, § 8): listening /
@@ -51,7 +52,7 @@ function VoiceOrb({ state, look, muted = false, size = 168 }: VoiceOrbProps) {
                 sx={{
                     width: size,
                     height: size,
-                    borderRadius: "50%",
+                    borderRadius: "50%", ...ROUND_CORNERS,
                     background: `radial-gradient(circle at 35% 30%, ${hue.tint} 0%, ${hue.mid} 55%, ${hue.mark} 100%)`,
                     boxShadow: `inset 0 0 0 1px ${COLORS.markOutline}`,
                     animation: muted ? "none" : MOTION[state],

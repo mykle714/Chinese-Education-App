@@ -55,6 +55,13 @@ import { WEIGHT } from "../../../theme/scale";
  *
  * A touch, wheel or key press during the flight hands the scroll back to the learner.
  *
+ * ── Blank mode ───────────────────────────────────────────────────────────────
+ * `blank` draws the empty-mode sheet (no word chosen yet): every cell counts as loaded,
+ * so the whole grid shows its 米 guides, with no ink and nothing fetched (the page passes
+ * the word-less sheet, whose `ensurePages` is a no-op). Cells keep their tap — the page
+ * routes it to the word picker — and say so in their label. No page is ever full, so the
+ * jump never shows.
+ *
  * ── Back to the top ──────────────────────────────────────────────────────────
  * The page's toolbar owns an up arrow (WritingNotebookPage → NotebookToolbar). The grid
  * reports whether it is scrolled away from the top (`onScrolledAwayChange`) and exposes
@@ -66,6 +73,8 @@ interface NotebookGridProps {
     onOpenCell: (cellIndex: number, element: HTMLElement) => void;
     /** Fires when the sheet crosses `SCROLLED_AWAY_ROWS` rows from the top, either way. */
     onScrolledAwayChange?: (scrolledAway: boolean) => void;
+    /** Empty mode: every cell blank and loaded (see "Blank mode" above). */
+    blank?: boolean;
 }
 
 /** What the page can ask of the grid (via `ref`). */
@@ -80,7 +89,7 @@ export interface NotebookGridHandle {
  */
 const SCROLLED_AWAY_ROWS = 1;
 
-const NotebookGrid = forwardRef<NotebookGridHandle, NotebookGridProps>(function NotebookGrid({ sheet, onOpenCell, onScrolledAwayChange }, ref) {
+const NotebookGrid = forwardRef<NotebookGridHandle, NotebookGridProps>(function NotebookGrid({ sheet, onOpenCell, onScrolledAwayChange, blank = false }, ref) {
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const [size, setSize] = useState({ width: 0, height: 0 });
     const [scrollTop, setScrollTop] = useState(0);
@@ -244,7 +253,7 @@ const NotebookGrid = forwardRef<NotebookGridHandle, NotebookGridProps>(function 
     const cellsOut: ReactElement[] = [];
     if (size.width > 0) {
         for (let r = first; r <= last; r++) {
-            const loaded = sheet.loadedPages.has(pageOfRow(r));
+            const loaded = blank || sheet.loadedPages.has(pageOfRow(r));
             for (let c = 0; c < NOTEBOOK_COLUMNS; c++) {
                 const index = r * NOTEBOOK_COLUMNS + c;
                 cellsOut.push(
@@ -256,6 +265,7 @@ const NotebookGrid = forwardRef<NotebookGridHandle, NotebookGridProps>(function 
                         top={rowTop(r, pitch)}
                         ink={sheet.cells.get(index)}
                         loaded={loaded}
+                        ariaLabel={blank ? "Choose a word to practice" : undefined}
                         onOpen={onOpenCell}
                     />
                 );

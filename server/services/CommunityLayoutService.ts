@@ -1,6 +1,5 @@
 import { ICommunityLayoutDAL } from '../dal/interfaces/ICommunityLayoutDAL.js';
-import { VocabEntryService } from './VocabEntryService.js';
-import { Language, IconLayoutItem } from '../types/index.js';
+import { Language } from '../types/index.js';
 import { ValidationError, NotFoundError } from '../types/dal.js';
 import { isAdvancedLayout } from '../dal/shared/advancedLayout.js';
 
@@ -29,20 +28,18 @@ import {
   CommunityDesign,
   VotedDesignKey,
   VoteResult,
-  ApplyDesignResult,
+  AddDesignResult,
+  RemoveDesignResult,
 } from '../types/community.js';
 
 /**
  * Orchestrates the Community page (docs/COMMUNITY_PAGE.md): paginated feeds of other users'
- * advanced card-icon layouts, the once-a-week upvote rule, and copying a design onto the
- * viewer's own card. Feed reads + the vote log live in the DAL; the apply flow reuses
- * VocabEntryService (addToLibrary + updateIconLayout) so card-creation/validation stay in one
- * place.
+ * advanced card-icon layouts, the once-a-week upvote rule, and the design library + USE-mode
+ * link (migration 210) that replaced copying a design onto the viewer's card.
  */
 export class CommunityLayoutService {
   constructor(
     private communityLayoutDAL: ICommunityLayoutDAL,
-    private vocabEntryService: VocabEntryService,
   ) {}
 
   getLearningFeed(
@@ -95,9 +92,9 @@ export class CommunityLayoutService {
     // THE DESIGN MUST EXIST. `community_layout_votes` has FKs on both user columns
     // but none on `entryKey` — nothing tied a vote to a real design, so a hand-rolled
     // POST could write vote rows naming words the owner has never laid out, and the
-    // tally for a design is a COUNT over exactly those rows. `applyDesign` already
-    // re-checks the snapshot for the same reason (an owner may change a design
-    // between page load and action); voting is the other half of that pair.
+    // tally for a design is a COUNT over exactly those rows. `addDesign` re-checks
+    // the snapshot for the same reason (an owner may change a design between page
+    // load and action).
     const snapshot = await this.communityLayoutDAL.getDesignLayout(ownerUserId, entryKey, language);
     if (!snapshot || !isAdvancedLayout(snapshot.iconLayout)) {
       throw new NotFoundError('That design no longer exists');
@@ -120,51 +117,65 @@ export class CommunityLayoutService {
   }
 
   /**
-   * Copy an owner's advanced design onto the viewer's card.
-   *   - viewer doesn't own the word      → add it to the library, then apply → 'added-and-applied'
-   *   - viewer owns it, has an advanced
-   *     layout, and override !== true     → 'would-override' (no write; client confirms first)
-   *   - otherwise                         → overwrite/apply → 'applied'
-   * Icons are global (icons8 table), so copying the jsonb needs no per-user download.
+   * "Add to Designs" (and, with `use`, "Add to Design and use") — migration 210.
+   *
+   * Saves a bookmark to the owner's design in the viewer's library; with `use` it also links the
+   * viewer's card for that word to it (USE mode — the card renders the design LIVE, its own look
+   * kept underneath). One entry point for every caller that ends with "this design is in my
+   * library": the Community zoom's two keys, the editor's Save in use mode, and the tray's Undo
+   * after a remove (which re-links when the removed design was in use).
+   *
+   *   - own design                → ValidationError (the feeds never offer it)
+   *   - design gone / not advanced → NotFoundError
+   *   - `use` and no card for the word → NotFoundError, and NOTHING is saved (the owner chose
+   *     2026-12-07 that neither key adds the card; the client disables "…and use" until then)
+   *
+   * The link is written BEFORE the library row so the no-card case saves nothing. If the
+   * library insert then failed, the card would be linked to a design missing from its tray —
+   * harmless (it still renders, and saving another mode clears it), so no transaction.
    */
-  async applyDesign(
+  async addDesign(
     viewerUserId: string,
     ownerUserId: string,
     entryKey: string,
     language: Language,
-    override: boolean,
-  ): Promise<ApplyDesignResult> {
+    use: boolean,
+  ): Promise<AddDesignResult> {
     if (viewerUserId === ownerUserId) {
-      throw new ValidationError('You cannot apply your own design');
+      throw new ValidationError('You cannot save your own design');
     }
-
-    // Snapshot the owner's design and confirm it's genuinely advanced (feeds only show these,
-    // but the owner could have changed it between page load and apply).
+    assertVotableEntryKey(entryKey);
     const snapshot = await this.communityLayoutDAL.getDesignLayout(ownerUserId, entryKey, language);
     if (!snapshot || !isAdvancedLayout(snapshot.iconLayout)) {
       throw new NotFoundError('That design is no longer available');
     }
-    const layout = snapshot.iconLayout as IconLayoutItem[];
-    // Attribution travels with the artwork (migration 119): the copy credits whoever DESIGNED it,
-    // which for a copy-of-a-copy is still the original author, never the intermediate sharer.
-    // The feeds then treat this copy as the same design and hide it as a duplicate.
-    const author = snapshot.author;
-
-    const existing = await this.communityLayoutDAL.findViewerEntry(viewerUserId, entryKey, language);
-
-    if (!existing) {
-      // Section-2 "Add card & design": create the card, then apply.
-      const { vocabEntryId } = await this.vocabEntryService.addToLibrary(viewerUserId, entryKey, language);
-      await this.vocabEntryService.updateIconLayout(viewerUserId, vocabEntryId, language, layout, undefined, undefined, undefined, undefined, author);
-      return 'added-and-applied';
+    if (use) {
+      const linked = await this.communityLayoutDAL.setUsingDesign(viewerUserId, entryKey, language, ownerUserId);
+      if (!linked) throw new NotFoundError('Add this word to your cards before using a design on it');
     }
+    const added = await this.communityLayoutDAL.addToDesignLibrary(viewerUserId, ownerUserId, entryKey, language);
+    return { added, using: use };
+  }
 
-    // The viewer already owns the word. Block silently overwriting a hand-made advanced design.
-    if (isAdvancedLayout(existing.iconLayout) && !override) {
-      return 'would-override';
-    }
+  /**
+   * Remove a design from the viewer's library. Unlinks the viewer's card in the same statement
+   * if it was using the design (a card is never linked to a design outside its library).
+   * Not existence-checked, like `unvote`: removal is subtractive and must work for a design
+   * whose owner has since deleted it.
+   */
+  removeDesign(
+    viewerUserId: string,
+    ownerUserId: string,
+    entryKey: string,
+    language: Language,
+  ): Promise<RemoveDesignResult> {
+    assertVotableEntryKey(entryKey);
+    return this.communityLayoutDAL.removeFromDesignLibrary(viewerUserId, ownerUserId, entryKey, language);
+  }
 
-    await this.vocabEntryService.updateIconLayout(viewerUserId, existing.id, language, layout, undefined, undefined, undefined, undefined, author);
-    return 'applied';
+  /** The viewer's saved designs for one word (the editor's use tray), newest first. */
+  getDesignLibraryForEntry(viewerUserId: string, entryKey: string, language: Language): Promise<CommunityDesign[]> {
+    assertVotableEntryKey(entryKey);
+    return this.communityLayoutDAL.getDesignLibraryForEntry(viewerUserId, entryKey, language);
   }
 }

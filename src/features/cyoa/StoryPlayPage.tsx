@@ -36,7 +36,7 @@ import StoryChoiceStack from "./StoryChoiceStack";
 import StoryEdgeTab from "./StoryEdgeTab";
 import StoryEndPanel from "./StoryEndPanel";
 import { cyoaMessageSx, cyoaMutedTextSx } from "./cyoaStyles";
-import { ADVENTURES_LIST_PATH, storyEditPath } from "./adventuresPaths";
+import { ADVENTURES_LIST_PATH, ADVENTURES_LIST_STATE, storyEditPath } from "../../routes/adventuresPaths";
 
 /**
  * StoryPlayPage — `/adventures/:id`, reading one story (docs/CYOA_FEATURE.md § 3).
@@ -131,8 +131,9 @@ function StoryPlayPage() {
     const slideNavigate = useSlideNavigate();
     const theme = useTheme();
     // Back returns to the page that opened this one when it said so (the editor's Preview
-    // passes `state.from`, the ChallengeDetailPage convention); a plain open → the list.
-    const backTo = (location.state as { from?: string } | null)?.from ?? ADVENTURES_LIST_PATH;
+    // passes `state.from`, the ChallengeDetailPage convention); a plain open → the list,
+    // which is the Reader's Adventures collection (routes/adventuresPaths.ts).
+    const backFrom = (location.state as { from?: string } | null)?.from;
     // Called ONCE here (it claims the CpcdPopup/status-bar chrome) and passed down.
     const look = useTier2Look();
     const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -292,8 +293,11 @@ function StoryPlayPage() {
         labelBlur(event);
     }, [eipOpen, inspectingId, labelBlur]);
 
-    const handleBack = useCallback(() => exit(() => navigate(backTo)), [exit, navigate, backTo]);
-    const handleBackToList = useCallback(() => navigate(ADVENTURES_LIST_PATH), [navigate]);
+    const handleBack = useCallback(
+        () => exit(() => (backFrom ? navigate(backFrom) : navigate(ADVENTURES_LIST_PATH, { state: ADVENTURES_LIST_STATE }))),
+        [exit, navigate, backFrom],
+    );
+    const handleBackToList = useCallback(() => navigate(ADVENTURES_LIST_PATH, { state: ADVENTURES_LIST_STATE }), [navigate]);
 
     const isEnding = play?.ending != null;
     // An ending has no choices, so there is nothing to fold: the end panel always shows.

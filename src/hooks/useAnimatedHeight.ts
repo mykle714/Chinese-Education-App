@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useElementSize } from './useElementSize';
 
 /**
  * Animates a container's height to follow its content.
@@ -17,20 +17,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
  * Docs: docs/DICTIONARY_AI_FALLBACK_SEARCH.md § Synthetic entry shape.
  */
 export function useAnimatedHeight<T extends HTMLElement = HTMLDivElement>() {
-    const innerRef = useRef<T | null>(null);
-    // undefined until the first measurement → the box renders at its natural height.
-    const [height, setHeight] = useState<number | undefined>(undefined);
-
-    useLayoutEffect(() => {
-        const inner = innerRef.current;
-        if (!inner) return;
-        // Measure synchronously so the first paint already carries a pixel height.
-        setHeight(inner.offsetHeight);
-        if (typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(() => setHeight(inner.offsetHeight));
-        observer.observe(inner);
-        return () => observer.disconnect();
-    }, []);
-
-    return { innerRef, height };
+    // The inner box's border-box height (offsetHeight), measured before the first paint and
+    // kept current by useElementSize's ResizeObserver. undefined until the first
+    // measurement → the box renders at its natural height.
+    const [innerRef, size] = useElementSize<T>("border");
+    return { innerRef, height: size?.h };
 }

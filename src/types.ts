@@ -26,7 +26,7 @@ import type {
 export type {
   AiDictionaryEntry,
   ApiResponse,
-  ApplyDesignResult,
+  AddDesignResult,
   BreakdownMap,
   ChallengeGameRef,
   ChallengeRound,
@@ -39,6 +39,8 @@ export type {
   ChallengeVariant,
   ChallengeWord,
   CommunityDesign,
+  RemoveDesignResult,
+  UsingDesignLook,
   DefinitionCluster,
   DictionaryMatchKind,
   DifficultyLevel,

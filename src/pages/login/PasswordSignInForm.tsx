@@ -17,6 +17,9 @@ import { errorMessage } from "./identifier";
  * Its own <form> (the code section's form is a sibling, never a parent: forms cannot nest), with
  * a hidden username input so a password manager pairs the saved password with the identifier.
  *
+ * "Forgot password?" is shown only when the window passes `onForgot`: with the `verificationCodes`
+ * flag off there is no reset code to send, so CodeStep leaves it out.
+ *
  * Layer: page view (src/pages/login/). Rendered by CodeStep.tsx and PhoneStep.tsx.
  */
 interface PasswordSignInFormProps {
@@ -24,8 +27,8 @@ interface PasswordSignInFormProps {
     username: string;
     /** Try the password. Throws with the learner-facing message on failure. */
     onSignIn: (password: string) => Promise<void>;
-    /** "Forgot password?". May throw with a learner-facing message. */
-    onForgot: () => Promise<void> | void;
+    /** "Forgot password?". May throw with a learner-facing message. Omitted: no link (verificationCodes off). */
+    onForgot?: () => Promise<void> | void;
     /** The window is busy elsewhere (sending, verifying): hold the form's actions. */
     disabled?: boolean;
 }
@@ -54,6 +57,7 @@ export default function PasswordSignInForm({ username, onSignIn, onForgot, disab
     };
 
     const forgot = async () => {
+        if (!onForgot) return;
         setBusy("forgot");
         setError(null);
         try {
@@ -83,11 +87,13 @@ export default function PasswordSignInForm({ username, onSignIn, onForgot, disab
             <PlateButton className="login-password-form__sign-in" type="submit" busy={busy === "sign-in"} disabled={disabled || busy !== null}>
                 Sign in
             </PlateButton>
-            <Box className="login-password-form__links" sx={{ display: "flex", justifyContent: "center" }}>
-                <TextAction className="login-password-form__forgot" onClick={forgot} disabled={disabled || busy !== null}>
-                    Forgot password?
-                </TextAction>
-            </Box>
+            {onForgot && (
+                <Box className="login-password-form__links" sx={{ display: "flex", justifyContent: "center" }}>
+                    <TextAction className="login-password-form__forgot" onClick={forgot} disabled={disabled || busy !== null}>
+                        Forgot password?
+                    </TextAction>
+                </Box>
+            )}
         </Box>
     );
 }

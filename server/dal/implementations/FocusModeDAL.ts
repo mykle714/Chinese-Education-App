@@ -1,4 +1,5 @@
 import type {
+  FocusCardFaceRow,
   FocusCardRow,
   FocusSnapshot,
   FocusState,
@@ -193,6 +194,27 @@ export class FocusModeDAL implements IFocusModeDAL {
       [userId, language, ids]
     ));
     return result.recordset.map(toCardRow);
+  }
+
+  async listCardFaceRows(userId: string, language: string, world: MasteryWorldId, ids: number[]): Promise<FocusCardFaceRow[]> {
+    if (!userId) throw new ValidationError('userId is required');
+    if (ids.length === 0) return [];
+    // Same population as listCardsByIds. The main icon is the card's own layout's first
+    // item (the learner's pick), falling back to the det default — what the flp face leads
+    // with. A writing deck's virtual rows carry no layout, so they take the det icon.
+    const source = worldSource(world, language);
+    const result = await this.dbManager.executeQuery<FocusCardFaceRow>((client) => client.query(
+      `SELECT ve.id, ve."entryKey", ve."selectedSense",
+              de.pronunciation, de.definition, de."definitionClusters",
+              COALESCE(ve."iconLayout"->0->>'iconId', de."iconId") AS "iconId"
+         FROM ${source.from} ${DICT_JOIN}
+        WHERE ve."userId" = $1
+          AND ve."language" = $2
+          AND ve.id = ANY($3::int[])
+          ${source.membership}`,
+      [userId, language, ids]
+    ));
+    return result.recordset;
   }
 
   async materializeWritingIds(userId: string, ids: number[]): Promise<number[]> {

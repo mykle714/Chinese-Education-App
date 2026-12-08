@@ -1,9 +1,10 @@
 import type { Text } from "../../types";
 import type { RampHue } from "../../theme/colors";
 import type { TextKind } from "../../../server/contracts/wire";
+import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 
 /**
- * The `/reader` list's FILTER (collection tiles) and ORDER (header sort menu), as pure
+ * The `/reader` list's FILTER (collection keys) and ORDER (header sort menu), as pure
  * functions so ReaderPage stays a thin host and both can be unit-tested.
  *
  * Docs: docs/USER_DOCUMENT_FEATURE_SUMMARY.md § "Collections (Documents / Journal)" and
@@ -15,22 +16,41 @@ import type { TextKind } from "../../../server/contracts/wire";
 // ── Collections ─────────────────────────────────────────────────────────────
 
 /**
- * Which documents the list shows: the `texts.kind` (migration 194) of the selected tile.
- * One tile is ALWAYS selected — Documents by default — so there is no "everything" view
- * (owner, 2026-11-17). Built-in (system) texts are 'document', so they appear under
- * Documents.
+ * Which list the page shows. One collection is ALWAYS selected — Documents by default — so
+ * there is no "everything" view (owner, 2026-11-17).
+ *   - 'document' / 'journal' — a `texts.kind` (migration 194). Built-in (system) texts are
+ *     'document', so they appear under Documents.
+ *   - 'adventure' — the Adventures (cyoa) story list, GET /api/stories (since 2026-11-27,
+ *     owner: "move the adventures into the reader alongside documents and journal"). Not a
+ *     text kind: stories are their own tables (docs/CYOA_FEATURE.md § 6). Offered only
+ *     while FEATURE_FLAGS.cyoa is on.
  */
-export type ReaderCollection = TextKind;
+export type ReaderCollection = TextKind | "adventure";
 
-export const READER_COLLECTIONS: readonly ReaderCollection[] = ["document", "journal"];
+/**
+ * The collections on offer, in selector order. A stored 'adventure' from a build with the
+ * flag on reads as Documents once the flag is off (useStoredChoice's `allowed` check).
+ */
+export const READER_COLLECTIONS: readonly ReaderCollection[] = isFeatureEnabled("cyoa")
+    ? ["document", "journal", "adventure"]
+    : ["document", "journal"];
 
 /**
  * Carousel position of each collection, for the list body's slide direction (the Friends
  * tab's FRIENDS_VIEW_ORDER rule: moving right in tile order slides in from the right).
  */
-export const READER_COLLECTION_ORDER: Record<ReaderCollection, number> = { document: 0, journal: 1 };
+export const READER_COLLECTION_ORDER: Record<ReaderCollection, number> = { document: 0, journal: 1, adventure: 2 };
 
+/** A value from router state (routes/adventuresPaths.ts → ADVENTURES_LIST_STATE) as a collection on offer, else null. */
+export function asReaderCollection(value: unknown): ReaderCollection | null {
+    return typeof value === "string" && (READER_COLLECTIONS as readonly string[]).includes(value)
+        ? (value as ReaderCollection)
+        : null;
+}
+
+/** The texts a collection lists — none for Adventures, which lists stories instead. */
 export function filterByCollection(texts: Text[], collection: ReaderCollection): Text[] {
+    if (collection === "adventure") return [];
     // `?? "document"` guards a row from a server that predates migration 194.
     return texts.filter((t) => (t.kind ?? "document") === collection);
 }
@@ -99,12 +119,13 @@ export function isJournal(text: Text): boolean {
 }
 
 /**
- * A document's avatar hue in both list views: yellow for a journal entry (the Journal
- * tile's hue), blue for the learner's own document, grey for a built-in text.
+ * A document's key hue in both list views: each item wears its COLLECTION's hue
+ * (ReaderCollectionTiles.tsx → COLLECTION_KEYS) — yellow for a journal entry, purple for
+ * every document, the learner's own and built-in alike (owner's call 2026-12-07; until then
+ * own = blue, built-in = grey). Own vs built-in still differ by glyph (readerDocumentGlyph).
  */
 export function readerDocumentHue(text: Text): RampHue {
-    if (isJournal(text)) return "yel";
-    return text.isUserCreated ? "blu" : "grey";
+    return isJournal(text) ? "yel" : "pur";
 }
 
 /** The avatar's fallback glyph when the document has no picked icon (texts."iconId"). */

@@ -23,6 +23,12 @@ export interface DragScrollOptions {
    * one card apart (`ReadingGamesCarousel`: card width + gap).
    */
   pageWidth?: number;
+  /**
+   * Which way a mouse drag pans. `"x"` (default) is a horizontal strip; `"both"` is a 2-D
+   * field that scrolls on both axes (the Sentence Tiles board, docs/SENTENCE_TILES_GAME.md).
+   * Ignored by a `paged` drag, which is always horizontal.
+   */
+  axis?: "x" | "both";
 }
 
 /** Fraction of a page a paged drag must cover to turn the page instead of springing back. */
@@ -35,16 +41,20 @@ const PAGE_COMMIT_RATIO = 0.25;
 const SNAP_RESTORE_MS = 400;
 
 /**
- * Adds desktop click-and-drag horizontal panning to a scrollable container. Touch/trackpad
+ * Adds desktop click-and-drag panning (horizontal, or both axes with `axis: "both"`) to a
+ * scrollable container. Touch/trackpad
  * input already scrolls natively (the container sets touchAction: 'pan-x'); this only wires up
  * mouse drag, which browsers don't provide for free. A capture-phase click listener swallows
  * the click that would otherwise fire on mouseup after a drag, so dragging over a card doesn't
  * also trigger its onClick.
  *
- * Pass `{ paged: true }` for a scroll-snap pager (see `DragScrollOptions`).
+ * Pass `{ paged: true }` for a scroll-snap pager (see `DragScrollOptions`). A descendant
+ * marked `data-drag-scroll="off"` never starts a pan (it owns its own drag).
  */
 export function useDragScroll(ref: RefObject<HTMLElement | null>, options: DragScrollOptions = {}): void {
-  const { paged = false, pageWidth } = options;
+  const { paged = false, pageWidth, axis = "x" } = options;
+  // A pager only ever pans horizontally.
+  const panY = axis === "both" && !paged;
 
   useEffect(() => {
     const el = ref.current;
@@ -53,7 +63,9 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>, options: DragS
     let isDown = false;
     let dragged = false;
     let startX = 0;
+    let startY = 0;
     let startScrollLeft = 0;
+    let startScrollTop = 0;
     // The container's authored snap rule, parked while a paged drag is in flight.
     let parkedSnapType = "";
     let snapRestoreTimer: ReturnType<typeof setTimeout> | undefined;
@@ -64,10 +76,17 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>, options: DragS
     };
 
     const onMouseDown = (e: MouseEvent) => {
+      // Primary button only — a right/middle press must not start a pan.
+      if (e.button !== 0) return;
+      // A child that runs its own drag gesture opts out with `data-drag-scroll="off"` (the
+      // Sentence Tiles board's unsent tiles, which are dragged between squares, not panned).
+      if (e.target instanceof Element && e.target.closest('[data-drag-scroll="off"]')) return;
       isDown = true;
       dragged = false;
       startX = e.pageX;
+      startY = e.pageY;
       startScrollLeft = el.scrollLeft;
+      startScrollTop = el.scrollTop;
       if (paged) {
         // A restore still pending from the previous drag would fire mid-gesture.
         if (snapRestoreTimer) clearTimeout(snapRestoreTimer);
@@ -80,7 +99,9 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>, options: DragS
     const onMouseMove = (e: MouseEvent) => {
       if (!isDown) return;
       const delta = e.pageX - startX;
-      if (Math.abs(delta) > 4) {
+      const deltaY = panY ? e.pageY - startY : 0;
+      // 4 px of travel (on either panned axis) turns a press into a drag; below that it is a click.
+      if (Math.abs(delta) > 4 || Math.abs(deltaY) > 4) {
         dragged = true;
         el.style.cursor = "grabbing";
       }
@@ -89,6 +110,7 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>, options: DragS
         const width = pageWidth ?? el.clientWidth;
         const pan = paged && width > 0 ? Math.max(-width, Math.min(width, delta)) : delta;
         el.scrollLeft = startScrollLeft - pan;
+        if (panY) el.scrollTop = startScrollTop - deltaY;
         e.preventDefault();
       }
     };
@@ -146,5 +168,5 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>, options: DragS
       el.removeEventListener("click", onClickCapture, true);
       el.removeEventListener("dragstart", onDragStart);
     };
-  }, [ref, paged, pageWidth]);
+  }, [ref, paged, pageWidth, panY]);
 }

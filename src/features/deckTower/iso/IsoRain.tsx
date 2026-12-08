@@ -24,8 +24,10 @@ import { prefersReducedMotion } from "./skyTraffic";
  * screen-x span — is REJECTED: the column above it is the solid's own face, and above the
  * solid's top it is sky, where WeatherLayer's rain already shows. A point inside a solid's
  * footprint lands on that solid's top instead. With no solids, the whole floor is open.
- * The pawn and the lever are not solids — a drop can fall over them (accepted: both are
- * small and move or sit low).
+ * The pawn and the lever are not solids — a drop can land around them, but it is drawn
+ * behind them: the Deck Tower slots this layer into its draw order after the solids and
+ * before the pawns and the lever (DeckTowerPlatform → `precipSlot`, plus `precipMask` for a
+ * pawn behind the tower).
  *
  * ── Drawing ───────────────────────────────────────────────────────────────────
  * Flat white `ISO.rain` like every other weather mark — the SAME colour and opacity as the

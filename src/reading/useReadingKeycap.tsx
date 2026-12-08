@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box } from "@mui/material";
 import EipAddKey from "../features/flashcards/FlashcardsLearnPage/EipAddKey";
-import { EIP_ADD_KEY_SIZES } from "../features/flashcards/FlashcardsLearnPage/eipAddKeySizes";
+import { HALF_KEYCAP_LIP_PX } from "../theme/halfKeycap";
 import type { DictionaryEntry, Language } from "../types";
 import ReaderMoreInfoKey from "./ReaderMoreInfoKey";
 import ReaderTapHint from "./ReaderTapHint";
@@ -282,17 +282,17 @@ export function useReadingKeycap({
     const renderKeycapActions = useCallback((stacked: boolean) => {
         const size = stacked ? 'compact' : 'regular';
         const moreInfo = <ReaderMoreInfoKey size={size} onClick={() => { void openMoreInfo(); }} />;
-        const addKey = <EipAddKey state={keycapLearning} size={size} />;
+        // Half thickness, like every Reader key (theme/halfKeycap.ts, 2026-11-27).
+        const addKey = <EipAddKey state={keycapLearning} size={size} thickness="half" />;
         // Side by side: Add, then More Info at the far right (owner's call 2026-11-17).
         if (!stacked) return <>{addKey}{moreInfo}</>;
         // Stacked: More Info on top, over Add, spread EVENLY over the column VocabDisplayCard
         // gives them (face top edge → divider): equal space above, between and below. Three
         // equal flex spacers do the spreading, each with a KEYCAP_ACTIONS_GAP_PX floor; not
         // `space-evenly` + `gap`, which adds the gap to the middle space only.
-        // Each key's margin box is set to its DRAWN extent: lifted `restAddY` (−1px) above
-        // its box, and its lip hanging lip + restAddY (4 − 1 = 3px) below it
-        // (EIP_ADD_KEY_SIZES.compact), so the spaces are even to the eye, not to the boxes.
-        const compact = EIP_ADD_KEY_SIZES.compact;
+        // Each key's margin box is set to its DRAWN extent: its box, plus its half-keycap lip
+        // hanging HALF_KEYCAP_LIP_PX below it (theme/halfKeycap.ts — neither key lifts above
+        // its box), so the spaces are even to the eye, not to the boxes.
         const addKeyDrawn = keycapLearning.available && keycapLearning.inLibrary !== undefined;
         const spacer = (key: string) => (
             <Box key={key} className="reader-keycap__actions-stack-spacer" sx={{ flex: '1 1 0', minHeight: `${KEYCAP_ACTIONS_GAP_PX}px` }} />
@@ -306,8 +306,7 @@ export function useReadingKeycap({
                     flexDirection: 'column',
                     alignItems: 'flex-end',
                     '& > :not(.reader-keycap__actions-stack-spacer)': {
-                        mt: `${-compact.restAddY}px`,
-                        mb: `${compact.lipAdd + compact.restAddY}px`,
+                        mb: `${HALF_KEYCAP_LIP_PX}px`,
                     },
                 }}
             >

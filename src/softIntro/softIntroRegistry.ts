@@ -27,16 +27,6 @@ export interface SoftIntroSpec {
 
 export const SOFT_INTROS = {
     /**
-     * td main world's mini sort platform (DeckTowerPlatform `sortBin`). Intro: "ADD MORE /
-     * CARDS →" printed into the floor under it, so the learner learns the white slab is the
-     * Add Cards button. Graduated: the slab alone.
-     */
-    towerSortLabel: {
-        minVisits: 70,
-        minDays: 14,
-        description: 'td sort platform: "Add more cards" floor print under it (intro) → slab alone (graduated)',
-    },
-    /**
      * td writing world's notebook paper stack (DeckTowerPlatform `notebook`). Intro:
      * "WRITING / NOTEBOOK →" printed into the floor under it. Graduated: the stack alone.
      */
@@ -67,6 +57,17 @@ export const SOFT_INTROS = {
         minVisits: 49,
         minDays: 14,
         description: 'flp hint-pawn bubble: "Tap / to / dismiss" cue in its corner (intro) → no cue, no space (graduated)',
+    },
+    /**
+     * acp's rating prompt (AddCardsPage `SortPrompt`), painted on the sky above the four
+     * bins. Intro: "Rate each card 1–4 on how well you know it". Graduated: no prompt —
+     * the 1–4 printed on the platform tops carry it alone. The prompt is absolutely
+     * placed, so nothing moves. A visit is one acp mount.
+     */
+    sortRatePrompt: {
+        minVisits: 12,
+        minDays: 12,
+        description: 'acp sky prompt: "Rate each card 1–4 on how well you know it" (intro) → no prompt (graduated)',
     },
 } as const satisfies Record<string, SoftIntroSpec>;
 

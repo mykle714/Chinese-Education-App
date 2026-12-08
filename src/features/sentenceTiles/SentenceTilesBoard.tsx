@@ -1,10 +1,12 @@
-import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Box } from "@mui/material";
 import { COLORS } from "../../theme/colors";
 import { SENTENCE_TILES_BOARD_SIZE, SENTENCE_TILES_CENTRE } from "../../../server/contracts/sentenceTiles";
 import type { SentenceTilesBoardTile } from "../../../server/contracts/sentenceTiles";
+import { useDragScroll } from "../../hooks/useDragScroll";
 import TileFace from "./TileFace";
-import { TILES_HUE, TILE_RADIUS_PX } from "./sentenceTilesStyles";
+import DraggableBoardTile from "./DraggableBoardTile";
+import { TILES_HUE, TILE_RADIUS_PX, TILE_WALL_ALLOWANCE_PX } from "./sentenceTilesStyles";
 
 /**
  * SentenceTilesBoard — the 13 × 13 grid (docs/SENTENCE_TILES_GAME.md § "Pages").
@@ -13,12 +15,20 @@ import { TILES_HUE, TILE_RADIUS_PX } from "./sentenceTilesStyles";
  * (`touch-action: pan-x pan-y`; the page declares `horizontalPan` so the shell lets it). On
  * mount it scrolls to centre the middle square, where play starts. The scroller shows NO
  * scrollbars (it is panned by drag / wheel), and its four edges fade out, so the board reads
- * as a window onto a larger field rather than a boxed panel.
+ * as a window onto a larger field rather than a boxed panel. On desktop a mouse click-and-drag
+ * pans it on both axes (`useDragScroll(…, { axis: "both" })`, cursor grab → grabbing); a press
+ * that travels under 4 px is still a click, and the click a drag ends on is swallowed so a pan
+ * never also places / recalls / inspects a tile.
  *
  * Tiles: committed tiles are grounded card stock (wall, no cast shadow) in cream; the most
  * recent play wears the moss TINT so "what just happened" is visible at a glance; this turn's
- * unsent tiles wear the moss MID. The empty centre square carries a moss MARK dot until
- * something covers it.
+ * unsent tiles keep the rack's cream (moss MID is reserved for the SELECTED rack tile). The empty centre square carries a moss MARK dot (a background
+ * gradient on the cell) until something covers it.
+ *
+ * Seating: a tile's wall steps down-right from its face, so the tile's FOOTPRINT (the bottom
+ * of the wall) is the face shifted by the wall thickness. A placed tile is drawn shifted
+ * up-left by that thickness (`SeatedTile`) so the footprint — not the top face — fills the
+ * square, and the tile reads as standing in its hole rather than overhanging it down-right.
  *
  * ── Drag and drop ──
  * A rack tile being dragged (DraggableRackTile) asks the board, through the imperative handle,
@@ -28,11 +38,24 @@ import { TILES_HUE, TILE_RADIUS_PX } from "./sentenceTilesStyles";
  * `cellAt` reads the grid's live rect, so it is correct at any scroll offset, and refuses a
  * point outside the scroller's visible window (a square scrolled out of view is not a target).
  *
- * Taps still work: the page decides what a tap means (place a selected tile, recall, inspect).
+ * This turn's UNSENT tiles are themselves draggable (DraggableBoardTile): pick one up and drop it
+ * on another free square to move it, or on the rack to take it back. The same handle lights a
+ * board target; the page outlines the rack slot. While an unsent tile is off its square (`lifted`,
+ * reported by the tile), that square is drawn as what lies beneath — the empty card face, and the
+ * centre dot if it is the centre — rather than a blank hole. It still counts as taken for drops
+ * (the page's rule), so it never lights as a target. A tap on an unsent tile goes to `onPendingTap`, and
+ * the page shows its word.
+ *
+ * Taps on other squares go to the page, which decides what they mean (place a selected rack
+ * tile, inspect a committed tile).
+ *
+ * `visibleCentre` reports the square at the middle of the visible window. The page spawns a free
+ * grammar tile (Grammar menu) on the free square nearest it.
  */
 
 export interface PendingTile {
-    tileId: number;
+    /** The rack tile's id, or null for a free grammar tile (SENTENCE_TILES_FREE_WORDS). */
+    tileId: number | null;
     word: string;
     row: number;
     col: number;
@@ -48,6 +71,8 @@ export interface SentenceTilesBoardHandle {
     cellAt: (clientX: number, clientY: number) => BoardCell | null;
     /** Light a square as the drop target (null clears it). */
     setHover: (cell: BoardCell | null) => void;
+    /** The square at the middle of the visible window (clamped onto the grid). */
+    visibleCentre: () => BoardCell | null;
 }
 
 interface SentenceTilesBoardProps {
@@ -57,23 +82,56 @@ interface SentenceTilesBoardProps {
     lastPlayTurn: number;
     onCellTap: (row: number, col: number) => void;
     cellPx: number;
+    /** May the unsent tiles be dragged right now (your turn, not busy, not swapping)? */
+    pendingDraggable: boolean;
+    /** A tap on an unsent tile. */
+    onPendingTap: (row: number, col: number) => void;
+    /** An unsent tile held: light the drop target under the pointer (a free square, or the rack). */
+    onPendingHover: (row: number, col: number, clientX: number, clientY: number) => void;
+    /** An unsent tile released: move it from (row, col) to the square under the pointer, or back to the rack. False = no move. */
+    onPendingDrop: (row: number, col: number, clientX: number, clientY: number) => boolean;
 }
 
-const GAP_PX = 3;
+/** Space between squares. Wider than the wall (TILE_WALL_ALLOWANCE_PX, 3) so a seated tile, lifted up-left by the wall, still leaves a sliver of white before the empty square beside it. */
+const GAP_PX = 5;
 const GRID_PAD_PX = 20;
 /** Depth of the fade at each edge of the visible window, px. */
 const EDGE_FADE_PX = 22;
+
+/**
+ * A board tile seated in its square: the face is lifted up-left by the wall thickness, so the
+ * wall's bottom edge lands exactly on the square (see "Seating" above).
+ */
+function SeatedTile({ word, cellPx, face }: { word: string; cellPx: number; face?: string }) {
+    return (
+        <Box
+            className="sentence-tiles-board__seated-tile"
+            sx={{ transform: `translate(-${TILE_WALL_ALLOWANCE_PX}px, -${TILE_WALL_ALLOWANCE_PX}px)` }}
+        >
+            <TileFace word={word} sizePx={cellPx} face={face} />
+        </Box>
+    );
+}
 
 const fadeAlong = (dir: "right" | "bottom") =>
     `linear-gradient(to ${dir}, transparent 0, #000 ${EDGE_FADE_PX}px, #000 calc(100% - ${EDGE_FADE_PX}px), transparent 100%)`;
 
 const SentenceTilesBoard = forwardRef<SentenceTilesBoardHandle, SentenceTilesBoardProps>(function SentenceTilesBoard(
-    { board, pending, lastPlayTurn, onCellTap, cellPx },
+    { board, pending, lastPlayTurn, onCellTap, cellPx, pendingDraggable, onPendingTap, onPendingHover, onPendingDrop },
     ref,
 ) {
     const scrollerRef = useRef<HTMLDivElement>(null);
     const gridRef = useRef<HTMLDivElement>(null);
     const [hover, setHover] = useState<BoardCell | null>(null);
+    /** The unsent tile currently off its square (held or springing home), if any. */
+    const [lifted, setLifted] = useState<BoardCell | null>(null);
+    // Stable ([] deps) so DraggableBoardTile's memo never sees a new prop mid-gesture.
+    // Clearing only matches the same square, so a late spring-home onRest can't clear a newer lift.
+    const onLiftChange = useCallback((row: number, col: number, isLifted: boolean) => {
+        setLifted((cur) => (isLifted ? { row, col } : cur?.row === row && cur?.col === col ? null : cur));
+    }, []);
+    // Desktop mouse drag-to-pan, both axes (touch already pans natively via touch-action).
+    useDragScroll(scrollerRef, { axis: "both" });
 
     // Centre the middle square once, before first paint.
     useLayoutEffect(() => {
@@ -97,6 +155,16 @@ const SentenceTilesBoard = forwardRef<SentenceTilesBoardHandle, SentenceTilesBoa
         },
         // Bail out on an unchanged square so a drag re-renders the board only when it crosses a line.
         setHover: (cell) => setHover((cur) => (cur?.row === cell?.row && cur?.col === cell?.col ? cur : cell)),
+        visibleCentre: () => {
+            const scroller = scrollerRef.current;
+            if (!scroller) return null;
+            const pitch = cellPx + GAP_PX;
+            const clamp = (n: number) => Math.max(0, Math.min(SENTENCE_TILES_BOARD_SIZE - 1, n));
+            // Grid coordinates of the window's centre (the grid starts GRID_PAD_PX into the scroller).
+            const x = scroller.scrollLeft + scroller.clientWidth / 2 - GRID_PAD_PX;
+            const y = scroller.scrollTop + scroller.clientHeight / 2 - GRID_PAD_PX;
+            return { row: clamp(Math.floor(y / pitch)), col: clamp(Math.floor(x / pitch)) };
+        },
     }), [cellPx]);
 
     const placed = new Map(board.map((t) => [`${t.row},${t.col}`, t]));
@@ -109,33 +177,55 @@ const SentenceTilesBoard = forwardRef<SentenceTilesBoardHandle, SentenceTilesBoa
             const mine = pend.get(key);
             const isCentre = row === SENTENCE_TILES_CENTRE && col === SENTENCE_TILES_CENTRE;
             const isTarget = hover?.row === row && hover?.col === col;
+            // Looks empty: nothing here, or only this turn's tile and it is lifted off the square.
+            const looksEmpty = !tile && (!mine || (lifted?.row === row && lifted?.col === col));
             cells.push(
                 <Box
                     key={key}
                     component="button"
                     type="button"
                     className={isTarget ? "sentence-tiles-board__cell sentence-tiles-board__cell--target" : "sentence-tiles-board__cell"}
-                    onClick={() => onCellTap(row, col)}
+                    // An unsent tile handles its own taps (DraggableBoardTile → onPendingTap).
+                    onClick={mine && !tile ? undefined : () => onCellTap(row, col)}
                     sx={{
                         width: cellPx,
                         height: cellPx,
                         padding: 0,
                         border: "none",
                         borderRadius: `${TILE_RADIUS_PX}px`,
-                        backgroundColor: tile || mine ? "transparent" : isTarget ? TILES_HUE.mid : COLORS.card,
+                        backgroundColor: !looksEmpty ? "transparent" : isTarget ? TILES_HUE.mid : COLORS.card,
+                        // The centre square's moss dot, painted as a background rather than a child
+                        // element so it can show under a lifted tile without shifting the cell's
+                        // flex-centred tile. 10 px across, like the 10 px dot it replaces.
+                        backgroundImage: looksEmpty && !isTarget && isCentre
+                            ? `radial-gradient(circle, ${TILES_HUE.mark} 4.5px, transparent 5px)`
+                            : "none",
                         outline: isTarget ? `2px solid ${COLORS.onSurface}` : "none",
                         outlineOffset: "-2px",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        cursor: "pointer",
+                        // Inherit the scroller's grab / grabbing so the pan affordance shows over the cells.
+                        cursor: "inherit",
                         touchAction: "manipulation",
                     }}
                 >
-                    {tile && <TileFace word={tile.word} sizePx={cellPx} face={tile.turn === lastPlayTurn ? TILES_HUE.tint : undefined} />}
-                    {!tile && mine && <TileFace word={mine.word} sizePx={cellPx} face={TILES_HUE.mid} />}
-                    {!tile && !mine && !isTarget && isCentre && (
-                        <Box className="sentence-tiles-board__centre-mark" sx={{ width: 10, height: 10, borderRadius: "50%", backgroundColor: TILES_HUE.mark }} />
+                    {tile && <SeatedTile word={tile.word} cellPx={cellPx} face={tile.turn === lastPlayTurn ? TILES_HUE.tint : undefined} />}
+                    {!tile && mine && (
+                        // Seated like every board tile; the inner tile owns the drag (DraggableBoardTile).
+                        <Box className="sentence-tiles-board__seated-tile" sx={{ transform: `translate(-${TILE_WALL_ALLOWANCE_PX}px, -${TILE_WALL_ALLOWANCE_PX}px)` }}>
+                            <DraggableBoardTile
+                                row={row}
+                                col={col}
+                                word={mine.word}
+                                sizePx={cellPx}
+                                draggable={pendingDraggable}
+                                onTap={onPendingTap}
+                                onHover={onPendingHover}
+                                onDrop={onPendingDrop}
+                                onLiftChange={onLiftChange}
+                            />
+                        </Box>
                     )}
                 </Box>
             );

@@ -1,0 +1,109 @@
+import { memo } from "react";
+import { animated, useSpring } from "@react-spring/web";
+import { useDrag } from "@use-gesture/react";
+import { COLORS } from "../../theme/colors";
+import TileFace from "./TileFace";
+import { HELD_TILE_SCALE, TILE_RADIUS_PX, tileStockShadow } from "./sentenceTilesStyles";
+
+/**
+ * DraggableBoardTile — one UNSENT tile on the board (placed this turn, from the rack or the
+ * Grammar menu), which can be picked up and moved to another free square, or dropped back on
+ * the rack to take it off the board (docs/SENTENCE_TILES_GAME.md § "Pages" → "Moving unsent tiles").
+ *
+ * The gesture is DraggableRackTile's (acp's pickup): scale to HELD_TILE_SCALE, the cast shadow
+ * eases out from under it, the tile tracks the finger 1:1 and the board lights the free square
+ * under it (or, over the rack, the page outlines the slot it would return to). Released on a free square, `onDrop` moves it there
+ * (this tile unmounts and a new one mounts in the target cell); released on the rack, `onDrop`
+ * removes it from the board (it unmounts; a rack tile reappears in its slot, a free tile is gone);
+ * anywhere else it springs back to its own square. A tap (no travel past use-gesture's
+ * threshold) is `onTap`, which shows the word in the page's info strip.
+ *
+ * Two things keep the drag from fighting the board's own panning:
+ *   - `touch-action: none`, so a finger on the tile drags the tile rather than the scroller;
+ *   - `data-drag-scroll="off"`, so a desktop mouse press on it never starts the board's
+ *     click-and-drag pan (hooks/useDragScroll.ts).
+ * The scroller clips its content (overflow + the edge fade), so a tile dragged past the edge
+ * of the visible window disappears under the fade until it comes back.
+ *
+ * While the tile is off its square (held, or springing back home) it reports `onLiftChange(…, true)`
+ * so the board paints that square as EMPTY underneath it (card face, the centre dot) instead of
+ * a blank hole; `false` comes the moment it lands elsewhere, or when the spring home settles.
+ *
+ * memo is load-bearing, as in DraggableRackTile: the board re-renders on every hover change
+ * mid-drag, and a re-render must not hand the live gesture new props. Every prop is a
+ * primitive or a stable callback.
+ *
+ * Layer: feature component. Rendered by SentenceTilesBoard.tsx.
+ */
+
+interface DraggableBoardTileProps {
+    row: number;
+    col: number;
+    word: string;
+    sizePx: number;
+    /** Face colour; defaults to the cream card stock, like a committed tile. */
+    face?: string;
+    /** False off-turn / while busy: taps still work, drags do not. */
+    draggable: boolean;
+    onTap: (row: number, col: number) => void;
+    /** Pointer moved while held: light the drop target under it (a free square, or its rack slot), if any. */
+    onHover: (row: number, col: number, clientX: number, clientY: number) => void;
+    /** Released: move the tile from (row, col) to the square under the pointer, or return it to the rack. False = it can't land there. */
+    onDrop: (row: number, col: number, clientX: number, clientY: number) => boolean;
+    /** The tile left its square (true: picked up) or is back / gone (false: settled home, or landed elsewhere). */
+    onLiftChange: (row: number, col: number, lifted: boolean) => void;
+}
+
+const SPRING = { tension: 400, friction: 30 };
+
+function DraggableBoardTile({ row, col, word, sizePx, face = COLORS.cardFace, draggable, onTap, onHover, onDrop, onLiftChange }: DraggableBoardTileProps) {
+    const [{ x, y, scale, lift }, api] = useSpring(() => ({ x: 0, y: 0, scale: 1, lift: 0 }));
+
+    const bind = useDrag(
+        ({ tap, first, down, movement: [mx, my], xy: [px, py] }) => {
+            if (tap) { onTap(row, col); return; }
+            if (!draggable) return;
+            if (down) {
+                if (first) onLiftChange(row, col, true);
+                api.start({ x: mx, y: my, scale: HELD_TILE_SCALE, immediate: true });
+                api.start({ lift: 1, config: SPRING });
+                onHover(row, col, px, py);
+                return;
+            }
+            // A landed drop unmounts this tile (re-rendered in the target cell, or gone back to
+            // the rack), so its spring is deliberately left where it was let go, and its old
+            // square is released at once. A refused drop flies home over the still-empty-looking
+            // square, which only reverts to "occupied" once the tile has settled back on it.
+            if (onDrop(row, col, px, py)) { onLiftChange(row, col, false); return; }
+            api.start({ x: 0, y: 0, scale: 1, lift: 0, config: SPRING, onRest: () => onLiftChange(row, col, false) });
+        },
+        { filterTaps: true },
+    );
+
+    return (
+        <animated.div
+            {...bind()}
+            className="sentence-tiles-board__pending-tile"
+            role="button"
+            aria-label={word}
+            data-drag-scroll="off"
+            style={{
+                x,
+                y,
+                scale,
+                position: "relative",
+                // Above its neighbouring cells while held; level with them at rest.
+                zIndex: lift.to((l) => (l > 0.01 ? 20 : 1)),
+                borderRadius: TILE_RADIUS_PX,
+                // Grounded (wall only) at rest, like every board tile; a cast shadow grows as it lifts.
+                boxShadow: lift.to((l) => tileStockShadow(face, l > 0.01 ? l : null)),
+                touchAction: "none",
+                cursor: draggable ? "grab" : "pointer",
+            }}
+        >
+            <TileFace word={word} sizePx={sizePx} face={face} stock="none" />
+        </animated.div>
+    );
+}
+
+export default memo(DraggableBoardTile);

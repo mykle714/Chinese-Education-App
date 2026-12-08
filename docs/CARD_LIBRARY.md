@@ -3,7 +3,7 @@
 The learner's whole card library as a searchable, sortable, filterable grid of mini cards.
 Its one host is the Deck Tower's **cards page** under each world's platform
 ([DECK_TOWER.md](./DECK_TOWER.md) § "The cards page" — the page's layout, the filter keys'
-look, the platform stop and the header hand-off live there). This doc covers the data and
+look, and its own scroller as page 1 of td's pager — § "Scrolling: two pages" — live there). This doc covers the data and
 the shared components the page is built from.
 
 Parent: [DECK_TOWER.md](./DECK_TOWER.md).
@@ -93,6 +93,44 @@ regular. Before this rule, the word was bold only on td's cards page, which pick
 the tower stage's `TOWER_TYPE_SX` (`src/features/deckTower/towerType.ts`). acp's dock, the bin
 decks, the sort offer and challenge cards drew it thin. The face carries the setting so that a
 card never depends on its host page.
+
+### The big preview face (`large`, 146×210)
+
+`miniCardFace.ts` → `MINI_CARD_DIMENSIONS.large`, `MINI_CARD_LARGE_WIDTH`,
+`MINI_CARD_CONTENT_LAYOUT.large`, `LARGE_WORD_SIZE`. A third geometry of the same card
+(added 2026-11-29), a genuine re-layout like `compact`, never a CSS scale. Its width is
+exactly what lets two cards share a row of the 364px card grid (`MiniVocabCardGrid`:
+2 × 146 + 16 gap + 2 × 28 padding = 364). Used by:
+
+- **td's cards page in its 2-per-row setting** (DECK_TOWER.md § "The cards page" → the
+  card-size toggle): `MiniVocabCardGrid cardSize="large"` lays out 2 per row
+  (`CARDS_PER_ROW`) at the large row height (reservation and windowing follow), and
+  `MiniVocabCard size` forwards it. The tower stock is built per size
+  (`src/components/miniCardStock.ts` → `TOWER_CARD_STOCKS`, the panel's thickness following the
+  face size); the card view's zoom ghost picks its size from the
+  tapped tile's measured width (`TowerCardView` → `ghostSize`).
+- **acp's single-card pack** (SORT_CARDS_REQUIREMENTS.md § 4.5 "Single-card pack").
+
+| | regular | large |
+|---|---|---|
+| Body width | 76px (8px sides) | 120px (13px sides) |
+| Icon | 26px at y 14 | 44px at y 26 |
+| Word | cpcd `xs`, from y 46 | cpcd **`sm`** for every word, from y 86 |
+| Definition | `SIZE.body` → caption → micro | `SIZE.subtitle` → bodyLg → body |
+
+- **One word size.** `sm` is the largest cpcd size that fits **four** characters in the
+  120px body (6 + 4 × 26 = 110px; `smd` would need 145px) — user decision 2026-11-29. So a
+  multi-card pack's enlarged `smd` word (SORT_CARDS_REQUIREMENTS.md § 4.5) is set LARGER
+  than the big preview's. 5+ characters wrap on balanced lines with the icon dropped, the
+  same rule as the compact face (`balancedWordFit`).
+- **Chrome scales with the face.** The corner radius (`MINI_CARD_RADIUS_PX`) and the
+  mastery strip (`MINI_CARD_BAR_STRIP`: height, side inset, bottom offset, gap above the
+  definition) are per-size records; `large` is the regular value × `LARGE_FACE_SCALE`
+  (146 / 92 ≈ 1.59): radius ≈ 12.7px, strip ≈ 5.6px tall and ≈ 85.7px long (centred),
+  ≈ 15.9px from the bottom (the regular strip is 54px long — ~70% of the card's old
+  76px full-width strip — centred, 10px up). `miniCardDefinitionBottom(hasStrip, size)` follows, so the gloss keeps its
+  proportional clearance; a card without a strip anchors its gloss at `DEFINITION_FLOOR`
+  (8px, scaled on `large`) instead. The compact face keeps the regular chrome.
 
 ### Long words on the mini card
 

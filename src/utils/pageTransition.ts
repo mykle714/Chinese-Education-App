@@ -107,8 +107,8 @@ export function circleClip(at: ScreenPoint, r: number): string {
 //   enter  useSlideNavigate(to, { dash })      — runPageDash (src/hooks/pageDash.ts)
 //   exit   NodePage `exitDash` → usePageSlide `exit` — the same runner, travelling back
 //
-// Used by: the Deck Tower's mini sort platform ↔ Add Cards (docs/DECK_TOWER.md § "The sort
-// platform"). Docs: docs/LEAF_NODE_PAGES.md § "The dash transition".
+// Used by: the Deck Tower's menu row → Add Cards and the Community page (DeckTowerPage →
+// `dashTo`; docs/DECK_TOWER.md § "The menu row"). Docs: docs/LEAF_NODE_PAGES.md § "The dash transition".
 
 /** The dash's timeline: out (ease-in, gathering speed) → cruise (empty sky) → in (ease-out). */
 export const DASH_MOTION = {
@@ -135,7 +135,7 @@ export interface DashLaunch {
     lineColor: string;
 }
 
-/** `state.dash` off a dash launch, validated (nav state is untyped). Undefined after a reload or deep link — Back slides then. Used by: AddCardsPage. */
+/** `state.dash` off a dash launch, validated (nav state is untyped). Undefined after a reload or deep link — Back slides then. Used by: AddCardsPage, CommunityPage. */
 export function readDashLaunch(state: unknown): DashLaunch | undefined {
     const d = (state as { dash?: Partial<DashLaunch> } | null)?.dash;
     return d && typeof d.lineColor === "string" ? { lineColor: d.lineColor } : undefined;

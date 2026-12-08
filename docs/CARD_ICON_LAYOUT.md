@@ -6,7 +6,8 @@
 > below) + migration 94 (`cardColor`, per-card **card background fill** — see "Card
 > background fill" below), the icons8 search/ensure and vocabEntries icon-layout endpoints,
 > and the flp edit-mode UI.
-> The editor has **two modes** — basic (swap the single icon) and advanced (the full
+> The editor has **three modes**: **use** (render a design saved from Community, linked live;
+> migration 210, § "Use mode"), basic (swap the single icon) and advanced (the full
 > drag/resize/rotate canvas, plus per-icon tools merged into **one wrapping flex-list menu**:
 > delete / duplicate / mirror / undo / redo / lock / shift / **card** / align / snap / order /
 > count, flowing onto the next line when a row overflows). The **card** tool (internal key
@@ -1112,9 +1113,9 @@ new nullable **`textLayout` jsonb** column on both vet tables
   (scaled + rotated) bounding box and clamps the center so no part can leave (`clampTextCenterFully`).
 - **Resize floor.** Font scale is clamped to `[TEXT_SCALE_MIN=0.5, TEXT_SCALE_MAX=3]` so text
   can't shrink to unreadable.
-- **flp only.** The **mini card thumbnails** (`MiniVocabCard`) and **community** copies do
-  **not** honor `textLayout` (the column is simply ignored there; the community copy path
-  leaves it untouched).
+- **flp only.** The **mini card thumbnails** (`MiniVocabCard`) do **not** honor `textLayout`
+  (the column is simply ignored there), and neither does the Community zoom's enlarged card.
+  A card in **use** mode does: the linked design's `textLayout` travels with its look.
 
 **Data model** — `textLayout` shape (NULL ⇒ both blocks at their default grid-aligned centers;
 each block optional, an absent block renders at its default spot):
@@ -1233,6 +1234,76 @@ undoable; text lock IS part of the snapshot, unlike the orthogonal icon lock), a
 (null when both blocks are default) via the same PATCH; Reset clears it to null. Turning a
 **snap** toggle on also snaps the two text blocks (one undo step covers icons + text).
 
+## Use mode (migration 210)
+
+Code: `src/cardIcons/editor/useCardIconEditor.ts` → `useMode`, `usePick`, `toggleAdv`,
+`toggleUse`, `usingDesignOverrides`, `canSave`; `src/cardIcons/editor/useDesignTray.ts`;
+`src/cardIcons/editor/DesignUseTray.tsx`; `src/cardIcons/editor/CardEditToolbar.tsx` (the
+`use` toggle + the tray's `Collapse`); `src/cardIcons/cardLook.ts` → `resolveCardLook`,
+`designPreviewEntry`, `designLook`; `src/cardIcons/designLibraryApi.ts`;
+`server/dal/shared/usingDesign.ts` → `usingDesignSelect`. Server side and the Community keys:
+[COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md) § "Design library & use mode".
+
+The third editor mode. A card in **use** mode renders a design the learner saved from Community
+(their **design library**), read **live** from the author's card: the author's later edits show
+up here too. It is the replacement for copying a design onto the card.
+
+- **Toggle** — a **use** button (`CollectionsBookmarkOutlined`) beside **adv** on the primary
+  row, filled when active like adv. The two are **mutually exclusive**: `toggleAdv` /
+  `toggleUse` each turn the other off; both off = basic. Hosts flip modes only through these
+  two (the hook no longer exports `setAdvMode`). The button is absent while
+  `FEATURE_FLAGS.community` is off (`useModeAvailable`; the toolbar gets `designTray={null}`).
+- **The tray** — in use mode a tray drops in under the primary row with the advanced menu's
+  `Collapse` timing, in the advanced menu's place:
+  1. a **horizontally scrolling** list (`touchAction: pan-x`) of the learner's saved designs
+     **for this card's word only** (owner's call: a design is laid out around its own word),
+     newest first. Each tile is the cards page's `MiniVocabCard` at `compact` size, fed the
+     design's whole look (`designPreviewEntry`), with the **author's name** under it. It is
+     printed on the card stock (`TOWER_CARD_STOCKS.compact`, the two-sided thick panel; its
+     shadow cut from the panel's white); the pick ring is drawn BY the stock
+     (`selectedTowerCardStock`, `src/components/miniCardStock.ts`): a 2px ink outline traced
+     round the slab's silhouette, face plus diagonal wall, so it hugs the thick panel (a box
+     ring left empty corners). Each tile reserves that ring plus the wall (`CARD_STOCK_WALL_PX`)
+     so a pick never shifts the strip, and the list pads below by
+     `CARD_STOCK_OVERHANG_PX` so the scroller does not clip the shadow. A design
+     that has gone away (the owner deleted the card or reset it to basic) shows as a dashed "No
+     longer available" tile.
+  2. the **picked tile wears an ×** in its card face's top-right corner (a solid-ink badge,
+     `design-use-tray__tile-remove`): it removes that design from the library after a confirm
+     ("Remove this design?", the reset confirm's shape). There is **no undo** (owner's call,
+     2026-12-07; it replaced an operations row with remove → undo remove). A removal hits the
+     server at once (a library is not a draft); removing the design the card is linked to
+     unlinks the card in the same statement, and the pick clears.
+  An empty list says "Save designs for this word from Community."
+- **Pick → preview → Save.** Tapping a tile **picks** it (an ink ring, the stronger ring a
+  selected tile wears) and the card previews it: `editingCurrentEntry.usingDesign` is set to the
+  pick's look, and `resolveCardLook` paints it. Tapping the picked tile again **unpicks** it.
+  The pick is part of the draft like `basicDraft` / `advDraft`; **Cancel** discards it.
+- **Nothing picked = the plain basic card** (owner's call, 2026-12-07). Use mode on a card that
+  is not linked opens with **no pick**, and an unpick or a removal returns to that state. The
+  card then previews the det's default icon with default text placement, theme text colors and
+  theme fill (`useModeUnequipped` → `editingCurrentEntry` nulls every look column) — never the
+  learner's own adv look. **Save** in that state saves exactly that: the same all-NULL write as
+  Reset, which also clears the link (so it overwrites the own look, like a basic-mode save).
+- **Save with a pick** links the card (`designs/add` with `use: true`). Save is disabled only on
+  a gone-away pick (`canSave`). The swap/add-icon button and **reset** are disabled in use mode.
+- **Own drafts survive a link** (owner's call). Linking never touches the card's own `iconLayout` /
+  `textLayout` / `textColors` / `cardColor`. Switching to adv or basic shows them again, and
+  saving there writes them and clears the link (the DAL's `updateIconLayout` sets
+  `usingDesignOwnerId = NULL` on every own-look save, and on Reset).
+- **Opening the editor on a linked card** opens in use mode with the linked design picked.
+  If the design has gone away, the pick has no look: the tray marks it unavailable and Save
+  stays off.
+- **Rendering everywhere else** — the card reads carry the linked look as `usingDesign`
+  (`usingDesignSelect`, spliced next to `ve.*` in every `VocabEntryDAL` / `OnDeckVocabDAL` card
+  read). It is NULL when unlinked, when the design is gone, or with the flag off, and then the
+  card shows its own look, silently (owner's call). Every surface that paints a card goes
+  through `resolveCardLook`: `FlashCardSection` (the flp's `CardFace`), `TowerCardView`,
+  `MiniVocabCard` (paint only; its callbacks hand back the raw entry, because the editor seeds
+  its drafts from the own columns) and `WritingCardFace`'s header icon. A save or remove
+  this session is reflected through `usingDesignOverrides`, the same per-card session-override
+  pattern as the look columns.
+
 ## API (server)
 
 | Method & path | Auth | Purpose |
@@ -1241,7 +1312,7 @@ undoable; text lock IS part of the snapshot, unlike the orthogonal icon lock), a
 | `GET /api/icons8/search?term=&offset=&limit=` | yes | Proxy the live icons8 v7 search; returns `{ icons: [{ id, name }], hasMore }`. |
 | `POST /api/icons8/defaultResults` | yes | Body `{ language, entryKey, pos?, term }`. Return (and cache on first call, on det `defaultIconResults`) the first page of the card's default-query results: `{ icons: [{ id, name }] }`. Warms the picker so it renders instantly on open. |
 | `POST /api/icons8/:iconId/ensure` | yes | Download + cache the icon's SVG into the `icons8` table if missing (so `/api/icons8/<id>/image` can serve it). Idempotent. |
-| `PATCH /api/vocabEntries/:id/iconLayout` | yes | Body `{ iconLayout: Item[] \| null, snapConfig?: {move,rotate,resize} \| null, textColors?: {foreign,english} \| null, textLayout?: {foreign?,english?} \| null }`. Persist or clear the layout **and** the per-card snap toggles, Contrast text colors, **and movable-text placement** for the caller's vet row. `snapConfig` / `textColors` / `textLayout` omitted = leave that column untouched (community copy path); `null` = clear; object = set. Echoes back `{ id, iconLayout, snapConfig, textColors, textLayout }`. |
+| `PATCH /api/vocabEntries/:id/iconLayout` | yes | Body `{ iconLayout: Item[] \| null, snapConfig?: {move,rotate,resize} \| null, textColors?: {foreign,english} \| null, textLayout?: {foreign?,english?} \| null }`. Persist or clear the layout **and** the per-card snap toggles, Contrast text colors, **and movable-text placement** for the caller's vet row. `snapConfig` / `textColors` / `textLayout` omitted = leave that column untouched; `null` = clear; object = set. Echoes back `{ id, iconLayout, snapConfig, textColors, textLayout }`. Always clears `usingDesignOwnerId` (saving the own look leaves use mode, migration 210). |
 | `GET /api/icons8/:iconId/image` | no (existing) | Serves cached icon bytes. Unchanged ([Icons8Controller.ts](../server/controllers/Icons8Controller.ts)). |
 
 **Search filters** mirror the representative-icon backfill exactly:
@@ -1266,8 +1337,8 @@ the separate download-on-select step.
   the `x`/`y` **center** is clamped by the same 15%-on-card rule the edit canvas uses
   (`clampIconCenter`), NOT to `[0,1]` — so a mostly-off-card icon is not pulled inward on
   save (see the Data model note above). `z` is renumbered 0..n-1 by ascending `z` on save.
-  `snapConfig` validation (`validateSnapConfig`): `undefined` leaves the column untouched
-  (community copy path), `null` clears it, an object is coerced to `{move,rotate,resize}`
+  `snapConfig` validation (`validateSnapConfig`): `undefined` leaves the column untouched,
+  `null` clears it, an object is coerced to `{move,rotate,resize}`
   booleans — else `400`. `textColors` validation (`validateTextColors`): same tri-state —
   `undefined` leaves the column untouched, `null` clears it (both `theme`), an object is
   coerced to `{foreign,english}` where each side is `theme`/`dark`/`light` (any unknown side
@@ -1330,10 +1401,10 @@ SnapConfig | null`, and `TextColors` (`{foreign,english}` of `TextColorMode =
 - Multi-language vet scoping: [MULTI_LANGUAGE_IMPLEMENTATION.md](./MULTI_LANGUAGE_IMPLEMENTATION.md).
 - **Community sharing** — advanced layouts (`isAdvancedLayout`, multi-icon or a moved single
   icon) are surfaced to other learners on the Community page, where they can be upvoted and
-  copied onto a card via the same `updateIconLayout` path: [COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md).
-  That write also maintains the **`author`** column (migration 119) next to `iconLayout`: a save
-  from the editor self-attributes **only if the layout actually changed**, a non-advanced save
-  clears it, and the community copy path forces the original designer's id. It is the community
+  saved to a design library, then LINKED to a card (§ "Use mode"; [COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md)).
+  `updateIconLayout` also maintains the **`author`** column (migration 119) next to `iconLayout`: a save
+  from the editor self-attributes **only if the layout actually changed**, and a non-advanced save
+  clears it. (The retired copy path forced the original designer's id; nothing does since migration 210.) It is the community
   feeds' duplicate-suppression key — see COMMUNITY_PAGE.md § Key concepts. No editor UI reads it.
   The advanced-vs-basic geometry test (`isAdvancedLayout`/`isDefaultPlacement` in
   `cardIconLayout.ts`) is mirrored server-side in `server/dal/shared/advancedLayout.ts`.

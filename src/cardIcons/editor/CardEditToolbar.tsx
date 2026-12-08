@@ -36,6 +36,7 @@ import RotateLeftIcon from "@mui/icons-material/RotateLeft";
 import RemoveIcon from "@mui/icons-material/Remove";
 import AspectRatioIcon from "@mui/icons-material/AspectRatio";
 import CheckIcon from "@mui/icons-material/Check";
+import CollectionsBookmarkOutlinedIcon from "@mui/icons-material/CollectionsBookmarkOutlined";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import { COLORS } from "../../theme/colors";
 import { ICON_LAYOUT_MAX_ITEMS, type IconLayoutItem, type TextColorMode } from "../../types";
@@ -43,6 +44,9 @@ import { CARD_COLOR_OPTIONS } from "../../utils/cardColor";
 import { ALIGN_ROTATION, type AlignDirection as AlignDir } from "../cardIconLayout";
 import CardIconOrderList from "./CardIconOrderList";
 import { useToolbarMenus } from "./useToolbarMenus";
+import DesignUseTray from "./DesignUseTray";
+import type { DesignTrayState } from "./useDesignTray";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 // Shared transition timing for the editor's open/close motions (toolbar Slide, adv-rows
 // Collapse, and the card slot's toolbar inset). Kept in one place so they animate in lockstep — same
@@ -91,10 +95,21 @@ export { TOOLBAR_DROPDOWN_SELECTOR } from "./toolbarDropdownSelector";
  *    background — not icons) needs no selection.
  *
  * **Reset** (resets to the default icon) is a standalone button in the right cluster,
- * available in both modes (it clears the saved arrangement back to the default icon).
+ * available in basic and advanced (it clears the saved arrangement back to the default icon).
+ *
+ * **Use** (migration 210) is a THIRD mode beside adv — the two toggles are mutually exclusive
+ * (both off = basic). It drops in the use tray (`DesignUseTray`) in the advanced menu's place:
+ * the learner's saved Community designs for this word, one of which the card renders, linked
+ * live. Hidden when `designTray` is null (the community flag is off).
  */
 const CardEditToolbar: React.FC<{
     advMode: boolean;
+    // USE mode (migration 210) + its tray state; `designTray` null hides the use toggle.
+    useMode: boolean;
+    onToggleUse: () => void;
+    designTray: DesignTrayState | null;
+    // False when there is nothing to commit (use mode without a live pick).
+    canSave: boolean;
     count: number;
     layout: IconLayoutItem[];
     // Whether ANYTHING is selected (an icon OR a text block) — enables the tools that apply to
@@ -165,6 +180,10 @@ const CardEditToolbar: React.FC<{
     saving: boolean;
 }> = ({
     advMode,
+    useMode,
+    onToggleUse,
+    designTray,
+    canSave,
     count,
     layout,
     hasSelection,
@@ -515,7 +534,9 @@ const CardEditToolbar: React.FC<{
                                 : <AutorenewIcon sx={{ fontSize: "16px !important" }} />
                         }
                         onClick={advMode ? onAddIcon : onChangeIcon}
-                        disabled={(advMode && atMax) || saving}
+                        // Use mode shows a borrowed design: neither swapping nor adding an icon
+                        // applies to it.
+                        disabled={(advMode && atMax) || useMode || saving}
                         sx={{ ...smallBtnSx, minWidth: "60px", justifyContent: "flex-start", whiteSpace: "nowrap" }}
                     >
                         {advMode ? "add icon" : "swap icon"}
@@ -554,6 +575,26 @@ const CardEditToolbar: React.FC<{
                         adv
                     </Button>
 
+                    {/* Use-mode toggle (migration 210) — mutually exclusive with adv. Filled
+                    when active, like adv. Absent while the community flag is off. */}
+                    {designTray && (
+                        <Button
+                            className="card-edit-toolbar__use"
+                            size="small"
+                            variant="text"
+                            startIcon={<CollectionsBookmarkOutlinedIcon sx={{ fontSize: "16px !important" }} />}
+                            onClick={onToggleUse}
+                            disabled={saving}
+                            sx={{
+                                ...smallBtnSx,
+                                backgroundColor: useMode ? fc.toggleActiveBg : "transparent",
+                                "&:hover": { backgroundColor: useMode ? fc.toggleActiveBg : fc.toggleInactiveBg },
+                            }}
+                        >
+                            use
+                        </Button>
+                    )}
+
                     <Button
                         className="card-edit-toolbar__cancel"
                         size="small"
@@ -572,7 +613,7 @@ const CardEditToolbar: React.FC<{
                         size="small"
                         variant="contained"
                         onClick={onSave}
-                        disabled={saving}
+                        disabled={saving || !canSave}
                         sx={{
                             ...smallBtnSx,
                             px: 1,
@@ -948,7 +989,7 @@ const CardEditToolbar: React.FC<{
                                                     sx={{
                                                         width: 26,
                                                         height: 26,
-                                                        borderRadius: "50%",
+                                                        borderRadius: "50%", ...ROUND_CORNERS,
                                                         cursor: "pointer",
                                                         display: "flex",
                                                         alignItems: "center",
@@ -1058,6 +1099,20 @@ const CardEditToolbar: React.FC<{
                         </Popover>
                     </Box>
                 </Collapse>
+
+                {/* The use tray (migration 210): drops in under the primary row in use mode,
+                with the advanced menu's own Collapse timing, so switching adv ⇄ use reads as
+                one menu swapping for another. Mounted only while open (unmountOnExit). */}
+                {designTray && (
+                    <Collapse
+                        in={useMode}
+                        timeout={CARD_EDIT_ANIM_MS}
+                        easing={CARD_EDIT_ANIM_EASING}
+                        unmountOnExit
+                    >
+                        <DesignUseTray tray={designTray} />
+                    </Collapse>
+                )}
             </Box>
         );
     };

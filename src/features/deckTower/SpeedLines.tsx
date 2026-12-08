@@ -6,8 +6,8 @@ import { speedLineField } from "../../utils/speedLineField";
 
 /**
  * SpeedLines — the horizontal streaks that sell the Deck Tower's camera dash between
- * worlds (docs/DECK_TOWER.md § "Worlds → The pan"). The vertical form (`axis="y"`) was built
- * for the archived home screen's shifts and has no caller today (docs/DEFERRED_WORK.md).
+ * worlds (docs/DECK_TOWER.md § "Worlds → The pan"). The vertical form (`axis="y"`) is the
+ * home screen's shifts (DeckTowerPage; docs/HOME_SCREEN.md § "Enter").
  *
  * Layer: page-private component (feature module `src/features/deckTower`). Screen space,
  * not iso: a full-stage overlay of flat white bars racing across, opposite to the

@@ -91,6 +91,37 @@ export interface FocusWorldStatus {
   breakCards: number | null;
 }
 
+/**
+ * One card the lever's switch set aside (focus on) or gave back (focus off), as its face
+ * is printed on the card flying into / out of the lever (docs/FOCUS_MODE.md § 5,
+ * docs/ISO_ART_FRAMEWORK.md § "IsoCardSweep" → "Faces"). Resolved on the server with the
+ * flp's own rules (utils/definitions.ts → `resolveDisplayDefinition`,
+ * `resolveDisplayPronunciation`), so it reads as the card does in a study session.
+ */
+export interface FocusCardFace {
+  /** The headword (vet `entryKey`). */
+  word: string;
+  /** Tone-marked pinyin of the card's sense; null when there is none. */
+  pinyin: string | null;
+  /** The display definition (dd) of the card's sense. */
+  gloss: string;
+  /**
+   * The card's main icon: the first item of its own icon layout, else the det default.
+   * Served from our own copy, `GET /api/icons8/:iconId/image`. null for no icon.
+   */
+  iconId: string | null;
+}
+
+/**
+ * `POST /api/focus` → the new status, plus the faces of the cards the switch moved: every
+ * off-cooldown card outside today's remaining set. Turning ON these are the cards the
+ * tower sweeps into the lever; turning OFF, the ones it launches back out. Uncapped, in
+ * working-loop order; empty when nothing moved (e.g. a repeat of the same switch).
+ */
+export interface FocusSetResponse extends FocusStatusResponse {
+  setAside: FocusCardFace[];
+}
+
 /** `GET /api/focus` → the learner's focus state in their selected language. */
 export interface FocusStatusResponse {
   worlds: Record<MasteryWorldId, FocusWorldStatus>;

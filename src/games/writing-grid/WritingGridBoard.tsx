@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useElementSize } from "../../hooks/useElementSize";
 import { Box } from "@mui/material";
 import TonedPronunciation from "../../components/TonedPronunciation";
 import WritingStage from "../../components/handwriting/WritingStage";
@@ -217,18 +218,9 @@ interface DragState {
 
 export default function WritingGridBoard({ cells, phase, results, inks, onReorder, onOpenCell, levelOverrides, pickingLevel }: WritingGridBoardProps) {
     // The frame is measured (both axes); the board inside it is sized to fit.
-    const frameRef = useRef<HTMLDivElement | null>(null);
+    const [frameRef, frameSize] = useElementSize<HTMLDivElement>("client");
+    const frame = { width: frameSize?.w ?? 0, height: frameSize?.h ?? 0 };
     const containerRef = useRef<HTMLDivElement | null>(null);
-    const [frame, setFrame] = useState({ width: 0, height: 0 });
-    useEffect(() => {
-        const el = frameRef.current;
-        if (!el) return;
-        const measure = () => setFrame({ width: el.clientWidth, height: el.clientHeight });
-        const ro = new ResizeObserver(measure);
-        ro.observe(el);
-        measure();
-        return () => ro.disconnect();
-    }, []);
 
     const layout = pickLayout(cells.length, frame.width, frame.height);
     const { columns, sideGutter, topBand, lastRowBand, bottomBand } = layout;

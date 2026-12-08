@@ -1,4 +1,4 @@
-import { planCardCollapse, type CardCollapsePlan } from "./iso";
+import { planCardCollapse, planCardLaunch, planCardSweep, type CardCollapsePlan, type CardLaunchPlan, type CardSweepPlan } from "./iso";
 import { fallEasing, fallMs, fallParams } from "../../theme/gravity";
 
 /**
@@ -47,6 +47,12 @@ export interface TowerGrowStart {
     skyAbove: number;
     /** The camera move's length, ms (0 when it is already there). */
     cameraMs: number;
+    /**
+     * The focus lever's grow (focus off) launches the cards back out of the lever first
+     * (iso/cardSweep.ts → `planCardLaunch`): up past the screen's top edge, as seen BEFORE the
+     * camera move, to `skyZ` (world units above the floor). Omitted: no launch.
+     */
+    launch?: { skyZ: number };
 }
 
 /** A tower dropping onto the standing one from above the screen (SKY_DROP). */
@@ -66,7 +72,16 @@ export interface TowerDrop {
 /** One planned resize. `kind` names the animation, and is what the player and the renderer switch on. */
 export type TowerResizePlan =
     | { kind: "ghost-collapse"; fromCards: number; toCards: number; collapse: CardCollapsePlan }
-    | { kind: "sky-drop"; fromCards: number; toCards: number; cameraMs: number; drop: Omit<TowerDrop, "key"> };
+    | { kind: "card-sweep"; fromCards: number; toCards: number; sweep: CardSweepPlan }
+    | {
+          kind: "sky-drop";
+          fromCards: number;
+          toCards: number;
+          /** The cards launched out of the lever before anything else (focus off); null: none. Its `durationMs` delays the camera and the drop. */
+          launch: CardLaunchPlan | null;
+          cameraMs: number;
+          drop: Omit<TowerDrop, "key">;
+      };
 
 export interface TowerShrink {
     id: string;
@@ -83,7 +98,7 @@ export interface TowerGrow {
 // ── Shrinks ────────────────────────────────────────────────────────────────────
 
 /**
- * GHOST COLLAPSE: the cards that go, picked at random, ghost out a few at a time (each
+ * GHOST COLLAPSE (out of rotation since 2026-12-07 — see `TOWER_SHRINKS`): the cards that go, picked at random, ghost out a few at a time (each
  * leaving a light wireframe that holds a beat and fades), the top card counting down, then
  * every floating run drops into the gaps under gravity (iso/cardCollapse.ts, IsoCardRuns).
  */
@@ -97,17 +112,38 @@ export const GHOST_COLLAPSE: TowerShrink = {
     }),
 };
 
+/**
+ * CARD SWEEP: the cards that go, picked at random, slide out of the tower toward the
+ * screen's bottom-right; the kept runs drop into the gaps while the slid-out cards fly one
+ * by one on a curve into the focus lever, shrinking to nothing as they reach it, and the
+ * lever flinches at each arrival (iso/cardSweep.ts, IsoCardRuns + IsoCardSweep + IsoLever
+ * `flinch`). It replaced the ghost collapse on the focus lever (2026-12-07) because cards
+ * vanishing in place read as the deck being DELETED; the sweep shows them being stored.
+ */
+export const CARD_SWEEP: TowerShrink = {
+    id: "card-sweep",
+    plan: ({ fromCards, toCards }) => ({
+        kind: "card-sweep",
+        fromCards,
+        toCards,
+        sweep: planCardSweep(fromCards, fromCards - toCards),
+    }),
+};
+
 // ── Grows ──────────────────────────────────────────────────────────────────────
 
 /**
  * SKY DROP: the camera climbs to the standing tower's top, a tower of the new cards falls
  * in from above the screen's top edge (CSS free fall), and on landing the whole loaded
  * platform sinks under the blow while a ring of smoke puffs bursts round the join.
+ * Turning focus OFF prefixes a LAUNCH (`TowerGrowStart.launch`): the cards the lever stored
+ * fly back out of it, one by one, up off the screen, and the drop brings them down — the
+ * card sweep (`CARD_SWEEP`) in reverse.
  */
 export const SKY_DROP: TowerGrow = {
     id: "sky-drop",
     usesCamera: true,
-    plan: ({ fromCards, toCards, skyAbove, cameraMs }) => {
+    plan: ({ fromCards, toCards, skyAbove, cameraMs, launch }) => {
         const lift = Math.max(0, skyAbove);
         // Time and curve from the same fall parameters (src/theme/gravity.ts), so the two agree.
         const fall = fallParams("skyDrop");
@@ -115,6 +151,7 @@ export const SKY_DROP: TowerGrow = {
             kind: "sky-drop",
             fromCards,
             toCards,
+            launch: launch && toCards > fromCards ? planCardLaunch(toCards - fromCards, launch.skyZ) : null,
             cameraMs: Math.max(0, cameraMs),
             drop: { baseCards: fromCards, cards: toCards - fromCards, lift, fallMs: fallMs(lift, fall), fallEase: fallEasing(lift, fall) },
         };
@@ -123,8 +160,12 @@ export const SKY_DROP: TowerGrow = {
 
 // ── Registry ───────────────────────────────────────────────────────────────────
 
-/** Every animation a shrink may pick from. */
-export const TOWER_SHRINKS: readonly TowerShrink[] = [GHOST_COLLAPSE];
+/**
+ * Every animation a shrink may pick from. GHOST_COLLAPSE is kept in the library but out of
+ * rotation: the only shrink today is the focus lever's, and it must show the cards going
+ * INTO the lever (CARD_SWEEP), not vanishing.
+ */
+export const TOWER_SHRINKS: readonly TowerShrink[] = [CARD_SWEEP];
 /** Every animation a grow may pick from. */
 export const TOWER_GROWS: readonly TowerGrow[] = [SKY_DROP];
 

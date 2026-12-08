@@ -21,7 +21,7 @@ import SuperpositionExitButton from "./SuperpositionExitButton";
 import SuperpositionHintButton from "./SuperpositionHintButton";
 import SuperpositionHints from "./SuperpositionHints";
 import { GAME_ID, HINT_COOLDOWN_SECONDS, LOOKALIKE_TOLERANCE_UNITS, SPEED_TIERS } from "./constants";
-import { gradeSpeed } from "../shared/runTiers";
+import { FINISHED_RUN_TITLE, gradeSpeed } from "../shared/runTiers";
 import type { GameStageFrameProps } from "../types";
 import type { FlpBreakResults } from "../flpBreak/types";
 
@@ -323,7 +323,7 @@ const SuperpositionStage: React.FC<SuperpositionStageProps> = ({
         const bestBefore = bestBeforeRunRef.current;
         const left = leftWith !== null;
         onRunEnded?.({
-            title: left ? "Run ended" : "Finished!",
+            title: left ? "Run ended" : FINISHED_RUN_TITLE,
             tiers: left ? null : { speed: gradeSpeed(finalMs, SPEED_TIERS) },
             score: left
                 ? `${leftWith} of ${characters.length} built`

@@ -26,6 +26,10 @@ import { useIsoPalette, useIsoProjector } from "./sceneContext";
  * `wireFadeDelayMs`, so the wireframes go in the order the chunks were picked, and the
  * last has gone before gravity turns on.
  *
+ * A SWEEP plan (cardSweep.ts) has no ghosts: its removed cards slide out of the column and
+ * are drawn by IsoCardSweep in a layer of their own, so here they are simply gaps the
+ * runs hang over until gravity turns on.
+ *
  * The whole animation is CSS, timed by the plan: a ghost fades (and lifts a hair) after
  * its own delay; every run is drawn where it will LAND and starts translated up by its
  * drop, falls on its run's own `fallEase` (src/theme/gravity.ts → `fallEasing`: exactly the
@@ -147,15 +151,14 @@ const IsoCardRuns: React.FC<IsoCardRunsProps> = ({ rect, surface, plan, label, b
     }, [proj, rect, baseZ, t, plan, gradientId, palette.card.top, palette.cardSeam]);
 
     const front = prism(proj, rect, baseZ, baseZ + t);
-    // The floor shadow is cast by the BOTTOM card. When that card is a ghost the shadow
-    // fades with it, leaving the runs above floating; it comes back as the lowest run
-    // lands on the floor (none when nothing is kept). Two animations on one property: the
-    // fade-in is listed last and fills only forwards, so it takes over from the fade-out's
-    // held 0 once it starts.
-    const bottomGhost = plan.ghosts.find((g) => g.from === 0);
+    // The floor shadow is cast by the BOTTOM card. When that card leaves (a ghost fading, or
+    // a sweep sliding it out — `plan.floorLeave`) the shadow fades with it, leaving the runs
+    // above floating; it comes back as the lowest run lands on the floor (none when nothing
+    // is kept). Two animations on one property: the fade-in is listed last and fills only
+    // forwards, so it takes over from the fade-out's held 0 once it starts.
     let shadowStyle: React.CSSProperties | undefined;
-    if (bottomGhost) {
-        const out = `iso-card-runs-shadow-out ${GHOST_FADE_MS}ms ease-in ${bottomGhost.fadeDelayMs.toFixed(0)}ms both`;
+    if (plan.floorLeave) {
+        const out = `iso-card-runs-shadow-out ${plan.floorLeave.durationMs.toFixed(0)}ms ease-in ${plan.floorLeave.delayMs.toFixed(0)}ms both`;
         const lowest = plan.runs[0];
         if (lowest) {
             const back = shadowLandTiming(plan.fallStartMs + lowest.fallMs);

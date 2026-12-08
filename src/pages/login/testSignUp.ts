@@ -1,4 +1,5 @@
 import type { CodeSent, SignUpNext } from "../../api/auth";
+import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 
 /**
  * The TEST SIGN-UP identifiers (owner, 2026-11-15): typing the test phone number (444 444 4444)
@@ -76,7 +77,15 @@ const TEST_TICKET = "test-sign-up-dry-run";
 export function testSignUpNext(channel: SignUpNext["channel"]): SignUpNext {
     // suggestedUsername: what UserService.suggestUsername derives ("4444" from the email's
     // local part; "learner" with no seed, as for a phone).
-    return { status: "sign-up", signUpTicket: TEST_TICKET, suggestedUsername: channel === "email" ? "4444" : "learner", channel };
+    // verified: false mirrors startUnverifiedSignUp while the verificationCodes flag is off (the
+    // email window's "Create an account"), so DetailsStep asks for the password as it would.
+    return {
+        status: "sign-up",
+        signUpTicket: TEST_TICKET,
+        suggestedUsername: channel === "email" ? "4444" : "learner",
+        channel,
+        verified: isFeatureEnabled("verificationCodes"),
+    };
 }
 
 export function isTestSignUp(next: SignUpNext): boolean {

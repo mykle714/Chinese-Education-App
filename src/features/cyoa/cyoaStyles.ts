@@ -18,7 +18,7 @@ import type { Tier2Look } from "../../timeOfDay/tier2Look";
  * Kept out of the components so each component file exports only its component (the
  * react-refresh lint rule).
  *
- * Layer: feature styles (src/features/cyoa). Depended on by: AdventuresPage.tsx,
+ * Layer: feature styles (src/features/cyoa). Depended on by:
  * StoryPlayPage.tsx, StoryChoiceStack.tsx, StoryEndPanel.tsx, StoryEdgeTab.tsx,
  * StoryConfirmDialog.tsx, StoryEditorPage.tsx, StoryPassageRow.tsx, PassageEditorPage.tsx,
  * StoryChoiceDraftRow.tsx.

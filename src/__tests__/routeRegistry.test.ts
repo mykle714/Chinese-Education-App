@@ -138,7 +138,8 @@ describe("footer tab matches the old FOOTER_ROUTES behaviour", () => {
     // "/" is the Deck Tower (2026-11-04), the first tab. There is no "/menu" route: the
     // Menu tab raises a popover (2026-11-06), and only its destinations light "menu".
     ["/", "deck"],
-    // Lessons took Arena's footer slot (2026-11-10); Arena is a Menu drill-in again.
+    // Lessons took Arena's footer slot (2026-11-10). Arena is a Menu popover row again since
+    // 2026-12-07 (Community took its td menu key), so it lights the Menu tab.
     ["/lessons", "lessons"],
     ...(isFeatureEnabled("arena")
       ? ([["/arena", "menu"]] as Array<[string, string | undefined]>)
@@ -146,7 +147,7 @@ describe("footer tab matches the old FOOTER_ROUTES behaviour", () => {
     // Dictionary took Account's footer slot (2026-10-09); /account is no longer a route.
     ["/dictionary", "dictionary"],
     ...(isFeatureEnabled("community")
-      ? ([["/community", "menu"]] as Array<[string, string | undefined]>)
+      ? ([["/community", "deck"]] as Array<[string, string | undefined]>)
       : []),
     ["/reader", "menu"],
     // Prefix-matched node pages. Add Cards and the card detail page are drill-ins

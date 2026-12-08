@@ -826,7 +826,7 @@ The shared plumbing is `src/games/shared/usePersonalBest.ts` → `usePersonalBes
 ## Results
 
 An flp game break reports with `onRunEnded`, and the results land on the break's card
-(docs/FLP_GAME_BREAKS.md § 5b): `runResultTitle` ("Finished!" / "Run ended") and, for a finished run, the run-tier panels
+(docs/FLP_GAME_BREAKS.md § 5b): `runResultTitle` (`FINISHED_RUN_TITLE` "Done!" / "Run ended") and, for a finished run, the run-tier panels
 (`runResultTiers`: time + personal best in the speed panel, pairs ÷ attempts in the accuracy
 panel). `runResultScore` and `runResultAccuracy` show only on an unfinished run's card. All
 in `src/games/match-speed/constants.ts`.

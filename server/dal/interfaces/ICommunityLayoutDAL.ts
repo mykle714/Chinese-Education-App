@@ -110,13 +110,28 @@ export interface ICommunityLayoutDAL {
     language: string,
   ): Promise<{ iconLayout: unknown[] | null; author: string } | null>;
 
+  // ── Design library + USE mode (migration 210, docs/COMMUNITY_PAGE.md) ──
+
+  /** Save a design to the user's library. False when it was already there (no-op). */
+  addToDesignLibrary(userId: string, ownerUserId: string, entryKey: string, language: string): Promise<boolean>;
+
   /**
-   * The viewer's own vet row for a word (id + current layout), or null if they don't have it.
-   * Used by the apply flow to detect an override without the side effects of add-to-library.
+   * Remove a design from the user's library AND, in the same statement, unlink the user's card
+   * if it was using it. `wasUsing` lets the client's Undo restore the link.
    */
-  findViewerEntry(
-    viewerUserId: string,
+  removeFromDesignLibrary(
+    userId: string,
+    ownerUserId: string,
     entryKey: string,
     language: string,
-  ): Promise<{ id: number; iconLayout: unknown[] | null } | null>;
+  ): Promise<{ removed: boolean; wasUsing: boolean }>;
+
+  /** Link the user's card for this word to a design (writes only the link). False = no card. */
+  setUsingDesign(userId: string, entryKey: string, language: string, ownerUserId: string): Promise<boolean>;
+
+  /**
+   * The user's saved designs for one word, newest first — the editor's use tray. Includes
+   * designs that have since gone away, flagged `available: false` with no look.
+   */
+  getDesignLibraryForEntry(viewerUserId: string, entryKey: string, language: string): Promise<CommunityDesign[]>;
 }

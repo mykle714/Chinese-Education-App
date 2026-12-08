@@ -6,6 +6,7 @@ import { COLORS } from "../theme/colors";
 import { FONTS } from "../theme/fonts";
 import { WEIGHT } from "../theme/scale";
 import { SHADOW } from "../theme/shadows";
+import { ROUND_CORNERS } from "../theme/corners";
 
 // The signed-in learner's profile picture as a round header button, in the Deck Tower
 // header's far-right corner (MobileTabScreen `headerTrailingActions`, right of the
@@ -86,7 +87,7 @@ function HeaderAvatarButton({
             sx={{
                 width: AVATAR_SIZE_PX,
                 height: AVATAR_SIZE_PX,
-                borderRadius: "50%",
+                borderRadius: "50%", ...ROUND_CORNERS,
                 flexShrink: 0,
                 display: "flex",
                 alignItems: "center",

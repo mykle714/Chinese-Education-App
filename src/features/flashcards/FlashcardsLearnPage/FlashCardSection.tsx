@@ -48,6 +48,7 @@ import BreakCardLayer from "./gameBreak/BreakCardLayer";
 import ReadyOutCardLayer, { type ReadyOutKind } from "./ReadyOutCardLayer";
 import { cardThrowSteps } from "./cardThrow";
 import type { CardSlot, FlyOut } from "./useWorkingLoop";
+import { resolveCardLook } from "../../../cardIcons/cardLook";
 
 interface FlashCardSectionProps {
     currentEntry: VocabEntry | null;
@@ -88,11 +89,6 @@ interface FlashCardSectionProps {
     // been flipped yet. Mirrors the swipe-direction tutorial.
     showTapToFlipHint: boolean;
     shakeNonce: number;
-    handlers: {
-        onTouchStart: (e: React.TouchEvent) => void;
-        onTouchEnd: (e: React.TouchEvent) => void;
-        onMouseDown: (e: React.MouseEvent) => void;
-    };
     // Optional speaker callback. When provided, a speaker icon button is
     // rendered on card sides that contain Chinese text. Undefined when narration
     // is disabled in settings — icon is hidden entirely.
@@ -107,9 +103,6 @@ interface FlashCardSectionProps {
     // Persist a card's definition-cluster sense pick per account (migration 99). Threaded to
     // each CardFace; the page supplies the PATCH-backed handler. See docs/DEFINITION_CLUSTERS.md.
     onPersistSense?: (entry: VocabEntry, sense: string | null) => void;
-    // True while the icon-layout editor is open. Locks the card: drag/flip handlers
-    // are not attached so the card can't be swiped away or flipped mid-edit.
-    editMode?: boolean;
     // Extra top padding (px) the slot reserves for the advanced-edit toolbar — 0 unless the
     // toolbar would actually intrude past the slot's normal top pad. Measured by the page
     // (useToolbarInset); the container just gets shorter and centering re-places the card.
@@ -128,13 +121,12 @@ interface FlashCardSectionProps {
     // icons). `role` tells the host which card it is drawing: the active
     // FRONT card, the PEEKing card behind it, or the card FLYING out.
     //
-    // A writing card is never swiped: the host passes inert drag handlers, flips the
-    // card itself on a submit tap (or swipe attempt), and dismisses it by calling the loop. `onCardClick` is
-    // the tap on the front card's body — on the front face it submits (or wiggles the
-    // card via the host's `shakeNonce` while a cell is empty); on the back it is the
-    // "tap anywhere to continue".
+    // A writing card is never dragged: the host flips it itself on a submit tap (or swipe
+    // attempt) and dismisses it by calling the loop. Its taps arrive through the page's
+    // gesture surface (useCardGestureSurface), like every card's — on the front face a
+    // tap submits (or wiggles the card via the host's `shakeNonce` while a cell is
+    // empty); on the back it is the "tap anywhere to continue".
     writingFace?: WritingFaceRenderer;
-    onCardClick?: () => void;
     /**
      * The flp game break's hold on the stack (docs/FLP_GAME_BREAKS.md § 1–2):
      *   due      — the front card is the last before a break. The page passes
@@ -174,6 +166,8 @@ interface FlashCardSectionProps {
     readyOutBacking?: Exclude<ReadyOutKind, "pending"> | null;
     /** The `lend` card finished flying off. Must be stable (the memo). */
     onReadyOutCardGone?: () => void;
+    /** The `done` card's Exit plate (ReadyOutCardLayer `onExit`): the page's back-arrow exit. Must be stable (the memo). */
+    onReadyOutCardExit?: () => void;
 }
 
 export type WritingFaceRenderer = (entry: VocabEntry, side: "front" | "back", role: "front" | "peek" | "flying") => React.ReactNode;
@@ -285,7 +279,11 @@ const CardFace: React.FC<{
     // The writing flp's face content for this card (FlashCardSectionProps.writingFace),
     // already bound to the card's role. Absent on every other bar.
     writingFace?: (side: "front" | "back") => React.ReactNode;
-}> = ({ entry, isFlipped, isAnimating, showPinyinColor, readingMode = false, sideOneLanguage, dragPosition, dismissThreshold, isProminent, onSpeak, speakingKey, editCanvas, onPersistSense, contentHidden, writingFace }) => {
+}> = ({ entry: rawEntry, isFlipped, isAnimating, showPinyinColor, readingMode = false, sideOneLanguage, dragPosition, dismissThreshold, isProminent, onSpeak, speakingKey, editCanvas, onPersistSense, contentHidden, writingFace }) => {
+    // A card in USE mode paints its linked design's live look (migration 210); every read of
+    // iconLayout / textLayout / textColors / cardColor below sees the resolved values.
+    // docs/CARD_ICON_LAYOUT.md § "Use mode".
+    const entry = React.useMemo(() => resolveCardLook(rawEntry), [rawEntry]);
     // Every card is one of the Deck Tower's cards: no drop shadow (it lies flush on the
     // deck, as the tower's own top card does), and the tower's slow flip.
     const cardShadow = "none";
@@ -556,17 +554,14 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
     showSwipeHint,
     showTapToFlipHint,
     shakeNonce,
-    handlers,
     onSpeak,
     speakingKey,
     editCanvas,
     onPersistSense,
-    editMode,
     toolbarInset,
     pad,
     slotRef,
     writingFace,
-    onCardClick,
     gameBreak = null,
     breakCard = null,
     onBreakCardGone,
@@ -577,6 +572,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
     readyOutLook,
     readyOutBacking = null,
     onReadyOutCardGone,
+    onReadyOutCardExit,
 }) => {
     const theme = useTheme();
     const fc = theme.palette.flashcard;
@@ -854,14 +850,9 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                         // (`slot-Y` → `slot-Y-front-N`) mount fresh, already on their face.
                                         key={isFront ? `slot-${slot}-front-${shakeNonce}` : `slot-${slot}`}
                                         ref={isFront ? cardRef : undefined}
-                                        // Handlers are detached during a fie edit: the card must not flip
-                                        // or swipe away under a gesture aimed at the editor.
-                                        {...(isFront && !editMode ? {
-                                            onTouchStart: handlers.onTouchStart,
-                                            onTouchEnd: handlers.onTouchEnd,
-                                            onMouseDown: handlers.onMouseDown,
-                                        } : {})}
-                                        onClick={isFront && !isAnimating ? onCardClick : undefined}
+                                        // No handlers here: the front card's tap and drag are taken by
+                                        // the page's whole study area (useCardGestureSurface), which
+                                        // finds this slot through `cardRef`.
                                         sx={{
                                             position: "absolute",
                                             inset: 0,
@@ -888,7 +879,11 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                             // into place under the throw. A keyframe for the same reason as
                                             // the throw — its key changes (`slot-X` → `slot-X-front-N`) on promotion,
                                             // so it remounts and a transition would snap.
-                                            ...(writingFace && isFront && isAnimating && flyArmed ? {
+                                            // NOT on a front hidden for the last card's return / vacate:
+                                            // the keyframes animate `opacity` (fill `both`), and a running
+                                            // animation beats the `opacity: 0` above — the hidden front
+                                            // then grew in behind the returning copy (a doubled last card).
+                                            ...(writingFace && isFront && isAnimating && flyArmed && !hiddenForReturn && !hiddenForVacated ? {
                                                 animation: `writingPromote ${CARD_FLY_OUT_MS}ms cubic-bezier(0.2, 0.8, 0.3, 1) both`,
                                                 "@keyframes writingPromote": {
                                                     "0%": { transform: "scale(0.97)", opacity: 0.9 },
@@ -1038,7 +1033,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                         </Card>
                     )}
                     {readyOutCard && (
-                        <ReadyOutCardLayer key={readyOutCard} kind={readyOutCard} look={readyOutLook} onGone={onReadyOutCardGone ?? noop} />
+                        <ReadyOutCardLayer key={readyOutCard} kind={readyOutCard} look={readyOutLook} onGone={onReadyOutCardGone ?? noop} onExit={onReadyOutCardExit} />
                     )}
                     {/* Swipe-direction tutorial labels — in the card's top corners, centred in its
                         top band (`--card-hint-band`; styled.ts). Children of the FRAME, not of a

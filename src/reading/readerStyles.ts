@@ -1,5 +1,6 @@
 import { alpha } from "@mui/material/styles";
-import { COLORS } from "../theme/colors";
+import { COLORS, RAMP, type RampHue } from "../theme/colors";
+import { halfKeycapSx } from "../theme/halfKeycap";
 import { FONTS } from "../theme/fonts";
 import { LEADING, SIZE, WEIGHT } from "../theme/scale";
 import type { Tier2Look } from "../timeOfDay/tier2Look";
@@ -11,9 +12,11 @@ import type { Tier2Look } from "../timeOfDay/tier2Look";
  * 2026-11-17): each page calls `useTier2Look()` once and passes the `look` down, so the
  * ground is the pale sky tint by day and slate at night — the Dictionary's look. Inside
  * that it keeps the Friends panel's FLAT shapes (docs/FRIENDS_FEATURE.md,
- * src/features/friends/friendStyles.ts): flat cards and rows on a `line` hairline,
- * mid-tier pastel buttons with ink text (hue never carries text, and pastels stay pastel
- * at night), and plain-text loading / error lines instead of spinners and MUI Alerts.
+ * src/features/friends/friendStyles.ts): flat cards and rows on a `line` hairline and
+ * plain-text loading / error lines instead of spinners and MUI Alerts. Its BUTTONS are
+ * the exception since 2026-11-27: every one is a half keycap (`readerKeySx`, below) —
+ * neutral, or a mid-tier pastel with ink text (hue never carries text, and pastels stay
+ * pastel at night).
  * Docs: docs/USER_DOCUMENT_FEATURE_SUMMARY.md § Look.
  *
  * Every fragment takes the page's `look`; the surfaces, hairlines and text colours come
@@ -104,23 +107,20 @@ export const readerMessageSx = (look: Tier2Look) => ({
 }) as const;
 
 /**
- * A PILL button — the toolbar's Save / New document, the delete dialog's actions, the
- * Read button. The friends recipe: caption-sized, compact, the app's 1px button outline
+ * A flat PILL button (until 2026-11-27 the Reader's Save / New document, delete-dialog
+ * actions and Read button). The friends recipe: caption-sized, compact, the app's 1px button outline
  * (CLAUDE.md § Buttons & cards; the look's `outline`).
  *
  *   `fill` given   — FILLED: a ramp MID colour with INK text (COLORS.onSurface), the
  *                    same by day and by night (pastels stay pastel on slate).
  *   `fill` omitted — NEUTRAL (Cancel, idle Read): the look's surface with the look's ink,
  *                    so it turns slate at night with the page.
+ *
+ * ⚠️ The Reader itself no longer uses this flat pill (2026-11-27: every Reader control is a
+ * half keycap — `readerKeySx` below). It stays for its two re-exporters, cyoaStyles.ts
+ * (`cyoaPillButtonSx`) and voiceStyles.ts (`voicePillButtonSx`), which were not part of
+ * that restyle.
  */
-/**
- * How faded an on/off pill sits while OFF — the Pinyin pill (ReaderDisplayToggle) and the
- * Phrase pill (ReaderPhraseToggle). The same 0.45 readerPillButtonSx uses for a disabled
- * pill: still tappable, it just recedes until switched on (owner's call 2026-11-18: faded →
- * not faded, no hue for "on").
- */
-export const READER_PILL_OFF_OPACITY = 0.45;
-
 export const readerPillButtonSx = (look: Tier2Look, fill?: string) => {
     const background = fill ?? look.surface;
     const ink = fill ? COLORS.onSurface : look.ink;
@@ -143,6 +143,54 @@ export const readerPillButtonSx = (look: Tier2Look, fill?: string) => {
         // Keep the fill when disabled (MUI would swap in its grey) so a blank draft's Save
         // reads as "not yet" rather than as a different control.
         "&.Mui-disabled": { color: ink, backgroundColor: background, opacity: 0.45 },
+    } as const;
+};
+
+/** The Reader key's face height, px — the strip's row height (Read, Search, Phrase, Pinyin, the search bar). */
+export const READER_KEY_HEIGHT_PX = 30;
+
+/**
+ * A READER KEY — every button on the Reader (`/reader` and `/reader/:id`) since 2026-11-27:
+ * the half keycap (theme/halfKeycap.ts — 2px lip, rounded rectangle, snap press) in the
+ * Reader's type (caption, semibold, sentence case).
+ *
+ *   `hue` given   — FILLED: the ramp's MID tier for the face on its MARK tier for the lip
+ *                   (keycapStyle.ts → `hueKeySx`'s pairing), INK text (COLORS.onSurface).
+ *                   Same by day and night: pastels stay pastel on slate.
+ *   `hue` omitted — NEUTRAL: the look's surface on its `surfaceEdge` lip (the Dictionary
+ *                   keycap's pair), the look's ink; slate at night.
+ *   `latched`     — an on/off key that is ON (Pinyin, Phrase, a playing Read, an open sort
+ *                   menu): rests fully down, flush (theme/halfKeycap.ts → `latched`). Two
+ *                   states only, up and down. Replaces the old 45% "off" fade.
+ *
+ * Disabled keeps the face (MUI would swap in its grey) at 45%, still raised; the press
+ * delegate skips it (keycapPressDelegate.ts → `isDisabled`), so it never sinks.
+ *
+ * Callers: ReaderDisplayToggle, ReaderPhraseToggle, ReaderReadAloudButton, ReaderIconKey
+ * (search key, search bar ˄ ˅ ✕, edit toolbar undo / redo, list toolbar sort + view),
+ * ReaderEditToolbar (Cancel / Save / icon), ReaderListToolbar (New document),
+ * DeleteDocumentDialog. The shared ones (src/reading) also draw cyoa's story toolbar, and
+ * Community's keys re-export it (features/community/communityStyles.ts → `communityKeySx`).
+ */
+export const readerKeySx = (look: Tier2Look, { hue, latched = false }: { hue?: RampHue; latched?: boolean } = {}) => {
+    const face = hue ? RAMP[hue].mid : look.surface;
+    const lip = hue ? RAMP[hue].mark : look.surfaceEdge;
+    const ink = hue ? COLORS.onSurface : look.ink;
+    return {
+        textTransform: "none",
+        fontFamily: FONTS.sans,
+        fontSize: SIZE.caption,
+        fontWeight: WEIGHT.semibold,
+        lineHeight: LEADING.tight,
+        color: ink,
+        minWidth: 0,
+        height: READER_KEY_HEIGHT_PX,
+        px: 1.75,
+        // Opts out of the ~300ms double-tap-zoom delay so rapid taps register at once.
+        touchAction: "manipulation",
+        ...halfKeycapSx({ face, lip, outline: look.outline, latched }),
+        "&:hover": { backgroundColor: face, filter: "brightness(0.97)" },
+        "&.Mui-disabled": { color: ink, backgroundColor: face, opacity: 0.45 },
     } as const;
 };
 

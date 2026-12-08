@@ -3,6 +3,8 @@ import { Box, ButtonBase } from "@mui/material";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
+import { HALF_KEYCAP_LIP_PX } from "../../theme/halfKeycap";
+import { DOCUMENT_KEY_RADIUS_PX } from "./readerDocumentKey";
 
 // SWIPE-TO-DELETE ROW — the iPhone list pattern for the Reader's document list
 // (TextSidebar). Drag the row LEFT to slide its content aside and uncover a Delete
@@ -21,8 +23,8 @@ import { SIZE, WEIGHT } from "../../theme/scale";
 //     swallows that one click (capture phase) so a swipe never also opens the doc.
 // Docs: docs/USER_DOCUMENT_FEATURE_SUMMARY.md § Deleting a document.
 
-/** The clip radius — the `Row` it wraps is 16px (src/components/primitives/Row.tsx). */
-const ROW_RADIUS = "16px";
+/** The clip radius — the document key row it wraps (readerDocumentKey.ts, 16px). */
+const ROW_RADIUS = `${DOCUMENT_KEY_RADIUS_PX}px`;
 /** Width of the uncovered Delete button, and how far an open row rests. */
 const DELETE_BUTTON_WIDTH_PX = 80;
 /** Travel before the gesture commits to an axis (horizontal swipe vs vertical scroll). */
@@ -132,7 +134,16 @@ function SwipeToDeleteRow({ open, onOpenChange, onDelete, groundColor, disabled 
     return (
         <Box
             className="reader-swipe-row"
-            sx={{ position: "relative", overflow: "hidden", borderRadius: ROW_RADIUS }}
+            sx={{
+                position: "relative",
+                overflow: "hidden",
+                borderRadius: ROW_RADIUS,
+                // Room for the row's half-keycap lip (readerDocumentKey.ts), which paints
+                // below the row's box — without it this clip shaves the key flat. Pulled
+                // back by the same amount so the list's spacing is unchanged.
+                paddingBottom: `${HALF_KEYCAP_LIP_PX}px`,
+                marginBottom: `-${HALF_KEYCAP_LIP_PX}px`,
+            }}
         >
             {/* Behind the content, pinned to the right edge. */}
             <ButtonBase
@@ -145,7 +156,8 @@ function SwipeToDeleteRow({ open, onOpenChange, onDelete, groundColor, disabled 
                     position: "absolute",
                     top: 0,
                     right: 0,
-                    bottom: 0,
+                    // Stops at the row's foot, above the lip room (wrapper paddingBottom).
+                    bottom: HALF_KEYCAP_LIP_PX,
                     width: DELETE_BUTTON_WIDTH_PX,
                     // ⚠️ Palette note: the v2 `dangerInk` role is plain ink, so the
                     // iPhone-red fill comes from the red ramp's MARK tier with ink on it

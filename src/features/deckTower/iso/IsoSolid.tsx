@@ -30,10 +30,15 @@ import { RIM_LIGHT_PX, RIM_LIGHT_WHITE_PCT, ROUNDED_EDGE_FILLET_PX } from "../..
  *    floor plate prints a face that covers its whole top (IsoFloorLabel), and every other
  *    caller's print stays inset from the edge.
  *
+ * ── The outline (opt-in, `outline`) ──
+ * A stroke round the whole silhouette (`hull`), painted last. The framework draws no
+ * outlines; this is the one exception, for a field of same-coloured solids packed edge to
+ * edge that would otherwise melt into one sheet (the home screen's cloud bed, HomeCloudBed).
+ *
  * Widths are viewBox px, which the scenes keep ≈ screen px (like the 1px wall seams).
  *
  * A primitive: it takes ready-made geometry and colours, so it needs no scene context. Used
- * by IsoPlatform, IsoSortPlatform, IsoCard, IsoCardStack, IsoPaperStack, IsoFloorLabel,
+ * by IsoPlatform, IsoCard, IsoCardStack, IsoPaperStack, IsoFloorLabel,
  * IsoLever, IsoHatch, IsoCloud and the acp's SortBins.
  */
 interface IsoSolidProps {
@@ -46,10 +51,17 @@ interface IsoSolidProps {
      * `topFront` / `topBack`.
      */
     roundedEdge?: string;
+    /**
+     * Stroke the silhouette: `color` (hex, washed by the caller's palette) at `widthPx` viewBox px.
+     * `opacity` (0–1, default 1): the stroke's own opacity — the cloud bed's quiet zone fades
+     * the outlines behind the home's enter hint with it (HomeCloudBed). A plain stroke
+     * attribute, never a mask or group opacity: those cost an off-screen pass per paint.
+     */
+    outline?: { color: string; widthPx: number; opacity?: number };
     children?: React.ReactNode;
 }
 
-const IsoSolid: React.FC<IsoSolidProps> = ({ geometry, material, className, roundedEdge, children }) => {
+const IsoSolid: React.FC<IsoSolidProps> = ({ geometry, material, className, roundedEdge, outline, children }) => {
     // useId gives "«r1»"-style ids; strip the punctuation so url(#…) always resolves.
     const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
     const gradientId = `iso-wall-${uid}`;
@@ -100,6 +112,18 @@ const IsoSolid: React.FC<IsoSolidProps> = ({ geometry, material, className, roun
                     stroke={mixHex(material.top, roundedEdge, RIM_LIGHT_WHITE_PCT / 100)}
                     strokeWidth={2 * RIM_LIGHT_PX}
                     strokeLinejoin="round"
+                    pointerEvents="none"
+                />
+            )}
+            {outline && (
+                <path
+                    className="iso-solid__outline"
+                    d={geometry.hull}
+                    fill="none"
+                    stroke={outline.color}
+                    strokeWidth={outline.widthPx}
+                    strokeLinejoin="round"
+                    strokeOpacity={outline.opacity}
                     pointerEvents="none"
                 />
             )}

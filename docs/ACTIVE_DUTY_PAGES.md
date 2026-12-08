@@ -32,15 +32,17 @@ Referenced code: `src/routes/routeMeta.ts` → `ROUTE_META`, `FLAGGED_OFF_PATHS`
 | `/` | `DeckTowerPage` (td) | — the home page; footer **Flashcards** tab | 2026-11-10 |
 | `/lessons` | `LessonsPage` (placeholder) | footer **Lessons** tab (`MobileFooter`) | 2026-11-10 |
 | `/dictionary` | Dictionary | footer **Dictionary** tab | 2026-11-11 |
-| `/discover/sort/:language` | acp | td's sort platform (`DeckTowerPage` → `useDiscoverNavigation().sortPath`) | 2026-11-10 |
+| `/discover/sort/:language` | acp | td's menu row → **Sort Cards** (`DeckTowerPage` → `menuItems`, `useDiscoverNavigation().sortPath`) | 2026-12-07 |
 | `/flashcards/writing/notebook` | `WritingNotebookPage` | td writing world → notebook stack (`DeckTowerPage` → `NOTEBOOK_PATH`) | 2026-11-10 |
-| `/reader` | `ReaderPage` | Menu popover → **Reader** | 2026-11-10 |
+| `/reader` | `ReaderPage` | Menu popover → **Reader** (also the Adventures story list — its third collection, `cyoa` flag) | 2026-11-27 |
 | `/reader/:id` | `ReaderDocumentPage` | Reader → a document (`ReaderPage` → `slideNavigate`) | 2026-11-10 |
-| `/adventures` | `AdventuresPage` | Menu popover → **Adventures** (`cyoa` flag, ON) | 2026-11-20 |
-| `/adventures/:id` | `StoryPlayPage` | Adventures → a story card (`AdventuresPage` → `slideNavigate(storyPlayPath(id))`) | 2026-11-20 |
-| `/adventures/:id/edit` | `StoryEditorPage` | authors only: Adventures → **New story**, or an own draft card (`AdventuresPage` → `slideNavigate(storyEditPath(id))`); or a story's header Edit icon (`StoryPlayPage`) | 2026-11-20 |
+| `/adventures` | `AdventuresRedirect` | redirect only → `/reader` with Adventures selected; nothing links here (kept for old links; `cyoa` flag, ON) | 2026-11-27 |
+| `/adventures/:id` | `StoryPlayPage` | Reader → Adventures key → a story card (`ReaderPage` → `handleStoryOpen` → `slideNavigate(storyPlayPath(id))`) | 2026-11-27 |
+| `/adventures/:id/edit` | `StoryEditorPage` | authors only: Reader → Adventures → **New story**, or an own draft card (`ReaderPage` → `createNewStory` / `handleStoryOpen` → `slideNavigate(storyEditPath(id))`); or a story's header Edit icon (`StoryPlayPage`) | 2026-11-27 |
 | `/adventures/:id/edit/:passageId` | `PassageEditorPage` | story editor → a passage row, or **New passage** (`StoryEditorPage` → `slideNavigate(passageEditPath(...))`) | 2026-11-20 |
-| `/arena` | `ArenaPage` | Menu popover → **Arena** (flag `arena`, on) | 2026-11-10 |
+| `/arena` | `ArenaPage` | Menu popover → **Arena** (`menuDestinations.ts`; flag `arena`, on) | 2026-12-07 |
+| `/community` | `CommunityPage` | td's menu row → **Community** (`DeckTowerPage` → `menuItems`; flag `community`, on since 2026-12-07) | 2026-12-07 |
+| `/word-map` | `WordMapPage` (placeholder) | td's menu row → **Word Map** (`DeckTowerPage` → `menuItems`) | 2026-12-07 |
 | `/sentence-tiles` | `SentenceTilesPage` | Menu popover → **Sentence Tiles** (flag `sentenceTiles`, ON; row shown only to feature testers with testing features switched on — `useTestingFeatures`) | 2026-11-22 |
 | `/sentence-tiles/:gameId` | `SentenceTilesGamePage` | Sentence Tiles → a game row, or a friend in **New game** (`SentenceTilesPage` → `slideNavigate('/sentence-tiles/' + id)`) | 2026-11-22 |
 | `/tester-dashboard` | `TesterDashboardPage` (tdp) | Menu popover → gated **Tester Dashboard** row (testers / admins only) | 2026-11-10 |
@@ -69,7 +71,6 @@ is the decision.
 
 | Route / surface | Flag | Entry chain once on |
 |---|---|---|
-| `/community` | `community` | Menu popover → Community |
 | `/friends/challenges`, `/friends/challenges/history`, `/friends/challenges/:challengeId` | `studyChallenge` | AccountSheet → Friends tab → Challenges |
 | `/voice`, `/voice/:sessionId` | `voiceAssistant` | Menu popover → Voice |
 | Routed game pages (`src/games/registry.ts`: `/games/word-search`, `/games/match-speed`) | `standaloneGames` | none today: the Games hub was deleted 2026-11-06. Both games run as flp breaks inside td. (Bubble Match, Hydra Bubbles and Bucket Drop, which had no break, were archived 2026-11-23 — [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md).) |

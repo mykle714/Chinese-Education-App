@@ -33,7 +33,7 @@ const CardIconLayer: React.FC<{ layout: IconLayoutItem[] }> = ({ layout }) => {
                 // On a card STOCK (cream rim + printed panel) icons stop at the panel's edge,
                 // not the card's — the same `--card-panel-clip` the big face's inner clip box
                 // and the fie canvas read. Set by `CardFaceSide` (flp/cdp faces) and by
-                // `sortCardStockSx` (stock mini cards, e.g. td's cards page). Unset → `none`,
+                // `sortCardStockSx` (components/miniCardStock.ts; stock mini cards, e.g. td's cards page). Unset → `none`,
                 // so a plain card (community view, flat mini) still clips at its own edge.
                 // Docs: docs/TOWER_STYLE_SHIFT.md § "Card stock".
                 clipPath: "var(--card-panel-clip, none)",

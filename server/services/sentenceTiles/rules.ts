@@ -1,6 +1,7 @@
 import {
   SENTENCE_TILES_BOARD_SIZE,
   SENTENCE_TILES_CENTRE,
+  SENTENCE_TILES_FREE_WORD_SET,
   SENTENCE_TILES_LONG_LINE_BONUS,
   SENTENCE_TILES_LONG_LINE_TILES,
   SENTENCE_TILES_MIN_OPENING_TILES,
@@ -20,7 +21,10 @@ import { tilePoints } from './bag.js';
  * Decides whether a set of placements is a geometrically legal play and which LINE it forms.
  * Whether that line is a real sentence is the judge's business, not this file's.
  *
- *   - Every placed tile comes from the mover's rack (no tile twice), onto an empty in-bounds cell.
+ *   - Every placed tile comes from the mover's rack (no tile twice) OR is a free grammar word
+ *     (SENTENCE_TILES_FREE_WORDS, any number of copies), onto an empty in-bounds cell.
+ *   - At least one placed tile is a rack tile: free words alone can't make a play (otherwise
+ *     appending 吗 to a long line on the board would re-score the whole line for nothing).
  *   - All placements share one row (across) or one column (down).
  *   - The run from the first to the last placement has no gaps: every cell between them is
  *     either being placed or already occupied.
@@ -41,8 +45,8 @@ export class PlayRuleError extends Error {
 }
 
 export interface ResolvedPlay {
-  /** Every tile in the line, in reading order, with whether it was placed this turn. */
-  line: { row: number; col: number; word: string; tileId: number; isNew: boolean }[];
+  /** Every tile in the line, in reading order, with whether it was placed this turn. `tileId` null = free grammar tile. */
+  line: { row: number; col: number; word: string; tileId: number | null; isNew: boolean }[];
   /** The placed tiles, resolved against the rack. */
   placed: SentenceTilesBoardTile[];
   /** The line's words in reading order. */
@@ -65,7 +69,8 @@ export function resolvePlay(
   if (!Array.isArray(placements) || placements.length === 0) {
     throw new PlayRuleError('Place at least one tile.');
   }
-  if (placements.length > SENTENCE_TILES_RACK_SIZE) throw new PlayRuleError('Too many tiles.');
+  // A rack's worth of tiles plus a free word between every pair is the longest sensible play.
+  if (placements.length > SENTENCE_TILES_RACK_SIZE * 2) throw new PlayRuleError('Too many tiles.');
   if (direction !== 'across' && direction !== 'down') throw new PlayRuleError('Pick across or down.');
 
   const occupied = new Map(board.map((t) => [cellKey(t.row, t.col), t]));
@@ -74,19 +79,31 @@ export function resolvePlay(
   const newCells = new Map<string, SentenceTilesBoardTile>();
 
   for (const p of placements) {
-    const { tileId, row, col } = p ?? ({} as SentenceTilesPlacement);
-    if (![tileId, row, col].every(Number.isInteger)) throw new PlayRuleError('Bad placement.');
+    const { tileId, freeWord, row, col } = p ?? ({} as SentenceTilesPlacement);
+    if (![row, col].every(Number.isInteger)) throw new PlayRuleError('Bad placement.');
     if (row < 0 || col < 0 || row >= SENTENCE_TILES_BOARD_SIZE || col >= SENTENCE_TILES_BOARD_SIZE) {
       throw new PlayRuleError('A tile is off the board.');
     }
-    const tile = rackById.get(tileId);
-    if (!tile) throw new PlayRuleError('That tile is not in your rack.');
-    if (seenTiles.has(tileId)) throw new PlayRuleError('A tile was placed twice.');
-    seenTiles.add(tileId);
     const key = cellKey(row, col);
     if (occupied.has(key) || newCells.has(key)) throw new PlayRuleError('That square is taken.');
-    newCells.set(key, { row, col, tileId, word: tile.word, turn });
+
+    if (freeWord !== undefined) {
+      // A free grammar tile: the word must be on the server's own list (no client text
+      // reaches the judge) and must not also claim a rack tile.
+      if (tileId !== undefined || typeof freeWord !== 'string' || !SENTENCE_TILES_FREE_WORD_SET.has(freeWord)) {
+        throw new PlayRuleError('Bad placement.');
+      }
+      newCells.set(key, { row, col, tileId: null, word: freeWord, turn });
+      continue;
+    }
+    if (!Number.isInteger(tileId)) throw new PlayRuleError('Bad placement.');
+    const tile = rackById.get(tileId!);
+    if (!tile) throw new PlayRuleError('That tile is not in your rack.');
+    if (seenTiles.has(tileId!)) throw new PlayRuleError('A tile was placed twice.');
+    seenTiles.add(tileId!);
+    newCells.set(key, { row, col, tileId: tileId!, word: tile.word, turn });
   }
+  if (seenTiles.size === 0) throw new PlayRuleError('Use at least one tile from your rack.');
 
   const placed = [...newCells.values()];
   const across = direction === 'across';

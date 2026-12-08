@@ -41,13 +41,14 @@ import { DASH_MOTION } from "../../utils/pageTransition";
 /** A world's backdrop colours (its sky now, and the space above it). */
 export interface WorldPalette {
     sky: string;
+    /** Space: the world's NIGHT sky under the current weather (timeOfDay.ts → `phaseSky`), so a climb at night never changes colour. */
     space: string;
     /** The aurora's strength, 0–1 (towerAurora.ts `auroraStrength`) — blended like the sky, so it fades with a swipe. */
     aurora: number;
 }
 
 // The timeline is DASH_MOTION (pageTransition.ts), shared with the route dash between the
-// sort platform and Add Cards (src/hooks/pageDash.ts), so the two read as one move.
+// menu row's Sort Cards key and Add Cards (src/hooks/pageDash.ts), so the two read as one move.
 /** The scene whipping off screen from rest (shorter when a swipe carries it part-way). */
 const OUT_MS = DASH_MOTION.outMs;
 /** Empty sky racing past while it turns the new world's colour. */
@@ -101,8 +102,8 @@ export interface OutPlan {
  * scene already fully off screen (a drag can outrun the finger) has no out phase left.
  * With no carry (0, 0) it is the plain ease-in over `DASH_MOTION.outMs`.
  *
- * Used by the world pan (`outPlan`, a sideways swipe). (The archived home screen's pull
- * home shared it — docs/ARCHIVED_FEATURES.md.)
+ * Used by the world pan (`outPlan`, a sideways swipe) and the home screen's pull home
+ * (home/useHomeEntrance.ts — docs/HOME_SCREEN.md § "Back to home").
  */
 export function carriedOutPlan(start: number, v0: number): OutPlan {
     const s = Math.min(1, Math.max(0, start));

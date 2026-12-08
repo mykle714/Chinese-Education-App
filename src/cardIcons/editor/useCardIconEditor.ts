@@ -26,6 +26,9 @@ import {
     type MeasuredTextCenters,
 } from "../cardTextLayout";
 import { saveIconLayout, fetchDefaultIconResults, type IconSearchItem } from "../cardIconApi";
+import { addDesign } from "../designLibraryApi";
+import { useDesignTray, type UsePick } from "./useDesignTray";
+import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 import { iconSearchTerm, resolveDisplayDefinition } from "../../utils/definitionUtils";
 import { saveSelectedSense } from "../../utils/vocabApi";
 import {
@@ -37,6 +40,7 @@ import {
     type TextColors,
     type TextLayout,
     type TextLayoutItem,
+    type UsingDesignLook,
     type VocabEntry,
 } from "../../types";
 import type { CanvasTarget } from "./CardIconCanvas";
@@ -71,6 +75,23 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
     // Advanced mode: the full gesture canvas (drag/resize/rotate/add). Basic mode (false)
     // only swaps a single icon. See docs/CARD_ICON_LAYOUT.md.
     const [advMode, setAdvMode] = useState(false);
+    // USE mode (migration 210): the card renders a design from the learner's library, linked
+    // LIVE. A third mode, mutually exclusive with advanced (basic = neither on); the toggles
+    // below keep the two flags exclusive. `usePick` is the tray's pick — part of the draft like
+    // basicDraft/advDraft: previewed on the card, committed by Save, discarded by Cancel. The
+    // card's own drafts stay as they are, so leaving use mode shows them again.
+    // Hidden entirely while the community flag is off (sharing is off). docs/CARD_ICON_LAYOUT.md.
+    const [useMode, setUseMode] = useState(false);
+    const [usePick, setUsePick] = useState<UsePick | null>(null);
+    const useModeAvailable = isFeatureEnabled("community");
+    const toggleAdv = useCallback(() => {
+        setUseMode(false);
+        setAdvMode((v) => !v);
+    }, []);
+    const toggleUse = useCallback(() => {
+        setAdvMode(false);
+        setUseMode((v) => !v);
+    }, []);
     // The editor keeps TWO drafts at once so toggling adv never destroys the other view:
     //  - basicDraft: the single-icon basic view (0 or 1 item).
     //  - advDraft:   the multi-icon advanced arrangement.
@@ -289,7 +310,11 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
     const hasCustomTextDraft = TEXT_BLOCKS.some(
         (b) => !isDefaultTextItem(textDraft[b], b),
     );
-    const canReset = advMode
+    // Use mode shows a borrowed design, not the learner's own look, so Reset (which clears the
+    // OWN look) has nothing visible to act on there.
+    const canReset = useMode
+        ? false
+        : advMode
         ? (!isPlainDefaultLayout(advDraft, defaultIconId) || hasCustomTextDraft || advHistory.length > 0)
         : !isPlainDefaultLayout(basicDraft, defaultIconId);
     const [savingLayout, setSavingLayout] = useState(false);
@@ -326,6 +351,13 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
     // (vet.selectedSense, migration 99) — so a sense picked this session sticks when the card
     // is re-promoted in the stack, without a refetch. See docs/DEFINITION_CLUSTERS.md.
     const [selectedSenseOverrides, setSelectedSenseOverrides] = useState<Record<number, string | null>>({});
+    // Same session-override pattern for the USE-mode link (migration 210): what the card links
+    // to after a save / tray remove / undo this session. `look: null` with an owner never
+    // happens here — only a live design is ever linked from the client.
+    const [usingDesignOverrides, setUsingDesignOverrides] = useState<Record<number, UsingDesignLook | null>>({});
+    const setUsingDesignOverride = useCallback((entryId: number, look: UsingDesignLook | null) => {
+        setUsingDesignOverrides((o) => ({ ...o, [entryId]: look }));
+    }, []);
 
     // Merge any saved-this-session icon-layout / snap-config / text-color / text-layout
     // overrides into an entry before render (and before enterEdit seeds the drafts from it).
@@ -339,9 +371,13 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
             if (e.id in textLayoutOverrides) merged = { ...merged, textLayout: textLayoutOverrides[e.id] };
             if (e.id in cardColorOverrides) merged = { ...merged, cardColor: cardColorOverrides[e.id] };
             if (e.id in selectedSenseOverrides) merged = { ...merged, selectedSense: selectedSenseOverrides[e.id] };
+            if (e.id in usingDesignOverrides) {
+                const look = usingDesignOverrides[e.id];
+                merged = { ...merged, usingDesign: look, usingDesignOwnerId: look?.ownerUserId ?? null };
+            }
             return merged;
         },
-        [iconLayoutOverrides, snapConfigOverrides, textColorsOverrides, textLayoutOverrides, cardColorOverrides, selectedSenseOverrides],
+        [iconLayoutOverrides, snapConfigOverrides, textColorsOverrides, textLayoutOverrides, cardColorOverrides, selectedSenseOverrides, usingDesignOverrides],
     );
     // Memoised: a card WITH an override would otherwise be a fresh merged object on every
     // render, which defeats the flp's React.memo'd FlashCardSection (it takes these as
@@ -374,8 +410,22 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
     // this display (handleSaveLayout also gates textLayout on advMode), so a basic-mode save
     // produces a basic card — WYSIWYG. The canvas text nodes are built from this entry too, so
     // they pick up the live Contrast colors.
+    //
+    // USE mode with NOTHING picked shows the plain basic card — the det's default icon (null
+    // iconLayout), theme text colors, default text placement, theme fill — never the learner's
+    // own adv look: "nothing equipped" means no design at all (the owner's call, 2026-12-07).
+    const useModeUnequipped = useMode && !usePick;
     const editingCurrentEntry =
-        editMode && displayCurrentEntry
+        editMode && displayCurrentEntry && useModeUnequipped
+            ? {
+                ...displayCurrentEntry,
+                iconLayout: null,
+                textColors: null,
+                textLayout: null,
+                cardColor: null,
+                usingDesign: null,
+            }
+            : editMode && displayCurrentEntry
             ? {
                 ...displayCurrentEntry,
                 iconLayout: draftLayout,
@@ -383,6 +433,9 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
                 textLayout: advMode ? textLayoutForSave(textDraft) : null,
                 // Live-preview the picked card fill (null = follow theme) as the learner taps swatches.
                 cardColor,
+                // USE mode previews the tray's pick (resolveCardLook swaps its look in at render);
+                // basic/adv clear the link so the draft above is what shows.
+                usingDesign: useMode ? usePick?.look ?? null : null,
             }
             : displayCurrentEntry;
 
@@ -392,6 +445,8 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
         clearEditBreadcrumb();
         setEditMode(false);
         setAdvMode(false);
+        setUseMode(false);
+        setUsePick(null);
         setIconSearchOpen(false);
         setResetConfirmOpen(false);
         setSelectedIcon(null);
@@ -472,6 +527,19 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
         // Custom-placed text forces advanced mode even when the icon layout is basic/default,
         // so the canvas can show and edit the moved text.
         if (customText) setAdvMode(true);
+        // A LINKED card opens in use mode with its design picked, over whatever the own-look
+        // seeding above chose; the own drafts stay seeded for a switch back. The pick's look is
+        // null when the design has gone away (the server returned no usingDesign) — the tray
+        // then marks it unavailable and Save stays off until another mode or design is chosen.
+        const linkedOwner = useModeAvailable ? displayCurrentEntry.usingDesignOwnerId ?? null : null;
+        if (linkedOwner) {
+            setAdvMode(false);
+            setUseMode(true);
+            setUsePick({ ownerUserId: linkedOwner, look: displayCurrentEntry.usingDesign ?? null });
+        } else {
+            setUseMode(false);
+            setUsePick(null);
+        }
         setSelectedIcon(null);
         setSelectedText(null);
         // Seed the snap toggles from this card's saved snapConfig (vet.snapConfig,
@@ -519,7 +587,7 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
                 .then((icons) => setDefaultIconResults({ entryId, term, icons }))
                 .catch(() => {/* picker falls back to a live search on open */});
         }
-    }, [displayCurrentEntry, setAdvDraftBoth]);
+    }, [displayCurrentEntry, setAdvDraftBoth, useModeAvailable]);
 
     // Selection only makes sense inside the advanced canvas — clear it whenever advanced
     // mode is toggled off (the basic view has no selectable icons / text).
@@ -774,6 +842,32 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
         setEditBreadcrumb({ flow: "fie", phase: "saving", ref: currentEntry.entryKey });
         setSavingLayout(true);
         try {
+            if (useModeUnequipped) {
+                // USE mode with NOTHING picked saves what it previews: the plain basic card
+                // (the owner's call, 2026-12-07). Same write as Reset — every look column NULL —
+                // and the server clears the link with it. Overwrites the learner's own look,
+                // exactly as a basic-mode save would.
+                await saveIconLayout(currentEntry.id, null, null, null, null, null);
+                setIconLayoutOverrides((o) => ({ ...o, [currentEntry.id]: null }));
+                setSnapConfigOverrides((o) => ({ ...o, [currentEntry.id]: null }));
+                setTextColorsOverrides((o) => ({ ...o, [currentEntry.id]: null }));
+                setTextLayoutOverrides((o) => ({ ...o, [currentEntry.id]: null }));
+                setCardColorOverrides((o) => ({ ...o, [currentEntry.id]: null }));
+                setUsingDesignOverride(currentEntry.id, null);
+                exitEdit();
+                return;
+            }
+            if (useMode) {
+                // USE mode: link the card to the picked design. Writes ONLY the link — the
+                // card's own look columns are left as they were (migration 210).
+                const look = usePick?.look;
+                const language = currentEntry.language;
+                if (!usePick || !look || !language) return; // Save is disabled on a gone-away pick
+                await addDesign({ ownerUserId: usePick.ownerUserId, entryKey: currentEntry.entryKey, language }, true);
+                setUsingDesignOverride(currentEntry.id, look);
+                exitEdit();
+                return;
+            }
             // Persist the snap toggles alongside the layout (folded into one Save, so
             // Cancel discards both). NULL when all off, keeping clean rows. migration 88.
             const anySnapOn = snapMove || snapRotate || snapResize;
@@ -802,6 +896,8 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
             setTextColorsOverrides((o) => ({ ...o, [currentEntry.id]: res.textColors }));
             setTextLayoutOverrides((o) => ({ ...o, [currentEntry.id]: res.textLayout }));
             setCardColorOverrides((o) => ({ ...o, [currentEntry.id]: res.cardColor }));
+            // Saving the OWN look leaves use mode — the server cleared the link in the same write.
+            setUsingDesignOverride(currentEntry.id, null);
             exitEdit();
         } catch (err) {
             console.error("Failed to save icon layout:", err);
@@ -811,7 +907,7 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
         } finally {
             setSavingLayout(false);
         }
-    }, [currentEntry, draftLayout, advMode, textDraft, exitEdit, snapMove, snapRotate, snapResize, textForeign, textEnglish, cardColor]);
+    }, [currentEntry, draftLayout, advMode, useMode, useModeUnequipped, usePick, setUsingDesignOverride, textDraft, exitEdit, snapMove, snapRotate, snapResize, textForeign, textEnglish, cardColor]);
 
     // Reset-to-default: clear the saved layout (null), restoring the default centered
     // icon, then exit edit mode. Confirmation-gated by resetConfirmOpen.
@@ -829,6 +925,8 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
             setTextColorsOverrides((o) => ({ ...o, [currentEntry.id]: null }));
             setTextLayoutOverrides((o) => ({ ...o, [currentEntry.id]: null }));
             setCardColorOverrides((o) => ({ ...o, [currentEntry.id]: null }));
+            // A reset is an own-look write too: the server cleared any link with it.
+            setUsingDesignOverride(currentEntry.id, null);
             exitEdit();
         } catch (err) {
             console.error("Failed to reset icon layout:", err);
@@ -836,7 +934,20 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
         } finally {
             setSavingLayout(false);
         }
-    }, [currentEntry, exitEdit]);
+    }, [currentEntry, exitEdit, setUsingDesignOverride]);
+
+    // The use tray (useDesignTray): loads the learner's saved designs for this card while the
+    // editor is open in use mode; its Remove/Undo report link changes into the override map.
+    const designTray = useDesignTray({
+        entry: displayCurrentEntry,
+        active: editMode && useMode,
+        pick: usePick,
+        setPick: setUsePick,
+        onLinkChange: setUsingDesignOverride,
+    });
+    // Save is off only on a pick whose design has gone away (nothing to link). No pick at all
+    // saves the plain basic look (see handleSaveLayout).
+    const canSave = !useMode || !usePick || !!usePick.look;
 
     // Persist a card's chosen definition-cluster sense (migration 99). Optimistic: seed the
     // session override immediately (so the pick sticks across re-promotion / face sync) and
@@ -866,6 +977,10 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
         // state
         editMode,
         advMode,
+        useMode,
+        useModeAvailable,
+        designTray,
+        canSave,
         advDraft,
         selectedIcon,
         // Movable text (migration 91)
@@ -892,7 +1007,10 @@ export function useCardIconEditor({ currentEntry, nextEntry }: UseCardIconEditor
         editingCurrentEntry,
         pickerPrefetched,
         // setters
-        setAdvMode,
+        // setAdvMode is no longer exported: hosts flip modes only through toggleAdv /
+        // toggleUse, which keep adv and use mutually exclusive.
+        toggleAdv,
+        toggleUse,
         setSelectedIcon,
         selectTarget,
         setTextDraftBoth,

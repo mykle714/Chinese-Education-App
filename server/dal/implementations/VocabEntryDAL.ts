@@ -4,10 +4,11 @@ import { IVocabEntryDAL, VetMarkState, MasteredAtWrite, CharacterMarkState } fro
 import { dbManager as defaultDbManager, DatabaseManager } from '../base/DatabaseManager.js';
 import type { StarterPackBucket } from '../../contracts/wire.js';
 import { VocabEntry, VocabEntryCreateData, VocabEntryUpdateData, UsedInItem, IconLayoutItem, SnapConfig, TextColors, TextLayout, TypedMarkHistory, DefinitionCluster } from '../../types/index.js';
-import { resolveDisplayDefinition, resolveDisplayPronunciation } from '../../utils/definitions.js';
+import { resolveDisplayDefinition, resolveDisplayPronunciation, resolveDisplayFrequencyScore } from '../../utils/definitions.js';
 import { ValidationError, NotFoundError, ITransaction, DALError } from '../../types/dal.js';
 import db from '../../db.js';
 import { DICT_COLS, DICT_JOIN } from '../shared/dictJoin.js';
+import { usingDesignSelect } from '../shared/usingDesign.js';
 import { vetTableForLanguage, vetReadFrom, VET_PHYSICAL_TABLES, vetSortedClause, WRITING_MASTERY_SELECT, VET_TRACKED_BUCKET } from '../shared/vetTable.js';
 
 /** One raw used-in row (findUsedInForCharacter and the batch used-in reads). */
@@ -51,9 +52,10 @@ function toRelatedWord(row: RelatedRow): RelatedWord {
 
 /**
  * Map a used-in row to the wire shape. Saved (vet) rows read out their CHOSEN sense's
- * pinyin; dictionary rows have no pick, so the resolvers fall to the entry's default
- * (highest-frequency) sense. Same pick on both fields, so a row's English and its tones
- * always describe one sense.
+ * pinyin, gloss and commonality; dictionary rows have no pick, so the resolvers fall to
+ * the entry's default (highest-frequency) sense. Same pick on all three fields, so a
+ * row's English, its tones and its commonality meter always describe one sense.
+ * (The SQL ORDER BY still sorts on the word-level score — see `usedInOrder`.)
  */
 function toUsedInItem(row: UsedInRow): UsedInItem {
   return {
@@ -61,7 +63,7 @@ function toUsedInItem(row: UsedInRow): UsedInItem {
     entryKey: row.entryKey,
     pronunciation: resolveDisplayPronunciation(row),
     definition: resolveDisplayDefinition(row) || null,
-    frequencyScore: row.frequencyScore ?? null,
+    frequencyScore: resolveDisplayFrequencyScore(row),
   };
 }
 
@@ -343,10 +345,10 @@ export class VocabEntryDAL extends BaseDAL<VocabEntry, VocabEntryCreateData, Voc
     // null clears the layout; an array is stored as jsonb.
     const layoutValue = layout === null ? null : JSON.stringify(layout);
 
-    // snapConfig / textColors === undefined means "leave the column untouched" (community
-    // copy path); null clears it, an object sets it. Build the SET list accordingly so the
-    // editor's Save writes layout + snap + colors atomically while the copy path touches
-    // only the layout column.
+    // snapConfig / textColors === undefined means "leave the column untouched"; null clears
+    // it, an object sets it. Build the SET list accordingly so the editor's Save writes
+    // layout + snap + colors atomically. (The tri-state served the community copy path, which
+    // migration 210 retired; the editor always sends every column.)
     const sets = [`"iconLayout" = $1::jsonb`];
     const params: (string | number | null)[] = [layoutValue];
     if (snapConfig !== undefined) {
@@ -371,8 +373,8 @@ export class VocabEntryDAL extends BaseDAL<VocabEntry, VocabEntryCreateData, Voc
       sets.push(`"cardColor" = $${params.length}::text`);
     }
     // author (migration 119) — who designed the layout being written:
-    //   * a string  → force that author (the community copy path carries the ORIGINAL designer
-    //                 through, so a copy never re-credits the copier),
+    //   * a string  → force that author (no caller since migration 210: the community copy
+    //                 path that carried the original designer through was replaced by links),
     //   * null      → clear the attribution (the layout is no longer a design),
     //   * undefined → self-attribution, but ONLY if the layout actually changed. The CASE reads
     //                 the pre-UPDATE "iconLayout", so re-saving an untouched copied design keeps
@@ -387,6 +389,11 @@ export class VocabEntryDAL extends BaseDAL<VocabEntry, VocabEntryCreateData, Voc
         `author = CASE WHEN "iconLayout" IS DISTINCT FROM $1::jsonb THEN $${params.length}::uuid ELSE author END`,
       );
     }
+    // Saving the card's OWN look means the card is in basic/adv mode, which is mutually
+    // exclusive with USE mode (migration 210), so every editor save drops the link. The
+    // linked-design path writes only `usingDesignOwnerId` (setUsingDesign) and never comes
+    // through here, so the learner's own look stays intact underneath a link.
+    sets.push(`"usingDesignOwnerId" = NULL`);
     params.push(id, userId);
 
     const result = await this.dbManager.executeQuery<VocabEntry>(async (client) => {
@@ -444,7 +451,7 @@ export class VocabEntryDAL extends BaseDAL<VocabEntry, VocabEntryCreateData, Voc
     }
     const result = await this.dbManager.executeQuery<VocabEntry>(async (client) => {
       return await client.query(`
-        SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}
+        SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}
         FROM ${vetReadFrom(language)} ${DICT_JOIN}
         WHERE ve.id = $1
       `, [id]);
@@ -775,7 +782,7 @@ export class VocabEntryDAL extends BaseDAL<VocabEntry, VocabEntryCreateData, Voc
     // card shows is a per-card `selectedSense` pick rather than part of its identity.
     const result = await this.dbManager.executeQuery<VocabEntry>(async (client) => {
       return await client.query(`
-        SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}
+        SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}
         FROM ${vetReadFrom(language)} ${DICT_JOIN}
         WHERE ve."userId" = $1 AND ve."entryKey" = $2 AND ve."language" = $3
       `, [userId, entryKey, language]);
@@ -804,7 +811,7 @@ export class VocabEntryDAL extends BaseDAL<VocabEntry, VocabEntryCreateData, Voc
 
     const result = await this.dbManager.executeQuery<VocabEntry>(async (client) => {
       return await client.query(`
-        SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}
+        SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}
         FROM ${vetReadFrom(language)} ${DICT_JOIN}
         WHERE ve."userId" = $1 AND ve."language" = $2 AND ve."entryKey" IN (${placeholders})
         AND ${vetSortedClause()}
@@ -878,7 +885,7 @@ export class VocabEntryDAL extends BaseDAL<VocabEntry, VocabEntryCreateData, Voc
 
     // Prepare SQL query with detailed logging
     const sqlQuery = `
-      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}
+      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}
       FROM ${vetReadFrom(language)} ${DICT_JOIN}
       WHERE ve."userId" = $1
       AND ve."language" = $3

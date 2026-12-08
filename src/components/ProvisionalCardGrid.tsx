@@ -2,6 +2,8 @@ import React, { useRef } from "react";
 import { Box } from "@mui/material";
 import MiniVocabCard from "./MiniVocabCard";
 import { useScrollStretch } from "../hooks/useScrollStretch";
+import { CARD_STOCK_OVERHANG_PX, GROUND_SHADOW_VAR_NAME, STILL_CARD_STOCKS } from "./miniCardStock";
+import { shadowTone } from "../theme/shadeHex";
 import type { VocabEntry } from "../types";
 
 /**
@@ -36,6 +38,12 @@ import type { VocabEntry } from "../types";
  * their own surface, so the grid reads the same on the notice's beige card and on the
  * offer's flashcard-colored popup.
  *
+ * STOCK — the cards are printed on the Deck Tower's card stock (`STILL_CARD_STOCKS`,
+ * components/miniCardStock.ts): the cream rim + beige panel standing on the two-sided
+ * diagonal wall with a cast shadow, like every other mini card. The STILL variant, because
+ * these previews are read-only and must not sink under a finger. The cast shadow is the
+ * host's `ground` darkened one iso step (`shadowTone`), so each host passes its surface.
+ *
  * This is NOT MiniVocabCardGrid: that one owns a 3-per-row 364px track plus paced
  * incremental reveal for decks of hundreds. A lent set is a handful of cards inside a
  * dialog, so it renders in one commit and only needs the width to differ.
@@ -62,9 +70,11 @@ export interface ProvisionalCardGridProps {
     entries: VocabEntry[];
     /** Cap on the scroll area's height in px. Default 210. */
     maxHeight?: number;
+    /** The surface the grid sits on (hex) — the cards' cast shadow is cut from it. */
+    ground: string;
 }
 
-const ProvisionalCardGrid: React.FC<ProvisionalCardGridProps> = ({ entries, maxHeight = 210 }) => {
+const ProvisionalCardGrid: React.FC<ProvisionalCardGridProps> = ({ entries, maxHeight = 210, ground }) => {
     // Rows spread apart while the set is scrolled and close back up when it stops
     // (docs/UX_AND_NAVIGATION.md § "Scroll stretch"). The ref goes on the TRACK, not
     // the scroll container: the track holds the cards, and the hook finds the scroller
@@ -85,6 +95,7 @@ const ProvisionalCardGrid: React.FC<ProvisionalCardGridProps> = ({ entries, maxH
     return (
         <Box
             className="provisional-card-grid"
+            style={{ [GROUND_SHADOW_VAR_NAME]: shadowTone(ground) } as React.CSSProperties}
             sx={{
                 width: "100%",
                 maxHeight,
@@ -92,9 +103,10 @@ const ProvisionalCardGrid: React.FC<ProvisionalCardGridProps> = ({ entries, maxH
                 touchAction: "pan-y",
                 display: "flex",
                 justifyContent: "center",
-                // Room for the cards' drop shadow and pop-in scale so neither is
-                // clipped against the scroll container's edge.
-                padding: "3px 3px 6px",
+                // Room for the pop-in scale on the top/left, and for the stock's wall +
+                // cast shadow, which fall down-right, so neither is clipped against the
+                // scroll container's edge.
+                padding: `3px ${CARD_STOCK_OVERHANG_PX}px ${CARD_STOCK_OVERHANG_PX}px 3px`,
             }}
         >
             <Box
@@ -129,6 +141,7 @@ const ProvisionalCardGrid: React.FC<ProvisionalCardGridProps> = ({ entries, maxH
                         // reporting, and the dialog is asking "do you want this word?",
                         // not "how well do you know it?".
                         showMasteryStrip={false}
+                        stock={STILL_CARD_STOCKS.regular}
                         animationDelayMs={index * STAGGER_STEP_MS}
                     />
                 ))}

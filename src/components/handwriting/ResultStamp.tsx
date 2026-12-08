@@ -1,6 +1,7 @@
 import { keyframes } from "@mui/material/styles";
 import { CheckCircle, Cancel } from "@mui/icons-material";
 import { COLORS } from "../../theme";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 /**
  * The ✓ / ✗ verdict stamped into a graded writing cell's top-right corner — the ONLY
@@ -61,7 +62,7 @@ export default function ResultStamp({ result, size, inset, delayMs = 0, classNam
                 // A white disc behind the glyph's transparent ✓ / ✗ cut-out, so the mark
                 // stays legible where it overlaps the learner's ink.
                 bgcolor: COLORS.white,
-                borderRadius: "50%",
+                borderRadius: "50%", ...ROUND_CORNERS,
                 pointerEvents: "none",
                 animation: `${stampIn} ${RESULT_STAMP_MS}ms cubic-bezier(0.3, 0.7, 0.4, 1) ${delayMs}ms both`,
                 "@media (prefers-reduced-motion: reduce)": { animation: "none" },

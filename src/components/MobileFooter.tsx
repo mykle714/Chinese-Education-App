@@ -61,7 +61,7 @@ const SLAB_FOOTER_PADDING = 6;
 const SLAB_KEY_RADIUS = SLAB_FOOTER_RADIUS - SLAB_FOOTER_PADDING + 2;
 // The lip is a DIAGONAL wall (2026-11-08), showing below AND to the right of the face —
 // the slab's thickness seen from the tower's (1, 1) light, like the other raised keys
-// (td's filter keys, TowerFilterKeys.tsx; the mini cards' card stock, sortCardStock.ts →
+// (td's filter keys, components/FilterKeycaps.tsx; the mini cards' card stock, components/miniCardStock.ts →
 // `panelWall`). box-shadow cannot slant, so it is the face's outline stepped 1px at a time
 // along (1, 1), one copy per px of lip, so the wall stays continuous round the radius.
 // (It used to be a solid `0 6px 0` lip — the wall seen straight from the front.)
@@ -77,7 +77,7 @@ const slabLipShadow = (face: string, wall: string) =>
     ].join(", ");
 // The cast shadow on the sky: along the SAME (1, 1) diagonal as the lip, reaching
 // SLAB_CAST_REACH past the wall on both axes — the tower style's one shadow rule, shared
-// with td's filter keys (TowerFilterKeys.tsx → `CAST_PX` = wall 5 + reach 4) and the
+// with td's filter keys (components/FilterKeycaps.tsx → `FILTER_KEYCAP_CAST_PX` = wall 5 + reach 4) and the
 // card stock (sortCardStock.ts → `panelCastShadow`, wall 4 + reach 4). Hard-edged like the
 // filter keys. (It was the design's `10px 16px` until 2026-11-08 — steeper than every
 // other object's shadow, so the slab looked lit from a different sun.)

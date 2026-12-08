@@ -97,7 +97,7 @@ The arrow should land exactly where browser Back (B/C/D) would land. That keeps 
   - that parent is a tab root or hub where a duplicate history entry is harmless.
 - **Never** `slideNavigate(...)` from a back handler. It is a forward navigation with forward motion (§ 1.4).
 
-> **The helper:** `src/utils/navigateBack.ts` → `navigateBackOr(navigate, fallbackPath)`: `navigate(-1)` when `history.state.idx` is absent or > 0, else `navigate(fallbackPath, { replace: true })`. Callers: every Menu-popover destination's arrow (Community, Reader, Tester Dashboard, fallback `/`) and `AddCardsPage` → `exitToOrigin` (`VocabCardDetailPage` → `handleDelete` was one until 2026-11-23). It is a plain function, not a hook, so it can be called from inside callbacks that already hold `navigate`.
+> **The helper:** `src/utils/navigateBack.ts` → `navigateBackOr(navigate, fallbackPath)`: `navigate(-1)` when `history.state.idx` is absent or > 0, else `navigate(fallbackPath, { replace: true })`. Callers: every Menu-popover destination's arrow (Reader, Tester Dashboard, fallback `/`), Community's when it was not opened with td's dash and `AddCardsPage` → `exitToOrigin` (`VocabCardDetailPage` → `handleDelete` was one until 2026-11-23). It is a plain function, not a hook, so it can be called from inside callbacks that already hold `navigate`.
 
 ### 2.2 Rule 2: A consumed entry is replaced, not left behind
 
@@ -180,14 +180,15 @@ This is also the fallback source for Rule 1's first-entry case.
 |---|---|---|---|---|---|
 | Card detail (saved) — td's card view, no route since 2026-11-23 | `deckTower/cardView/useTowerCardView.ts` → `requestClose` | `navigate(-1)` onto td's own entry: opening PUSHES an entry on `/` with route state `{ towerCard: <vet id> }`, and any Back (arrow, edge swipe, system back) is a POP the hook's watcher turns into the close | ✅ the entry is always the view's own push, and a reload strips the stale `towerCard` key at mount, so `-1` never leaves the app | ✅ td is not remounted, so the cards page keeps its state | — |
 | Deck Tower | `DeckTowerPage.tsx` at `/` | tab root (Deck) | — | ✅ world restored on POP (`useRememberTowerWorld` stamps `towerWorld` into its entry); ⚠️ cards page not restored | — |
-| Add Cards | `AddCardsPage.tsx` → `leave` | `state.exitTo` (td's `SORT_EXIT`, dashing back onto the tower — NodePage `exitDash`), else `navigate("/")` with `towerWorld: "core"`; set mode `exitToOrigin` (`-1`, else `?from=`, else `/`) | ✅ set mode (idx-guarded) | — | done popup (arrow-independent) ✅ |
+| Add Cards | `AddCardsPage.tsx` → `leave` | `state.exitTo` (td's `towerExit(world)`: the world the menu row's Sort Cards key was tapped on, dashing back onto it — NodePage `exitDash`), else `navigate("/")` with `towerWorld: "core"`; set mode `exitToOrigin` (`-1`, else `?from=`, else `/`) | ✅ set mode (idx-guarded) | — | done popup (arrow-independent) ✅ |
 | flp (inside td, no route) | `FlashcardsLearnPage.tsx` → `handleBack` | `leaveSession` → `tower.onExit` (the camera climbs back out) | — | — | provisional sort offer (arrow-only) ✅ |
 | Friends sub-page | `ChallengesPage` (Send / Accept / Remove are in-tab bodies since 2026-11-13, no route) | `navigateBackOr(navigate, "/")` (opened from the AccountSheet's Friends tab; `/friends` deleted 2026-11-06) | ✅ idx-guarded | ⚠️ the sheet is not reopened | — |
 | Challenge history | `ChallengeHistoryPage.tsx` | `slideNavigate("/friends/challenges")` | ⚠️ forward slide on Back | — | — |
 | Challenge detail | `ChallengeDetailPage.tsx` | `slideNavigate(state.from ?? "/friends/challenges")` | ⚠️ forward slide on Back; ✅ Rule 6 origin | — | — |
 | Account security | `AccountSecurityPage.tsx` | `slideNavigate("/settings")` | ⚠️ forward slide on Back | — | — |
 | Settings | `SettingsPage.tsx` | `navigate("/")` | ✅ (normally read as AccountSheet's tab; this route is `/settings/account`'s parent) | — | — |
-| Community / Reader / Tester Dashboard | Menu-popover destinations | `navigateBackOr(navigate, "/")` | ✅ idx-guarded | — | — |
+| Community | `CommunityPage.tsx` → `leave` | `state.exitTo` (td's `towerExit(world)`: the world the menu row's Community key was tapped on, dashing back onto it — NodePage `exitDash`, and the Flashcards tab plays the same Back), else `navigateBackOr(navigate, "/")` | ✅ idx-guarded | — | — |
+| Reader / Tester Dashboard | Menu-popover destinations | `navigateBackOr(navigate, "/")` | ✅ idx-guarded | — | — |
 | Reader document | `ReaderDocumentPage.tsx` | `navigate("/reader")` | ✅ single parent | — | ⚠️ no guard for an unsaved inline edit |
 | Match Speed, Word Search | game pages | `useGameBack` → challenge or `GAMES_HUB_EXIT` (`/`; pages off behind `standaloneGames`) | ✅ | Word Search: saved game | ✅ confirm + swipe blocked + unmount finalise |
 >>>
@@ -227,6 +228,6 @@ None: the Dictionary page never navigates away to show a result (it raises the e
 | § 1.6 Platform | `src/hooks/useBlockEdgeSwipe.ts` |
 | Rule 2 | `src/games/runtime/ChallengeRoundScoreboard.tsx`; access bounce in `TesterDashboardPage`; `WordSearchPage` launch guard |
 | Rule 4 | `src/games/runtime/useGameBack.ts`; `useChallengeRound.ts` (unmount / `pagehide` finalise); `IWSceneEditorPage.tsx` → `handleBack`; `FlashcardsLearnPage.tsx` → `handleBack` + `ProvisionalSortOffer` |
-| § 3.1 acp / flp rows | `AddCardsPage.tsx` → `leave`, `dashBack`; `DeckTowerPage.tsx` → `SORT_EXIT`; `FlashcardsLearnPage.tsx` → `leaveSession` (`tower.onExit`) |
+| § 3.1 acp / flp rows | `AddCardsPage.tsx` → `leave`, `dashBack`; `DeckTowerPage.tsx` → `towerExit`; `FlashcardsLearnPage.tsx` → `leaveSession` (`tower.onExit`) |
 | Rule 6 | `ChallengeHistoryPage.tsx` (`state.from`) → `ChallengeDetailPage.tsx` (`backTo`); `ProvisionalSortOffer` → `AddCardsPage.tsx` (`?from=`, `originLabelFor`) |
 | § 3.1 Inventory | every `onBack=` in `src/` (`grep -rn "onBack={" src`) |

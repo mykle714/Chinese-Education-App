@@ -1,4 +1,11 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
+
+// The verificationCodes flag (server/contracts/featureFlags.ts), made switchable per test. The
+// suite runs with it ON (the code flows it mostly tests); the "flag off" block turns it off.
+const flags = vi.hoisted(() => ({ verificationCodes: true }));
+vi.mock('../contracts/featureFlags.js', () => ({
+  isFeatureEnabled: (flag: string) => (flags as Record<string, boolean>)[flag] ?? false,
+}));
 import { SignInService, CODE_MAX_ATTEMPTS, SENDS_PER_HOUR } from '../services/auth/SignInService.js';
 import type { IEmailCodeDAL, EmailCodeRow, EmailCodePurpose } from '../dal/interfaces/IEmailCodeDAL.js';
 import type { EmailSender, VerificationEmail } from '../services/auth/EmailSender.js';
@@ -60,12 +67,16 @@ function makeService(opts: { phone?: Partial<PhoneVerifier> } = {}) {
   const codes = new FakeEmailCodeDAL();
   const sender = new CapturingSender();
   const created: unknown[] = [];
+  const updates: { id: string; patch: Record<string, unknown> }[] = [];
   const userDAL = {
     findByEmail: async (email: string) => (email === ACCOUNT.email ? { id: ACCOUNT.id } : null),
     findByPhone: async (phone: string) => (phone === '+15550001111' ? { id: ACCOUNT.id } : null),
     findPasswordHashById: async (id: string) => (id === ACCOUNT.id ? 'hash' : null),
     findById: async (id: string) => (id === ACCOUNT.id ? { ...ACCOUNT } : created.length ? { id, ...(created[0] as object) } : null),
-    update: async () => ({}),
+    update: async (id: string, patch: Record<string, unknown>) => {
+      updates.push({ id, patch });
+      return {};
+    },
   };
   const passwords: Record<string, string> = {};
   const signIns: { identifier: object; password: string }[] = [];
@@ -99,7 +110,7 @@ function makeService(opts: { phone?: Partial<PhoneVerifier> } = {}) {
     ...opts.phone,
   };
   const service = new SignInService(userService as any, userDAL as any, codes, sender, phone);
-  return { service, codes, sender, created, passwords, signIns };
+  return { service, codes, sender, created, passwords, signIns, updates };
 }
 
 describe('SignInService — hidden enumeration (Q13/Q17)', () => {
@@ -289,5 +300,71 @@ describe('SignInService — password on the verification window (owner, 2026-11-
     const token = await service.verifyStepUp('u1', { password: 'right-password1' });
     // u1 already has a password in the fake DAL.
     await expect(service.setPassword('u1', 'a-good-password1', token)).rejects.toThrow('already has a password');
+  });
+});
+
+describe('SignInService — verificationCodes flag OFF (password only)', () => {
+  beforeEach(() => {
+    flags.verificationCodes = false;
+  });
+  afterEach(() => {
+    flags.verificationCodes = true;
+  });
+
+  it('issues an unverified sign-up ticket without sending anything', async () => {
+    const { service, sender } = makeService();
+    const outcome = await service.startUnverifiedSignUp('New.Person@Example.com');
+    expect(outcome).toMatchObject({ status: 'sign-up', channel: 'email', verified: false, suggestedUsername: 'new.person_s' });
+    expect(sender.sent).toHaveLength(0);
+  });
+
+  it('creates the account unverified, and only with a password', async () => {
+    const { service, created } = makeService();
+    const outcome = await service.startUnverifiedSignUp('fresh@example.com');
+    if (outcome.status !== 'sign-up') throw new Error('expected sign-up');
+    await expect(service.completeSignUp({ signUpTicket: outcome.signUpTicket, username: 'fresh', password: '' })).rejects.toThrow('Choose a password');
+    expect(created).toHaveLength(0);
+    await service.completeSignUp({ signUpTicket: outcome.signUpTicket, username: 'fresh', password: 'pw-123456' });
+    expect(created[0]).toMatchObject({ email: 'fresh@example.com', channelVerified: false, password: 'pw-123456' });
+  });
+
+  it('refuses an unverified ticket once the flag is back on', async () => {
+    const { service, created } = makeService();
+    const outcome = await service.startUnverifiedSignUp('fresh@example.com');
+    if (outcome.status !== 'sign-up') throw new Error('expected sign-up');
+    flags.verificationCodes = true;
+    await expect(service.completeSignUp({ signUpTicket: outcome.signUpTicket, username: 'fresh', password: 'pw-123456' })).rejects.toThrow('expired');
+    expect(created).toHaveLength(0);
+  });
+
+  it('accepts only a password as a step-up proof', async () => {
+    const { service } = makeService();
+    await expect(service.verifyStepUp('u1', { code: '123456' })).rejects.toThrow('password');
+    await expect(service.verifyStepUp('u1', { phoneIdToken: 'tok-known' })).rejects.toThrow('password');
+    await expect(service.verifyStepUp('u1', { password: 'right-password1' })).resolves.toEqual(expect.any(String));
+  });
+
+  it('changes the email without a code, behind a step-up, stored unverified', async () => {
+    const { service, updates } = makeService();
+    await expect(service.changeEmailUnverified('u1', 'next@example.com', 'bogus')).rejects.toMatchObject({ statusCode: 403 });
+    const token = await service.verifyStepUp('u1', { password: 'right-password1' });
+    await service.changeEmailUnverified('u1', 'Next@Example.com', token);
+    expect(updates).toEqual([{ id: 'u1', patch: { email: 'next@example.com', emailVerifiedAt: null } }]);
+  });
+
+  it('refuses the flag-off stand-ins while the flag is on', async () => {
+    flags.verificationCodes = true;
+    const { service } = makeService();
+    await expect(service.startUnverifiedSignUp('fresh@example.com')).rejects.toMatchObject({ statusCode: 404 });
+    await expect(service.changeEmailUnverified('u1', 'next@example.com', 'x')).rejects.toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('SignInService — a code sign-in verifies an unverified email', () => {
+  it('stamps emailVerifiedAt on the first code sign-in of an account made with the flag off', async () => {
+    const { service, sender, updates } = makeService();
+    await service.sendEmailCode('known@example.com', 'sign-in');
+    await service.redeemSignInCode('known@example.com', sender.last().code);
+    expect(updates).toEqual([{ id: 'u1', patch: { emailVerifiedAt: expect.any(Date) } }]);
   });
 });

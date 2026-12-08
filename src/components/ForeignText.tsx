@@ -71,9 +71,10 @@ interface ForeignTextBaseProps {
     // overlay this scales.
     bigPinyin?: boolean;
     // Center the glyph in its cell when all pinyin is hidden (see
-    // CPCDRow.centerGlyphWhenPinyinHidden). Row layout only — ignored by the block
-    // and inline layouts and by Latin-script languages. For hosts that flex-center
-    // the word in a fixed box (board tiles, game cards).
+    // CPCDRow.centerGlyphWhenPinyinHidden). Row and block layouts (the block forwards
+    // it to CPCDRow for 1–2 chars and drops its empty pinyin lines for 3–4 — see
+    // CPCDBlock); ignored by the inline layout and by Latin-script languages. For hosts
+    // that flex-center the word in a fixed box (board tiles, game cards).
     centerGlyphWhenPinyinHidden?: boolean;
     // Apply 一/不 tone sandhi to the pronunciation before rendering (default true), so the
     // overlay shows what a speaker SAYS rather than the dictionary's citation form
@@ -253,6 +254,7 @@ const ForeignText: React.FC<ForeignTextProps> = ({
                 items={resolvedItems as CPCDBlockItem[]}
                 size={size}
                 firstTwoAreSegment={effectiveFirstTwoAreSegment}
+                centerGlyphWhenPinyinHidden={centerGlyphWhenPinyinHidden}
                 bold={bold}
                 className={className}
                 characterColor={characterColor}

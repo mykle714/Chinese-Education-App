@@ -9,6 +9,7 @@ import { FONTS, DATA_TYPE } from "../../theme/fonts";
 import { SIZE, WEIGHT, LEADING } from "../../theme/scale";
 import { SHADOW } from "../../theme/shadows";
 import { deadlineLabel } from "./challengeLabels";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 /**
  * Roman numerals for the round badge. Three at most (CHALLENGE_ROUND_COUNT), and the
@@ -132,7 +133,7 @@ function ChallengeTestCard({ challenge, side, rounds, heading: headingOverride, 
                             className="challenge-test-card__explain"
                             onClick={onExplain}
                             aria-label="How the test works"
-                            sx={{ borderRadius: "999px", p: 0.6, backgroundColor: "rgba(255,255,255,.66)", color: COLORS.onSurface }}
+                            sx={{ borderRadius: "999px", ...ROUND_CORNERS, p: 0.6, backgroundColor: "rgba(255,255,255,.66)", color: COLORS.onSurface }}
                         >
                             <Icon name="info" size={14} />
                         </ButtonBase>

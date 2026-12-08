@@ -311,7 +311,7 @@ on top (see below).
 
 | Concern | Owner |
 |---|---|
-| Grey outline + stroke-order guide | **Hanzi Writer** (`showOutline`, `loopCharacterAnimation`, `outlineColor`); show/hide is `HanziGuide`'s container opacity |
+| Grey outline + stroke-order guide | **Hanzi Writer** (`showOutline`, `loopCharacterAnimation`, `outlineColor`); show/hide is `HanziGuide`'s container opacity; `loopDelayMs` holds the loop's first pass (the writing flp's back face waits out the card flip) |
 | User writing capture | **Our DIY canvas** (transparent overlay, Pointer Events → `Ink`) |
 | Grading | **Our proxy → backend**, top-1 (Hanzi Writer's quiz grading is **not** used) |
 

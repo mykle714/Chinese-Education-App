@@ -1,8 +1,8 @@
 import React from "react";
 import TesterChipRow from "./TesterChipRow";
-import type { WeatherKind } from "../../api/weather";
 import {
     WEATHER_FAMILY_DEFAULT_PIN,
+    type WeatherPinFamily,
     weatherPin,
     weatherPinsOf,
     type WeatherOverride,
@@ -13,12 +13,14 @@ import {
  * WeatherToggle — the FEATURE-TESTER rows of chips under the Deck Tower's time-of-day row
  * that pin the sky's weather to one WMO look (docs/DECK_TOWER.md § "Weather" → "Tester toggle").
  *
- *   - FAMILY row: Auto · Clear · Cloudy · Fog · Drizzle · Rain · Snow · Storm. Tapping a
+ *   - FAMILY row: Auto · Clear · Cloudy · Fog · Drizzle · Rain · Hail · Snow · Storm. Tapping a
  *     family pins its default look (towerWeather.ts → `WEATHER_FAMILY_DEFAULT_PIN`, the
- *     heaviest non-freezing one).
+ *     heaviest one). Hail (freezing drizzle / rain and thunderstorm-with-hail,
+ *     towerWeather.ts → `HAIL_CODES`) is a family of its own: those codes draw hail pellets
+ *     under the hail sky, though the server folds them into drizzle / rain / storm.
  *   - VARIANT row, shown only when the pinned family has more than one look: every
  *     distinct look in that family (towerWeather.ts → `WEATHER_PINS`), e.g. Rain →
- *     Slight · Moderate · Heavy · Freezing light · Freezing heavy.
+ *     Slight · Moderate · Heavy; Hail → Light · Moderate · Dense · Heavy · Thunder.
  * Two rows rather than ~20 chips in one, so the row stays phone-width and the variants
  * read as belonging to their family.
  *
@@ -29,7 +31,7 @@ import {
  * Depends on: TesterChipRow.tsx, towerWeather.ts. Depended on by: DeckTowerPage.tsx.
  */
 
-type FamilyValue = "auto" | WeatherKind;
+type FamilyValue = "auto" | WeatherPinFamily;
 
 const FAMILY_OPTIONS: readonly { value: FamilyValue; label: string }[] = [
     { value: "auto", label: "Auto" },
@@ -38,6 +40,7 @@ const FAMILY_OPTIONS: readonly { value: FamilyValue; label: string }[] = [
     { value: "fog", label: "Fog" },
     { value: "drizzle", label: "Drizzle" },
     { value: "rain", label: "Rain" },
+    { value: "hail", label: "Hail" },
     { value: "snow", label: "Snow" },
     { value: "storm", label: "Storm" },
 ];

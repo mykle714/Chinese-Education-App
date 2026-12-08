@@ -9,7 +9,8 @@ Parent: [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md) (sub-documents table). It
 user is [DECK_TOWER.md](./DECK_TOWER.md), which uses `IsoScene`, `IsoPlatform`
 (`floating`), `IsoCardStack`, `IsoCardImprint`, `IsoFloorLabel`, `IsoPawn`, `IsoCloud` and `IsoWind`.
 The acp also imports it (`src/features/discover/SortBins.tsx`, which draws through its own
-`makeProjector`; `sortTimeOfDay.ts` → `mixHex`, `shadowTone`; `AddCardsPage.tsx` → `shadeHex`). Its decks'
+`makeProjector`; `sortTimeOfDay.ts` → `mixHex`, `shadowTone`; `AddCardsPage.tsx` → `shadeHex`). The kit's `sortPlatformMetrics.ts` (`SORT_BIN_CELLS`, `SORT_BIN_PLATFORM`,
+`SORT_BIN_THICKNESS`, `SORT_BIN_GAP`, `sortBinCellOffset`) is acp's bin geometry and has no Deck Tower reader. Its decks'
 top faces carry the mini card drawn as **native SVG** — `MiniCardSvg` (`src/components/MiniCardSvg.tsx`,
 MiniCard's SVG twin, laid out by `miniCardSvgLayout.ts` on MiniCard's own numbers) in card px,
 mapped by `faceTransform` composed with a px → world scale (`SortBins.tsx` → `DeckFace`). **No HTML
@@ -51,7 +52,7 @@ The exemption covers iso scenes only; it is not a precedent for UI chrome.
 | Layer | File | Role |
 |---|---|---|
 | Scene | `IsoScene.tsx` → `IsoScene`, `sceneContext.ts` → `useIsoProjector` | The `<svg>` root and the context that hands the projector to every component inside it |
-| Primitive | `IsoSolid.tsx` → `IsoSolid` | Paints one prism in three-tone shading. Takes ready-made geometry, so it needs no context |
+| Primitive | `IsoSolid.tsx` → `IsoSolid` | Paints one prism in three-tone shading. Takes ready-made geometry, so it needs no context. Optional `roundedEdge`, and `outline` (a silhouette stroke — the framework's one outline, used only by the home screen's cloud bed with `ISO.cloudOutline`; its optional `opacity` sets the stroke's own `stroke-opacity` — the bed's quiet zone; never a mask, which costs an off-screen pass per paint) |
 | Primitive | `IsoShadow.tsx` → `IsoShadow` | The only shadow drawer |
 | Primitive | `IsoSpacedText.tsx` → `IsoSpacedText` | Centred letter-spaced text that anchors the same in every engine (§ Objects → IsoSpacedText) |
 | Behaviour | `IsoLevitate.tsx` → `IsoLevitate` | Bobs an object up and down; its shadow breathes in sync |
@@ -63,7 +64,7 @@ The exemption covers iso scenes only; it is not a precedent for UI chrome.
 | Behaviour | `useCloudDrifts.ts` → `useCloudDrifts`, `CloudDrift`, `CloudSky`, `sortCloudsBackToFront` | Schedules the clouds drifting past the tower: shapes, speed, timing, mid-sky openers |
 | Behaviour | `fogClouds.ts` → `planFogClouds`, `FogCloud`, `FogUnit`, `FogBridge`, `FogCover`, `FOG_LEVELS` | Shapes the fog clouds (staggered, bridged units) and plans their lanes across a screen box (§ IsoFog) |
 | Behaviour | `useWindGusts.ts` → `useWindGusts`, `WindGust`, `WindStrand`, `WindPt`, `WindSky` | Schedules the wind gusts: strand shapes, curl, timing, on-screen placement |
-| Object | `IsoPlatform.tsx`, `IsoCard.tsx`, `IsoCardStack.tsx`, `IsoCardImprint.tsx`, `IsoFloorPrint.tsx`, `IsoPaperStack.tsx`, `IsoSortPlatform.tsx`, `IsoCardRuns.tsx`, `IsoFloorLabel.tsx`, `IsoHatch.tsx`, `IsoLever.tsx`, `IsoSmokePuff.tsx`, `IsoPawn.tsx` (+ its `PawnIdleProps.tsx`), `IsoCloud.tsx`, `IsoCloudShadow.tsx`, `IsoBalloon.tsx`, `IsoWind.tsx`, `IsoFog.tsx`, `IsoRain.tsx`, `IsoSnow.tsx`, `IsoSnowCap.tsx`, `IsoSnowFloor.tsx` (+ `snowTrail.ts`), `IsoLightningBolt.tsx`, `IsoBurnMark.tsx` | The things a scene is made of (one component each, below) |
+| Object | `IsoPlatform.tsx`, `IsoCard.tsx`, `IsoCardStack.tsx`, `IsoCardImprint.tsx`, `IsoFloorPrint.tsx`, `IsoPaperStack.tsx`, `IsoCardRuns.tsx`, `IsoFloorLabel.tsx`, `IsoHatch.tsx`, `IsoLever.tsx`, `IsoSmokePuff.tsx`, `IsoPawn.tsx` (+ its `PawnIdleProps.tsx`), `IsoCloud.tsx`, `IsoCloudShadow.tsx`, `IsoBalloon.tsx`, `IsoWind.tsx`, `IsoFog.tsx`, `IsoRain.tsx`, `IsoSnow.tsx`, `IsoHail.tsx`, `IsoSnowCap.tsx`, `IsoSnowFloor.tsx` (+ `snowTrail.ts`), `IsoLightningBolt.tsx`, `IsoBurnMark.tsx` | The things a scene is made of (one component each, below) |
 | Behaviour | `cardCollapse.ts` → `planCardCollapse`, `cardsShowingAt`, `shadowLandTiming`, `CardCollapsePlan` | The pure plan for a stack losing cards and settling (§ IsoCardRuns) |
 | Rules | `light.ts` → `IsoSurface`, `shadowFootprint`, `shadowSpread`, `shadowTone`, `cloudShadowFootprint` | The light and the shadow rule |
 | Rules | `palette.ts` → `ISO` (incl. `yarn`), `shadeHex`, `mixHex`, `Material` | Colours (`mixHex` blends two colours continuously, e.g. the Deck Tower sky → space) |
@@ -102,7 +103,17 @@ World +x runs down-right, +y down-left and +z up. Screen coordinates are
   stack's seams.
 - **`insetRect` and `translateRect`.** Helpers that shrink, grow or slide a rect.
 - **`insideRoundedRect`.** Point-in-rounded-rect, corner arcs included. With `insetRect(rect, R)` it
-  tests whether a circle of radius R fits in `rect`.
+  tests whether a circle of radius R fits in `rect`. It tests against CIRCULAR corners even
+  though outlines are drawn G2 (below): the superellipse corner contains the circle of the
+  same radius, so the test is a conservative subset of the drawn shape and keeps its exact
+  circle-fit meaning.
+- **G2 corners (`roundedRectWorld`).** Every outline's corners are the app's G2 corner — a
+  superellipse quadrant (`theme/corners.ts` → `g2CornerPoints`, `CORNER_SEGMENTS` = 8 points
+  per corner) that meets the straight sides with matching curvature — not quarter circles.
+  It spans the same r × r box, so every footprint, hull and bound keeps its size. A rect
+  whose radius leaves no straight side (a square cloud puff, r = w/2 = d/2) stays a circle
+  (`cornerExponentFor`). Every outline has the same point count whatever its radius.
+  App-wide rule: docs/designGuidelines.md § "G2 corners".
 - **Affine maps** (`Affine`, `affineFrom3`, `invertAffine`, `composeAffine`, `affineToSvg`).
   A flat thing that tilts out of the XY plane is still flat, and the projection is affine,
   so a tilted plane is redrawn with one SVG `matrix(…)` instead of re-projecting its paths.
@@ -228,7 +239,7 @@ from what it falls on.
 - **Very short casters may scale it further.** `IsoShadow` takes an optional `casterHeight`;
   with it, the sliver is `min(CONTACT_LIFT, 2.5 · casterHeight)` (`contactLift`,
   `CONTACT_LIFT_PER_HEIGHT`), which only bites below 0.06 units (one sheet of paper).
-  `IsoPaperStack` and `IsoSortPlatform` pass a height; every other caster takes the full lift.
+  `IsoPaperStack` passes a height; every other caster takes the full lift.
 - **A caster drawn alone on flat UI may take a centred shadow.** `IsoShadow` `centred`
   (footprint form only) skips the slide and the front-edge spread, and grows the footprint
   by `CENTRED_SHADOW_GROW` (= `shadowSpread().x` ≈ 0.21) on every side about its centre
@@ -307,7 +318,7 @@ the HTML card stock.
 | `IsoCard` (every top card: IsoCardStack's, IsoCardRuns', TowerCoverCard's) | yes |
 | `IsoCardStack` body | no. Its top is under the top card, so a fillet there would double the seam under the top card |
 | `IsoPaperStack` (the notebook) | yes |
-| `IsoPlatform`, `IsoSortPlatform` | no. Their light rim bevel (`RIM_WIDTH`, `MINI_RIM`) already rounds the edge |
+| `IsoPlatform` | no. Its light rim bevel (`RIM_WIDTH`) already rounds the edge |
 | `IsoFloorLabel` raised plate | yes, once it has a wall (`raised` > 0); the shaded copy's edge light goes through `shadowTone` |
 | `IsoLever` base | yes |
 | `IsoHatch` lift | no. Flush with the floor when risen, so it would only show mid-motion |
@@ -445,7 +456,7 @@ top edge (`hingedPrism`).
 
 ### IsoCard
 
-`{ rect, z, thickness, figure?, label?, caption?, bandColor?, printOpacity? }`. One flashcard: a `cardFace` top and
+`{ rect, z, thickness, figure?, label?, caption?, bandColor?, printOpacity?, word? }`. One flashcard: a `cardFace` top and
 `cardBeige` walls, with the hairline rounded edge (§ The rounded edge). `printOpacity` (default 1) fades everything printed on the face —
 panel, band, text — leaving the bare card stock (IsoCardStack passes it to its top card; the
 Deck Tower sets it to 0 while its study camera is down on the card, when the count card is
@@ -461,6 +472,17 @@ drawn as its own layer — DECK_TOWER.md § Studying the tower → "The count ca
 - a caption (0.8 units).
 
 The head is the low-y edge, because printed text runs along +x.
+
+**Word face (`word`).** A real flashcard's face instead of figure / label / caption
+(`iso/IsoCardWordPrint.tsx`, `IsoCardWord` `{ word, pinyin, gloss, iconHref }`): on the
+panel, the icon (an SVG `<image>`, 2.1 units square, near the head), the headword (bold, up
+to 1.5 units, shrunk to fit a long word), the pinyin (0.5 units, each syllable in its tone
+colour, `utils/toneColors.ts` → `getToneColor`) and the gloss (0.46 units, at most two lines,
+`iso/wrapGloss.ts` → `wrapGloss`, "…" when cut). With no icon the text block centres on the
+panel. One fixed layout, NOT the card's own icon arrangement (CARD_ICON_LAYOUT.md). Plain SVG
+text, so the pinyin does not go through ForeignText (which is HTML) — the one place a
+foreign word is drawn outside it, accepted because these cards are only ever seen in flight.
+Wins over `printOpacity` 0. Users: IsoCardSweep, IsoCardLaunch.
 
 ### IsoCardStack
 
@@ -518,47 +540,6 @@ a scene's fog / rain stand-ins match). Its shadow is classed `iso-paper-stack__s
 scene can hide it alongside `iso-card-stack__shadow`. `sheets` 0 draws nothing. Its user is
 the Deck Tower's notebook stack (DECK_TOWER.md
 § The notebook stack).
-
-### IsoSortPlatform
-
-`src/features/deckTower/iso/IsoSortPlatform.tsx` → `IsoSortPlatform`;
-`sortPlatformMetrics.ts` → `SORT_BIN_PLATFORM`, `SORT_BIN_THICKNESS`, `SORT_BIN_ASPECT`,
-`sortMiniScale`, `sortMiniThickness`, `sortPlatformTopZ`, `SORT_PLATFORM_JUMP`,
-`HOP_PERIOD_MS`. An exact miniature of ONE of acp's band-coloured bins
-(SORT_CARDS_REQUIREMENTS.md § 5.3) — the Deck Tower draws the third, Comfortable. acp's
-platform geometry (`SORT_BIN_PLATFORM`, `SORT_BIN_THICKNESS`) lives in
-`sortPlatformMetrics.ts` and is read by BOTH acp's `SortBins.tsx` (full size) and this
-component, which scales all of it uniformly by `sortMiniScale(rect)` (rect width over acp's
-6.4): footprint, corner radius, IsoPlatform's `RIM_WIDTH` bevel, thickness and print.
-(2026-11-11 history: one slab in four coloured quadrants → four platforms in acp's S piece
-→ a 2 × 2 → tiles set in a base → the first bin (red) → the Comfortable bin (green).)
-
-`{ rect, surface, shadowReceiver?, color, print?, thickness?, buriedTo?, progress?, hopping?, paused?, snow? }`.
-`rect` is the slab's footprint, sized `w × SORT_BIN_ASPECT` deep (acp's 6.4 × 8). `color`
-is the band colour, washed by the scene, through `platformTone` (rim tone on the top, the
-true tone on the top inset by the scaled `RIM_WIDTH`). `print` is drawn FLAT in acp's bin
-coordinates (`SORT_BIN_PLATFORM`, x −1 → 5.4, y −1 → 7) and mapped onto the top face by a
-translate + uniform scale composed with `faceTransform` at the top's z (exact at the slab's
-centre); the Deck Tower passes acp's own `SortBinPrint` (src/features/discover/SortBinPrint.tsx
-— the "3" in the deck's dotted outline), so the print is acp's, not a copy.
-`thickness` (default `sortMiniThickness(rect)`, acp's 1.2-on-6.4 ratio — 0.24 on the
-Deck Tower) deepens the slab — the Deck Tower passes the floor snow's depth on a snowy
-floor, so its top lies flush with the snow's. `buriedTo` (the snow surface's z) clips the
-slab to above the snow line in the scene's frame (a clip outside the hop: the band the walls
-fill at rest, grown by `BURIED_EDGE_GROW` so no anti-aliased edge survives), and draws the
-top face again unclipped; so at rest no wall shows, and while it hops the part lifted out of
-the snow does. `snow` is one `IsoSnowCap` over the whole top (the print hidden), inside the
-hop. The slab lies flat on `surface` — standing up from it like any object on a floor,
-unlike IsoPlatform, whose top is pinned at z = 0, and unlike acp's bins, which float — and
-casts a standing object's `IsoShadow` (with `casterHeight`), classed
-`iso-sort-platform__shadow`. It is drawn in world z, never by a screen-y translate, so it
-stays right under a moving camera. `progress` (0 → 1) grows the slab up out of the surface.
-`hopping` plays one big jump (`SORT_PLATFORM_JUMP`, 1.6 units) with rebounds at 0.28 and
-0.08 of it, all in the first 1 s of every `HOP_PERIOD_MS` (2 s), with ballistic quadratic
-easing and each flight timed by the square root of its height. Only the body hops; its
-shadow stays on the surface and shrinks and fades in step. `paused` freezes the hop. No hop
-under reduced motion. Its user is the Deck Tower's sort platform (DECK_TOWER.md § The sort
-platform).
 
 ### IsoCardImprint
 
@@ -620,8 +601,8 @@ at `plan.durationMs`. Key it per plan: remounting restarts it.
   in `IsoCardStack` (by landed position, phased by `plan.remaining`, so they match the settled
   stack once the runs land), plus one at each piece's own base above the floor and one under the lid; one seam
   path per piece.
-- **Floor shadow.** Cast by the bottom card. When that card is a ghost the shadow fades with
-  its chunk (the runs above are left floating) and comes back as the lowest run lands:
+- **Floor shadow.** Cast by the bottom card. When that card leaves (`plan.floorLeave`: a ghost
+  fading, or a sweep sliding it out — § IsoCardSweep) the shadow fades with it (the runs above are left floating) and comes back as the lowest run lands:
   `shadowLandTiming(landAt)` fades it in over `SHADOW_LAND_MS` (120) starting on the impact,
   never before. A floor-height shadow lies almost wholly under the stack (only its contact
   sliver shows), so drawn any earlier it is just a dark patch over the floor's "0 cards"
@@ -642,8 +623,79 @@ at `plan.durationMs`. Key it per plan: remounting restarts it.
   top card's `figure` changes: the caller counts it down with `cardsShowingAt(plan, ms)`
   (a chunk stops counting halfway through its fade).
 
+A **sweep** plan (`cardSweep.ts`, § IsoCardSweep) is also drawn here: its `collapse` has no
+ghosts, so the removed cards are just gaps the runs hang over until `fallStartMs`. The run
+planning is shared (`cardCollapse.ts` → `planRuns`, `pickRemovedCards`, `runsSettleMs`).
+
 Depended on by the Deck Tower's tower shrinks (the focus lever's focus-on,
-[DECK_TOWER.md](./DECK_TOWER.md) § Tower resizes).
+[DECK_TOWER.md](./DECK_TOWER.md) § Tower resizes). The ghost collapse itself is out of
+rotation since 2026-12-07 (the lever plays the card sweep); its runs are still drawn by this component.
+
+### IsoCardSweep
+
+*Code: `src/features/deckTower/iso/IsoCardSweep.tsx`, `iso/cardSweep.ts` (`planCardSweep`,
+`sweptShowingAt`, `sweptLandedAt`, `SLIDE_MS`, `FLY_MS`, `FLY_STAGGER_MS`). Tests:
+`src/features/deckTower/__tests__/cardSweep.test.ts`.*
+
+`{ rect, surface, plan, target, faces?, landed? }`. The cards a SWEEP takes off a stack, on their way into a
+target point (the Deck Tower's focus lever: `target` = its hatch centre at
+`hatchGeometry.ts` → `LEVER_INTAKE_Z`, the base's top). The stack's kept runs are drawn from the
+same plan's `collapse` by `IsoCardRuns`; this draws only the cards that go, in a layer over
+everything standing on the floor, because they fly in front of the tower, the pawn and the lever.
+
+- **The plan** (`planCardSweep(cards, sweepCount)`). The removed cards are picked as the ghost
+  collapse's are (`pickRemovedCards`, never the lid while any card is kept). Each starts
+  sliding at a random time in the first `SLIDE_SPREAD_MS` (260) and takes `SLIDE_MS` (380).
+  After a `SWEEP_HOLD_MS` (220) beat, at `fallStartMs`, the runs drop into the gaps AND the
+  first card leaves for the target; the rest follow one every `FLY_STAGGER_MS` (55), **from the
+  top down, uncapped** (each card that leaves uncovers the next to go) (a big pile streams for longer, on purpose: the stream's length shows how
+  many cards were set aside). Each flight takes `FLY_MS` (760). `landingsMs` lists the arrivals.
+- **The slide.** World +x (screen down-right), by the card's width plus `SLIDE_CLEAR` (0.7),
+  so it ends clear of the tower's right face before the runs fall. Projected per card (the
+  perspective camera scales each height differently).
+- **The flight.** A straight line from the slid-out spot to the target: one translate on
+  both axes under one ease-in, `FLY_EASE` `cubic-bezier(0.45, 0, 0.85, 0.55)`, so the card
+  starts gently and shoots into the target. (It used to curve, with separate x / y easings;
+  the launch below still does.)
+- **The shrink.** A third group scales the card 1 → 0 about its own centre (`fill-box`)
+  over the whole flight, so it is at zero size as it reaches the target.
+- **All CSS**, every card mounted from the start (fill-mode `both`), so even hundreds of
+  cards never re-render. The caller counts the top card's figure down with
+  `sweptShowingAt` (a card stops counting halfway through its slide) and the arrivals up
+  with `sweptLandedAt` (IsoLever `flinch`).
+- Each card is a plain `IsoCard` (`printOpacity={0}`), so it keeps the rounded edge.
+- **Faces.** With `faces` (in flight order; the Deck Tower passes the lever's
+  `setAside`, § IsoCard → "Word face"), the cards IN FLIGHT print their real face and every
+  other card stays bare, so the cost does not grow with the pile. The window
+  (`cardSweep.ts` → `sweepFaceRanks(landed)`, `FACE_WINDOW` = ⌈`FLY_MS` / `FLY_STAGGER_MS`⌉
+  + 2 = 16 cards) is the cards not yet landed, from the next to land; the cards fly top down, so
+  the next to leave is the top of the slid-out pile, face in view, and every card waiting
+  outside the window sits under it. Each card is a memoised
+  element whose animated groups never change, so the window moving (once per landing)
+  re-renders only the cards it adds or drops and their CSS animations run on. The icons of
+  the next `FACE_PRELOAD` (32) cards past the window are fetched ahead
+  (`iso/usePreloadImages.ts`), so an icon is in the browser's cache when its card mounts. A
+  card past the end of `faces` stays bare.
+
+### IsoCardLaunch
+
+*Code: `src/features/deckTower/iso/IsoCardLaunch.tsx`, `iso/cardSweep.ts` (`planCardLaunch`,
+`launchedAt`). Tests: `src/features/deckTower/__tests__/cardSweep.test.ts`.*
+
+`{ rect, plan, source, faces?, launched? }`. IsoCardSweep in reverse: cards coming OUT of a point (the focus
+lever, on focus off) and flying up into the sky over the stack. `planCardLaunch(cards, skyZ)`:
+one card leaves every `FLY_STAGGER_MS` (55, uncapped) from t = 0, each flying `FLY_MS` (760);
+each ends at `skyZ` over the stack's footprint, offset by a random `spread` of up to
+`LAUNCH_SPREAD` (1.2 units) each way so the stream fans out; `durationMs` adds a
+`LAUNCH_HOLD_MS` (240) beat after the last. Each card is drawn where it ENDS (a plain
+`IsoCard`, full size) under fly-x / fly-y translations from the source's offset to 0 and a
+0 → 1 scale about its centre. The two axes get different easings, so the path curves; they
+are the time-reverse (`cubic-bezier(x1, y1, x2, y2)` → `cubic-bezier(1 − x2, 1 − y2, 1 − x1,
+1 − y1)`) of the curved easings the sweep used to fly on, so a launch is NOT the sweep's
+straight path backwards. All CSS, mounted from the start; the caller counts
+departures with `launchedAt` (IsoLever `flinch`). Faces work as the sweep's (§ IsoCardSweep →
+"Faces"): the window is `launchFaceRanks(launched)` — the cards in the air plus the next two,
+still at zero size in the lever; a card that has flown is off the screen and goes back to bare.
 
 ### IsoFloorLabel
 
@@ -738,16 +790,25 @@ lift's walls are `floorSlabMaterial` (the floor's colour on top, the body's wall
 ### IsoLever
 
 *Code: `src/features/deckTower/iso/IsoLever.tsx`, `iso/hatchGeometry.ts` (`leverFootprint`,
-`LEVER_HOLE`). Used by the Deck Tower's focus lever ([FOCUS_MODE.md](./FOCUS_MODE.md) § 5).*
+`LEVER_HOLE`, `LEVER_BASE_HEIGHT`, `LEVER_INTAKE_Z`). Used by the Deck Tower's focus lever ([FOCUS_MODE.md](./FOCUS_MODE.md) § 5).*
 
-`{ at, surface, pull, sink, hatch, air? }`. A floor lever standing in an `IsoHatch` (1.0-unit
+`{ at, surface, pull, sink, hatch, air?, knob?, flinch?, snow? }`. A floor lever standing in an `IsoHatch` (1.0-unit
 opening). A cream base box (`ISO.leverBase`, card stock's tones) with a dark pivot slot on its
 top, a short, thick ink stick pivoting there in the world x–z plane, and a plain red ball
-(`ISO.leverKnob` = `redMk` by default, flat, no outline or highlight; the optional `knob` prop recolours it — the Deck Tower passes `towerWorlds.ts` → `TowerWorld.leverKnob`, currently the default red in every world). `pull` is 0 leaning back toward −x
+(`ISO.leverKnob` = `redMk` by default, flat, no outline or highlight; the optional `knob` prop recolours it — the Deck Tower passes `towerWorlds.ts` → `TowerWorld.leverKnob`, currently the default red in every world, or `TowerWorld.leverKnobFocus` (`ISO.leverKnobFocus` = `grnMk`) while focus mode is on). `pull` is 0 leaning back toward −x
 and 1 pulled toward the viewer (may overshoot); `sink`, `hatch` and `air` are the hatch's.
 Standing, the leaning ball overhangs the hole's column, so the stick stands upright from a
 third of the way down and a sinking or rising ball stays inside the clip. Its footprint is an
 obstacle among the standing things.
+
+**Flinch.** `flinch` counts cards put into it (the focus-on sweep, § IsoCardSweep) or taken
+out of it (the focus-off launch, § IsoCardLaunch). Each time
+it goes up, the lever plays `FLINCH_MS` (240): the whole lever squashes onto its base
+(`scale(1.1, 0.84)` about its bottom centre, then a small stretch, then rest) while the stick
+and ball jolt `FLINCH_JOLT_DEG` (−9°, back toward rest) about the pivot and spring past. It is
+the Web Animations API on two groups, not a re-render; each arrival cancels the last flinch
+and restarts it, so a stream of cards makes it shudder until the stream ends. None under
+reduced motion.
 
 ⚠️ `ISO.leverBase.right` is derived with `shadeHex`, the same flagged divergence as the card
 stock's right wall.
@@ -1284,6 +1345,23 @@ rewritten from one rAF loop, with sizes in CSS px converted every frame from the
 screen matrix. Only the visible column is simulated. Nothing is drawn under reduced motion.
 The Deck Tower's use: [DECK_TOWER.md](./DECK_TOWER.md) § Weather.
 
+**Never over a pawn.** The pawn and the lever are not solids, so drops (and IsoSnow's
+flakes, IsoHail's pellets) can land anywhere around them, but a scene draws them behind both.
+The Deck Tower (`DeckTowerPlatform`) puts rain, snow and hail in one layer and slots it into
+the depth-sorted draw order right after the last solid, the tower or the notebook
+(`precipSlot`). Every pawn or lever after the slot stands in front of every solid and draws
+over the layer. That is the usual case, and it costs nothing beyond draw order.
+
+Only a figure standing **behind** a solid (a pawn walking behind the tower) needs more. The
+weather must cover the tower but not the pawn showing over its top, and draw order cannot do
+both. Only then does the layer take a mask (`precipMask`). The mask replays the draw order
+from that figure to the slot as a silhouette. Everything shows, each figure is cut out
+(flooded black), and each solid drawn after it is put back (flooded white). A pawn is cut out
+by its figure alone (a `<use>` of IsoPawn `silhouetteId`, no shadow). The lever is cut out by
+its whole layer, but it never stands behind a solid under the fixed view, and nothing falls
+during a study. The `<use>`s point at live elements, so the cut-out follows the pawn with no
+React render per frame.
+
 ### IsoSnow
 
 `{ rect, floorZ, fall: IsoSnowFall, solids?, ceilingY? }` (`iso/IsoSnow.tsx`). IsoRain's
@@ -1293,6 +1371,18 @@ there fading (0.9 s) instead of splashing. They are round-capped dots in two rad
 buckets (small and large), plus the settled flakes, in flat unwashed `ISO.snow`. The flake
 look comes in `fall` (the Deck Tower passes the sky's `SNOW_*`, `towerWeather.ts`). Nothing
 is drawn under reduced motion. [TOWER_SNOW.md](./TOWER_SNOW.md) § Falling snow.
+
+### IsoHail
+
+`{ rect, floorZ, fall: IsoHailFall, solids?, ceilingY? }` (`iso/IsoHail.tsx`). IsoRain's
+hail counterpart, with the same landing rule and on-screen-only simulation. Pellets fall
+straight down the screen (no lean, no sway) onto their spot, then **bounce once**: a
+parabolic hop of 6–11 CSS px drifting 3–9 CSS px to one side over 0.34 s, fading on the way
+back down, and gone. Pellets never lie on the floor. They are round-capped dots in two
+radius buckets (small and large) plus two bounce buckets (rising, and falling back at lower
+opacity), in flat unwashed `ISO.hail`. The pellet look comes in `fall` (the Deck Tower passes
+the sky's `HAIL_*`, `towerWeather.ts`). Nothing is drawn under reduced motion.
+[DECK_TOWER.md](./DECK_TOWER.md) § Weather.
 
 ### Snow
 
@@ -1316,8 +1406,7 @@ snowy. While the snow is being brushed off, it carries `shed: { id, delayMs }`.
   the top and at the base overlap, so what was painted under the slab shows, and the rest
   of the top outline is the hole's far wall. `children` print on the top.
 - **`IsoSnowCap`** `{ rect, z, cover, inset?, depth? }`: a `SnowSlab` of `SNOW_CAP_DEPTH`
-  (0.3, ~6 px) on a rounded-rect top face. Used by `IsoSortPlatform` `snow` (inside the hop
-  group) and `IsoPaperStack` `snow` (on the top sheet).
+  (0.3, ~6 px) on a rounded-rect top face. Used by `IsoPaperStack` `snow` (on the top sheet).
 - **`IsoCardSnow`** `{ rect, z, cover }`: a card's snow, an `IsoSnowCap` over the whole
   top card (inset 0.03), hiding its print. Used by `IsoCardStack` `snow` (on the top card, riding the build-up) and the Deck Tower's
   `TowerCoverCard`.
@@ -1362,7 +1451,7 @@ snowy. While the snow is being brushed off, it carries `shed: { id, delayMs }`.
 - **Shadows on snow.** A scene whose floor is snowy passes the floor surface recoloured to
   the snow (`{ ...floor, color: palette.snow }`) as each standing object's `surface`, so
   their opaque shadows are the snow's shadow tone. While the snow lies, the objects that
-  take `shadowReceiver` (`IsoCardStack`, `IsoPaperStack`, `IsoSortPlatform`) are handed the
+  take `shadowReceiver` (`IsoCardStack`, `IsoPaperStack`) are handed the
   snow's TOP as it (null — no shadow — for one shorter than the snow).
 - **Wading.** IsoPawn `snowDepth` (usePawnMotion): the floor's snow depth; a `PawnStep`
   may set its own `snowDepth` (0 = bare; a summit never takes the floor's, an ordinary step
@@ -1492,7 +1581,6 @@ The base colours are all `COLORS` tokens:
 | Card head band, floor label plate (default; callers may pass `bandColor`) | `cardBand` | `bluMk` |
 | Cloud top | `cloud.top` | `white` |
 | Wind strokes | `wind` | `white` (at 0.7 opacity, `IsoWind` → `WIND_OPACITY`) |
-| Space (Deck Tower backdrop above the sky) | `space` | derived: `spaceOver(bluMk)` = `shadeHex(bluMk, 0.55)` ⚠️; the Deck Tower's worlds all share this one |
 | Stars | `star` | `white` |
 | Smoke puffs | `smoke` | `white` |
 | Ghost wireframes (IsoCardRuns) | `ghostWire` | `white` (at 0.6 stroke opacity, `IsoCardRuns` → `WIRE_OPACITY`) |
@@ -1500,8 +1588,7 @@ The base colours are all `COLORS` tokens:
 
 ⚠️ **Divergence from the colour framework.** The darker tones are derived at runtime with
 `shadeHex` (an HSL lightness step), because the framework has no darker tier for these
-hues. That covers `space` (the sky's hue taken down to night, `spaceOver` — deep navy for
-blue; every Deck Tower world shares it), the wall tones (of every `platformTone`) (cloud walls included, shaded off `white`), the card seams and every shadow
+hues. That covers the wall tones (of every `platformTone`) (cloud walls included, shaded off `white`), the card seams and every shadow
 (`shadowTone`). Every colour under a non-identity ambient wash (§ Ambient wash) is derived
 too. If the style spreads beyond the Deck Tower, promote them to tokens in
 `src/theme/colors.ts`.

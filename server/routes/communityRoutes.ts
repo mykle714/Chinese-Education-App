@@ -22,6 +22,9 @@ router.post('/api/community/entryFeed', authenticateToken, handle(communityLayou
 router.get('/api/community/myVotes', authenticateToken, handle(communityLayoutController.myVotes, communityLayoutController));
 router.post('/api/community/vote', authenticateToken, handle(communityLayoutController.vote, communityLayoutController));
 router.post('/api/community/unvote', authenticateToken, handle(communityLayoutController.unvote, communityLayoutController));
-router.post('/api/community/applyDesign', authenticateToken, handle(communityLayoutController.applyDesign, communityLayoutController));
+// Design library + USE mode (migration 210). POST like the feeds; forEntry is a read.
+router.post('/api/community/designs/add', authenticateToken, handle(communityLayoutController.addDesign, communityLayoutController));
+router.post('/api/community/designs/remove', authenticateToken, handle(communityLayoutController.removeDesign, communityLayoutController));
+router.post('/api/community/designs/forEntry', authenticateToken, handle(communityLayoutController.designsForEntry, communityLayoutController));
 
 export default router;

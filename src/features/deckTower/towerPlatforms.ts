@@ -1,4 +1,4 @@
-import { RIM_WIDTH, SORT_BIN_ASPECT, SORT_BIN_PLATFORM, insetRect, leverFootprint, type PawnRoam, type WorldRect } from "./iso";
+import { RIM_WIDTH, insetRect, leverFootprint, type PawnRoam, type WorldRect } from "./iso";
 import { FLP_CARD_ASPECT, FLP_CARD_CORNER_RATIO } from "../flashcards/constants";
 
 /**
@@ -11,8 +11,12 @@ import { FLP_CARD_ASPECT, FLP_CARD_CORNER_RATIO } from "../flashcards/constants"
  * DeckTowerPlatform.tsx draws it.
  */
 
-/** The platform's slab. Its top surface is the floor, z = 0. It floats (IsoLevitate). */
-export const PLATFORM: WorldRect = { x: 0, y: 0, w: 11, d: 11, r: 0.9 };
+/**
+ * The platform's slab. Its top surface is the floor, z = 0. It floats (IsoLevitate). Corner
+ * radius 0.9 → 1.05 (owner, 2026-12-07: "more rounded"; 1.5 and then 1.2 read as too much); the notebook stack and the lever
+ * hatch in the corners still fit inside the rim up to r ≈ 1.8.
+ */
+export const PLATFORM: WorldRect = { x: 0, y: 0, w: 11, d: 11, r: 1.05 };
 export const PLATFORM_THICKNESS = 1.5;
 
 /** The platform's top: the towers and the pawns stand on it. */
@@ -64,6 +68,7 @@ const LABEL_PLATE: WorldRect = { x: CARD.x + (CARD_W - LABEL_PLATE_W) / 2, y: CA
  */
 const LEVER_AT = { x: 1.2, y: 9.85 };
 
+
 /**
  * Where the pawn starts, front-right of the tower. From there it wanders (`roam`). x sits
  * ~1.2 units off the tower's right face (CARD x + w = 7.9) — nudged in from 9.55
@@ -81,38 +86,12 @@ const PAWN_AT = { x: 9.1, y: 7.5 };
 const NOTEBOOK: WorldRect = { x: 9.35, y: 0.6, w: 1.2, d: 1.55, r: 0.1 };
 
 /**
- * The mini sort platform's footprint (IsoSortPlatform, docs/DECK_TOWER.md § "The sort
- * platform") — main world only: the same right corner the notebook takes on the writing
- * world. An exact miniature of acp's Comfortable bin: acp's platform proportions (`SORT_BIN_ASPECT`,
- * 6.4 × 8) and corner radius, scaled to this width (0.2 of acp's; sortPlatformMetrics.ts →
- * `sortMiniScale`).
- *
- * Its right edge is pinned so the SHADOW stays off the floor's edge (owner's call
- * 2026-11-11): at its 0.24 thickness (`sortMiniThickness`) the shadow reaches ~0.39 past its
- * right (+x) edge (light.ts → the contact slide plus `shadowSpread`), so the right edge sits
- * at 10.43 and the shadow ends ~10.82, just inside the rim (PLATFORM.w − RIM_WIDTH = 10.84).
- * Its left edge (9.15) stands 1.25 off the tower's right face (CARD x + w = 7.9), just over
- * the 1.2 the pawn needs to walk between them (2 × PAWN_FOOT_RADIUS + 2 ×
- * OBSTACLE_CLEARANCE). The back edge sits 0.45 in from the floor's back side (0.29 inside the
- * rim; shadows never fall that way).
- */
-const SORT_BIN_RIGHT = 10.43;
-const SORT_BIN_W = 1.28;
-const SORT_BIN: WorldRect = {
-    x: SORT_BIN_RIGHT - SORT_BIN_W,
-    y: 0.45,
-    w: SORT_BIN_W,
-    d: SORT_BIN_W * SORT_BIN_ASPECT,
-    r: SORT_BIN_PLATFORM.r * (SORT_BIN_W / SORT_BIN_PLATFORM.w),
-};
-
-/**
  * Where a corner fixture's soft-introduction floor print stands (IsoFloorPrint,
  * docs/DECK_TOWER.md § "Corner fixture labels"). The print is turned to read along world −y
  * (`run="-y"`, up-right on screen) and set flush to its end (`anchor="end"`), so its lines
  * run toward the fixture from the floor in front of it (+y — "under" it on screen, the way
- * the deck plate sits in front of the tower) and stop `FIXTURE_LABEL_GAP` off its front-left face, row 2's arrow nearest it (part of
- * the line on the sort print; hung past it — IsoFloorPrint `tail` — on the notebook's). Across the run (world x) the two-line block
+ * the deck plate sits in front of the tower) and stop `FIXTURE_LABEL_GAP` off its front-left face, row 2's arrow nearest it (hung past
+ * it — IsoFloorPrint `tail`). Across the run (world x) the two-line block
  * is centred on the fixture, but never so far right that its second line crosses the rim:
  * `FIXTURE_LABEL_MAX_X` caps the block's +x edge.
  *
@@ -126,7 +105,7 @@ const FIXTURE_LABEL_GAP = 0.28;
 const FIXTURE_PRINT_FONT_SIZE = 0.7;
 /** IsoFloorPrint's default `lineHeight`: a line's pitch as a multiple of its font size. */
 const FIXTURE_PRINT_LINE_HEIGHT = 1.25;
-/** "ADD MORE / CARDS →" and "WRITING / NOTEBOOK" + hung "→" (FIXTURE_PRINT.sortBin / .notebook). */
+/** "WRITING / NOTEBOOK" + hung "→" (FIXTURE_PRINT.notebook). */
 const FIXTURE_LABEL_LINES = 2;
 /** The block's breadth across its run (world x): one glyph height plus a pitch per extra line (2 lines at 0.7 → 1.575). */
 const FIXTURE_LABEL_BREADTH =
@@ -171,12 +150,6 @@ export interface TowerPlatformLayout {
      * stack appended as obstacle 2 — DeckTowerPlatform's layer slots follow this index.
      */
     notebookRoam: PawnRoam;
-    /** The mini sort platform's footprint (main world only). */
-    sortBin: WorldRect;
-    /** Where the sort platform's si floor print ends (IsoFloorPrint `anchor="end"`), in front of the slab. */
-    sortBinLabelAt: { x: number; y: number };
-    /** `roam` on a platform that stands the sort platform: obstacle 2, like `notebookRoam`. */
-    sortBinRoam: PawnRoam;
 }
 
 export const TOWER_LAYOUT: TowerPlatformLayout = {
@@ -192,7 +165,4 @@ export const TOWER_LAYOUT: TowerPlatformLayout = {
     notebook: NOTEBOOK,
     notebookLabelAt: labelUnder(NOTEBOOK),
     notebookRoam: roamWithCornerFixture(NOTEBOOK),
-    sortBin: SORT_BIN,
-    sortBinLabelAt: labelUnder(SORT_BIN),
-    sortBinRoam: roamWithCornerFixture(SORT_BIN),
 };

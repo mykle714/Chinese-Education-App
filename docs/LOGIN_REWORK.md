@@ -3,11 +3,11 @@
 > ↑ Part of [TOKEN_EXPIRATION_IMPLEMENTATION.md](./TOKEN_EXPIRATION_IMPLEMENTATION.md)
 > (the auth umbrella).
 
-> **STATUS: BUILT ON DEV (2026-11-14), NOT DEPLOYED.** P1–P8 are all built; migrations 188 and
-> 189 are applied on dev. Deploy: [LOGIN_REWORK_DEPLOY_RUNBOOK.md](./LOGIN_REWORK_DEPLOY_RUNBOOK.md)
-> (189 is a contract migration, after the rebuild). Real email needs `RESEND_API_KEY` and the
-> `mren.me` DNS records; phone sign-in needs the Firebase setup (§ 7). Until then dev logs
-> email codes to the backend console and hides the phone option.
+> **STATUS: DEPLOYED to PPE 2026-11-14** ([LOGIN_REWORK_DEPLOY_RUNBOOK.md](./LOGIN_REWORK_DEPLOY_RUNBOOK.md);
+> migrations 188–189). **Every code flow is behind the `verificationCodes` feature flag, OFF since
+> 2026-12-07** (§ 4f): the sender accounts do not exist yet (no `RESEND_API_KEY`, no Firebase;
+> § 7), so the app runs password-only. Turning the flag on restores the verify-first flow this
+> doc describes. With the flag on and no key, dev logs email codes to the backend console.
 
 Four strands, in build order:
 
@@ -308,6 +308,30 @@ This is what makes passwordless SMS codes cheap: a learner enters one roughly on
 Follow-ups: step-up re-auth before sensitive changes is **in scope** (Q24); native secure
 storage under Capacitor is held ([DEFERRED_WORK.md](./DEFERRED_WORK.md) item 47).
 
+### 4f. Verification codes flag (BUILT 2026-12-07, OFF)
+
+`FEATURE_FLAGS.verificationCodes` (`server/contracts/featureFlags.ts`;
+[FEATURE_FLAGS.md](./FEATURE_FLAGS.md) § 2l, which lists every gated site). Everything above
+that sends or redeems a code is the flag-ON flow. While it is OFF (owner, 2026-12-07: "leave it
+off until we actually set up the sender accounts"):
+
+```
+identifier (email only) ─▶ "Continue with email": "Sign in with password" ─▶ signed in
+                                                  └ or "Create an account" ─▶ details (password REQUIRED) ─▶ signed in
+```
+
+| Concern | Flag OFF |
+|---|---|
+| Phone | Not offered: step 1 opens on email, no "Continue with phone" (`IdentifierStep.tsx` → `FIRST_IDENTIFIER_MODE`); `phoneAuthConfigured()` is false; `/api/auth/methods` says `phone: false` |
+| Sign-in | Password only; no "Forgot password?" (no reset code to send) |
+| Sign-up | `POST /api/auth/email/startSignUp` → an **unverified** sign-up ticket (claim `unverified: true`; the outcome says `verified: false`). The details step then **requires** a password, the account's only way back in, and the row is born with `"emailVerifiedAt"` NULL (`UserService.createUser` → `channelVerified: false`). This relaxes Q14 (verify first) for as long as the flag is off: anyone can claim any address. Owner-accepted for PPE, which has no customers |
+| Settings | "Confirm it's you" takes the password only (client and `SignInService.verifyStepUp`). Changing the email saves at once via `POST /api/auth/email/change`, unverified. The phone row has no Change. A passwordless account (possible only if made while the flag was on) cannot confirm, so cannot change its email or set a password |
+| Turning it ON | An unverified ticket still alive (30 min) is refused (`completeSignUp`). An unverified account's email is stamped verified by its first code sign-in (`redeemSignInCode`). Accounts that never sign in with a code stay unverified; nothing reads `"emailVerifiedAt"` today |
+
+Hidden enumeration (Q13/Q17) weakens while OFF: "Create an account" with a taken address fails
+at the details step with "Email already exists". The password sign-in itself still answers
+every failure identically.
+
 ## 5. Code this doc depends on
 
 `src/features/deckTower/launch/LaunchScreen.tsx` → `LaunchScreen`;
@@ -317,7 +341,8 @@ storage under Capacitor is held ([DEFERRED_WORK.md](./DEFERRED_WORK.md) item 47)
 `src/AuthContext.tsx` → `login`, `logout`, `deleteAccount`, `register`;
 `src/utils/fetchInterceptor.ts` → `setupFetchInterceptor`;
 `src/pages/LoginPage.tsx`, `src/pages/RegisterPage.tsx`;
-`server/routes/authRoutes.ts`; `src/routes/routeMeta.ts` (`access: "open"` routes).
+`server/routes/authRoutes.ts`; `src/routes/routeMeta.ts` (`access: "open"` routes);
+`server/contracts/featureFlags.ts` → `verificationCodes` (§ 4f).
 
 ## 6. Open questions
 

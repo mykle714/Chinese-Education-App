@@ -8,6 +8,7 @@ import { useAuth } from "../../AuthContext";
 import { API_BASE_URL } from "../../constants";
 import { apiPost, apiPut, ApiError } from "../../api/http";
 import { NEW_DOCUMENT_ID } from "./readerPaths";
+import { formatJournalDate } from "./readerListOrder";
 import { DOCUMENT_TITLE_MAX_LENGTH, type TextKind } from "../../../server/contracts/wire";
 import VocabDisplayCard from "../../components/VocabDisplayCard";
 import type { Text, Language } from "../../types";
@@ -132,7 +133,8 @@ function ReaderDocumentPage() {
     // edit draft: while the editor is open the header title is a text field bound to
     // this (ReaderDocumentSurface `editableTitle`). Seeded with the saved title on Edit,
     // and with "" on a new draft — whose placeholder then shows "New Document" and whose
-    // title the server derives from the content unless the learner types one. Sent with
+    // title the server derives from the content unless the learner types one. A JOURNAL
+    // draft instead shows and defaults to today's date (blankDraft, saveNewDraft). Sent with
     // Save only when it is non-blank and changed (titleToSave); Cancel drops it.
     const [draftTitle, setDraftTitle] = useState("");
     const [iconPickerOpen, setIconPickerOpen] = useState(false);
@@ -503,7 +505,9 @@ function ReaderDocumentPage() {
     }, [contentEditor, isNewDraft, navigate]);
 
     // First Save of a draft = create. The server derives the title from the
-    // content unless one was typed into the header; the URL is then replaced (not pushed) so Back returns to the list,
+    // content unless one was typed into the header — except a journal entry, whose
+    // untyped title is the date (owner's call 2026-12-07), formatted HERE so it is the
+    // learner's local date, not the server's; the URL is then replaced (not pushed) so Back returns to the list,
     // not to an empty draft.
     const saveNewDraft = useCallback(async () => {
         const created = await apiPost<Text>('/api/texts', {
@@ -511,7 +515,7 @@ function ReaderDocumentPage() {
             language: user?.selectedLanguage || 'zh',
             iconId: draftIconId,
             kind: draftKind,
-            title: titleToSave,
+            title: titleToSave ?? (draftKind === 'journal' ? formatJournalDate(new Date().toISOString()) : undefined),
         });
         await vocabularyProcessing.processDocumentVocabulary(created);
         setText(created);
@@ -733,8 +737,8 @@ function ReaderDocumentPage() {
                         {/* The display strip: a row under the keycap — the read-aloud play
                         button (ReaderReadAloudButton) and the search key (ReaderIconKey)
                         at its left edge (the tap-to-hear chip moved to the header's right
-                        slot 2026-11-23 — docHeaderRightContent), the Phrase pill (ReaderPhraseToggle,
-                        Chinese documents only) and the Pinyin pill (ReaderDisplayToggle) at its
+                        slot 2026-11-23 — docHeaderRightContent), the Phrase key (ReaderPhraseToggle,
+                        Chinese documents only) and the Pinyin key (ReaderDisplayToggle) at its
                         right. All are
                         hidden — not removed — while editing (always the plain field) and
                         while the search bar lies over the row, so nothing jumps. */}
@@ -932,14 +936,15 @@ function ReaderDocumentPage() {
 /**
  * The in-memory stand-in for `/reader/new` until its first Save. Only the fields
  * the page renders matter (the header title, which is also the title field's
- * placeholder while editing); the id is the
+ * placeholder while editing — today's date for a journal entry, the title it saves
+ * with when none is typed); the id is the
  * NEW_DOCUMENT_ID sentinel the page checks for.
  */
 function blankDraft(language: Text['language'] | undefined, kind: TextKind): Text {
     const now = new Date().toISOString();
     return {
         id: NEW_DOCUMENT_ID,
-        title: kind === 'journal' ? 'New Journal Entry' : 'New Document',
+        title: kind === 'journal' ? formatJournalDate(now) : 'New Document',
         content: '',
         language: language || 'zh',
         characterCount: 0,

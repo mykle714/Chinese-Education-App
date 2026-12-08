@@ -48,7 +48,7 @@ interface UseDictionarySearchResult {
  *
  * Plain search loads in pages of `limit` and APPENDS: `loadMore` fetches the next page and
  * adds it to `entries` (the dictionary page calls it from a scroll sentinel). Callers that
- * want only the first page (the community search bar, DictionaryWordSearch) pass a smaller
+ * want only the first page (the Community page's search, DictionaryWordSearch) pass a smaller
  * `limit` and never call `loadMore`.
  *
  * Every caller starts from an empty query. (An `initial.search` seed existed for the

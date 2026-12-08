@@ -184,7 +184,7 @@ const textService = new TextService(userDAL, dictionaryDAL, textDAL);
 const validationService = new ValidationService(userDAL, validationDAL);
 const userMinutePointsService = new UserMinutePointsService(userMinutePointsDAL, userDAL, userLanguagesDAL, arenaService);
 // Community shared-layout feeds + votes; reuses vocabEntryService for the apply-to-card flow.
-const communityLayoutService = new CommunityLayoutService(communityLayoutDAL, vocabEntryService);
+const communityLayoutService = new CommunityLayoutService(communityLayoutDAL);
 // Read-only aggregate over four DALs; streak is masked for non-public users. Deliberately
 // cross-language: it ranks on Σ per-language wallets and shows the best per-language streak.
 const leaderboardService = new LeaderboardService(userDAL, userMinutePointsDAL, userLanguagesDAL, winsDAL);

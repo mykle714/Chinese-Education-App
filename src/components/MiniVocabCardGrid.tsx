@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react";
 import { Box, Alert, type SxProps, type Theme } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import MiniVocabCard from "./MiniVocabCard";
+import { MINI_CARD_DIMENSIONS, type MiniCardSize } from "./miniCardFace";
 import type { MasteryWorldId } from "../utils/masteryCompute";
 import DelayedCircularProgress from "./DelayedCircularProgress";
 import { useIncrementalList } from "../hooks/useIncrementalList";
@@ -13,7 +14,8 @@ import type { VocabEntry } from "../types";
 // (TowerCardsPage), Study Challenge (ChallengePanel, ChallengeDetailPage) and the
 // provisional-card previews so the loading / error / empty / list states stay identical across them.
 const CardsPreviewContainer = styled(Box)(() => ({
-    // 3 cards × 92px + 2 gaps × 16px + 2 sides × 28px padding = 364px
+    // 3 cards × 92px + 2 gaps × 16px + 2 sides × 28px padding = 364px. The `large` face
+    // (146px) is sized off this same row: 2 × 146 + 16 + 2 × 28 = 364 (miniCardFace.ts).
     width: 364,
     margin: "0 auto",
     display: "flex",
@@ -59,8 +61,10 @@ const STAGGER_STEP_MS = 35;
 // preview section, the Mastered link) downward — so lower cards would appear and
 // then visibly shift down as the rows above them fill in. Reserving the full
 // height lets cards pop into fixed top-to-bottom slots with no reflow of siblings.
-const CARDS_PER_ROW = 3; // matches the 364px row width (and REVEAL_BATCH)
-const CARD_HEIGHT_PX = 132; // MiniVocabCard fixed height
+// Cards per 364px row, per face size: 3 regular, 2 large (`cardSize` prop). Compact never
+// appears in a grid (acp's dock only). REVEAL_BATCH stays 3: it paces the reveal, and a
+// 2-per-row grid simply reveals a row and a half per tick.
+const CARDS_PER_ROW: Record<GridCardSize, number> = { regular: 3, large: 2 };
 const ROW_GAP_PX = 16; // CardsPreviewContainer `gap`
 const GRID_PADDING_PX = 28; // CardsPreviewContainer `padding`
 
@@ -86,8 +90,11 @@ const WINDOW_MIN_ITEMS = 45;
 // fling has mounted cards to travel through while the next measurement lands.
 const WINDOW_OVERSCAN_PX = 450;
 
-const reservedGridHeight = (count: number, cardHeightPx: number): number => {
-    const rows = Math.ceil(count / CARDS_PER_ROW);
+/** The face sizes a grid can lay out (MiniCardSize minus the acp-only `compact`). */
+export type GridCardSize = Extract<MiniCardSize, "regular" | "large">;
+
+const reservedGridHeight = (count: number, cardHeightPx: number, perRow: number): number => {
+    const rows = Math.ceil(count / perRow);
     return GRID_PADDING_PX * 2 + rows * cardHeightPx + Math.max(rows - 1, 0) * ROW_GAP_PX;
 };
 
@@ -128,6 +135,11 @@ interface MiniVocabCardGridProps {
     //     Mark paginates ~100/page and its cards use contentVisibility), this avoids the
     //     paced reveal's "3, then a batch, then the rest" stepping.
     staggerReveal?: boolean;
+    // The standard card's face size: `regular` (3 per row, the default) or `large`
+    // (2 per row — td's cards page's size toggle). Sets the per-row count and the row
+    // height the reservation and the windowing compute with. A `cardStock` must be the
+    // one built for this size. Not combinable with `renderCard` callers' own heights.
+    cardSize?: GridCardSize;
     // Row height to reserve, when a custom `renderCard` draws something taller than
     // the standard 132px thumbnail (the challenge review card carries a button below
     // its thumbnail). Only affects the up-front height reservation — get it wrong and
@@ -161,7 +173,8 @@ const MiniVocabCardGrid: React.FC<MiniVocabCardGridProps> = ({
     renderCard,
     footer,
     staggerReveal = false,
-    cardHeightPx = CARD_HEIGHT_PX,
+    cardSize = "regular",
+    cardHeightPx: cardHeightOverridePx,
     lens,
     scrollStretch = true,
     cardStock,
@@ -170,6 +183,8 @@ const MiniVocabCardGrid: React.FC<MiniVocabCardGridProps> = ({
     // render (keeps taps on surrounding buttons responsive). In staggerReveal mode the
     // caller has bounded its own list, so we skip the paced reveal and mount everything
     // at once (the hook is still called unconditionally, its result just unused).
+    const perRow = CARDS_PER_ROW[cardSize];
+    const cardHeightPx = cardHeightOverridePx ?? MINI_CARD_DIMENSIONS[cardSize].height;
     const pacedEntries = useIncrementalList(entries, REVEAL_BATCH, undefined, CASCADE_LIMIT);
     const visibleEntries = staggerReveal ? entries : pacedEntries;
 
@@ -183,7 +198,7 @@ const MiniVocabCardGrid: React.FC<MiniVocabCardGridProps> = ({
     const windowingEnabled = !renderCard && visibleEntries.length > WINDOW_MIN_ITEMS;
     const rowWindow = useWindowedRows(gridRef, {
         itemCount: visibleEntries.length,
-        perRow: CARDS_PER_ROW,
+        perRow,
         rowHeight: cardHeightPx,
         rowGap: ROW_GAP_PX,
         padTop: GRID_PADDING_PX,
@@ -206,7 +221,7 @@ const MiniVocabCardGrid: React.FC<MiniVocabCardGridProps> = ({
         <CardsPreviewContainer
             ref={gridRef}
             className={containerClassName}
-            sx={showingCards ? { minHeight: reservedGridHeight(entries.length, cardHeightPx) } : undefined}
+            sx={showingCards ? { minHeight: reservedGridHeight(entries.length, cardHeightPx, perRow) } : undefined}
         >
             {loading ? (
                 <Box
@@ -269,6 +284,7 @@ const MiniVocabCardGrid: React.FC<MiniVocabCardGridProps> = ({
                                 animationDelayMs={animationDelayMs}
                                 lens={lens}
                                 stock={cardStock}
+                                size={cardSize}
                             />
                         );
                     })}

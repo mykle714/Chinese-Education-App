@@ -123,6 +123,11 @@ class FakeFocusDAL implements IFocusModeDAL {
   async listCardsByIds(_u: string, _l: string, _w: MasteryWorldId, ids: number[]) {
     return ids.map((id) => this.cards.get(id)).filter((c): c is FocusCardRow => !!c);
   }
+  async listCardFaceRows(_u: string, _l: string, _w: MasteryWorldId, ids: number[]) {
+    return ids.filter((id) => this.cards.has(id)).map((id) => ({
+      id, entryKey: `w${id}`, pronunciation: null, definition: `gloss ${id}`, definitionClusters: null, selectedSense: null, iconId: null,
+    }));
+  }
   async materializeWritingIds(_u: string, ids: number[]) { return ids; }
 }
 
@@ -219,6 +224,30 @@ describe('FocusModeService.getStatus / setFocus', () => {
     const status = await service.setFocus('u', 'zh', 'core', true);
     expect(status.worlds.core.on).toBe(true);
     expect(status.endedNotices).toEqual([]);
+  });
+
+  it('turning on returns the faces of every off-cooldown card left out of the set', async () => {
+    const { service } = setup(many('Target', 60), []);
+    const status = await service.setFocus('u', 'zh', 'core', true);
+    const kept = await service.resolveWorld('u', 'zh', 'core');
+    if (!kept.active) throw new Error('expected active');
+    expect(status.setAside).toHaveLength(60 - FOCUS_DAILY_CARDS.core);
+    const keptWords = new Set(kept.ids.map((id) => `w${id}`));
+    expect(status.setAside.every((face) => !keptWords.has(face.word))).toBe(true);
+    expect(status.setAside[0]).toMatchObject({ gloss: expect.stringMatching(/^gloss /), iconId: null });
+  });
+
+  it('turning off returns the faces of the cards outside the set being given up', async () => {
+    const { service } = setup(many('Target', 60));
+    await service.resolveWorld('u', 'zh', 'core');
+    const status = await service.setFocus('u', 'zh', 'core', false);
+    expect(status.worlds.core.on).toBe(false);
+    expect(status.setAside).toHaveLength(60 - FOCUS_DAILY_CARDS.core);
+  });
+
+  it('a switch that changes nothing moves no cards', async () => {
+    const { service } = setup(many('Target', 60), []);
+    expect((await service.setFocus('u', 'zh', 'core', false)).setAside).toEqual([]);
   });
 });
 

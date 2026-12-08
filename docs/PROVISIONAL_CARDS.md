@@ -437,6 +437,12 @@ looks nothing like the card they end up with. Because the card resolves everythi
 the entry it is given (sense-aware dd + pinyin, icon or icon layout, per-card color and
 text-color overrides), the preview agrees with the card face the learner
 is about to meet by construction rather than by re-implementing it.
+The cards are printed on the Deck Tower's card stock in its **still** variant
+(`src/components/miniCardStock.ts` → `STILL_CARD_STOCKS`: the two-sided thick panel, no
+press, since the preview is read-only). `ProvisionalCardGrid` takes the host's surface as
+`ground` and sets the cast shadow from it: `COLORS.infoCard` on the notice, the theme's
+`flashcard.flashCard` on the sort offer's popup. Its scroll area pads right/below by
+`CARD_STOCK_OVERHANG_PX` so the wall and shadow are not clipped.
 
 The **mastery strip is suppressed** here (`showMasteryStrip={false}`, a prop added to
 `MiniVocabCard` for this): a borrowed card's bars are empty before the round and a
@@ -541,8 +547,8 @@ to accumulate it at a different — and progressively earlier — moment.
 Both now record at the **mark call site** instead, through the shared
 `useMarkedLentWords` (`src/hooks/useMarkedLentWords.ts`). (flp's arrival notice, which
 read `provisionalSeen`, was replaced on 2026-11-11 by the out-of-ready-cards card, and
-`provisionalSeen` was deleted with it.) The *offers* moved to the reviewed set, including flp's back-arrow gate, which no longer stops a
-learner on the way out over words they never saw.
+`provisionalSeen` was deleted with it.) The *offers* moved to the reviewed set, including flp's exit offer, which no longer asks a
+learner leaving about words they never saw.
 
 **Any attempt counts — a hit, a miss, or a mark the server drops on cooldown.** This is
 why recording happens at the call site rather than off the mark response:
@@ -583,19 +589,27 @@ phone frame (`useScreenOverlayHost`), while the puck docks into the game panel's
 inside its parent instead (docs/UX_AND_NAVIGATION.md § Dimming the background).
 
 **On flp** there is no scoreboard to attach the offer to — a study session ends when the
-learner LEAVES — so the offer **gates the back arrow**. The first tap raises it listing
-every borrowed card the learner REVIEWED across the session (`provisionalReviewed`, not
-the loop's untouched tail — see the subsection above); a session that reviewed no lent
-card is not gated at all. **Sort these cards** goes to
-the sort flow, **Leave anyway** completes the exit. It is a one-shot (`exitOfferShown`):
-tapping back after declining leaves immediately rather than asking twice. While the offer's
-lookup runs, the Back tap shows the `PawnLoader` (`ProvisionalSortOffer` → `showLoader`,
-passed the session's `loaderAllowed` gate). When the lookup comes back empty — nothing lent
-is left, **or the request failed** (`useProvisionalEntries` maps a failure to an empty
-list) — `onNothingToOffer={leaveSession}` carries the Back tap through, so it is never lost
-(before 2026-11-23 the offer stayed "open" but invisible and the tap did nothing). It is also not
-minimizable — the learner is on their way out, so a corner puck would have nothing to sit
-over. The loop-empty state shows nothing extra.
+learner LEAVES — so the offer is made **on the way out, but never in the way**. The back
+arrow always leaves at once (the tower climbs out as usual); if the visit REVIEWED any
+borrowed card (`provisionalReviewed`, not the loop's untouched tail — see the subsection
+above), the tap also queues the offer with those words snapshot, and it opens on the Deck
+Tower the moment the climb-out lands — the session's `parked` edge, since a climbed-out
+session stays mounted, parked, under the tower and the popup portals to the phone frame.
+A visit that reviewed no lent card queues nothing. **Sort these cards** goes to the sort
+flow; **Not now** just closes it. Before 2026-12-07 the offer instead *intercepted* the
+first Back tap (a one-shot `exitOfferShown` gate with a **Leave anyway** button, and a
+`PawnLoader` while the lookup ran); stopping the exit to ask felt wrong, so it moved to
+the landing page. There is no loader now — nobody is waiting on the lookup — and an empty
+or failed lookup (`useProvisionalEntries` maps a failure to an empty list) simply never
+shows (`onNothingToOffer` closes it). Tapping the tower again un-parks the session and
+closes any offer still up or loading, so a dive never lands under the popup. It is not
+minimizable — the session is gone, so a corner puck would have nothing to sit over. The
+loop-empty state shows nothing extra.
+
+*Code: `src/features/flashcards/FlashcardsLearnPage/FlashcardsLearnPage.tsx` →
+`handleBack`, `exitOfferPending`, the "A visit ends (parked again)" effect;
+`src/features/deckTower/useTowerStudy.ts` → the climb clock (`setWorld(null)` is what parks
+the session).*
 
 Ignoring the offer costs nothing — the cards stay, the marks stay, and it returns after
 the next round. The non-itemized surfaces accumulate the lent words **as they are marked**

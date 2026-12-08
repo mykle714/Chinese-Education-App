@@ -12,6 +12,13 @@ import { convexHull, projectOutline, roundedRectWorld, toPath, type Projector, t
 
 /** The focus lever's square opening (world units). */
 export const LEVER_HOLE = 1.0;
+/** IsoLever's base box height (world units). */
+export const LEVER_BASE_HEIGHT = 0.3;
+/**
+ * Where a card swept into the lever (IsoCardSweep, the focus-on shrink — docs/DECK_TOWER.md
+ * § "Tower resizes") ends its flight: the base's top centre, this far above the hatch centre.
+ */
+export const LEVER_INTAKE_Z = LEVER_BASE_HEIGHT;
 
 /** A hatch of `w` × `d` (square when `d` is omitted) centred at `at` — also the pawns' obstacle. */
 export function hatchFootprint(at: { x: number; y: number }, w: number, d: number = w): WorldRect {

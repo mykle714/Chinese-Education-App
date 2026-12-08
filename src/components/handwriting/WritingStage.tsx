@@ -41,8 +41,10 @@ interface WritingStageProps {
   showGuide: boolean;
   /** Whether the guide outline is currently visible. */
   guideVisible: boolean;
-  /** Continuously animate stroke order (Trace level only). */
+  /** Continuously animate stroke order (Trace level; the writing flp's graded back face). */
   loopAnimation: boolean;
+  /** Hold the loop's first pass this long after the guide is drawn (HanziGuide `loopDelayMs`). */
+  loopDelayMs?: number;
   /** Redraws the guide when it changes (fade out → new writer → fade in), so a level's loop / stroke colour never leaks into the next. */
   guideKey?: string | number;
   /** Lock drawing while a flash guide is on screen. */
@@ -87,6 +89,7 @@ const WritingStage = forwardRef<WritingCanvasHandle, WritingStageProps>(function
     showGuide,
     guideVisible,
     loopAnimation,
+    loopDelayMs,
     guideKey,
     drawLocked = false,
     initialInk,
@@ -180,6 +183,7 @@ const WritingStage = forwardRef<WritingCanvasHandle, WritingStageProps>(function
           size={size}
           outlineVisible={showGuide && guideVisible}
           loopAnimation={loopAnimation}
+          loopDelayMs={loopDelayMs}
           // The next-stroke cue is an editor affordance: a read-only preview stays still.
           loopStrokeIndex={snapActive && drawable ? inkCount : undefined}
           regionClip={regionClip}

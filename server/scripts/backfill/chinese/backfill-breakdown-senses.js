@@ -127,6 +127,7 @@ const TAGGER_SYSTEM = `You disambiguate the component characters of a Chinese WO
 Rules:
 - Copy the chosen label VERBATIM, character-for-character. Never invent, translate, paraphrase, shorten, or combine labels.
 - Judge the character's role inside the whole word's meaning, not its most common standalone meaning (e.g. in 会议 "meeting", 会 is the "meeting/gathering" sense, not "can").
+- A label that only names a GRAMMATICAL ROLE (e.g. "noun suffix", "locality suffix") is correct only when the character adds no meaning of its own (桌子 子, 石头 头). When the character's own meaning is still present, pick the meaning-bearing sense instead: in 上边 / 左边 / 东边, 边 is "side" (the top / left / east SIDE), not a locality suffix; in 前头 / 里头, 头 is "side", not a noun suffix.
 - If you are even slightly unsure which candidate applies, still pick your best guess but add a short note to "reviewNotes" naming the character and why.
 
 Respond with ONLY a JSON object:

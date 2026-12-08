@@ -9,9 +9,10 @@
  * Added! key's rest drop + lip, both equal `sink`, so held it bottoms out exactly where
  * the lip ended.
  *
- * Depended on by: EipAddKey.tsx, src/reading/ReaderMoreInfoKey.tsx (same lip,
- * press, type and compact width, so the pair reads as one set), src/components/
- * VocabDisplayCard.tsx's caller (ReaderDocumentPage, the stacked gap).
+ * Depended on by: EipAddKey.tsx, src/reading/ReaderMoreInfoKey.tsx (same widths, heights,
+ * type and corner, so the pair reads as one set; in the Reader both are half keycaps
+ * since 2026-11-27, so the lip / lift / sink numbers here apply to the eip's full key only),
+ * src/reading/ReaderSentenceFace.tsx (the Explain key's sparkle size).
  * Docs: docs/EIP_SHEET_GESTURES.md § Add key.
  */
 export type EipAddKeySize = "regular" | "compact";

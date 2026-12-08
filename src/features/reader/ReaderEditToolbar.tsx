@@ -1,7 +1,8 @@
-import { Box, Button, CircularProgress, IconButton } from "@mui/material";
+import { Box, Button, CircularProgress } from "@mui/material";
 import Icon from "../../components/Icon";
 import { COLORS } from "../../theme/colors";
-import { readerPillButtonSx } from "../../reading/readerStyles";
+import { READER_KEY_HEIGHT_PX, readerKeySx } from "../../reading/readerStyles";
+import ReaderIconKey from "../../reading/ReaderIconKey";
 import { iconImageUrl } from "../../cardIcons/cardIconLayout";
 import type { Tier2Look } from "../../timeOfDay/tier2Look";
 
@@ -10,17 +11,18 @@ import type { Tier2Look } from "../../timeOfDay/tier2Look";
 // button on the left, cancel/save on the right.
 //
 // The icon button (docs/USER_DOCUMENT_FEATURE_SUMMARY.md § "Document icon") is a small
-// outlined square showing a live preview of the DRAFT icon — the one Save will store,
+// square key showing a live preview of the DRAFT icon — the one Save will store,
 // not necessarily the saved one — or a muted placeholder glyph when there is none.
 // Tapping it asks the host to open the shared IconPickerDialog; the host owns the draft.
 //
-// Flat look (readerStyles.ts), like the Friends panel, coloured by the page's
-// time-of-day `look` (ReaderDocumentPage → useTier2Look; slate at night): the strip is
-// the page ground over a hairline, undo/redo are bare icon buttons (ink2, the app's other
-// bare icon buttons), and Cancel / Save are pills — Cancel the neutral surface pill, Save
-// the blue MID fill the Friends tab's Send button wears (a pastel by day and night). (Until 2026-11-16 these were
-// lowercase MUI text buttons on the grey header strip, with Save in white-on-infoInk —
-// white text on a hue, which the palette rules out.)
+// Coloured by the page's time-of-day `look` (ReaderDocumentPage → useTier2Look; slate at
+// night): the strip is the page ground over a hairline, and EVERY control is a Reader key
+// (readerStyles → readerKeySx, a half keycap — theme/halfKeycap.ts, 2026-11-27): undo /
+// redo and the icon key are neutral square keys, Cancel the neutral key, Save the blue key
+// (RAMP.blu, the Friends tab's Send hue; a pastel by day and night). (Until 2026-11-27
+// undo/redo were bare icon buttons and Cancel/Save flat pills; until 2026-11-16 lowercase
+// MUI text buttons on the grey header strip, with Save in white-on-infoInk — white text
+// on a hue, which the palette rules out.)
 const ReaderEditToolbar: React.FC<{
     look: Tier2Look;
     canUndo: boolean;
@@ -38,16 +40,6 @@ const ReaderEditToolbar: React.FC<{
     // Opens the icon picker (ReaderDocumentPage owns the dialog and the draft).
     onPickIcon: () => void;
 }> = ({ look, canUndo, canRedo, onUndo, onRedo, onCancel, onSave, saving, saveDisabled = false, iconId, onPickIcon }) => {
-    // Icon does not inherit `color` (it defaults to COLORS.iconColor), so each <Icon>
-    // below also takes `look.ink2` directly; this `color` covers the ripple only.
-    const iconButtonSx = {
-        color: look.ink2,
-        // See CardEditToolbar.tsx: opts out of the ~300ms double-tap-zoom delay so
-        // rapid undo/redo taps register immediately on touch devices.
-        touchAction: "manipulation",
-        "&.Mui-disabled": { color: look.ink2, opacity: 0.35 },
-    } as const;
-
     return (
         <Box
             className="reader-edit-toolbar"
@@ -71,48 +63,36 @@ const ReaderEditToolbar: React.FC<{
                 borderBottom: `1px solid ${look.line}`,
             }}
         >
-            <IconButton
+            <ReaderIconKey
+                look={look}
                 className="reader-edit-toolbar__undo"
-                size="small"
-                aria-label="Undo"
+                icon="undo"
+                label="Undo"
                 onClick={onUndo}
                 disabled={!canUndo || saving}
-                sx={iconButtonSx}
-            >
-                <Icon name="undo" size={20} color={look.ink2} />
-            </IconButton>
-            <IconButton
+            />
+            <ReaderIconKey
+                look={look}
                 className="reader-edit-toolbar__redo"
-                size="small"
-                aria-label="Redo"
+                icon="redo"
+                label="Redo"
                 onClick={onRedo}
                 disabled={!canRedo || saving}
-                sx={iconButtonSx}
-            >
-                <Icon name="redo" size={20} color={look.ink2} />
-            </IconButton>
+            />
 
-            {/* Document icon — outlined (the app's tappable-object rule, CLAUDE.md
-                "Buttons & cards") because, unlike undo/redo, it is a filled object
-                rather than a bare glyph. 32px square with a 22px preview. */}
-            <IconButton
+            {/* Document icon — a square neutral key, like undo/redo beside it, holding a
+                22px preview of the draft icon (or a placeholder glyph). */}
+            <Button
                 className={`reader-edit-toolbar__icon-button${iconId ? " reader-edit-toolbar__icon-button--set" : ""}`}
-                size="small"
                 aria-label={iconId ? "Change document icon" : "Choose document icon"}
                 title={iconId ? "Change document icon" : "Choose document icon"}
                 onClick={onPickIcon}
                 disabled={saving}
                 sx={{
-                    ...iconButtonSx,
+                    ...readerKeySx(look),
                     ml: 0.5,
-                    width: 32,
-                    height: 32,
-                    p: 0,
-                    borderRadius: "10px",
-                    border: `1px solid ${look.outline}`,
-                    backgroundColor: look.surface,
-                    // Hover keeps the surface (a pressed tint over slate would need a blend).
-                    "&:hover": { backgroundColor: look.surface },
+                    width: READER_KEY_HEIGHT_PX,
+                    px: 0,
                 }}
             >
                 {iconId ? (
@@ -126,7 +106,7 @@ const ReaderEditToolbar: React.FC<{
                 ) : (
                     <Icon name="add_photo_alternate" size={18} color={look.ink2} className="reader-edit-toolbar__icon-placeholder" />
                 )}
-            </IconButton>
+            </Button>
 
             <Box className="reader-edit-toolbar__spacer" sx={{ flex: 1 }} />
 
@@ -134,7 +114,7 @@ const ReaderEditToolbar: React.FC<{
                 className="reader-edit-toolbar__cancel"
                 onClick={onCancel}
                 disabled={saving}
-                sx={readerPillButtonSx(look)}
+                sx={readerKeySx(look)}
             >
                 Cancel
             </Button>
@@ -142,7 +122,7 @@ const ReaderEditToolbar: React.FC<{
                 className="reader-edit-toolbar__save"
                 onClick={onSave}
                 disabled={saving || saveDisabled}
-                sx={readerPillButtonSx(look, COLORS.bluM)}
+                sx={readerKeySx(look, { hue: "blu" })}
             >
                 {saving ? (
                     <CircularProgress size={14} thickness={5} sx={{ color: COLORS.onSurface }} className="reader-edit-toolbar__save-spinner" />

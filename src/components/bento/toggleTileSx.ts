@@ -8,10 +8,9 @@ import { CARD_SHELL } from "./CardShell";
  * is selected. The host owns the state and the tap rule; this only styles the tiles. Callers:
  *   - src/features/friends/FriendActionTiles.tsx (Send / Accept / Remove) — a toggle
  *     group: tapping the selected tile deselects it, so "none selected" is a state
- *   - src/features/reader/ReaderCollectionTiles.tsx (Documents / Journal) — PRESS FEEL
- *     ONLY (`dimmed` always false): plain switch buttons with no selected look
- * Docs: docs/FRIENDS_FEATURE.md § "The action tiles", docs/USER_DOCUMENT_FEATURE_SUMMARY.md
- * § "Collections (Documents / Journal)".
+ * (The Reader's Documents / Journal tiles used it for press feel only until 2026-11-27,
+ * when they became half keycaps — ReaderCollectionTiles.tsx.)
+ * Docs: docs/FRIENDS_FEATURE.md § "The action tiles".
  *
  * ── Each tile is a TWO-STATE BUTTON: state by COLOUR, press by SIZE ──
  *   none selected   every tile wears its hue's MID tier (BentoTile's body)
@@ -37,7 +36,8 @@ import { CARD_SHELL } from "./CardShell";
  * read as lag — the tile sat at its smallest size after the finger lifted (user,
  * 2026-11-16) — so the held look is plain `:active` and ends the instant the finger does.
  *
- * Moved out of FriendActionTiles (2026-11-17) when the Reader's collection tiles adopted it.
+ * Moved out of FriendActionTiles (2026-11-17) when the Reader's collection tiles adopted it
+ * (they have since left it).
  * Layer: shared UI primitive (src/components/bento).
  */
 

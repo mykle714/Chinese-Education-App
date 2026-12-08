@@ -41,30 +41,6 @@ HYDRA_BUBBLES.md § 8) now lives in
 **Left on `main` without its caller:** `GET /api/onDeck/gamePool`'s `avoid` parameter
 (Bubble Match's "Play Again").
 
-## Home Screen (removed 2026-11-11)
-
-| | |
-|---|---|
-| **Branch** | `archive/home-screen` (local only so far; push with `git push origin archive/home-screen`) |
-| **Base commit** | `f276eb7`: the last `main` commit that contained the home screen |
-| **Revival guide** | `archive/REVIVAL.md` on that branch: what it was, every file deleted, every wiring point in shared files, the revival checklist |
-| **Schema** | None (client only) |
-| **Docs** | `docs/HOME_SCREEN.md` lives only on the branch |
-
-```bash
-git show archive/home-screen:archive/REVIVAL.md
-```
-
-**What it was.** A stage of the Deck Tower the app opened on once per launch: td's own
-platform and pawn standing above the tower on td's sky, a placeholder title, a Dictionary
-keycap (circle transition to `/dictionary`, whose back arrow returned to td), and "Swipe down
-to enter". A fresh pull past the deck's top went back up to it. Replaced by the launch screen
-([LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md)).
-
-**Left on `main`, now without a caller** (tracked in [DEFERRED_WORK.md](./DEFERRED_WORK.md)):
-`SpeedLines` `axis="y"`; `DeckTowerPlatform`'s optional `plate` / `lever` props (td always
-passes both).
-
 ## Night Market + Immersive World (removed 2026-11-09)
 
 | | |
@@ -109,3 +85,9 @@ list is tracked in [DEFERRED_WORK.md](./DEFERRED_WORK.md).
 
 **Moved, not removed:** the Beginner Keyboard recognizer debug dump now rides
 `users.isFeatureTester` (it rode `isTemplateAuthor`). See `src/features/beginnerKeyboard/BeginnerKeyboardProvider.tsx`.
+
+## Revived
+
+- **Home Screen** (archived 2026-11-11 on `archive/home-screen`, base `f276eb7`; revived
+  2026-12-07). Back on `main` behind the launch screen: [HOME_SCREEN.md](./HOME_SCREEN.md).
+  The branch is kept as the record of the original wiring.

@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
  * A per-DEVICE choice from a closed set, remembered in localStorage — the shared engine
  * behind the `/reader` list page's three preferences:
  *   - useReaderListView      grid ⇄ list
- *   - useReaderCollection    all / Documents / Journal
+ *   - useReaderCollection    Documents / Journal / Adventures
  *   - useReaderListSort      newest, oldest, title, recently edited, length
  *
  * A stored value outside `allowed` (unset, or left over from an older build) reads as

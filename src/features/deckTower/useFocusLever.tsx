@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { setFocusMode } from "../../api/focusMode";
 import { useAuth } from "../../AuthContext";
 import { forgiveAutoFocusNotice, isAutoFocusNoticeOwed } from "../focusMode/autoFocusNotice";
-import { FOCUS_LEVER_THRESHOLD } from "../../../server/contracts/focusMode";
+import { FOCUS_LEVER_THRESHOLD, type FocusCardFace } from "../../../server/contracts/focusMode";
 import type { MasteryWorldId } from "../../../server/contracts/wire";
 import FocusDialog, { type FocusDialogContent } from "../focusMode/FocusDialog";
 import PawnLoader from "../../components/PawnLoader";
@@ -25,6 +25,7 @@ import { useLeverMotion, type LeverMotion } from "./useLeverMotion";
  *              Mix total the tower stands, read before any focus narrowing).
  *   Tap, off   pulls it and opens "Turn on focus mode?". No → it springs back. Yes → focus
  *              goes on and it STAYS pulled.
+ *   Knob       red while focus is off, green while it is on (DeckTowerPlatform → `knob`).
  *   Tap, on    opens "Turn off focus mode?". Yes → it springs back; if the pile is now under
  *              the threshold it then recedes into the platform and the hatch shuts.
  *   Auto-on    focus was switched on for the learner when this world's goal was turned on
@@ -35,6 +36,8 @@ import { useLeverMotion, type LeverMotion } from "./useLeverMotion";
  * After a flip the world's ready counts are re-read, so the tower stands the new figure.
  * `onRecount` fires just before that re-read: the page holds the tower at its height and,
  * once the new figure lands, shrinks or grows it there (docs/DECK_TOWER.md § "Tower resizes").
+ * It carries the faces of the cards the switch moved (`POST /api/focus` → `setAside`), which
+ * the sweep / launch print on the cards in flight.
  */
 
 interface ReadyCountsLike {
@@ -45,7 +48,8 @@ interface ReadyCountsLike {
 }
 
 export interface FocusLever {
-    lever: LeverMotion & { ariaLabel: string; onTap: () => void; busy: boolean };
+    /** `focusOn`: focus mode is on (a just-confirmed flip included) — the ball turns green. */
+    lever: LeverMotion & { ariaLabel: string; onTap: () => void; busy: boolean; focusOn: boolean };
     dialog: React.ReactElement;
 }
 
@@ -58,6 +62,7 @@ export function useFocusLever({
     skyEntrance,
     onRecount,
     onScreen,
+    keepUp = false,
 }: {
     world: MasteryWorldId;
     ready: ReadyCountsLike;
@@ -70,9 +75,16 @@ export function useFocusLever({
     /** Arrive by falling from the sky on this cue (a deck swap's incoming pawn's; useLeverMotion `skyEntrance`). */
     skyEntrance?: PawnEntranceCue;
     /** Focus has just flipped and the counts are about to be re-read (DeckTowerPage → `useTowerResize` `hold`). */
-    onRecount?: () => void;
+    onRecount?: (setAside: FocusCardFace[]) => void;
     /** This world is the one on screen (DeckTowerPage → `worldId`). Gates the auto-on popup to a real visit. */
     onScreen: boolean;
+    /**
+     * Keep a standing lever up whatever the counts say: the world's tower resize is held or
+     * playing. Turning focus off launches the cards back OUT of the lever before the sky drop
+     * (docs/FOCUS_MODE.md § 5), so it must not sink under them; if the full pile is under the
+     * threshold it sinks once the resize is over.
+     */
+    keepUp?: boolean;
 }): FocusLever {
     const [dialog, setDialog] = useState<"turn-on" | "turn-off" | "auto-on" | null>(null);
     const [saving, setSaving] = useState(false);
@@ -91,7 +103,13 @@ export function useFocusLever({
     // a just-confirmed flip's re-read lands (`confirmedOn` non-null): turning focus off
     // then either leaves it standing — a plain spring back, no sink-and-rise — or, if the
     // full pile is under the threshold, sinks it.
-    const visible = ready.loaded && learningShown && (focusOn || confirmedOn !== null || readyTotal >= FOCUS_LEVER_THRESHOLD);
+    // `keepUp` only HOLDS a standing lever (`wasVisible`); it never raises one.
+    const wasVisible = useRef(false);
+    const visible =
+        ready.loaded &&
+        learningShown &&
+        (focusOn || confirmedOn !== null || readyTotal >= FOCUS_LEVER_THRESHOLD || (keepUp && wasVisible.current));
+    wasVisible.current = visible;
     // The hatch rise marks the deck GROWING past the threshold while the learner watches.
     // The page remounts on every return to `/`, so the counts' first landing flips
     // `visible` false → true; that is the lever already being there, not an arrival — it
@@ -143,9 +161,9 @@ export function useFocusLever({
         const turnOn = dialog === "turn-on";
         setSaving(true);
         try {
-            await setFocusMode(world, turnOn);
+            const { setAside } = await setFocusMode(world, turnOn);
             setConfirmedOn(turnOn);
-            onRecount?.();
+            onRecount?.(setAside ?? []);
             ready.reload();
         } catch (err) {
             // Already retried quietly (setFocusMode → `retry`). The dialog closes as if the
@@ -184,6 +202,9 @@ export function useFocusLever({
                 : `Turn on focus mode in the ${FOCUS_WORLD_NAMES[world]} world`,
             onTap,
             busy: busy || saving || dialog !== null,
+            // Focus actually on, not merely held pulled by its own popup: the ball turns green
+            // only once the learner has said Yes (and back to red once they turn it off).
+            focusOn,
         },
         dialog: (
             <React.Fragment key={`focus-dialog-${world}`}>

@@ -36,7 +36,7 @@
  * usePawnMotion.ts (keeps the pawn's shadow on the floor, via `shadowSlide`).
  */
 import { insetRect, translateRect, type WorldRect } from "./geometry";
-import { shadeHex } from "./palette";
+import { shadowTone } from "../../../theme/shadeHex";
 
 /**
  * Something a shadow can fall on: a horizontal plane at world height `z`, painted
@@ -123,8 +123,8 @@ export function shadowSpread(casterHeight?: number): { x: number; y: number } {
     return { x: LIGHT_DIR.x * extra, y: LIGHT_DIR.y * extra * BOTTOM_SPREAD_SCALE };
 }
 
-/** How much darker than its receiver a shadow is (HSL lightness, see `shadeHex`). */
-const SHADOW_DEPTH = 0.1;
+// SHADOW_DEPTH (how much darker than its receiver a shadow is) lives in theme/shadeHex.ts
+// with `shadowTone`, which pages outside the scene use too.
 /**
  * The opacity of a GLAZE shadow (IsoShadow `glaze`): ink at this opacity darkens a pale
  * receiver about as much as SHADOW_DEPTH does, and leaves what is printed on it readable.
@@ -196,7 +196,5 @@ export function cloudShadowFootprint(footprint: WorldRect, casterZ: number, rece
     return translateRect(footprint, LIGHT_DIR.x * slide, LIGHT_DIR.y * slide);
 }
 
-/** The colour of a shadow falling on a surface of `color`. */
-export function shadowTone(color: string): string {
-    return shadeHex(color, SHADOW_DEPTH);
-}
+/** The colour of a shadow falling on a surface of `color` (theme/shadeHex.ts, re-exported for the kit). */
+export { shadowTone };

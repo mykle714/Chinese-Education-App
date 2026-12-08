@@ -47,7 +47,7 @@ import {
     cyoaPillButtonSx,
     cyoaSectionHeadingSx,
 } from "./cyoaStyles";
-import { storyEditPath } from "./adventuresPaths";
+import { storyEditPath } from "../../routes/adventuresPaths";
 
 /**
  * PassageEditorPage — `/adventures/:id/edit/:passageId`, one passage of a story

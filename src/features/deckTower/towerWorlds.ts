@@ -1,5 +1,5 @@
 import { COLORS } from "../../theme/colors";
-import { ISO, platformTone, spaceOver, type IsoSurface, type PlatformTone } from "./iso";
+import { ISO, platformTone, type IsoSurface, type PlatformTone } from "./iso";
 import { FLOOR_Z, GROUND_Z } from "./towerPlatforms";
 import type { MasteryWorldId } from "../../../server/contracts/wire";
 
@@ -24,7 +24,8 @@ import type { MasteryWorldId } from "../../../server/contracts/wire";
  *
  * The focus lever's ball is the same red (`ISO.leverKnob`, redMk) in every world, so the
  * lever reads as one control wherever it stands. `world()` still takes a per-world
- * `leverKnob` should a future sky clash with the red.
+ * `leverKnob` should a future sky clash with the red. With focus mode on, the ball is
+ * `leverKnobFocus` (ISO.leverKnobFocus, grnMk) instead, in every world.
  */
 
 export type TowerWorldId = MasteryWorldId;
@@ -45,7 +46,7 @@ export interface TowerWorld {
     /**
      * The sky the platform floats in — its DAY sky. Night's is derived from it
      * (timeOfDay.ts `phaseSky`); the page draws `litWorld(world, light)`, whose `sky`,
-     * `ground`, `platform`, `floor` and `leverKnob` are the world at the current hour.
+     * `ground`, `platform`, `floor`, `leverKnob` and `leverKnobFocus` are the world at the current hour.
      */
     sky: string;
     /**
@@ -54,8 +55,6 @@ export interface TowerWorld {
      * night must follow too). ⚠️ Outside the colour framework, which has no night tier.
      */
     nightSky?: NightSky;
-    /** The night the sky darkens into on a tall tower (SpaceBackdrop) — one for every world (`SPACE`). */
-    space: string;
     platform: PlatformTone;
     /** The platform's top — the stacks and pawns stand on it, and their shadows fall on it. */
     floor: IsoSurface;
@@ -63,14 +62,9 @@ export interface TowerWorld {
     ground: IsoSurface;
     /** The focus lever's ball (IsoLever `knob`) — chosen to stand off this world's sky. */
     leverKnob: string;
+    /** The focus lever's ball while focus mode is on (DeckTowerPlatform → `lever.focusOn`). */
+    leverKnobFocus: string;
 }
-
-/**
- * Space is the same night above every world: the ramp's blue mark (bluMk, main's sky
- * until 2026-11-04) taken down to night. Each world's own sky fades into it, so a tall
- * tower ends in one shared starfield.
- */
-const SPACE = spaceOver(COLORS.bluMk);
 
 /** Reading's night: aurora teal (#004C37 — red channel clipped, just outside sRGB), a 22° turn of grnSky toward blue. */
 const READING_NIGHT_SKY: NightSky = { L: 0.36, C: 0.095, h: 172 };
@@ -93,11 +87,11 @@ function world(
         title,
         sky,
         ...(nightSky ? { nightSky } : {}),
-        space: SPACE,
         platform,
         floor: { z: FLOOR_Z, color: platform.material.top },
         ground: { z: GROUND_Z, color: sky },
         leverKnob,
+        leverKnobFocus: ISO.leverKnobFocus,
     };
 }
 

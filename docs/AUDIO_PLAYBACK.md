@@ -100,14 +100,14 @@ and label in `ink`, bundled by a thin 1px pill outline in that same ink
 (`pageHeaderSizing.ts` → `outlinedChipSx`, also the skin of `PageHeader` → `HeaderActionChip`),
 12 px type / 15 px glyph (`OUTLINED_CHIP_TEXT_PX` / `OUTLINED_CHIP_ICON_PX`), the label in
 the page header title's face — Instrument Sans (`pageHeaderSizing.ts` → `PAGE_HEADER_TITLE_FONT`,
-which `PageHeader`'s title also reads) — at semibold 600, the title's weight and the Reader's pill
-buttons' (`readerStyles.ts` → `readerPillButtonSx`), pinned so a bold ancestor (the acp header
+which `PageHeader`'s title also reads) — at semibold 600, the title's weight and the Reader's
+keys' (`readerStyles.ts` → `readerKeySx`), pinned so a bold ancestor (the acp header
 layer) cannot push it to bold. With no fill to light
 up, the label alone carries the state. `ink` is the only per-surface choice: it defaults to
 `COLORS.iconColor` (--ink2, the header's icon ink) on paper; the Deck Tower study header passes
 white for the sky (docs/DECK_TOWER.md § Studying the tower → "The audio chip") and the acp
 its ground look's `ink` (docs/SORT_CARDS_REQUIREMENTS.md), and the Reader document page its
-time-of-day look's primary `ink` to match the Read pill beside it
+time-of-day look's primary `ink` to match the Read key beside it
 (docs/USER_DOCUMENT_FEATURE_SUMMARY.md § Tap-to-hear). On a game's accent ground,
 `gameSurfaceSx` skips the bare chip in its filled-toggle rules (`:not(.page-header__toggle--bare)`)
 and re-inks its glyph, label and outline to full ink, like the header's other icons.

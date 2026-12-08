@@ -8,7 +8,7 @@ import { COMMONALITY_UNIT_COUNT } from "./scoreMeterScale";
  * (presentation layer, shared primitive):
  *
  *   • `CommonalityMeter` — det `frequencyScore` (1 = would stop the conversation …
- *     5 = everyday), five CIRCLES. Also a cyoa story's commonality (AdventuresPage).
+ *     5 = everyday), five CIRCLES. Also a cyoa story's commonality (features/reader/ReaderStoryCollection).
  *
  * (A six-triangle `DifficultyMeter` for det `difficulty` lived here until 2026-11-21,
  * when difficulty stopped being shown to learners; see DefinitionFacts. Revive it from
@@ -33,7 +33,8 @@ import { COMMONALITY_UNIT_COUNT } from "./scoreMeterScale";
  * Referenced by docs/DEFINITION_MAPPING.md, docs/DEFINITION_CLUSTERS.md,
  * docs/SORT_CARDS_REQUIREMENTS.md, docs/QUICK_MARK.md and docs/SHELF_REDESIGN.md.
  * Rendered by: DefinitionFacts (eip/cdp), AddCardsPage (card header),
- * SensePicker (per-sense commonality), AdventuresPage + StoryEditorPage (story commonality).
+ * SensePicker (per-sense commonality), InfoCardListRow (eip Used In rows),
+ * ReaderStoryCollection + StoryEditorPage (story commonality).
  */
 
 /*

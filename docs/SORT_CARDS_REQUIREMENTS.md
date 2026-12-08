@@ -236,7 +236,7 @@ A **sort pack** is a small group of vocabulary cards shown together:
       thin stock (2px unoutlined wall, inset ring on the face, flat hard-edged cast
       shadow) that read as a stack of cards. A sorted (locked) card wears the same panel
       in greys (`SORTED_STOCK`, § 4.5 "Already-sorted cards are locked"), with no shadow.
-      *Code:* `src/features/discover/sortCardStock.ts` → `sortCardStockSx`,
+      *Code:* `src/components/miniCardStock.ts` (re-exported by `src/features/discover/sortCardStock.ts`) → `sortCardStockSx`,
       `cardStockShadow` (shared with the skipped-cards sheet, §5.1a,
       and td's cards page).
     - **Levitation.** Resting cards rise and fall 3px over 4.2s (`sortCardStock.ts` →
@@ -291,11 +291,49 @@ A **sort pack** is a small group of vocabulary cards shown together:
       pack exit (§4.1) then carries the whole slot off. Undo re-showing a card in a slot
       that is still on deck pops it back into its well (`DraggableCard` → `settleIn`).
       *Code:* `AddCardsPage.tsx` → `CardWell`, `renderSlotBody`.
-- **Compact dock (narrow screens).** Each pack is laid out at the size **its own row**
-  needs (`dockCardSize(cardCount, dockWidth)`): regular 92×132 MiniCards when the pack's
+- **Single-card pack: the big preview, centred** (user request 2026-11-29). A pack of
+  ONE card (a system fallback single, or an authored pack left with one card) is drawn on
+  the `large` 146×210 face (`packCardSize` → `"large"`; the face is CARD_LIBRARY.md
+  § "The big preview face"). Its labels stand in an **info panel** on the card's **left**
+  (`SingleCardLabels`): exactly the card's 210px height,
+  with the tier tag (usefulness label over the meter) and the audio + info glyphs spaced
+  **evenly** down it (`space-evenly`: equal space above, between and below). The card
+  stands where centring [panel][`SINGLE_CARD_SIDE_GAP_PX` (24)][card] as one group would
+  put it, and the panel then **spans all the free width to the card's left, its content
+  centred horizontally in that space** (user request 2026-12-07 — hugging the card left a
+  lopsided margin on the dock side). Done in CSS: the slot spans the row as
+  [panel][card][`::after` spacer], panel (basis = content + 24px padding) and spacer
+  (basis 0) both `flex-grow: 1`, so the spare width splits evenly. The card sits `SINGLE_CARD_BOTTOM_GAP_PX` (12) above the slab footer so its
+  wall and cast shadow clear it. (Earlier revisions: first the card hugged the
+  bottom-right corner with a narrow bottom-aligned label column; then a panel filling the
+  free width with its ends pinned to the card's edges; then a content-width panel hugging
+  the card, the pair centred.) The panel's tier tag is one step
+  up the type scale (`SIZE.bodyLg` instead of `SIZE.body`, `SINGLE_TIER_LABEL_FONT_SIZE`)
+  with 12px meter circles (`SINGLE_TIER_METER_UNIT_SIZE`, against the default 10), and
+  drops the fixed two-line label box a multi-card row needs for alignment. These are the
+  same three pieces as a multi-card slot, with the same class names, so the entrance and
+  exit label fades (`SLOT_LABELS`) work unchanged. The row is pinned to a regular row's
+  height (`REGULAR_ROW_HEIGHT_PX` = 48 + 12 + 132 + 12 + 36 = 240px), so the dock and the
+  bins above it still never change height between a single and a multi-card pack.
+  *Code:* `src/features/discover/AddCardsPage.tsx` → `packCardSize`, `CardsRow` (its
+  `large` branch), `SingleCardLabels`, `SINGLE_TIER_LABEL_FONT_SIZE`,
+  `SINGLE_TIER_METER_UNIT_SIZE`, `renderSlotBody`.
+- **Enlarged words in multi-card packs** (user request 2026-11-29). A multi-card pack only
+  holds words of 1–2 characters (SORT_PACKS_IMPLEMENTATION.md § "Multi-card packs hold
+  short words only"), so `DraggableCard` passes `MiniCard enlargedWord`: the word is set at
+  cpcd **`smd`** on the regular face (2 chars = 75px of the 76px body) and **`sm`** on the
+  compact face. To keep a two-line gloss clear of the taller word, the icon shrinks and
+  rises with it (regular: icon 18px at y 8, word from y 30; compact: icon 16px at y 7,
+  word from y 26). A 3+ character word (which the server guard keeps out of multi-card
+  packs) falls back to the default layout, so nothing can clip.
+  *Code:* `src/components/miniCardFace.ts` → `MINI_CARD_ENLARGED_WORD`, `miniCardWordFit`
+  (`enlargedWord` option); `src/components/MiniCard.tsx` → `enlargedWord` prop.
+- **Compact dock (narrow screens).** Each multi-card pack is laid out at the size **its own row**
+  needs (`packCardSize(cardCount, dockWidth)`): regular 92×132 MiniCards when the pack's
   cards fit across the on-deck row at that size, else the **compact 78×112 face**. Packs
   hold at most 4 cards, so in practice a 4-card pack on a phone narrower than ~456px
-  (4 × 92 + 3 × 24 + 16 padding) is compact and every 1–3-card pack is regular. The width
+  (4 × 92 + 3 × 24 + 16 padding) is compact and every 2–3-card pack is regular (a 1-card
+  pack is the big preview, above). The width
   comes from `onDeckSectionRef` (a ResizeObserver). History: decided per pack until
   2026-11-09, then one size for every pack (so the dock height stopped changing), then per
   pack again 2026-11-14 (user: "larger card size for <=3 pack sizes") — with the height
@@ -313,8 +351,8 @@ A **sort pack** is a small group of vocabulary cards shown together:
       sizes are introduced (the one exception is a 4+ character word, which the compact
       face sets at cpcd `xxs` — CARD_LIBRARY.md § "Long words on the mini card"; and a gloss holding a word too wide for the body steps down to `SIZE.micro` (the regular face steps through `SIZE.caption` first) —
       CARD_LIBRARY.md § "Long words in the definition"). Both faces set every glyph (word, pinyin, dd) in 975 Maru SC
-      (`FONTS.cjk`), which `MiniCard` owns. It is the **only** exception to "every mini card is 92×132";
-      no other surface uses it.
+      (`FONTS.cjk`), which `MiniCard` owns. No other surface uses the compact face (the
+      other exception to "every mini card is 92×132" is the `large` big preview).
     - The **held card lifts relative to its own face** (compact × `HELD_CARD_SCALE`), and
       the fall ghost is drawn at the dropped card's size (`FallingCard.size`).
     - The **tier tag and action row do not shrink** — the tier label, dot meter and
@@ -323,7 +361,7 @@ A **sort pack** is a small group of vocabulary cards shown together:
       `CARD_ACTIONS_GAP`, so the 36+6+36 row matches the 78px face).
     - **Every slot is pinned to its face width** (`CardsRow` → `& .add-cards__card-slot`);
       a wider tier label or action row overflows the slot centred rather than widening it,
-      so `dockCardSize`'s `n × face + (n−1) × gap` is the row's real width. (Unpinned, the
+      so `packCardSize`'s `n × face + (n−1) × gap` is the row's real width. (Unpinned, the
       compact slot was the 84px action row, so a 4-card pack "fit" at 393px but needed 394
       and wrapped.)
     - **The row never wraps.** On a screen too narrow even for the compact row (under
@@ -331,7 +369,7 @@ A **sort pack** is a small group of vocabulary cards shown together:
       the screen edges. `clip`, not `hidden`, so the y axis stays visible for dragging.
   *Code:* `src/components/miniCardFace.ts` → `MINI_CARD_DIMENSIONS`, `MiniCardSize`;
   `src/components/miniCardFace.ts` → `MINI_CARD_CONTENT_LAYOUT` (read by `MiniCard` and its SVG twin `MiniCardSvg`); `src/features/discover/AddCardsPage.tsx`
-  → `dockCardSize`, `CARDS_ROW_GAP`, `COMPACT_ROW_BLOCK_PAD_PX`, `CARD_ACTIONS_GAP`, `CardsRow`, `CardWell`, `onDeckSectionRef`.
+  → `packCardSize`, `CARDS_ROW_GAP`, `COMPACT_ROW_BLOCK_PAD_PX`, `CARD_ACTIONS_GAP`, `CardsRow`, `CardWell`, `onDeckSectionRef`.
 - **A pack is shown at most once.** Once the user has **finished** a pack (every card
   sorted) **or skipped** it, that pack never appears again — regardless of whether its
   cards were sorted or skipped. (This is the per-user "seen packs" record; it applies
@@ -572,7 +610,7 @@ project "Tower Tier 2 - Time of Day", the three "Sort ·" artboards, built on th
 | Zone | What | Code |
 |---|---|---|
 | Header | NodePage header: back + "Add Cards" in the look's `ink` (white by day, like the tower's sky ink) and the tower's header type (`TOWER_TYPE_SX`, `src/features/deckTower/towerType.ts`, via `wrapHeader`); `AudioModeChip` (the app-wide outlined skin: pill outline + label) in the same ink, the flame | `AddCardsPage` → `groundChrome` (incl. `wrapHeader`), `headerExtraActions` |
-| Rating prompt | "Rate each card 1–4 on how well you know it", painted straight on the sky in the look's `ink` (white by day) and the tower's header type at `SIZE.subtitle`, centred horizontally and vertically in the gap between the toolbar's bottom and the tops of the empty platforms: its box is exactly the space above the platforms (`--sort-above`, see Bins). The numbers it names are printed on the platforms (§5.3). Not interactive | `SortPrompt`, `TOOLBAR_TOP_PX` |
+| Rating prompt | "Rate each card 1–4 on how well you know it", painted straight on the sky in the look's `ink` (white by day) and the tower's header type at `SIZE.subtitle`, centred horizontally and vertically in the gap between the toolbar's bottom and the tops of the empty platforms: its box is exactly the space above the platforms (`--sort-above`, see Bins). The numbers it names are printed on the platforms (§5.3). Not interactive. A **soft introduction** (`sortRatePrompt`, [SOFT_INTRODUCTION.md](./SOFT_INTRODUCTION.md)): shown until 12 acp visits over 12+ days, then not rendered | `SortPrompt`, `TOOLBAR_TOP_PX`, `SOFT_INTROS.sortRatePrompt` |
 | Bins | The four utcm drop targets as iso decks on floating platforms in a tetromino on the iso grid (§5.3). **Placement:** the bins area runs from the content's top to the dock; the height the EMPTY platform cluster (highest platform top → nearest underside, `SORT_BINS_CLUSTER_WIDTH_FRACTION`) leaves over splits **5 : 1** between the space ABOVE the platforms (prompt, toolbar, deck growth) and BELOW them (to the dock's tier tags), the space below never under **8px** (`SORT_SPACE_ABOVE_SHARE`, `SORT_SPACE_BELOW_SHARE`, `SORT_MIN_SPACE_BELOW_PX`; user 2026-11-14 — it was all spare height above and a fixed ~24px below). Pure CSS: `BinsArea` is a size container and declares `--sort-scene-w` / `--sort-cluster-h` / `--sort-below` / `--sort-above` in `cqw`/`cqh`. The scene box (`BinsScene`, the scene's aspect) is absolutely placed by its platforms: top = `--sort-above` − the deck headroom it reserves above them (`SORT_BINS_HEADROOM_WIDTH_FRACTION`, ~42 viewBox px for a full deck + margin), so a full deck may rise into the prompt's space and the box's 16-viewBox-px bottom margin (`SCENE_BOTTOM_MARGIN`) hangs into the gap below (`overflow: visible`). On a screen too short for the cluster + 8px, the box narrows so they fit | `BinsArea`, `BinsScene`, `SortBins.tsx` → `LAYOUT`, `SORT_BINS_ASPECT_RATIO`, `SORT_BINS_HEADROOM_WIDTH_FRACTION`, `SORT_BINS_CLUSTER_WIDTH_FRACTION` |
 | Toolbar | Undo · skip, keycaps in a row at the top-right, above the Mastered bin (Undo moved here from the header). Lettered in 975 Maru SC (`FONTS.cjk`), like the platforms' numbers | `SortToolbar`, `keycapSx` |
 | On deck | The pack's levitating cards (§4.5), their action glyphs sitting right on the slab footer (`ON_DECK_FOOTER_GAP_PX` 0 — the glyphs are inset 4px in their 36px targets; the section's negative margin hands back the ScrollArea's **slab** reservation, `SLAB_FOOTER_TOTAL_CLEARANCE`), `SLOT_ACTIONS_GAP_PX` (12px) below the card | `OnDeckSection` |
@@ -597,7 +635,7 @@ project "Tower Tier 2 - Time of Day", the three "Sort ·" artboards, built on th
   bracketing phases (day and night) like the tower's sky. Only the **ground**, the
   **shadows cast on it** and the **ink drawn on it** change between them; night also turns
   the keycaps slate and lights the band-coloured platforms with the tower's night wash
-  (`SortLook.wash`, §5.3 — the same light as the Deck Tower's Add Cards button). The **cards never change** — cream stock in
+  (`SortLook.wash`, §5.3 — the same light the Deck Tower's own iso solids take). The **cards never change** — cream stock in
   every phase.
 - **Weather: hue, no effects.** acp reads the same observation and tester pin as the tower
   (`useTowerWeather`) and passes main's weather day sky (`weatherDaySky`,
@@ -724,9 +762,9 @@ shadow of the one behind it. The toolbar stays top-right, above the Mastered bin
 *Code:* `SortBins.tsx` → `CELL_WORLD`, `DRAW_ORDER`, `LAYOUT`, `BIN_SCALE`;
 `src/features/deckTower/iso/sortPlatformMetrics.ts` → `SORT_BIN_CELLS`, `SORT_BIN_PLATFORM`,
 `SORT_BIN_GAP`, `sortBinCellOffset`, `SORT_BIN_THICKNESS`; `SortBinPrint.tsx` → `SortBinPrint`
-(the number + dotted outline). The platform geometry and the print are shared with the Deck
-Tower's Add Cards button, an exact miniature of the Comfortable bin — DECK_TOWER.md § The sort
-platform.
+(the number + dotted outline). The platform geometry lives in `sortPlatformMetrics.ts` and the
+print in `SortBinPrint.tsx`; both are read only by acp since the Deck Tower's in-scene sort
+platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2026-11-27.
 
 | Bin | Platform colour | Deck |
 | --- | --- | --- |
@@ -740,13 +778,10 @@ platform.
   platforms are no longer white, and the decks on them are cream card stock (below). The
   platforms — and the number and outline printed on them — go through the **tower's own
   ambient wash** (`SortLook.wash` = `towerLight(time).wash` = `phaseWash`): the identity by
-  day, night's cool dim light after dark. That is exactly how the Deck Tower's Add Cards
-  button — a miniature of the Comfortable bin — colours its platform and print
-  (IsoSortPlatform `color` = `wash(BAND_MID.Comfortable)` → `platformTone`, SortBinPrint ink
-  = `wash(SORT_BIN_PRINT_INK)`), so the bin reads the same on the button and on the page,
-  by day and by night (user request 2026-11-09; until then the page
-  darkened its platforms 10% at night with `platformShade`, a step the button did not
-  share). The deck cards are not washed — they stay the dock's cream stock.
+  day, night's cool dim light after dark, the same light the tower's own solids take
+  (SortBinPrint ink = `wash(SORT_BIN_PRINT_INK)`; user request 2026-11-09, made so the bins
+  matched the Deck Tower's former in-scene sort platform; until then the page darkened its
+  platforms 10% at night with `platformShade`). The deck cards are not washed — they stay the dock's cream stock.
   *Code:* `AddCardsPage.tsx` → `SORT_BINS`; `SortBins.tsx` → `SortBin` (`tone`,
   `printInk`); `sortTimeOfDay.ts` → `SortLook.wash`.
 - **The sentence is a speech bubble on hover.** A bin's sentence (§5) is **not printed on
@@ -810,10 +845,10 @@ platform.
   same-ink stroke round each glyph (`NUMBER_EMBOLDEN`, 0.18 units) in the **middle of the empty
   platform's top**, inside a **dotted outline of the deck's footprint** in the same grey
   (`NUMBER_BOX` = `insetRect(DECK, NUMBER_BOX_STROKE / 2 + NUMBER_BOX_CLEARANCE)`: the mini
-  card's own shape and corner, inset by half the 0.12 stroke plus 0.15 so the line lies
+  card's own shape and corner, inset by half the 0.16 stroke plus 0.15 so the line lies
   wholly under the first card (flush, its edge peeked out), its corners rounder than the
-  card's (`NUMBER_BOX_RADIUS` 0.7, which only pulls the line further in); short
-  round-capped dashes, `NUMBER_BOX_DASH` 0.28 + caps on a `NUMBER_BOX_DASH_GAP` 0.42 gap (~0.4 inked, ~0.3 clear), fitted so a whole number of periods runs round the loop
+  card's (`NUMBER_BOX_RADIUS` 0.7, which only pulls the line further in); round-capped
+  dashes, `NUMBER_BOX_DASH` 0.46 + caps on a `NUMBER_BOX_DASH_GAP` 0.46 gap (~0.62 inked, ~0.3 clear; lengthened and thickened 2026-11-29), fitted so a whole number of periods runs round the loop
   (`NUMBER_BOX_DASHES` — otherwise the last dash ran into the first at the top-left, where
   the rect's stroke starts) (were
   round dots; "longer dots") — user request 2026-11-09). The first sort covers
@@ -904,9 +939,9 @@ platform.
 ### 5.3a Learning supply glow — REMOVED 2026-10-29
 
 The Learning tally pill's yellow "you arrived short of cards" halo went with the tally
-(§5.3). The "short of cards" signal now lives on acp's entry point instead: td's sort bin hops
-while core Learning is under `LEARN_NOW_LOW_THRESHOLD` (`DeckTowerPage` → `learningLow`;
-[DECK_TOWER.md](./DECK_TOWER.md) § The sort platform). The glow recipe
+(§5.3). The "short of cards" signal now lives on acp's entry point instead: td's menu row
+Sort Cards key hops while core Learning is under `LEARN_NOW_LOW_THRESHOLD` (`DeckTowerPage` →
+`learningLow`; [DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). The glow recipe
 (`src/theme/lowSupplyGlow.ts`) outlived it as the dictionary cdp's `LearningToggle` add nudge
 until both were deleted 2026-11-10. Since 2026-11-14 acp's deck-fill goal notification
 counts the learner up to a full deck (§5.4).
@@ -915,7 +950,8 @@ counts the learner up to a full deck (§5.4).
 
 acp aims a learner at a deck of about **25 cards at the start of the day** and warns them
 off building one too large. Both messages are sticky app notifications
-([NOTIFICATIONS.md](./NOTIFICATIONS.md)) under the page header.
+([NOTIFICATIONS.md](./NOTIFICATIONS.md)) under the page header: they carry the "Tap to
+dismiss" cue and time out after 15 s (`STICKY_AUTO_HIDE_MS`).
 
 **Today's deck** = the core world's off-cooldown cards in **all four** utcm bands (the Deck
 Tower's Learning-deck figure) + the cooling cards that come off cooldown **before the next
@@ -929,11 +965,13 @@ so Undo is accounted for, and nothing is re-read.
 
 | Notice | Fires when | Leaves when | Draft copy (owner to edit) |
 |---|---|---|---|
-| **Goal** (info, `style` icon) | on arrival, if today's deck < `DECK_FILL_TARGET` (25) | the target is reached (it pops), the warning replaces it, or it is tapped | "Sort at least {n} new cards to fill today's deck.", then "{n} more cards to fill today's deck." as counted sorts land |
-| **Warning** (warning icon) | today's deck ≥ `DECK_FILL_WARN_AT` (40): on arrival, or when a counted sort carries it over (owner, 2026-11-14) | tapped, or Undo drops the deck back under 40 | On arrival: "Your deck already has {total} cards due today. You don't need to add any more." After sorting: "Your deck has {total} cards due today. Adding many more may be hard to keep up with." |
+| **Goal** (info, `style` icon) | on arrival, if today's deck < `DECK_FILL_TARGET` (25) | the target is reached (it pops), the warning replaces it, it is tapped, or 15 s pass | "Sort at least {n} new cards to fill today's deck.", then "{n} more cards to fill today's deck." as counted sorts land |
+| **Warning** (warning icon) | today's deck ≥ `DECK_FILL_WARN_AT` (40): on arrival, or when a counted sort carries it over (owner, 2026-11-14) | tapped, 15 s pass, or Undo drops the deck back under 40 | On arrival: "Your deck already has {total} cards due today. You don't need to add any more." After sorting: "Your deck has {total} cards due today. Adding many more may be hard to keep up with." |
 
-- A notice the learner **taps away** stays away for the rest of the visit. Other exits are
-  state changes, so the notice can come back (e.g. Undo back under 25 re-shows the goal).
+- A notice the learner **taps away** stays away for the rest of the visit. Other exits —
+  state changes and the 15 s timeout — let the notice come back: Undo back under 25
+  re-shows the goal, and a timed-out goal reappears with the new count on the next counted
+  sort (`useDeckFillNotices` only latches on `reason === "tap"`).
 - **Off** in set mode (§5.2.1), and when the route's language is not the account's: the
   ready counts are read for the account's language.
 - A failed read shows nothing rather than a wrong number.

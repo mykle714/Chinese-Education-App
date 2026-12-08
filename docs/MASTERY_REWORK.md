@@ -15,6 +15,12 @@
 >   `category` column, `markHistory`, and the success-rate columns).
 >   `database/migrations/143-three-mastery-bars.sql` (`compute_core_category()`;
 >   `masteredAt` → jsonb keyed by bar; `category_promotions.bar`).
+>   `database/migrations/211-inlinable-bar-category-functions.sql` (same output, rewritten
+>   for speed: `compute_core_category()` and `compute_writing_category()` now delegate their
+>   banding to `core_band_for_counts()` / `writing_band_for_mastery()`). ⚠️ **Keep every
+>   per-row band function a single `SELECT` with no `FROM`/`WITH`**: Postgres only inlines
+>   SQL functions of that shape. Migration 143's CTE body made the core band a per-row
+>   sub-query (~0.5 ms/row; a 1,700-card Mastered count took ~1 s, now ~35 ms).
 > - Contract: `server/contracts/mastery.ts` — the single definition of the bars
 >   (`WORLD_MARK_TYPES`, `worldForMarkType`, `activeWorlds`, `coreProgressBarHeight`,
 >   `barProgressBarHeight`, `barCategory`, `computeCoreCategory`, `masteryBars`,
@@ -600,10 +606,11 @@ deleted 2026-11-10) had no marks to draw and must not import it.
 
 `src/components/MiniCard.tsx` (`MasteryStrip`, fed the lens bar by `MiniVocabCard`) draws
 the **card view's mastery bar** (formerly the cdp's) along the bottom of the 92×132 thumbnail (`MINI_CARD_BAR_STRIP`
-in `src/components/miniCardFace.ts`: 3.5px tall, inset 8px each side, pill-rounded) for
-the surface's lens bar, from the `lens` prop (default `core`, forwarded by
-`MiniVocabCardGrid`). The Deck Tower's cards page pulls the inset in further on its card
-stock (`TowerCardsPage.tsx` → `.mini-card__mastery-strip`).
+in `src/components/miniCardFace.ts`: 3.5px tall, a centred 54px bar 10px off the bottom,
+pill-rounded; scaled on the `large` face) for the surface's lens bar, from the `lens` prop
+(default `core`, forwarded by `MiniVocabCardGrid`). No surface overrides its geometry — the
+Deck Tower's card stock used to pull a full-width strip's ends in off its rim, and that
+override was removed when the strip was shortened (2026-11-29).
 
 It is **one track filled to `pbh / PBH_FULL`**, from the same `masteryFillFraction` td's
 card view uses, so the two cannot disagree on where the fill ends. It was `PBH_FULL` discrete
@@ -630,8 +637,9 @@ strip shows only the blended Know window. It has no hover `title` either: the ol
 **Lineage.** Frame 17 of the shelf design draws this strip as one pip per mark type in
 Recognition blue / Production green, and its `.mcd .mk` is a two-pip row. Later
 decisions moved off it — colour onto the band, the row onto the cdp's eight cells, then
-(2026-11-23) the cells onto one fill — so only the strip's **placement** (full width, 8px inset, 3px tall, bottom of the card) is
-still the frame's. The artboard has not been re-rendered to match.
+(2026-11-23) the cells onto one fill, and (2026-11-29) the full-width strip onto a centred
+54px one raised to 10px off the bottom (`MINI_CARD_BAR_STRIP`, `miniCardFace.ts`, scaled on
+the `large` face) — so only its sitting along the bottom of the card is still the frame's. The artboard has not been re-rendered to match.
 
 **Empty track.** Frame 17's flat `COLORS.markOutline` tint (`rgba(23,22,26,.13)`), not
 the cdp bar's old 6% `--hover` groove, which vanished on the cream card face at 3.5px (the card view's bar has no groove at all since 2026-11-23).

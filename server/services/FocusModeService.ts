@@ -1,4 +1,5 @@
 import type { IFocusModeDAL, FocusCardRow, FocusState } from '../dal/interfaces/IFocusModeDAL.js';
+import { resolveDisplayDefinition, resolveDisplayPronunciation } from '../utils/definitions.js';
 import { MASTERY_WORLDS, type MasteryWorldId } from '../contracts/wire.js';
 import { barCategory } from '../contracts/mastery.js';
 import { lastCorrectOnBar } from '../contracts/cooldown.js';
@@ -7,6 +8,8 @@ import {
   FOCUS_DAILY_CARDS,
   FOCUS_LEVER_THRESHOLD,
   FOCUS_QUOTAS,
+  type FocusCardFace,
+  type FocusSetResponse,
   type FocusStatusResponse,
   type FocusWorldStatus,
 } from '../contracts/focusMode.js';
@@ -171,13 +174,44 @@ export class FocusModeService {
     return { worlds, endedNotices: [...endedNotices] };
   }
 
-  /** The lever: switch one world's focus on or off, and return the new status. */
-  async setFocus(userId: string, language: string, world: MasteryWorldId, on: boolean): Promise<FocusStatusResponse> {
+  /**
+   * The lever: switch one world's focus on or off, and return the new status plus the
+   * faces of the cards the switch moved (`FocusSetResponse.setAside`): the world's
+   * off-cooldown cards outside today's remaining set — read AFTER the switch turning on
+   * (the new set) and BEFORE it turning off (the set being given up). A switch that
+   * changes nothing (focus already in that state, or a set that ends itself) moves none.
+   */
+  async setFocus(userId: string, language: string, world: MasteryWorldId, on: boolean): Promise<FocusSetResponse> {
     if (!MASTERY_WORLDS.includes(world)) throw new ValidationError('Unknown world');
+    const before = on ? null : await this.resolveWorld(userId, language, world);
     await this.focusModeDAL.setWorldOn(userId, language, world, on);
     // A world switched back on owes no "focus ended" popup any more.
     if (on) await this.focusModeDAL.clearNotices(userId, language, [world]);
-    return this.getStatus(userId, language);
+    const status = await this.getStatus(userId, language);
+    // getStatus has taken today's snapshot by now, so this reads it back rather than picking.
+    const kept = on ? await this.resolveWorld(userId, language, world) : before;
+    const setAside = kept?.active ? await this.cardFacesOutside(userId, language, world, kept.ids) : [];
+    return { ...status, setAside };
+  }
+
+  /** Faces of the world's off-cooldown cards NOT in `keptIds`, in working-loop order. */
+  private async cardFacesOutside(userId: string, language: string, world: MasteryWorldId, keptIds: number[]): Promise<FocusCardFace[]> {
+    const kept = new Set(keptIds);
+    const offCooldown = rankCardQueue(await this.focusModeDAL.listWorldCards(userId, language, world), this.now(), { world });
+    const ids = offCooldown.map(({ card }) => card.id).filter((id) => !kept.has(id));
+    const rows = new Map((await this.focusModeDAL.listCardFaceRows(userId, language, world, ids)).map((row) => [row.id, row]));
+    const faces: FocusCardFace[] = [];
+    for (const id of ids) {
+      const row = rows.get(id);
+      if (!row) continue;
+      faces.push({
+        word: row.entryKey,
+        pinyin: resolveDisplayPronunciation(row) ?? row.pronunciation ?? null,
+        gloss: resolveDisplayDefinition(row),
+        iconId: row.iconId ?? null,
+      });
+    }
+    return faces;
   }
 
   /**

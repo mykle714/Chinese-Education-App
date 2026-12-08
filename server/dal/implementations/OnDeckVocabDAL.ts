@@ -10,6 +10,7 @@ import {
   WRITING_MASTERY_SELECT,
 } from '../shared/vetTable.js';
 import { DICT_COLS, DICT_JOIN } from '../shared/dictJoin.js';
+import { usingDesignSelect } from '../shared/usingDesign.js';
 import { writingDeckFrom, materializeWritingIds } from '../shared/writingDeck.js';
 
 /**
@@ -78,7 +79,7 @@ export class OnDeckVocabDAL implements IOnDeckVocabDAL {
       ? `AND LENGTH(ve."entryKey") <= ${Math.max(0, Math.floor(opts.maxEntryKeyLen))}`
       : '';
     return this.rows<VocabEntry>(`
-      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${CORE_CATEGORY_SELECT}
+      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}, ${CORE_CATEGORY_SELECT}
       FROM ${vetReadFrom(language)} ${DICT_JOIN}
       WHERE ve."userId" = $1
       AND ve."language" = $4
@@ -134,7 +135,7 @@ export class OnDeckVocabDAL implements IOnDeckVocabDAL {
     const scope = this.focusScopeClause(opts.scope, params.length + 1);
     params.push(...scope.params);
     return this.rows<VocabEntry>(`
-      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${CORE_CATEGORY_SELECT}
+      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}, ${CORE_CATEGORY_SELECT}
       FROM ${writing ? writingDeckFrom('$1') : vetReadFrom(language)} ${DICT_JOIN}
       WHERE ve."userId" = $1
       AND ve."language" = $3
@@ -162,7 +163,7 @@ export class OnDeckVocabDAL implements IOnDeckVocabDAL {
   async findRowsByIds(userId: string, language: string, ids: number[]): Promise<VocabEntry[]> {
     if (ids.length === 0) return [];
     return this.rows<VocabEntry>(`
-      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${CORE_CATEGORY_SELECT}
+      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}, ${CORE_CATEGORY_SELECT}
       FROM ${vetReadFrom(language)} ${DICT_JOIN}
       WHERE ve."userId" = $1
       AND ve."language" = $2
@@ -185,7 +186,7 @@ export class OnDeckVocabDAL implements IOnDeckVocabDAL {
 
   async findSortedCards(userId: string, language: string): Promise<VocabEntry[]> {
     return this.rows<VocabEntry>(`
-      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${CORE_CATEGORY_SELECT}
+      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}, ${CORE_CATEGORY_SELECT}
       FROM ${vetReadFrom(language)} ${DICT_JOIN}
       WHERE ve."userId" = $1
       AND ve."language" = $2
@@ -199,7 +200,7 @@ export class OnDeckVocabDAL implements IOnDeckVocabDAL {
     userId: string, language: string, collection: BuiltinCollectionId
   ): Promise<VocabEntry[]> {
     return this.rows<VocabEntry>(`
-      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${CORE_CATEGORY_SELECT}
+      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}, ${CORE_CATEGORY_SELECT}
       FROM ${vetReadFrom(language)} ${DICT_JOIN}
       WHERE ve."userId" = $1
       AND ve."language" = $2

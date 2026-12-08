@@ -15,7 +15,7 @@ import { phoneAuthConfigured } from '../utils/firebasePhone';
 import { BOOT_COVER_GROUND } from '../components/bootCover/bootCoverGround';
 import { SAFE_TOP } from '../theme/safeArea';
 import { FormMessage, LoginCard } from './login/loginUi';
-import IdentifierStep, { type IdentifierDraft } from './login/IdentifierStep';
+import IdentifierStep, { FIRST_IDENTIFIER_MODE, type IdentifierDraft } from './login/IdentifierStep';
 import { emptyPhoneDigits } from './login/identifier';
 import CodeStep from './login/CodeStep';
 import PhoneStep from './login/PhoneStep';
@@ -47,6 +47,11 @@ const COLUMN_GAP_PX = 8;
  * Both verification windows fold a "Sign in with password" section (shown for every identifier,
  * account or not), whose "Forgot password?" leads to that channel's reset window. The password
  * itself is optional, chosen on the details step (Create account) or later in Settings.
+ *
+ * While the `verificationCodes` flag is OFF (server/contracts/featureFlags.ts) no code can be
+ * sent, so: step 1 is email only, and the email window is "Sign in with password" plus "Create
+ * an account" (an unverified sign-up, details step with a REQUIRED password), with no "Forgot
+ * password?" (CodeStep.tsx). The phone window is unreachable.
  * Every success lands in AuthContext (`login` / `establishSession`), and THIS component's one
  * redirect takes the learner on: the cold-start deep link ProtectedRoute recorded, else `/`
  * (R1, R3, Q2).
@@ -92,10 +97,10 @@ function LoginPage() {
     const renderScene = useBootScene();
     const [step, setStep] = useState<Step>({ kind: 'identifier' });
     // What was typed in step 1 and which box (phone / email) was showing, so going back brings it back.
-    const [identifierDraft, setIdentifierDraft] = useState<IdentifierDraft>(() => ({ mode: 'phone', email: '', phoneDigits: emptyPhoneDigits() }));
+    const [identifierDraft, setIdentifierDraft] = useState<IdentifierDraft>(() => ({ mode: FIRST_IDENTIFIER_MODE, email: '', phoneDigits: emptyPhoneDigits() }));
     // Which box step 1 is showing right now (IdentifierStep owns it; it reports swaps), so the
     // phone ⇄ email swap counts as a new window for WindowSlide.
-    const [identifierMode, setIdentifierMode] = useState<IdentifierDraft['mode']>('phone');
+    const [identifierMode, setIdentifierMode] = useState<IdentifierDraft['mode']>(FIRST_IDENTIFIER_MODE);
     const [sessionExpired, setSessionExpired] = useState(false);
     // A test sign-up (login/testSignUp.ts) just finished: say so over step 1 until the next Continue.
     const [testFinished, setTestFinished] = useState(false);

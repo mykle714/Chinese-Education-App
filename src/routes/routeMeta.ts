@@ -128,21 +128,32 @@ const PAGE_ROUTES: RouteMeta[] = [
   },
 
   // ── Node pages (slide from the right) ──
-  // Reader, Arena, Friends and Community are reached from Menu, so they keep
-  // the Menu tab lit.
+  // Reader, Friends and Arena are reached from Menu, so they keep the Menu
+  // tab lit. Community and Word Map are reached from the Deck Tower's menu row, so they
+  // light Flashcards (like acp, the row's other key).
   {
     path: "/arena",
     access: "any",
     shell: "frame",
     chrome: "node",
     footerTab: "menu",
-    note: "A Menu drill-in again since 2026-11-10 (a footer tab 2026-11-04 → 11-10, when Lessons took the slot). Hidden with its Menu row when the `arena` flag is off — see FLAGGED_OFF_PATHS and menuDestinations.ts.",
+    note: "A Menu popover row (menuDestinations.ts) since 2026-12-07, when Community took its key in the Deck Tower's menu row (a footer tab 2026-11-04 → 11-10, a Menu row 11-10 → 11-27, a td menu key 11-27 → 12-07). Hidden with its row when the `arena` flag is off — see FLAGGED_OFF_PATHS.",
+  },
+  {
+    path: "/word-map",
+    access: "any",
+    shell: "frame",
+    chrome: "node",
+    footerTab: "deck",
+    note: "A \"coming soon\" placeholder for the map of all words (src/features/wordMap/WordMapPage.tsx), a drill-in from the Deck Tower's menu row (DeckTowerPage → `menuItems`) since 2026-12-07.",
   },
   // Was `chrome: "tab"`, which contradicted both this comment block and the page:
   // CommunityPage renders <NodePage>, so it drew a back arrow and slid OUT to the
   // right on back, but got no slide on the way IN (routeSlideDir returns null for
   // "tab"). Asymmetric by accident, not by design — see docs/LEAF_NODE_PAGES.md.
-  { path: "/community", access: "any", shell: "frame", chrome: "node", footerTab: "menu" },
+  // A drill-in from the Deck Tower's menu row since 2026-12-07 (it took Arena's key), so it
+  // lights Flashcards; it was a Menu popover row before.
+  { path: "/community", access: "any", shell: "frame", chrome: "node", footerTab: "deck" },
   // Study Challenge — four more Node drill-ins under /friends, all with back arrows
   // that return to /friends/challenges (docs/STUDY_CHALLENGE.md § 1).
   { path: "/friends/challenges", access: "any", shell: "frame", chrome: "node", footerTab: "menu" },
@@ -157,9 +168,18 @@ const PAGE_ROUTES: RouteMeta[] = [
     note: "Writing Notebook (docs/WRITING_NOTEBOOK.md) — an endless handwriting sheet launched from the notebook stack on the Deck Tower's writing world. A leaf: footerless, slides up, Back returns to the tower's writing world.",
   },
 
-  // Adventures (docs/CYOA_FEATURE.md § 7) — the same pair shape as the Reader: a Menu
-  // node list that keeps the footer, and a FOOTERLESS node reader. Behind the `cyoa` flag.
-  { path: "/adventures", access: "any", shell: "frame", chrome: "node", footerTab: "menu" },
+  // Adventures (docs/CYOA_FEATURE.md § 7) — the story LIST is the Reader's Adventures
+  // collection (since 2026-11-27); `/adventures` survives only as a redirect to `/reader`
+  // (AdventuresRedirect), kept for old links. The story pages are FOOTERLESS node drill-ins,
+  // like /reader/:id. Behind the `cyoa` flag.
+  {
+    path: "/adventures",
+    access: "any",
+    shell: "frame",
+    chrome: "node",
+    footerTab: "menu",
+    note: "Redirect only → /reader with the Adventures collection selected (features/reader/AdventuresRedirect).",
+  },
   {
     path: "/adventures/:id",
     access: "any",

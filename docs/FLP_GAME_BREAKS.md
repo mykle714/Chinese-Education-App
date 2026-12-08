@@ -252,7 +252,7 @@ run, in whatever state it was left** (owner, 2026-11-04). So `seedIds` does not 
   unmount.
 - **Clears (§ 4a):** a recorded green on the learner's own card (`starterPackBucket` is not
   `'provisional'`; the map's words now carry it) calls `onCardCleared`.
-- **Results card:** "Finished!" / "Map complete!" / "Run ended", "N words found", the
+- **Results card:** "Done!" / "Map complete!" / "Run ended", "N words found", the
   break's green / orange / red split and how much of the map is coloured. No personal best.
 
 Code: `src/games/flpBreak/memoryMapBreak.ts` → `MEMORY_MAP_BREAK`; `MemoryMapBreakStage.tsx`;
@@ -350,13 +350,21 @@ Code: `gameBreak/BreakCardLayer.tsx`, `gameBreak/GameBreakCard.tsx`,
 After a run the same layer returns as `GameBreakResultCard`, with "Tap or swipe to continue"
 at its foot. What sits under the heading depends on whether the run finished:
 
-- **Finished** (`tiers` set): the "Finished!" heading and the two **run-tier panels**, speed
+- **Finished** (`tiers` set): the "Done!" heading (`FINISHED_RUN_TITLE`, shared by every game
+  in `src/games/shared/runTiers.ts`) and the two **run-tier panels**, speed
   stacked above accuracy, and nothing else. The speed panel holds the tier, the time and the
   personal best; the accuracy panel holds the tier and "correct/attempts · percent"
   ([GAMES_FEATURE.md](./GAMES_FEATURE.md) § Run tiers). The game's `score` and `details`
   strings are not shown.
 - **Unfinished** (`tiers` null — left early, out of cards): the "Run ended" / "Out of cards"
   heading, then `score`, `details` and the personal best line.
+
+**Confetti.** A finished run's card bursts confetti (`ConfettiBurst`) once it has landed: the
+host passes `landed` (`gameBreak.phase === "results"`), so the one-shot burst does not play
+unseen while the card is still shrinking back under the closing circle. Memory Map's
+"Map complete!" is a finished run too and gets the same burst. An unfinished run gets none.
+It is the same celebration as the flp's "Done for the day!" card (ReadyOutCardLayer).
+Code: `GameBreakResultCard.tsx` (`landed`), `FlashcardsLearnPage.tsx` → `breakCardLanded`.
 
 There is no game end popup in a break, so no Play Again and no cleanup board.
 

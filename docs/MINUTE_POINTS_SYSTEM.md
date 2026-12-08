@@ -206,7 +206,7 @@ Accrual is decided by path, not by what a page does:
 
 | List | Match | Members |
 | --- | --- | --- |
-| `MINUTE_POINTS_ELIGIBLE_PAGES` | prefix (page + descendants) | **`/dictionary`** (prefix; matches only the search page), `/reader`, `/adventures` ([CYOA_FEATURE.md](./CYOA_FEATURE.md) § 8; behind the `cyoa` flag), `/discover/sort`, `/games/{word-search,match-speed}`, `/flashcards/writing/notebook` ([WRITING_NOTEBOOK.md](./WRITING_NOTEBOOK.md)) |
+| `MINUTE_POINTS_ELIGIBLE_PAGES` | prefix (page + descendants) | **`/dictionary`** (prefix; matches only the search page), `/reader`, `/adventures` (the story pages — the list is under `/reader` since 2026-11-27; [CYOA_FEATURE.md](./CYOA_FEATURE.md) § 8; behind the `cyoa` flag), `/discover/sort`, `/games/{word-search,match-speed}`, `/flashcards/writing/notebook` ([WRITING_NOTEBOOK.md](./WRITING_NOTEBOOK.md)) |
 | `MINUTE_POINTS_AUTO_ACTIVE_PAGES` | prefix; subset that starts accruing on mount | `/games` |
 
 The `/games/*` entries (and the `/games` auto-active prefix) currently match nothing: the

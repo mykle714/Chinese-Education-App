@@ -83,7 +83,7 @@ import { FEET_AT_SCREEN_Y, LAUNCH_PROJ, PAWN_HEAD_TOP_PX, launchFall } from "./l
 /** Screen px per world unit — launchDrop.ts → LAUNCH_PROJ (shared with /gravity-lab's timings). */
 const PROJ = LAUNCH_PROJ;
 /** The mini platform: a small rounded slab, about 180 px across. Its floor is z = 0. */
-const PLATFORM: WorldRect = { x: 0, y: 0, w: 3, d: 3, r: 0.45 };
+const PLATFORM: WorldRect = { x: 0, y: 0, w: 3, d: 3, r: 0.48 };
 const PLATFORM_THICKNESS = 0.9;
 /** The pawn stands in the middle of the floor. */
 const PAWN_FEET = { x: PLATFORM.w / 2, y: PLATFORM.d / 2, z: 0 };

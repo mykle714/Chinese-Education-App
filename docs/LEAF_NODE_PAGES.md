@@ -187,7 +187,7 @@ so nothing breaks.
   and runs `document.startViewTransition(() => flushSync(() => navigate(to)))`.
   (Manual `startViewTransition` + `flushSync` because this app uses the component
   `<BrowserRouter>`/`<Routes>`, where React Router's `<Link viewTransition>` does
-  not fire one.) Used by td's notebook stack (circle, below) and sort platform (dash, below), Reader list taps,
+  not fire one.) Used by td's notebook stack (circle, below) and menu row (dash, below), Reader list taps,
   Friends / Study Challenge / Arena pages, and Account → Settings → Account security. ⚠️ Several of those pages also call it from their **back**
   arrow, which runs a forward slide on a back action — see
   [BACK_NAVIGATION.md](./BACK_NAVIGATION.md) § 3.2 finding 1.
@@ -236,7 +236,7 @@ one transition.
 - **Node pages too.** `NodePage` takes the same `exitCircleTo`, so a node page opened with
   the circle closes the same way (its Back otherwise slides right).
 - **Used by:** the Deck Tower's notebook paper stack ↔ the Writing Notebook
-  (DECK_TOWER.md § The notebook stack). (The sort platform ↔ Add Cards used it until
+  (DECK_TOWER.md § The notebook stack). (td ↔ Add Cards used it until
   2026-11-09; it now dashes, below.)
 - **The exit on its own:** `runCircleExit(el, performNavigate, circleTo)` is the same exit
   without a `usePageSlide` surface. The login page uses it to close onto its platform after
@@ -285,8 +285,9 @@ of empty sky → 300 ms in, ease-out) and its own streak field (`speedLineField`
   navigation until the arriving page has settled; store in `src/hooks/pageDash.ts` →
   `isPageDashRunning`, `subscribePageDash`). td holds its recount grows and cooldown releases
   on it, so the cards gained in acp drop once td is in view (DECK_TOWER.md § Back from Add Cards).
-- **Used by:** the Deck Tower's mini sort platform ↔ Add Cards (a node page;
-  DECK_TOWER.md § The sort platform).
+- **Used by:** the Deck Tower's menu row (`DeckTowerPage` → `dashTo`): Sort Cards ↔ Add
+  Cards and, since 2026-12-07, Community ↔ the Community page (both node pages;
+  [DECK_TOWER.md](./DECK_TOWER.md) § "The menu row", [COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md)).
 
 ## Slide hook
 
@@ -349,9 +350,9 @@ runs the page's handler and the footer does not navigate. The claim is dropped o
 
 `NodePage` `backOnFooterTab` is the one packaged use: a tap on that tab plays the page's own
 Back (`exit(onBack, exitCircleTo)`, or the dash with `exitDash`), so a page whose Back leads where the tab does leaves the
-same way either way. Today only **acp opened from the Deck Tower** sets it (`"deck"`), so
+same way either way. Today **acp and the Community page, opened from the Deck Tower**, set it (`"deck"`), so
 the Flashcards tab dashes back onto the tower rather than jumping
-(DECK_TOWER.md § The sort platform). Every other tap, and every other page, navigates as
+([DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). Every other tap, and every other page, navigates as
 before.
 
 ## Footer (animated independently)

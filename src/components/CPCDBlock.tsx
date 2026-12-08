@@ -22,6 +22,15 @@ interface CPCDBlockProps {
     // belong to the same GSA segment. Determines triangle orientation (see
     // layout comment below). Ignored for 1/2/4-char blocks.
     firstTwoAreSegment?: boolean;
+    // Center the glyphs in the host's box when no pinyin is shown (ForeignText's
+    // `centerGlyphWhenPinyinHidden`). 1–2 chars: forwarded to CPCDRow, which paints the
+    // glyph half its reserved pinyin band lower. 3–4 chars: the pinyin line(s) beneath
+    // the glyphs are left out entirely, so their top margin (and the 4-char block's
+    // inter-line gap) no longer pushes the glyphs above center. Off by default: a
+    // surface that toggles pinyin keeps today's layout. Used by: Sentence Tiles
+    // (features/sentenceTiles/TileFace.tsx), only for a legacy 3–4-char tile — 1–2-char
+    // tiles use the row layout with pinyin shown.
+    centerGlyphWhenPinyinHidden?: boolean;
     bold?: boolean;
     className?: string;
     characterColor?: string;
@@ -51,6 +60,7 @@ const CPCDBlock: React.FC<CPCDBlockProps> = ({
     items,
     size = "sm",
     firstTwoAreSegment = false,
+    centerGlyphWhenPinyinHidden = false,
     bold = false,
     className,
     characterColor,
@@ -59,7 +69,7 @@ const CPCDBlock: React.FC<CPCDBlockProps> = ({
     // 1–2 chars: identical to a plain CPCDRow (inline chars, per-char pinyin
     // below each), so just delegate instead of re-implementing that layout.
     if (items.length <= 2) {
-        return <CPCDRow items={items} size={size} bold={bold} className={className} characterColor={characterColor} latinFontFamily={latinFontFamily} />;
+        return <CPCDRow items={items} size={size} centerGlyphWhenPinyinHidden={centerGlyphWhenPinyinHidden} bold={bold} className={className} characterColor={characterColor} latinFontFamily={latinFontFamily} />;
     }
 
     if (items.length > 4 && process.env.NODE_ENV !== "production") {
@@ -72,6 +82,10 @@ const CPCDBlock: React.FC<CPCDBlockProps> = ({
     const charFontSize = CHAR_FONT_SIZE[size];
     const pinyinFontSize = PINYIN_FONT_SIZE[size];
     const gridGap = GRID_GAP_PX;
+    // Drop the pinyin line(s) when the host asked for centered glyphs and nothing would
+    // print in them — an empty line still carries its margin and shifts the glyphs up.
+    const anyPinyinShown = blockItems.some((item) => item.showPinyin !== false && !!item.pinyin);
+    const omitPinyinLines = centerGlyphWhenPinyinHidden && !anyPinyinShown;
 
     // Each glyph box shrink-wraps the character (no fixed cell padding) so the
     // grid/flex `gap` below is the actual space between glyphs. lineHeight 1
@@ -142,10 +156,12 @@ const CPCDBlock: React.FC<CPCDBlockProps> = ({
                 >
                     {blockItems.map((item, i) => renderChar(item, i))}
                 </Box>
-                <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: `${gridGap}px`, marginTop: `${PINYIN_TOP_MARGIN[size]}px` }}>
-                    {pinyinLine(blockItems.slice(0, 2), 0)}
-                    {pinyinLine(blockItems.slice(2, 4), 1)}
-                </Box>
+                {!omitPinyinLines && (
+                    <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: `${gridGap}px`, marginTop: `${PINYIN_TOP_MARGIN[size]}px` }}>
+                        {pinyinLine(blockItems.slice(0, 2), 0)}
+                        {pinyinLine(blockItems.slice(2, 4), 1)}
+                    </Box>
+                )}
             </Box>
         );
     }
@@ -178,17 +194,19 @@ const CPCDBlock: React.FC<CPCDBlockProps> = ({
     return (
         <Box className={className} sx={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
             {charGrid}
-            <Box
-                sx={{
-                    display: "flex",
-                    justifyContent: "center",
-                    flexWrap: "wrap",
-                    gap: `${PINYIN_ROW_GAP[size]}px`,
-                    marginTop: `${PINYIN_TOP_MARGIN[size]}px`,
-                }}
-            >
-                {blockItems.map((item, i) => renderPinyin(item, i))}
-            </Box>
+            {!omitPinyinLines && (
+                <Box
+                    sx={{
+                        display: "flex",
+                        justifyContent: "center",
+                        flexWrap: "wrap",
+                        gap: `${PINYIN_ROW_GAP[size]}px`,
+                        marginTop: `${PINYIN_TOP_MARGIN[size]}px`,
+                    }}
+                >
+                    {blockItems.map((item, i) => renderPinyin(item, i))}
+                </Box>
+            )}
         </Box>
     );
 };

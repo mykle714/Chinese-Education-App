@@ -4,6 +4,7 @@ import { Box } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
 import { COLORS } from "../theme/colors";
 import { dialogContainer } from "./overlayHost";
+import { ROUND_CORNERS } from "../theme/corners";
 
 /**
  * PawnLoader — the Deck Tower's generic "something is loading" mark: a white disc in the
@@ -142,7 +143,7 @@ const PawnLoader: React.FC<PawnLoaderProps> = ({ delayMs = DEFAULT_DELAY_MS, lab
                     position: "relative",
                     width: DISC_PX,
                     height: DISC_PX,
-                    borderRadius: "50%",
+                    borderRadius: "50%", ...ROUND_CORNERS,
                     backgroundColor: COLORS.white,
                     border: `1px solid ${COLORS.border}`,
                     boxSizing: "border-box",
@@ -156,7 +157,7 @@ const PawnLoader: React.FC<PawnLoaderProps> = ({ delayMs = DEFAULT_DELAY_MS, lab
                     sx={{
                         position: "absolute",
                         inset: 0,
-                        borderRadius: "50%",
+                        borderRadius: "50%", ...ROUND_CORNERS,
                         background: `conic-gradient(from 0deg, transparent 0turn ${1 - TAIL_SHARE}turn, ${COLORS.onSurface} 1turn)`,
                         WebkitMask: RING_MASK,
                         mask: RING_MASK,
@@ -173,7 +174,7 @@ const PawnLoader: React.FC<PawnLoaderProps> = ({ delayMs = DEFAULT_DELAY_MS, lab
                             width: RUNNER_PX,
                             height: RUNNER_PX,
                             marginLeft: `${-RUNNER_PX / 2}px`,
-                            borderRadius: "50%",
+                            borderRadius: "50%", ...ROUND_CORNERS,
                             backgroundColor: COLORS.onSurface,
                         }}
                     />

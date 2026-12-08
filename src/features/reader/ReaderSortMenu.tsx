@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Box, Menu, MenuItem, Typography } from "@mui/material";
 import Icon from "../../components/Icon";
-import { HeaderIconButton } from "../../components/PageHeader";
+import ReaderIconKey from "../../reading/ReaderIconKey";
 import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import { readerMenuPaperSx } from "../../reading/readerStyles";
@@ -14,14 +14,14 @@ import { READER_SORT_OPTIONS, type ReaderSortKey } from "./readerListOrder";
  * one closes the menu. The ordering itself is `sortTexts` (readerListOrder.ts), and the
  * choice persists per device (useReaderListSort).
  *
- * The icon sits left of the grid/list toggle in ReaderListToolbar, in the same `outlined`
- * HeaderIconButton skin. Its glyph stays `sort` whatever the order — the menu's check
- * carries the current choice.
+ * The icon sits left of the grid/list toggle in ReaderListToolbar, the same square half
+ * keycap (ReaderIconKey, since 2026-11-27), LATCHED down while the menu is open. Its glyph
+ * stays `sort` whatever the order — the menu's check carries the current choice.
  *
- * Coloured by the page's time-of-day `look` (ReaderPage → useTier2Look): the button's
- * glyph and ring, and the portalled menu's paper and text, turn slate at night.
+ * Coloured by the page's time-of-day `look` (ReaderPage → useTier2Look): the key, and the
+ * portalled menu's paper and text, turn slate at night.
  *
- * HeaderIconButton's onClick carries no event, so the menu anchors to a wrapper span.
+ * The menu anchors to a wrapper span around the key.
  *
  * Docs: docs/USER_DOCUMENT_FEATURE_SUMMARY.md § "Sorting".
  * Layer: feature view (src/features/reader). Rendered by: ReaderListToolbar.tsx.
@@ -30,23 +30,25 @@ interface ReaderSortMenuProps {
     look: Tier2Look;
     sortKey: ReaderSortKey;
     onChange: (key: ReaderSortKey) => void;
+    /** The key's square face, px (ReaderListToolbar → TOOLBAR_CONTROL_PX). */
+    sizePx: number;
 }
 
-function ReaderSortMenu({ look, sortKey, onChange }: ReaderSortMenuProps) {
+function ReaderSortMenu({ look, sortKey, onChange, sizePx }: ReaderSortMenuProps) {
     const anchorRef = useRef<HTMLSpanElement>(null);
     const [open, setOpen] = useState(false);
 
     return (
         <>
             <Box component="span" ref={anchorRef} className="reader-page__sort-anchor" sx={{ display: "inline-flex" }}>
-                <HeaderIconButton
+                <ReaderIconKey
+                    look={look}
                     className="reader-page__sort-button"
-                    variant="outlined"
-                    color={look.ink2}
-                    outlineColor={look.outline}
+                    sizePx={sizePx}
                     icon="sort"
                     label="Sort documents"
-                    pressed={open}
+                    // Held down while its menu is open.
+                    latched={open}
                     onClick={() => setOpen(true)}
                 />
             </Box>

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { iconImageUrl } from "../cardIcons/cardIconLayout";
+import { ROUND_CORNERS } from "../theme/corners";
 
 /**
  * LentCardBadge — the app's single visual mark for "this card is only borrowed".
@@ -109,7 +110,7 @@ export const LentCardBadge: React.FC<LentCardBadgeProps> = ({ size = 13, classNa
             alignItems: "center",
             justifyContent: "center",
             padding: 2,
-            borderRadius: "50%",
+            borderRadius: "50%", ...ROUND_CORNERS,
             // A translucent white disc rather than a token fill: this sits on card
             // grounds that change colour with selection/wrong/correct state, and the
             // disc has to stay legible on all of them without tracking that state.

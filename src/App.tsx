@@ -10,11 +10,13 @@ import FocusEndedNoticeHost from "./features/focusMode/FocusEndedNoticeHost";
 import ConnectionNoticeHost from "./components/notifications/ConnectionNoticeHost";
 import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
-import { APP_ROUTES, type AppRoute } from "./routes/registry";
+import { APP_ROUTES, preloadDeckTower, type AppRoute } from "./routes/registry";
 import { useAppHeight } from "./hooks/useAppHeight";
 import { useBlockZoom } from "./hooks/useBlockZoom";
 import { useChineseFont } from "./hooks/useChineseFont";
 import { useWeatherPrefetch } from "./hooks/useWeatherPrefetch";
+import { useMasteredCountsPrefetch } from "./hooks/useMasteredCountsPrefetch";
+import { launchedOnTd } from "./features/deckTower/home/homeLaunch";
 import { BootCoverProvider, BootRouteMounted } from "./components/bootCover/BootCover";
 import NotificationProvider from "./components/notifications/NotificationProvider";
 import type { BootCoverRenderProps, BootSceneRenderProps } from "./hooks/useBootCover";
@@ -72,12 +74,18 @@ function RouteChunkFallback() {
   return bootCoverUp ? null : <PawnLoader label="Loading page" />;
 }
 
+// A launch on `/` downloads td's chunk at once, under the falling pawn, rather than after auth
+// has settled (ProtectedRoute renders nothing until then). docs/LAUNCH_SCREEN.md § "td chunk preload".
+if (launchedOnTd()) preloadDeckTower();
+
 /**
  * App-wide prefetches that need the signed-in user, so they mount INSIDE AuthProvider.
- * Renders nothing. Today: the Deck Tower's weather (useWeatherPrefetch).
+ * Renders nothing. Today: the Deck Tower's weather (useWeatherPrefetch) and, on a launch on
+ * `/`, the Mastered count the home screen stands on (useMasteredCountsPrefetch).
  */
 function AppPrefetch() {
   useWeatherPrefetch();
+  useMasteredCountsPrefetch(launchedOnTd());
   return null;
 }
 

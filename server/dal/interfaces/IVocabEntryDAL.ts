@@ -113,7 +113,7 @@ export interface IVocabEntryDAL extends IBaseDAL<VocabEntry, VocabEntryCreateDat
    * its owner. `layout` of null clears it back to the default centered icon. The
    * editor's snap toggles + Contrast text colors + movable-text placement + card background
    * fill ride along on the same write: `snapConfig` / `textColors` / `textLayout` / `cardColor`
-   * of `undefined` leave their column untouched (used by the community copy path), `null`
+   * of `undefined` leave their column untouched, `null`
    * clears it, a value sets it. Returns the updated row, or null when no row matches (wrong
    * id / not the caller's). See docs/CARD_ICON_LAYOUT.md.
    */
@@ -134,7 +134,7 @@ export interface IVocabEntryDAL extends IBaseDAL<VocabEntry, VocabEntryCreateDat
     cardColor?: string | null,
     /**
      * Community attribution for the layout being written (migration 119): a user id forces that
-     * author (community copy path), `null` clears it, `undefined` self-attributes to `userId`
+     * author (no caller since migration 210 retired the community copy path), `null` clears it, `undefined` self-attributes to `userId`
      * but only when the layout actually changed. See docs/COMMUNITY_PAGE.md.
      */
     author?: string | null

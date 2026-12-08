@@ -28,6 +28,7 @@ import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import type { MemoryMapResponse, MemoryMapWord as MemoryMapWordData } from "../../api/memoryMap";
 import type { GameStageFrameProps } from "../types";
+import { FINISHED_RUN_TITLE } from "../shared/runTiers";
 import type { FlpBreakResults } from "../flpBreak/types";
 import type { RunTally } from "./types";
 
@@ -394,7 +395,7 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
             reportedRef.current = true;
             const mapDone = uncoloured === 0;
             onRunEnded?.({
-                title: ending === "left" ? "Run ended" : mapDone ? "Map complete!" : "Finished!",
+                title: ending === "left" ? "Run ended" : mapDone ? "Map complete!" : FINISHED_RUN_TITLE,
                 // The clock stopped when `ending` was set, so the hold is not billed.
                 tiers: ending === "left" ? null : runResultTiers(runClock.readElapsedMs(), breakTally),
                 score: `${found} word${found === 1 ? "" : "s"} found`,

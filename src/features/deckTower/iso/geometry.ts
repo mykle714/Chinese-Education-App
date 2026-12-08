@@ -1,3 +1,5 @@
+import { cornerExponentFor, g2CornerPoints } from "../../../theme/corners";
+
 /**
  * geometry.ts — the projection + shape math of the iso art framework
  * (docs/ISO_ART_FRAMEWORK.md § "Geometry").
@@ -25,6 +27,9 @@
  * The two sides are separated by a hard-ish colour step at the screen x of the shape's
  * FRONT corner (world xMax, yMax) — that is where the left-facing and right-facing walls
  * meet. Blending the step across the corner's arc width reads as the rounded bevel.
+ *
+ * The corners are the app's G2 corner (theme/corners.ts), not quarter circles — see
+ * `roundedRectWorld`.
  *
  * Depended on by: every file in this folder, and DeckTowerPage.tsx (viewBox fitting).
  * Referenced by docs/ISO_ART_FRAMEWORK.md.
@@ -137,6 +142,12 @@ export function insetRect(rect: WorldRect, by: number): WorldRect {
  * Whether the world point lies inside the rounded rect (its corner arcs included).
  * With `insetRect(rect, R)` it answers "does a circle of radius R centred here fit inside
  * `rect`?" — the inset keeps radius max(0, r − R), which is exactly that circle-fit region.
+ *
+ * Deliberately tests against CIRCULAR corners, although `roundedRectWorld` draws G2
+ * (superellipse) ones: the superellipse quadrant contains the quarter circle of the same r,
+ * so this region is a conservative subset of the drawn shape (it only gives up a sliver in
+ * each corner), and it keeps the exact circle-fit meaning above, which an inset superellipse
+ * would not have.
  */
 export function insideRoundedRect(p: { x: number; y: number }, rect: WorldRect): boolean {
     if (p.x < rect.x || p.x > rect.x + rect.w || p.y < rect.y || p.y > rect.y + rect.d) return false;
@@ -152,31 +163,39 @@ export function translateRect(rect: WorldRect, dx: number, dy: number): WorldRec
     return { ...rect, x: rect.x + dx, y: rect.y + dy };
 }
 
-/** Segments per quarter-circle corner. 6 is visually round at the sizes this page draws. */
-const CORNER_SEGMENTS = 6;
+/**
+ * Segments per corner. The corners are G2 superellipse quadrants (theme/corners.ts), which
+ * bend harder in the middle than a circle does, so they take a few more points than the
+ * quarter circles' old 6 to stay smooth at the sizes this page draws.
+ */
+const CORNER_SEGMENTS = 8;
 
 /**
  * The rounded rect's outline as WORLD points, walked clockwise starting at the
  * back corner. Kept in world space so callers can project it at any height.
+ *
+ * Each corner is the app's G2 corner (theme/corners.ts → `g2CornerPoints`, a superellipse
+ * quadrant meeting the straight sides with matching curvature), not a quarter circle — the
+ * same curve CSS `corner-shape` draws on the app's HTML boxes. The quadrant spans the same
+ * r × r box the circle did, so every footprint, hull and bound is unchanged in size.
  */
 export function roundedRectWorld(rect: WorldRect): Pt[] {
     const { x, y, w, d } = rect;
     const r = Math.max(0, Math.min(rect.r, w / 2, d / 2));
-    // Corner centres + the angle each quarter arc starts at (world-plane angles).
-    const corners: [number, number, number][] = [
-        [x + r, y + r, Math.PI],              // back   (xMin, yMin)
-        [x + w - r, y + r, 1.5 * Math.PI],    // right  (xMax, yMin)
-        [x + w - r, y + d - r, 0],            // front  (xMax, yMax)
-        [x + r, y + d - r, 0.5 * Math.PI],    // left   (xMin, yMax)
+    const x1 = x + w;
+    const y1 = y + d;
+    // No r = 0 shortcut: a sharp corner collapses its points onto the vertex, so every outline
+    // keeps the same point count (4 × (CORNER_SEGMENTS + 1)) whatever its radius.
+    // [start tangent point, sharp vertex, end tangent point] per corner, in walk order.
+    const corners: [Pt, Pt, Pt][] = [
+        [{ x, y: y + r }, { x, y }, { x: x + r, y }],              // back   (xMin, yMin)
+        [{ x: x1 - r, y }, { x: x1, y }, { x: x1, y: y + r }],     // right  (xMax, yMin)
+        [{ x: x1, y: y1 - r }, { x: x1, y: y1 }, { x: x1 - r, y: y1 }], // front  (xMax, yMax)
+        [{ x: x + r, y: y1 }, { x, y: y1 }, { x, y: y1 - r }],     // left   (xMin, yMax)
     ];
-    const pts: Pt[] = [];
-    for (const [cx, cy, start] of corners) {
-        for (let i = 0; i <= CORNER_SEGMENTS; i++) {
-            const a = start + (i / CORNER_SEGMENTS) * (Math.PI / 2);
-            pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
-        }
-    }
-    return pts;
+    // A disc (a square cloud puff, r = w/2 = d/2) has no straight side and stays a circle.
+    const n = cornerExponentFor(w, d, r);
+    return corners.flatMap(([start, vertex, end]) => g2CornerPoints(start, vertex, end, CORNER_SEGMENTS, n));
 }
 
 /** Projects a world outline at height z. */

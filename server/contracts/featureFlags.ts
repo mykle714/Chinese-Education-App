@@ -35,7 +35,7 @@
  *
  *   1. `server/server.ts`      — the feature's `app.use(...)` mount
  *   2. any endpoint OUTSIDE that router that serves the same feature — the part
- *      most easily missed; two of the six feature flags here have one
+ *      most easily missed; several of the feature flags here have one
  *   3. `src/routes/routeMeta.ts` — the route rows, which `ROUTE_META` filters out
  *   4. every client entry point (tiles, shelves, buttons, badge fetches, tips)
  *
@@ -81,25 +81,28 @@ export const FEATURE_FLAGS = {
 
   /**
    * Community — SHARING card designs with other learners (docs/COMMUNITY_PAGE.md).
-   * Gates `/api/community/*` (the feeds, vote/unvote, and applyDesign — copying
-   * someone else's design onto your own card), the `/community` page and its Menu
-   * tile, and the designs grid on another person's profile along with the endpoint
+   * Gates `/api/community/*` (the feeds, vote/unvote, and the design library —
+   * saving someone else's design and linking your card to it, migration 210), the `/community` page and its Deck
+   * Tower menu key, and the designs grid on another person's profile along with the endpoint
    * that feeds it (`GET /api/users/:userId/designs`, which lives in `userRoutes.ts`
    * rather than `communityRoutes.ts`).
    *
    * NOT gated: designing your OWN cards. Advanced icon layouts, the card icon
    * editor, `CardIconLayer`/`cardIconLayout.ts`, `VocabEntryService.updateIconLayout`
-   * and the `author` column (docs/CARD_ICON_LAYOUT.md) all stay live. This flag
+   * and the `author` column (docs/CARD_ICON_LAYOUT.md) all stay live. Off, the editor's
+   * `use` mode is hidden and a linked card renders its own look (`usingDesignSelect`
+   * returns NULL); the links themselves are kept. This flag
    * switches off SHARING, not authoring.
    *
-   * ⚠️ CURRENTLY OFF (switched off 2026-10-30).
+   * ON again since 2026-12-07 (was off 2026-10-30 → 12-07). Its client entry is the
+   * Community key in the Deck Tower's menu row (DeckTowerPage → `menuItems`).
    */
-  community: false,
+  community: true,
 
   /**
    * Arena — the weekly global division leaderboard (docs/ARENA_FEATURE.md).
-   * Gates `/api/arena/*`, the `/arena` route and the Arena footer tab (MobileFooter →
-   * `ARENA_TAB_ON`).
+   * Gates `/api/arena/*`, the `/arena` route and the Arena row of the Menu popover
+   * (menuDestinations.ts).
    *
    * NOT gated: the hourly `cow-arena` systemd timer, for the same reason the
    * challenge expiry pass is left running — an arena week that is already live
@@ -192,6 +195,32 @@ export const FEATURE_FLAGS = {
    * answer "judging is unavailable".
    */
   sentenceTiles: true,
+
+  /**
+   * Verification codes — every one-time code the app SENDS: emailed codes (Resend) and texted
+   * codes (Firebase Phone Auth) (docs/LOGIN_REWORK.md § "Verification codes flag"). Off until
+   * the sender accounts exist (DEFERRED_WORK.md items 50–52). Unlike the route-gate flags it
+   * SWAPS behaviour rather than only hiding it, because sign-up and settings must still work:
+   *
+   *   ON  — the verify-first flow: "Email me a code" / phone sign-in, sign-up only after a code
+   *         proves the channel, step-up by password OR code, email/phone change by code,
+   *         "Forgot password?".
+   *   OFF — password only. Server (server/routes/authRoutes.ts) mounts none of the code / phone
+   *         endpoints and instead mounts `POST /api/auth/email/startSignUp` (an UNVERIFIED
+   *         sign-up ticket: the account is born with `emailVerifiedAt` NULL and must set a
+   *         password) and `POST /api/auth/email/change` (saved without a code, unverified).
+   *         SignInService.verifyStepUp accepts only a password. Client: the login screen opens
+   *         on email with no phone option (firebasePhone.ts → `phoneAuthConfigured` is false),
+   *         the email window is "Sign in with password" + "Create an account" with no "Forgot
+   *         password?" (CodeStep.tsx), DetailsStep requires the password, StepUpPanel offers the
+   *         password only, and AccountIdentitySection changes the email without a code.
+   *
+   * An unverified sign-up ticket is refused once this is ON (SignInService.completeSignUp), so
+   * flipping it cannot leave a half-open unverified path behind.
+   *
+   * ⚠️ CURRENTLY OFF.
+   */
+  verificationCodes: false,
 } as const;
 
 /** The name of any feature flag above. */

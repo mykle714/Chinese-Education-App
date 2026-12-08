@@ -40,7 +40,7 @@ import {
     cyoaPillButtonSx,
     cyoaSectionHeadingSx,
 } from "./cyoaStyles";
-import { ADVENTURES_LIST_PATH, passageEditPath, storyEditPath, storyPlayPath } from "./adventuresPaths";
+import { ADVENTURES_LIST_PATH, ADVENTURES_LIST_STATE, passageEditPath, storyEditPath, storyPlayPath } from "../../routes/adventuresPaths";
 
 /**
  * StoryEditorPage — `/adventures/:id/edit`, the author's story editor
@@ -94,7 +94,7 @@ function StoryEditorPage() {
     // The column that scrolls the passage list (the drag auto-scrolls it near its edges).
     const bodyRef = useRef<HTMLDivElement | null>(null);
 
-    const handleBack = () => exit(() => navigate(ADVENTURES_LIST_PATH));
+    const handleBack = () => exit(() => navigate(ADVENTURES_LIST_PATH, { state: ADVENTURES_LIST_STATE }));
 
     if (!storyId) return null;
 
@@ -141,7 +141,7 @@ function StoryEditorPage() {
     const handleDelete = async () => {
         const done = await run(() => deleteStory(storyId));
         setConfirmDelete(false);
-        if (done) navigate(ADVENTURES_LIST_PATH, { replace: true });
+        if (done) navigate(ADVENTURES_LIST_PATH, { replace: true, state: ADVENTURES_LIST_STATE });
     };
 
     const story = edit?.story;

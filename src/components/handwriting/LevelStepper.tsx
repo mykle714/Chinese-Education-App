@@ -17,6 +17,7 @@ import { ChevronLeft, ChevronRight } from "@mui/icons-material";
 import { COLORS } from "../../theme";
 import { SHADOW } from "../../theme/shadows";
 import { WRITING_LEVELS } from "../../../server/contracts/writingLevels";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 interface LevelStepperProps {
   /** 0-based index into WRITING_LEVELS. */
@@ -102,7 +103,7 @@ export default function LevelStepper({ index, onChange, completedLevels, width, 
                 width: 8,
                 height: 8,
                 p: 0,
-                borderRadius: "50%",
+                borderRadius: "50%", ...ROUND_CORNERS,
                 cursor: "pointer",
                 bgcolor: completedLevels.has(l.level) ? COLORS.gld : COLORS.card,
                 border: "none",

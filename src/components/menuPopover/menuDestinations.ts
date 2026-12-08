@@ -18,8 +18,8 @@ import type { RampHue } from "../../theme/colors";
  *     tool rather than as another destination, and so the main list keeps the same shape
  *     for every account.
  *
- * Every flag-gated row needs its flag (server/contracts/featureFlags.ts); for Community,
- * Arena, the Voice Tutor and Sentence Tiles this list is the ONLY navigational entry, so dropping the row is
+ * Every flag-gated row needs its flag (server/contracts/featureFlags.ts); for Arena,
+ * the Voice Tutor and Sentence Tiles this list is the ONLY navigational entry, so dropping the row is
  * the whole client-side entry gate (docs/FEATURE_FLAGS.md). A gated tool needs its grant (and its feature's flag,
  * if it has one). The grant says the account may use it; the flag says the feature exists.
  *
@@ -27,9 +27,11 @@ import type { RampHue } from "../../theme/colors";
  * tile): one feature, one hue.
  *
  * There is no Dictionary or Lessons row: both are footer tabs, so a row would be a second
- * door to the same room. (Arena was a footer tab 2026-11-04 → 11-10; Lessons took its slot
- * and Arena came back here as a row.) There is no Compare row either: Compare is a sheet over a word
- * (docs/WORD_COMPARE_FEATURE.md).
+ * door to the same room. Community has no row: since 2026-12-07 it is a key in the Deck
+ * Tower's menu row (it took Arena's slot there; Community's flag gates that key,
+ * DeckTowerPage → `menuItems`). Arena came back here the same day (a footer tab
+ * 2026-11-04 → 11-10, a row here 11-10 → 11-27, a td menu key 11-27 → 12-07). There is no
+ * Compare row either: Compare is a sheet over a word (docs/WORD_COMPARE_FEATURE.md).
  *
  * Docs: docs/NAVIGATION.md § Menu, docs/FEATURE_FLAGS.md, docs/FEATURE_TESTING.md.
  * LAYER: shared UI data hook (reads auth + flags; renders nothing).
@@ -58,26 +60,24 @@ export function useMenuDestinations(): MenuDestinations {
         // No Games row: the Games hub was deleted 2026-11-06 and the routed games' pages
         // are off (`standaloneGames` flag). Games are played as flp breaks in the Deck Tower.
         routeDest("reader", "/reader", "Reader", "article", "pur"),
-        // Adventures (docs/CYOA_FEATURE.md § 7) — next to Reader, its sibling reading feature.
-        ...(isFeatureEnabled("cyoa")
-            ? [routeDest("adventures", "/adventures", "Adventures", "auto_stories", "grn")]
-            : []),
+        // No Adventures row since 2026-11-27: the story list is the Reader's third collection
+        // (features/reader/ReaderCollectionTiles; docs/CYOA_FEATURE.md § 7).
         // Voice Tutor (docs/VOICE_ASSISTANT.md Q2) — its ONLY entry point. `pur` is also the
         // voice pages' accent (features/voice/voiceStyles → VOICE_HUE). Reader is `pur` too;
         // the owner's UX pass may give voice its own hue.
         ...(isFeatureEnabled("voiceAssistant")
             ? [routeDest("voice", "/voice", "Voice Tutor", "graphic_eq", "pur")]
             : []),
-        // `yel` is the hue Arena wore as a bento tile before it became a footer tab
-        // (2026-11-04) — one feature, one hue. `emoji_events` is the icon it wore as a tab.
+        // Arena (docs/ARENA_FEATURE.md) — its ONLY entry point again since 2026-12-07, when
+        // Community took its key in the Deck Tower's menu row. `yel` + `emoji_events` are the
+        // hue and icon it has worn everywhere (footer tab, Menu row, td key).
         ...(isFeatureEnabled("arena")
             ? [routeDest("arena", "/arena", "Arena", "emoji_events", "yel")]
             : []),
+        // No Community row since 2026-12-07: Community is a key in the Deck Tower's menu row
+        // (DeckTowerPage → `menuItems`, docs/DECK_TOWER.md § "The menu row").
         // No Friends row: the `/friends` page was deleted 2026-11-06, and Friends lives only
         // in the AccountSheet's Friends tab (raised from the Deck Tower avatar).
-        ...(isFeatureEnabled("community")
-            ? [routeDest("community", "/community", "Community", "groups", "org")]
-            : []),
         // Sentence Tiles (docs/SENTENCE_TILES_GAME.md) — its ONLY entry point. Testing phase: shown
         // only with testing features on (the server refuses non-testers regardless). `moss` is a hue
         // no other Menu row wears; the game's tiles and accents use it too (sentenceTilesStyles.ts).

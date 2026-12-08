@@ -13,19 +13,22 @@ import { FONTS } from "../../theme/fonts";
 import { LEADING, WEIGHT } from "../../theme/scale";
 import { shadowTone } from "./iso";
 import TowerFilterKeys from "./TowerFilterKeys";
-import { GROUND_SHADOW_VAR_NAME, TOWER_CARD_STOCK } from "./towerCardStock";
+import { GROUND_SHADOW_VAR_NAME, TOWER_CARD_STOCKS } from "../../components/miniCardStock";
+import { useGridCardSize } from "../../hooks/useGridCardSize";
+import GridCardSizeToggle from "../../components/GridCardSizeToggle";
 import type { TowerWorldId } from "./towerWorlds";
 import type { VocabEntry } from "../../types";
 
 /**
  * TowerCardsPage — the CARDS PAGE under td's platform (docs/DECK_TOWER.md § "The cards
- * page"): the world's whole card library, as a page the tower scrolls down into.
+ * page"): the world's whole card library — page 1 of td's pager, one screen under the tower
+ * page (towerPager.ts), in its own scroller.
  *
  *   ┌ title row ───────── "Cards"                  [↑] ┐  sticky: takes over as the page
  *   │ [Learning] [Mastered]  (TowerFilterKeys)         │  header once it reaches the top
- *   │ [ Search your cards…               (sort) ]      │
+ *   │ [ Search your cards…         (sort) ]  [▦]       │  [▦] = card-size toggle
  *   │ ▢ ▢ ▢                                            │  the world's whole library, three
- *   │ ▢ ▢ ▢   …                                        │  to a row, on the tower's card stock
+ *   │ ▢ ▢ ▢   …                                        │  to a row (or two big ones), on the tower's card stock
  *   └──────────────────────────────────────────────────┘
  *
  * ── Data ─────────────────────────────────────────────────────────────────────
@@ -46,18 +49,20 @@ import type { VocabEntry } from "../../types";
  *     world's sky, so the shadow is the iso shadow rule's tone for that sky
  *     (`shadowTone`), passed down as the `--tower-cards-ground-shadow` CSS variable so a
  *     sky that changes every frame (a world pan's blend) never re-renders a card.
- *   • NO SHEET CHROME. It scrolls in td's own scroller, so no handle, no drag-to-resize,
- *     no edge-fade mask; the slab footer floats over the last rows the way it floats over
- *     the tower, and the page pads its height so the last row clears it.
+ *   • NO SHEET CHROME. It scrolls in its own page scroller (DeckTowerPage →
+ *     `cardsScrollerRef`), so no handle, no drag-to-resize, no edge-fade mask; the slab
+ *     footer floats over the last rows the way it floats over the tower, and the page pads
+ *     its height so the last row clears it.
  *
  * ── The title row ────────────────────────────────────────────────────────────
  * Sticky at the scroller's top. It is laid out as a HUB page header (`HUB_HEADER_*` —
  * the same padding, title size and tracking as td's own header, and the safe-area inset),
- * so when td's header has been pushed off (towerScroll → useTowerCardsScroll) this row
- * stands exactly where it stood. It is not a `PageHeader`: each of those runs a
+ * so when td's header has left with the tower page (towerPager.ts) this row stands exactly
+ * where it stood. It is not a `PageHeader`: each of those runs a
  * minute-points tick, and a page mounts exactly one. Its right slot is the UP ARROW, an
  * outlined header button in the sky's ink (not the paper hairline — `outlinedChipSx`'s
- * rule for a scene ground), which glides back to the platform. It has NO fill (decided
+ * rule for a scene ground), which climbs one stop: to the top of the grid, then back to
+ * the tower page (towerPager → `up`). It has NO fill (decided
  * 2026-11-04): the title and arrow float on the sky, and the cards are seen scrolling up
  * under them and off the screen's top.
  *
@@ -77,6 +82,8 @@ const TITLE_ROW_GAP_PX = 14;
  * line the old one stood on.
  */
 const TITLE_ROW_CONTENT_PX = 40;
+/** Where this page's card-size setting is remembered (per device; useGridCardSize). */
+const CARD_SIZE_STORAGE_KEY = "deckTower.cardsPage.cardSize";
 /** The filter keys' and search field's column width — the card grid's (3 × 92 + 2 × 16 + 2 × 28). */
 const GRID_WIDTH_PX = 364;
 
@@ -101,6 +108,8 @@ const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function 
     ref
 ) {
     const panel = useCardLibrary(world, refreshKey);
+    // 3 regular cards per row, or 2 big-preview cards (per device, survives world swipes).
+    const { cardSize, toggleCardSize } = useGridCardSize(CARD_SIZE_STORAGE_KEY);
     const { collections, tileCount, activeCollection, toggleCardsFilter, cardsSearch, setCardsSearch, cardsSortKey, setCardsSortKey, language, goals } = panel;
 
     // The grid wants a STABLE click handler (its cards are memoized); the host's changes
@@ -117,8 +126,7 @@ const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function 
             sx={{
                 width: "100%",
                 flexShrink: 0,
-                // At least a screen tall, so the title row can always scroll up to the top
-                // and finish the header hand-off, however few cards there are.
+                // At least a screen tall: the page fills its scroller however few cards there are.
                 minHeight: "100%",
                 display: "flex",
                 flexDirection: "column",
@@ -195,38 +203,48 @@ const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function 
                 />
             </Box>
 
-            {/* ── Search + sort on one row, over the grid's width. The
-                common orderings only (`allowPerSkillBars={false}`): each skill bar has its own world. ── */}
-            <Box className="tower-cards-page__search" sx={{ width: GRID_WIDTH_PX, maxWidth: "100%", px: 3.5, pt: "16px" }}>
-                <SearchField
-                    className="tower-cards-page__search-input"
-                    placeholder="Search your cards..."
-                    value={cardsSearch}
-                    onChange={setCardsSearch}
-                    // Fill and radius on the INPUT root, not the TextField's wrapper: the
-                    // outline (`MuiOutlinedInput-notchedOutline`) inherits its radius from
-                    // the input root, so the two curves coincide. On the wrapper the 8px
-                    // fill shows outside the outline's 4px corner — a doubled corner on td's sky.
-                    sx={{ "& .MuiOutlinedInput-root": { backgroundColor: COLORS.background, borderRadius: "8px" } }}
-                    endAction={
-                        <CollectionSortControl
-                            classPrefix="tower-cards-page__cards"
-                            sortKey={cardsSortKey}
-                            onSortKeyChange={setCardsSortKey}
-                            language={language}
-                            goals={goals}
-                            lens={world}
-                            allowPerSkillBars={false}
-                        />
-                    }
-                />
+            {/* ── Search + sort, then the card-size toggle, on one row over the grid's width.
+                The search field gives up the toggle's width plus a gap (it flexes; the
+                toggle does not). The common orderings only (`allowPerSkillBars={false}`):
+                each skill bar has its own world. ── */}
+            <Box
+                className="tower-cards-page__search"
+                sx={{ width: GRID_WIDTH_PX, maxWidth: "100%", px: 3.5, pt: "16px", display: "flex", alignItems: "center", gap: "10px" }}
+            >
+                <Box className="tower-cards-page__search-field-wrapper" sx={{ flex: 1, minWidth: 0 }}>
+                    <SearchField
+                        className="tower-cards-page__search-input"
+                        placeholder="Search your cards..."
+                        value={cardsSearch}
+                        onChange={setCardsSearch}
+                        // Fill and radius on the INPUT root, not the TextField's wrapper: the
+                        // outline (`MuiOutlinedInput-notchedOutline`) inherits its radius from
+                        // the input root, so the two curves coincide. On the wrapper the 8px
+                        // fill shows outside the outline's 4px corner — a doubled corner on td's sky.
+                        sx={{ "& .MuiOutlinedInput-root": { backgroundColor: COLORS.background, borderRadius: "8px" } }}
+                        endAction={
+                            <CollectionSortControl
+                                classPrefix="tower-cards-page__cards"
+                                sortKey={cardsSortKey}
+                                onSortKeyChange={setCardsSortKey}
+                                language={language}
+                                goals={goals}
+                                lens={world}
+                                allowPerSkillBars={false}
+                            />
+                        }
+                    />
+                </Box>
+                {/* The card-size toggle (shared GridCardSizeToggle) — the up arrow's skin. */}
+                <GridCardSizeToggle className="tower-cards-page__card-size-toggle" cardSize={cardSize} onToggle={toggleCardSize} ink={ink} />
             </Box>
 
             <MiniVocabCardGrid
                 // Remount on a filter change so the entrance cascade replays for every card
                 // — a filter shows a different SET, so it should arrive like one; search is
                 // narrowing within the set, so it does not remount.
-                key={panel.cardsFilter}
+                // A size switch remounts too: every card changes shape, so the set re-arrives.
+                key={`${panel.cardsFilter}:${cardSize}`}
                 entries={panel.visibleCards}
                 lens={world}
                 loading={panel.cardsLoading}
@@ -236,10 +254,11 @@ const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function 
                         ? "No cards match your search."
                         : activeCollection
                           ? `No cards in ${activeCollection.label} yet.`
-                          : "No cards yet. Tap the sort platform on the Flashcards tower to add some."
+                          : "No cards yet. Tap Sort Cards in the top-right menu to add some."
                 }
                 onCardClick={handleCardClick}
-                cardStock={TOWER_CARD_STOCK}
+                cardSize={cardSize}
+                cardStock={TOWER_CARD_STOCKS[cardSize]}
                 containerClassName="tower-cards-page__grid"
                 classPrefix="tower-cards-page__cards"
             />

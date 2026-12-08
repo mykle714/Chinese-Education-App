@@ -24,6 +24,7 @@ import {
     miniCardWordFit,
     type MiniCardSize,
 } from "./miniCardFace";
+import { ROUND_CORNERS } from "../theme/corners";
 
 /**
  * THE mini preview card — the one 92×132 "here is a word" tile every surface draws
@@ -94,6 +95,13 @@ export interface MiniCardProps extends Omit<BoxProps, "children"> {
      * in miniCardFace.ts; the contents re-lay per size via MINI_CARD_CONTENT_LAYOUT (same file).
      */
     size?: MiniCardSize;
+    /**
+     * Set a short zh word (1–2 characters) LARGER, under a smaller, raised icon — acp's
+     * multi-card packs, whose words are capped at 2 characters (server/utils/sortPackRules.ts).
+     * No effect on the `large` face or on longer words. See miniCardFace.ts →
+     * MINI_CARD_ENLARGED_WORD.
+     */
+    enlargedWord?: boolean;
     /** Absolutely-positioned overlays: corner badges, action buttons, stamps. */
     children?: ReactNode;
 }
@@ -118,10 +126,13 @@ export interface MiniCardProps extends Omit<BoxProps, "children"> {
 // mark type" (2026-09-23). Saturated enough to need no `markOutline` ring (the design
 // draws these `box-shadow:none`).
 //
-// LINEAGE. Only the strip's PLACEMENT (full width, 8px inset, bottom of the card) and its
-// hue rule are v2 frame 17's. Geometry: MINI_CARD_BAR_STRIP (miniCardFace.ts).
+// LINEAGE. The strip's hue rule and its place along the bottom of the card are v2
+// frame 17's; it spanned the card until 2026-11-29 and is now a centred 54px (scaled with
+// the face on `large`). Geometry: MINI_CARD_BAR_STRIP (miniCardFace.ts).
 
-const MasteryStrip: React.FC<{ bar: MasteryBar }> = ({ bar }) => (
+const MasteryStrip: React.FC<{ bar: MasteryBar; size: MiniCardSize }> = ({ bar, size }) => {
+    const strip = MINI_CARD_BAR_STRIP[size];
+    return (
     // No hover tooltip. It used to spell out the recognition/production split
     // ("Recognition 5, Production 2"); that split is a backend modelling detail, not a
     // learner concept (docs/BACKLOG.md § 9b, docs/MASTERY_REWORK.md § "Mini cards").
@@ -129,11 +140,11 @@ const MasteryStrip: React.FC<{ bar: MasteryBar }> = ({ bar }) => (
         className="mini-card__mastery-strip"
         sx={{
             position: "absolute",
-            bottom: MINI_CARD_BAR_STRIP.bottom,
-            left: MINI_CARD_BAR_STRIP.inset,
-            right: MINI_CARD_BAR_STRIP.inset,
-            height: MINI_CARD_BAR_STRIP.height,
-            borderRadius: MINI_CARD_BAR_STRIP.height / 2,
+            bottom: strip.bottom,
+            left: strip.inset,
+            right: strip.inset,
+            height: strip.height,
+            borderRadius: strip.height / 2,
             // Frame 17's empty-track tint, `.mcd .mk i{background:var(--outline)}`.
             // Deliberately NOT the cdp's 6% fill: it vanishes on the cream face at 3.5px.
             backgroundColor: COLORS.markOutline,
@@ -148,7 +159,7 @@ const MasteryStrip: React.FC<{ bar: MasteryBar }> = ({ bar }) => (
                 // Exact, not rounded — two genuinely different cards must not read the same.
                 width: `${masteryFillFraction(bar) * 100}%`,
                 height: "100%",
-                borderRadius: MINI_CARD_BAR_STRIP.height / 2,
+                borderRadius: strip.height / 2,
                 backgroundColor: getBandMark(bar.category),
                 // Color transitions too: crossing a band boundary should read as the
                 // strip changing state.
@@ -156,7 +167,8 @@ const MasteryStrip: React.FC<{ bar: MasteryBar }> = ({ bar }) => (
             }}
         />
     </Box>
-);
+    );
+};
 
 /**
  * forwardRef so the acp can wrap it in react-spring's `animated()` (which drives the
@@ -178,6 +190,7 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
         animationDelayMs,
         masteryBar,
         size = "regular",
+        enlargedWord = false,
         children,
         className,
         sx,
@@ -189,11 +202,11 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
     const layout = MINI_CARD_CONTENT_LAYOUT[size];
     // The definition sits just above the strip when there is one, and in the strip's
     // place when there isn't — suppressing the strip lets the card breathe.
-    const definitionBottom = miniCardDefinitionBottom(!!masteryBar);
+    const definitionBottom = miniCardDefinitionBottom(!!masteryBar, size);
     // Long words on the compact face: a smaller cpcd size from 4 characters, and past one
     // line a balanced wrap that takes the icon's place (miniCardWordFit, miniCardFace.ts — shared with
     // MiniCardSvg so the two faces agree).
-    const wordFit = miniCardWordFit(entryKey, language, size);
+    const wordFit = miniCardWordFit(entryKey, language, size, { enlargedWord });
     // A gloss holding a word too wide for the body (no break point → clipped) drops one
     // type-scale step (miniCardDefinitionFontSize, miniCardFace.ts — shared with MiniCardSvg).
     // Measured on canvas; re-measured once web fonts land, since the fallback face's widths
@@ -229,7 +242,7 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
                 height. Absolute, so nudging it never cascades into the text below. */}
             <Box
                 className="mini-card__icon-slot"
-                sx={{ position: "absolute", top: layout.iconTop, left: layout.sideInset, right: layout.sideInset, height: layout.iconSize, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1 }}
+                sx={{ position: "absolute", top: wordFit.iconTop, left: layout.sideInset, right: layout.sideInset, height: wordFit.iconSize, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1 }}
             >
                 {wordFit.showIcon && !iconLayer && iconId && (
                     <Box
@@ -238,7 +251,7 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
                         src={iconImageUrl(iconId)}
                         alt=""
                         draggable={false}
-                        sx={{ width: layout.iconSize, height: layout.iconSize, objectFit: "contain", userSelect: "none", pointerEvents: "none" }}
+                        sx={{ width: wordFit.iconSize, height: wordFit.iconSize, objectFit: "contain", userSelect: "none", pointerEvents: "none" }}
                     />
                 )}
             </Box>
@@ -303,7 +316,7 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
                 <GlossText text={definition} />
             </Typography>
 
-            {masteryBar && <MasteryStrip bar={masteryBar} />}
+            {masteryBar && <MasteryStrip bar={masteryBar} size={size} />}
 
             {children}
         </Box>
@@ -331,7 +344,7 @@ export const MiniCardFrequencyBadge: React.FC<{ score: number | null | undefined
                 zIndex: 2,
                 width: 18,
                 height: 18,
-                borderRadius: "50%",
+                borderRadius: "50%", ...ROUND_CORNERS,
                 backgroundColor: COLORS.onSurface,
                 color: COLORS.white,
                 fontSize: SIZE.micro,

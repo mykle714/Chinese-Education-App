@@ -7,7 +7,7 @@
  * Called by: src/features/focusMode/* and src/features/deckTower/useFocusLever.ts.
  */
 import { apiGet, apiPost } from './http';
-import type { FocusStatusResponse } from '../../server/contracts/focusMode';
+import type { FocusSetResponse, FocusStatusResponse } from '../../server/contracts/focusMode';
 import type { MasteryWorldId } from '../../server/contracts/wire';
 
 /** Every world's focus state. Takes today's snapshot for a focused world that has none. */
@@ -16,12 +16,14 @@ export function fetchFocusStatus(): Promise<FocusStatusResponse> {
 }
 
 /**
- * The Deck Tower lever: switch one world's focus mode on or off. Quietly retried
+ * The Deck Tower lever: switch one world's focus mode on or off. Returns the new status
+ * plus the faces of the cards the switch moved (`setAside`), printed on the cards the tower
+ * sweeps into / launches out of the lever. Quietly retried
  * (`retry: true`, src/api/http.ts): it SETS the world's state — a repeat is a no-op
  * (FocusModeDAL → setWorldOn).
  */
-export function setFocusMode(world: MasteryWorldId, on: boolean): Promise<FocusStatusResponse> {
-    return apiPost<FocusStatusResponse>('/api/focus', { world, on }, { retry: true });
+export function setFocusMode(world: MasteryWorldId, on: boolean): Promise<FocusSetResponse> {
+    return apiPost<FocusSetResponse>('/api/focus', { world, on }, { retry: true });
 }
 
 /** Tell the server these worlds' "focus mode turned off" popups were shown. */

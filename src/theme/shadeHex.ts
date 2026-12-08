@@ -4,6 +4,8 @@
  * too: the game break's plates.
  *
  * Depended on by: src/features/deckTower/iso/palette.ts (re-exports both),
+ * src/features/deckTower/iso/light.ts (re-exports `shadowTone`), src/components/miniCardStock.ts,
+ * src/features/community/CommunityPage.tsx,
  * src/timeOfDay/wash.ts,
  * features/flashcards/FlashcardsLearnPage/gameBreak/GameBreakCard.tsx.
  */
@@ -65,4 +67,17 @@ export function mixHex(a: string, b: string, t: number): string {
         return Math.round(ca + (cb - ca) * u).toString(16).padStart(2, "0");
     };
     return `#${ch(16)}${ch(8)}${ch(0)}`;
+}
+
+/** How much darker than its receiver a shadow is (HSL lightness, see `shadeHex`). */
+export const SHADOW_DEPTH = 0.1;
+
+/**
+ * The colour of a shadow falling on a surface of `color` — the iso shadow rule's tone
+ * (docs/ISO_ART_FRAMEWORK.md § "Light and shadows"). Here rather than in the iso kit's
+ * light.ts (which re-exports it) because pages outside the Deck Tower tone their card
+ * stock's cast shadow with it too: the Community page on its time-of-day ground.
+ */
+export function shadowTone(color: string): string {
+    return shadeHex(color, SHADOW_DEPTH);
 }

@@ -38,6 +38,7 @@ import {
     runResultTiers,
 } from "./constants";
 import type { GameStageFrameProps } from "../types";
+import { FINISHED_RUN_TITLE } from "../shared/runTiers";
 import type { FlpBreakResults } from "../flpBreak/types";
 import type { OptionFeedback, Phase, Round } from "./types";
 
@@ -560,7 +561,7 @@ const SpeedReadingStage: React.FC<SpeedReadingStageProps> = ({
 
     /** The run's heading on the break's results card. */
     const resultTitle = leftEarly ? "Run ended"
-        : finished ? "Finished!"
+        : finished ? FINISHED_RUN_TITLE
         : "Out of cards";
     /** The breakdown line under a finished run's time. */
     const accuracyLine = `${score}/${TARGET_ROUNDS} correct`;

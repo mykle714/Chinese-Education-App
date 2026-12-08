@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo } from "react";
+import { useLocation } from "react-router-dom";
 import NodePage from "../../components/NodePage";
 import { FooterSpacer } from "../../components/MobileFooter";
 import { useAuth } from "../../AuthContext";
@@ -12,7 +13,9 @@ import { useReaderCollection } from "./useReaderCollection";
 import { useReaderListSort } from "./useReaderListSort";
 import ReaderCollectionTiles from "./ReaderCollectionTiles";
 import ReaderListToolbar from "./ReaderListToolbar";
+import { useReaderStories } from "./useReaderStories";
 import {
+    asReaderCollection,
     filterByCollection,
     sortTexts,
     READER_COLLECTION_ORDER,
@@ -24,6 +27,16 @@ import { useTier2Look } from "../../timeOfDay/useTier2Look";
 import { useSlideNavigate } from "../../hooks/useSlideNavigate";
 import { apiDelete, apiGet } from "../../api/http";
 import { newDocumentPath } from "./readerPaths";
+import { createStory } from "../../api/stories";
+import { storyEditPath, storyPlayPath } from "../../routes/adventuresPaths";
+import type { StoryListItem } from "../../../server/contracts/stories";
+
+/** The create key's label per collection. Under Adventures only an author gets the key (ReaderPage passes null otherwise). */
+const CREATE_LABEL: Record<ReaderCollection, string> = {
+    document: "New document",
+    journal: "New entry",
+    adventure: "New story",
+};
 
 // READER DOCUMENT LIST — the `/reader` NODE page (docs/LEAF_NODE_PAGES.md § Reader):
 // keeps the footer slab (Menu tab stays active), NO back arrow (the footer is the
@@ -39,8 +52,13 @@ import { newDocumentPath } from "./readerPaths";
 // the GRID (default, ReaderDocumentGrid) — Delete behind each card's ⋯ menu, confirmed
 // by DeleteDocumentDialog — and the LIST, whose rows uncover Delete when swiped left
 // (SwipeToDeleteRow, no confirmation). Editing happens inside the open document.
-// COLLECTIONS: the Documents / Journal toggle tiles (ReaderCollectionTiles) filter the
-// list by texts.kind; New document while Journal is selected opens a journal draft.
+// COLLECTIONS: the Documents / Journal / Adventures keys (ReaderCollectionTiles) pick the
+// list: the first two filter texts by texts.kind (New document while Journal is selected
+// opens a journal draft); ADVENTURES (FEATURE_FLAGS.cyoa, since 2026-11-27 — it replaced
+// the `/adventures` list page) lists the cyoa stories (useReaderStories), opens one at
+// `/adventures/:id`, and gives authors New story instead of New document and no sort.
+// The story pages return here with router state that selects Adventures
+// (routes/adventuresPaths.ts → ADVENTURES_LIST_STATE).
 // SORTING: the toolbar's sort icon (ReaderSortMenu) orders the list client-side
 // (readerListOrder.ts → sortTexts). Both choices persist per device.
 function ReaderPage() {
@@ -50,14 +68,20 @@ function ReaderPage() {
     // chrome) and passed down to every piece that paints a surface or text.
     const look = useTier2Look();
     const slideNavigate = useSlideNavigate();
+    const location = useLocation();
     const { user, isAuthenticated } = useAuth();
 
     const [texts, setTexts] = useState<Text[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    // A failed swipe-delete; shown above the list without hiding it.
-    const [deleteError, setDeleteError] = useState<string | null>(null);
+    // A failed swipe-delete or New story; shown above the list without hiding it.
+    const [actionError, setActionError] = useState<string | null>(null);
+
+    // The Adventures collection's stories (empty with the cyoa flag off).
+    const stories = useReaderStories();
+    // True while New story's create request is in flight.
+    const [creatingStory, setCreatingStory] = useState(false);
 
     // Grid vs list (docs/USER_DOCUMENT_FEATURE_SUMMARY.md § List views).
     const [listView, setListView] = useReaderListView();
@@ -70,6 +94,16 @@ function ReaderPage() {
     const [sortKey, setSortKey] = useReaderListSort();
     // Where the list body slides in from after a collection change; null on first paint.
     const [slideFrom, setSlideFrom] = useState<"left" | "right" | null>(null);
+
+    // ARRIVAL ON A COLLECTION: the story pages (and the `/adventures` redirect) navigate here
+    // with `state.readerCollection` (routes/adventuresPaths.ts). Adopt it before the first
+    // paint — no slide — so Back from a story never flashes Documents first. Read once on
+    // mount: later collection changes are the keys' to make.
+    useLayoutEffect(() => {
+        const requested = asReaderCollection((location.state as { readerCollection?: unknown } | null)?.readerCollection);
+        if (requested) setCollection(requested);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     /**
      * Select a collection tile. Tapping the already-selected tile does nothing — there is
@@ -118,17 +152,45 @@ function ReaderPage() {
         slideNavigate(`/reader/${text.id}`);
     }, [slideNavigate]);
 
+    // Open a story — except an author's own DRAFT, which opens its editor: a draft is work
+    // in progress, and its play page is one tap away there (Preview). A published own story
+    // reaches the editor from the play page's header Edit icon (docs/CYOA_FEATURE.md § 7).
+    const handleStoryOpen = useCallback((story: StoryListItem) => {
+        const ownDraft = story.isOwn && story.publishedAt === null;
+        slideNavigate(ownDraft ? storyEditPath(story.id) : storyPlayPath(story.id));
+    }, [slideNavigate]);
+
+    // New story (authors, under Adventures): unlike a document, a story exists server-side
+    // from the start — "Untitled story" with an empty start passage — and opens in its editor.
+    const createNewStory = useCallback(async () => {
+        setCreatingStory(true);
+        setActionError(null);
+        try {
+            const created = await createStory({ title: "Untitled story" });
+            slideNavigate(storyEditPath(created.story.id));
+        } catch (err) {
+            console.error("ReaderPage: failed to create a story", err);
+            setActionError("Couldn't create a story. Please try again.");
+        } finally {
+            setCreatingStory(false);
+        }
+    }, [slideNavigate]);
+
     // A blank draft; nothing is created server-side until its first Save. With the
-    // Journal tile selected the draft is a journal entry (`?kind=journal`).
+    // Journal key selected the draft is a journal entry (`?kind=journal`).
     const handleCreateNew = useCallback(() => {
+        if (collection === "adventure") {
+            void createNewStory();
+            return;
+        }
         slideNavigate(newDocumentPath(collection === "journal" ? "journal" : "document"));
-    }, [slideNavigate, collection]);
+    }, [slideNavigate, collection, createNewStory]);
 
     // Swipe-left → Delete. iPhone style: no confirmation, and the row leaves the
     // list at once (optimistic). On failure the document goes back where it was
     // and an error shows above the list.
     const handleDelete = useCallback(async (text: Text) => {
-        setDeleteError(null);
+        setActionError(null);
         let removedIndex = -1;
         setTexts(prev => {
             removedIndex = prev.findIndex(t => t.id === text.id);
@@ -144,7 +206,7 @@ function ReaderPage() {
                 next.splice(removedIndex < 0 ? 0 : Math.min(removedIndex, next.length), 0, text);
                 return next;
             });
-            setDeleteError(`Couldn't delete "${text.title}". Please try again.`);
+            setActionError(`Couldn't delete "${text.title}". Please try again.`);
         }
     }, []);
 
@@ -167,11 +229,13 @@ function ReaderPage() {
             surfaceColor={look.ground}
             headerTitleColor={look.ink}
         >
-            <ReaderCollectionTiles collection={collection} onSelect={handleSelectCollection} />
+            <ReaderCollectionTiles look={look} collection={collection} onSelect={handleSelectCollection} />
             <ReaderListToolbar
                 look={look}
-                journalSelected={collection === "journal"}
+                createLabel={collection === "adventure" && !stories.isAuthor ? null : CREATE_LABEL[collection]}
+                createDisabled={creatingStory}
                 onCreateNew={handleCreateNew}
+                showSort={collection !== "adventure"}
                 sortKey={sortKey}
                 onSortChange={setSortKey}
                 view={listView}
@@ -180,10 +244,12 @@ function ReaderPage() {
             <TextSidebar
                 look={look}
                 texts={visibleTexts}
+                stories={stories}
+                onStoryOpen={handleStoryOpen}
                 loading={loading}
                 error={error}
-                actionError={deleteError}
-                onDismissActionError={() => setDeleteError(null)}
+                actionError={actionError}
+                onDismissActionError={() => setActionError(null)}
                 onTextSelect={handleTextSelect}
                 onDelete={handleDelete}
                 view={listView}

@@ -23,7 +23,8 @@ import {
  *
  * Timers: one per auto-hiding notification, keyed by id. Re-notifying an id restarts its
  * timer (a repeated "50 words open" stays up its full window after the latest attempt);
- * a sticky one (`autoHideMs: null`) has none.
+ * a sticky one (`autoHideMs: null`) gets STICKY_AUTO_HIDE_MS (15 s), and only a
+ * `persistent` one (resolved `autoHideMs` null) has none.
  *
  * `onClose` fires exactly once per notification, from outside any setState updater
  * (React may run an updater twice in StrictMode), which is why the stack is mirrored in

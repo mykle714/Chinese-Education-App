@@ -10,9 +10,9 @@ tower shrinks and grows (§ Tower resizes). When the account has the reading or
 writing goal on, a **world** for each lies beside the main one — swipe left or right to
 dash there (§ Worlds). Tapping a Learning tower **studies it in place**: the camera dives
 onto the top card and the flp is laid over it, without leaving the page (§ Studying the
-tower) — this is the app's only flp. Under the platform, the scroll runs on into a
+tower) — this is the app's only flp. One page down from the platform is the
 **cards page**: the world's whole card library, searchable and filterable, whose title row
-takes over as the page header (§ The cards page; data and components in
+takes over as the page header (§ Scrolling: two pages; § The cards page; data and components in
 [CARD_LIBRARY.md](./CARD_LIBRARY.md)).
 
 The drawing comes from the iso art framework,
@@ -38,8 +38,13 @@ shell's boot cover on every cold start (since 2026-11-14, [LOGIN_REWORK.md](./LO
 § 1). A full-screen solid sky colour (always day's) with a placeholder animation, a pawn dropping onto a mini platform, which opens with
 a circle onto the launch's page. On td, td holds it closed until the weather and the shown deck's count are in (`useHoldBootCover`). While it is
 up the footer is away, the scroller is locked, and td's opening grow, cooldown drops and
-banking run wait. It replaced the **home screen** (archived 2026-11-11,
-[ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)).
+banking run wait. On a cold start that lands on td, its circle opens onto the **home screen**.
+
+Sub-document: [HOME_SCREEN.md](./HOME_SCREEN.md): the **home screen**, a stage of td standing
+ABOVE the tower (td's own platform and pawn on td's sky, a title, a Dictionary key, "Swipe down
+to enter"). The launch cover opens onto it once per cold start on `/`; a swipe down takes the
+camera to the tower, and a fresh pull past the deck's top goes back up to it. Archived
+2026-11-11, revived 2026-12-07 behind the launch screen (launch → home → td).
 
 Sub-document: [FOCUS_MODE.md](./FOCUS_MODE.md) — the **focus lever** in each platform's
 left floor corner on screen (`IsoLever`, `useFocusLever`, `useLeverMotion`; layout
@@ -69,13 +74,16 @@ Parent: [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md) (sub-documents table).
 | Layer | File | Role |
 |---|---|---|
 | Page | `src/features/deckTower/DeckTowerPage.tsx` → `DeckTowerPage` | Picks the shown worlds, reads their counts, fits the viewBox to the world on screen (`scene` memo), runs one build-up per world (always at full height now) and the corner fixtures' grow-in, handles the world swipe and the scroll height shared across worlds, inside `MobileTabScreen` — whose header carries the world title (`title`, white via `headerTitleColor`) and is lifted above the scroller (`wrapHeader`) so its controls are tappable |
+| Shared logic | `src/hooks/useScrollEdgeBand.ts` → `useScrollEdgeBand`, `ScrollEdgeBand.takeOver` | What each end of td's two page scrollers does — the drawn rubber band (tower top, cards bottom) or the page boundary the pager follows (tower bottom, cards top) — and the home's top (§ Scrolling: two pages) |
+| Shared utility | `src/utils/wheelInput.ts` → `createWheelGestureReader`, `isNotchedWheel`, `wheelPushPx` | What a wheel stream means — where one gesture ends and the next begins, when it has turned into momentum, mouse wheel vs trackpad — read the same way by the ends and the pull home. Tested: `src/__tests__/wheelGesture.test.ts` |
 | Page view | `src/features/deckTower/DeckTowerPlatform.tsx` → `DeckTowerPlatform`, `STARTLE_AT_CARDS` | The platform in one world's colours, with its tower, pawn(s) (depth-sorted, `pawnDepthRanks`), floor plate |
 | Page constants | `src/features/deckTower/towerPlatforms.ts` → `TOWER_LAYOUT`, `TowerPlatformLayout`, `FLOOR_Z`, `GROUND_Z` | The platform and the layout on it (the same in every world) |
-| Page constants | `src/features/deckTower/towerWorlds.ts` → `TOWER_WORLDS`, `WORLD_ORDER`, `TowerWorld` | The worlds: name, sky, space, platform tone, floor and ground surfaces (§ Worlds) |
+| Page constants | `src/features/deckTower/towerWorlds.ts` → `TOWER_WORLDS`, `WORLD_ORDER`, `TowerWorld` | The worlds: name, sky, night sky, platform tone, floor and ground surfaces (§ Worlds) |
 | Page logic | `src/features/deckTower/useWorldPan.ts` → `useWorldPan`, `WorldPanView` | The camera dash between worlds: which world is drawn, the scene's slide, speed-line strength, the blending palette (§ Worlds → The pan) |
 | Page | `src/features/deckTower/SpeedLines.tsx` → `SpeedLines`; `src/features/deckTower/WorldIndicator.tsx` → `WorldIndicator` | The dash's streaks; the floating bottom-corner arrows naming the neighbouring worlds |
-| Page logic | `src/features/deckTower/useBuildProgress.ts` → `useBuildProgress`, `buildTimeline`; `useFixtureGrow`, `FIXTURE_GROW_MS` | A tower's build-up, 0 → 1 (or straight to 1 when `animate` is false — every caller passes false since 2026-11-09, so no tower builds up); the corner fixtures' own grow-in after a swap lands on Learning (§ The notebook stack, § The sort platform) |
+| Page logic | `src/features/deckTower/useBuildProgress.ts` → `useBuildProgress`, `buildTimeline`; `useFixtureGrow`, `FIXTURE_GROW_MS` | A tower's build-up, 0 → 1 (or straight to 1 when `animate` is false — every caller passes false since 2026-11-09, so no tower builds up); the corner fixture's own grow-in after a swap lands on Learning (§ The notebook stack) |
 | Page | `src/features/deckTower/DeckTowerAvatar.tsx` → `DeckTowerAvatar` (skin: `src/minutePoints/dailyBanking/BankingAvatarButton.tsx` → `BankingAvatarButton` over `src/components/HeaderAvatarButton.tsx` → `HeaderAvatarButton`, whose only skin is 40px with a `SHADOW.float` rest shadow) | The learner's profile picture in the header's far-right corner (`headerTrailingActions`, right of the minute-points flame); a tap raises the `AccountSheet` (`src/pages/AccountSheet.tsx`). It is the daily banking run's ember destination (§ Daily banking) |
+| Page | `src/features/deckTower/TowerMenuRow.tsx` → `TowerMenuRow`, `TowerMenuItem`; `DeckTowerPage` → `menuItems`, `towerExit` | The menu row under the header: equal wide keycaps across the screen (Sort Cards, Word Map, Community) (§ The menu row) |
 | Page | `src/minutePoints/dailyBanking/DailyBankingContext.tsx` → `DailyBankingProvider`, `DailyBankingOptOut`; `BankingEmbers.tsx` → `BankingEmbers`; `src/features/deckTower/BankingAlwaysPlayToggle.tsx` → `BankingAlwaysPlayToggle` | The once-per-streak-day banking run in td's header, and its feature-tester chip row (§ Daily banking) |
 | Page logic | `src/features/deckTower/timeOfDay.ts` → `towerLight`, `litWorld`, `phaseSky`, `NIGHT_SKY`, `PHASE_STARS`; `src/timeOfDay/wash.ts` → `PHASE_LIGHT`, `phaseWash`; `useTimeOfDay.ts` → `useTimeOfDay`; the shared clock `src/timeOfDay/` → `dayPhase.ts` (`timeOfDayAt`), `sunTimes.ts` (`deviceLocation`, `sunDay`), `tzCoordinates.ts` (`TZ_COORDINATES`, generated by `scripts/generate-tz-coordinates.mjs`), `useDayClock.ts` (`useDayClock`, `TimeOfDayOverride`) | The time of day: day / night blended across the learner's real sunrise and sunset, each world's sky at that hour, and the wash over everything drawn on it (§ Time of day) |
 | Page | `src/features/deckTower/TimeOfDayToggle.tsx` → `TimeOfDayToggle`; `TesterChipRow.tsx` → `TesterChipRow`; `TesterSharedRow.tsx` → `TesterSharedRow`, `useTesterInline`; `testerChipStyle.ts` → `testerChipSx`, `TESTER_ROW_SX`, `TESTER_GROUP_SX` | The feature-tester chip group that pins a phase (§ Time of day → "Tester toggle"); `TesterChipRow` is the single-choice chip group every tester toggle uses; `TesterSharedRow` puts short groups on one row (§ Feature-tester rows) |
@@ -93,16 +101,16 @@ Parent: [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md) (sub-documents table).
 | Page view | `src/features/deckTower/TowerCoverCard.tsx` → `TowerCoverCard`, `TowerCover` | The count card as its own layer over the session while it slides off the deck and back on (§ Studying the tower → "The count card") |
 | Feature contract | `src/features/flashcards/FlashcardsLearnPage/flpTowerHost.ts` → `FlpTowerHost`; `FlashcardsLearnPage` `tower` prop; `TowerStudyHeader.tsx` | The flp running inside the tower page (§ Studying the tower → "The session") |
 | Page logic | `useTowerStudy` → `platformOpacity`; `DeckTowerPlatform` `fadeOpacity` / `keepDeck` (IsoPlatform `fadeStyle` / `fadeChildren`) | The platform fading away under the cards on every dive (§ Studying the tower → "The platform fades") |
-| Page view | `src/features/deckTower/TowerCardsPage.tsx` → `TowerCardsPage`, `TowerFilterKeys.tsx` → `TowerFilterKeys` (data: `src/features/flashcards/useCardLibrary.ts` → `useCardLibrary`, `toggleCardsFilter`, `activeCollection` — [CARD_LIBRARY.md](./CARD_LIBRARY.md); card: `src/components/MiniVocabCardGrid.tsx` `cardStock` → `MiniVocabCard` `stock`, the stock from `src/features/discover/sortCardStock.ts` → `sortCardStockSx`, `cardStockShadow`) | The cards page under the platform: the world's library with the Learning / Mastered filter keys, search + sort, and the sticky title row with the up arrow (§ The cards page) |
-| Page logic | `src/features/deckTower/towerScroll.ts` → `platformScrollTop`, `cardsTopScrollTop`, `heightAbovePlatform`, `towerSceneOf`, `TOWER_SECTION_CLASS`, `TOWER_SCENE_CLASS`, `useTowerCardsScroll` | The platform LINE every scroll calculation is measured from, the cards LINE under it, the momentum stop at the platform line, the downward stop at the cards line, the snap zone between the two lines, the shared glide (cue / up arrow / snap), and the header hand-off (§ The cards page) |
+| Page view | `src/features/deckTower/TowerCardsPage.tsx` → `TowerCardsPage`, `TowerFilterKeys.tsx` → `TowerFilterKeys` (data: `src/features/flashcards/useCardLibrary.ts` → `useCardLibrary`, `toggleCardsFilter`, `activeCollection` — [CARD_LIBRARY.md](./CARD_LIBRARY.md); card: `src/components/MiniVocabCardGrid.tsx` `cardStock` → `MiniVocabCard` `stock`, the stock from `src/components/miniCardStock.ts` → `TOWER_CARD_STOCKS`, `sortCardStockSx`, `cardStockShadow`; the keycap from `src/components/FilterKeycaps.tsx`) | The cards page under the platform: the world's library with the Learning / Mastered filter keys, search + sort, and the sticky title row with the up arrow (§ The cards page) |
+| Page logic | `src/features/deckTower/towerPager.ts` → `useTowerPager`, `pageCommits`, `settleMsFor`; `towerScroll.ts` → `platformScrollTop`, `heightAbovePlatform`, `towerSceneOf`, `TOWER_SECTION_CLASS`, `TOWER_SCENE_CLASS` | The two pages (tower and cards) and the pager moving between them, the header riding with the tower page (§ Scrolling: two pages); the platform LINE every tower-scroll calculation is measured from |
 | Page logic | `server/contracts/flpReadiness.ts` → `flpUpcomingReady`, `FLP_UPCOMING_HORIZON_MS`; `src/hooks/useFlpReadyCounts.ts` → `pendingReleases`, `applyReleases`; `DeckTowerPage` → `releaseCooldowns`, `rereadOnReturn` | Cards coming off cooldown while the page is up, each dropped onto the tower as it does (§ Cooldown releases) |
 | Page logic | `src/features/deckTower/towerHeightStore.ts` → `readTowerHeight`, `writeTowerHeight`; `DeckTowerPage` → `openedAtHeightFor`, `coreSettledCount` | Main's Learning tower opening at the height it last stood at (§ Opening at the last height) |
 | Framework | `src/features/deckTower/iso/` | Every object, shadow and colour (see [ISO_ART_FRAMEWORK.md](./ISO_ART_FRAMEWORK.md)) |
 | Page logic | `src/features/deckTower/useDeckSwap.ts`, `deckTransitions.ts`, `towerDecks.ts` | The deck switch (see [DECK_TOWER_TRANSITIONS.md](./DECK_TOWER_TRANSITIONS.md)) |
 | Page logic | `src/features/deckTower/towerModes.ts` → `TOWER_MODES`, `bandTotal`; `DeckTowerPage` → `learningCount` | The Learning deck's study mode — Mix only (§ Study mode) |
-| Page logic | `src/features/deckTower/towerResizes.ts` → `TOWER_SHRINKS`, `TOWER_GROWS`, `GHOST_COLLAPSE`, `SKY_DROP`, `IMPACT_MS`; `useTowerResize.ts` → `useTowerResize`; `DeckTowerPage` → `startResize`, `resolveRecount` | The library of in-place tower shrinks and grows, and the per-world player the focus lever uses (§ Tower resizes) |
+| Page logic | `src/features/deckTower/towerResizes.ts` → `TOWER_SHRINKS`, `TOWER_GROWS`, `CARD_SWEEP`, `GHOST_COLLAPSE`, `SKY_DROP`, `IMPACT_MS`; `useTowerResize.ts` → `useTowerResize`; `DeckTowerPage` → `startResize`, `resolveRecount` | The library of in-place tower shrinks and grows, and the per-world player the focus lever uses (§ Tower resizes) |
 | Page logic | `src/features/deckTower/usePopUpMotion.ts` → `usePopUpMotion`, `useTween` | The floor fixture's rise / sink / sky-fall tweens (the focus lever's `useLeverMotion` builds on it) (§ Floor fixtures) |
-| Data | `src/hooks/useFlpReadyCounts.ts` (once per bar: core, reading, writing; `GET /api/onDeck/flpReadyCounts`) + `src/hooks/useMasteredCounts.ts` (over `src/api/masteredCounts.ts` → `fetchMasteredCounts`, `GET /api/onDeck/masteredCounts`) + `src/features/flashcards/builtinCollections.ts` → `builtinCollectionCount` | Each world's figures, read through its own bar. **Learning** = the bar's cards that are OFF COOLDOWN (`flpReadyCountsByBand`, the flp's own readiness rule; the response is `{ counts, upcoming, focusOn }`), in all four utcm bands (`TOWER_MODES.mix.bands` summed by `bandTotal`); **Mastered** = the bar's whole Mastered total, cooling or not. Two different **Learning** counts are on td on purpose: the tower's Learning deck is off-cooldown cards in all four bands, while the cards page's Learning filter key (and the sort platform's low test) counts cooling cards too and leaves out Mastered (`builtinCollectionCount({ kind: "learn-now" })`). Fetched on open; a card coming off cooldown while the page is up joins the tower as its own sky drop (§ Cooldown releases). The reading and writing figures are fetched even with the goal off (the same choice `useMasteredCounts` makes). ⚠️ **The writing world's two towers count different units, on purpose** (owner, 2026-11-22): its Learning tower counts off-cooldown deck CHARACTERS (the writing deck, single characters of the learner's sorted words — WRITING_PRACTICE_REWORK.md § 3d), its Mastered tower sorted WORDS whose averaged writing bar is Mastered. Don't "fix" one to match the other |
+| Data | `src/hooks/useFlpReadyCounts.ts` (once per bar: core, reading, writing; `GET /api/onDeck/flpReadyCounts`) + `src/hooks/useMasteredCounts.ts` (over `src/api/masteredCounts.ts` → `fetchMasteredCounts`, `GET /api/onDeck/masteredCounts`) + `src/features/flashcards/builtinCollections.ts` → `builtinCollectionCount` | Each world's figures, read through its own bar. **Learning** = the bar's cards that are OFF COOLDOWN (`flpReadyCountsByBand`, the flp's own readiness rule; the response is `{ counts, upcoming, focusOn }`), in all four utcm bands (`TOWER_MODES.mix.bands` summed by `bandTotal`); **Mastered** = the bar's whole Mastered total, cooling or not. Two different **Learning** counts are on td on purpose: the tower's Learning deck is off-cooldown cards in all four bands, while the cards page's Learning filter key (and the Sort Cards key's low test, § The menu row) counts cooling cards too and leaves out Mastered (`builtinCollectionCount({ kind: "learn-now" })`). Fetched on open; a card coming off cooldown while the page is up joins the tower as its own sky drop (§ Cooldown releases). The reading and writing figures are fetched even with the goal off (the same choice `useMasteredCounts` makes). ⚠️ **The writing world's two towers count different units, on purpose** (owner, 2026-11-22): its Learning tower counts off-cooldown deck CHARACTERS (the writing deck, single characters of the learner's sorted words — WRITING_PRACTICE_REWORK.md § 3d), its Mastered tower sorted WORDS whose averaged writing bar is Mastered. Don't "fix" one to match the other |
 
 ## The scene
 
@@ -112,7 +120,7 @@ The platform geometry lives in `towerPlatforms.ts` and the worlds' colours in
 
 | Constant | What |
 |---|---|
-| `PLATFORM`, `PLATFORM_THICKNESS` (`towerPlatforms.ts`) | The platform: an 11×11 slab, corner radius 0.9, 1.5 thick, `floating` (a slow bob, see [ISO_ART_FRAMEWORK.md](./ISO_ART_FRAMEWORK.md) § Levitation). The same in every world |
+| `PLATFORM`, `PLATFORM_THICKNESS` (`towerPlatforms.ts`) | The platform: an 11×11 slab, corner radius 1.05 (0.9 until 2026-12-07), 1.5 thick, `floating` (a slow bob, see [ISO_ART_FRAMEWORK.md](./ISO_ART_FRAMEWORK.md) § Levitation). The same in every world |
 | `GROUND_Z` (`towerPlatforms.ts`), `TowerWorld.ground` | The sky's plane, 1.6 below the slab's underside, which receives the platform's shadow (its colour is the world's sky) |
 | `FLOOR_Z` (`towerPlatforms.ts`), `TowerWorld.floor` | The platform's top (z = 0). The stack and the pawns stand on it (its colour is the world's platform top) |
 | `TowerPlatformLayout.card` | A portrait 4.8 × ~6.93 (`CARD_W` × `CARD_D`) footprint, centred on the platform. `CARD_D` is derived from the flp card's proportions (`FLP_CARD_ASPECT`, 295 : 426, `src/features/flashcards/constants.ts`) because the study camera lands the top card exactly on the flp card (§ Studying the tower); it was 6.6 until 2026-10-24. Its corner radius, `CARD_W × FLP_CARD_CORNER_RATIO` (= 0.45), is shared with the flp card the same way — the flp sets it as a width-proportional `--card-radius` (`FlashCardSection` → `flpCardRadiusCss`; docs/SHELF_REDESIGN.md D14) |
@@ -124,7 +132,6 @@ The platform geometry lives in `towerPlatforms.ts` and the worlds' colours in
 | `WIND_BAND_CARDS`, `WIND_GUSTS_MAX` | Wind gusts (`IsoWind`, `useWindGusts`) sweep past the tower's four sides with their baselines at the height of cards 350–400, in the empty sky between the clouds and space. A gust is two or three straight white streaks, the main one ending in a curl. It draws on head-first, then erases tail-first, over about 1.5–2.3 s. Up to 2 play at once, with 1–4 s gaps. Wind starts when the 350th card is on the tower (a sky drop counts from its impact), so a deck under 350 never has wind; a deck short of 400 lowers the band's top the same way as the clouds' (`skyBand`). Back-side gusts are drawn after the back-side clouds, front-side gusts before the front-side clouds. Under reduced motion there is no wind |
 | `SPACE_BAND_CARDS` | 450–650. Over this height band the sky darkens into space and stars fade in (§ Sky → space) |
 | `TowerPlatformLayout.notebook`, `.notebookRoam` | The Writing Notebook's paper stack (writing world only, § The notebook stack): a 1.2 × 1.55 portrait footprint in the floor's RIGHT corner on screen (high x, low y — the lever's corner mirrored), 1.45 units off the tower's right face so the pawn still passes between them. `notebookRoam` is `roam` with the stack appended as obstacle 2; `DeckTowerPlatform` uses it only on a platform that draws the stack |
-| `TowerPlatformLayout.sortBin`, `.sortBinRoam` | The mini sort platform (main world only, § The sort platform): a miniature of acp's Comfortable bin, 1.28 × `1.28 × SORT_BIN_ASPECT` (1.6) at (9.15, 0.45), in the same right corner as the notebook, 1.25 off the tower's right face (the pawn needs 1.2) and 0.29 in from the back rim. Its shadow (~0.39 past the right edge at its 0.24 thickness) ends just inside the rim. One obstacle and one tap target. `sortBinRoam` is `roam` with it appended as obstacle 2 |
 | `TowerPlatformLayout.labelPlate`, `.labelPlateHit` | The deck's floor plate in front of the stack, and its enlarged tap target. Tapping it switches the world's deck |
 | `TOWER_DECKS` (`towerDecks.ts`) | Each deck's name (on the plate) and its `band` (the plate's fill), the same in every world: `RAMP[LEARNING_HUE].mid` (`yelM`) for Learning, `RAMP[MASTERY_BAR_HUES.core].mid` (`bluM`) for Mastered — the `mid` tier, because the pale `surface` tier washes out. The cards themselves are plain card stock in both decks |
 | `FALL_CLEARANCE` | Extra world units a falling tower drops past the screen's bottom edge (the scene memo's `fallDistance`) |
@@ -203,13 +210,12 @@ far taller than the screen. The page never zooms out to fit it:
   `justify-content: flex-end`, which would push overflow past the top, where a scroll
   container cannot reach.) The scene and the footer spacer sit in a **tower section**
   (`TOWER_SECTION_CLASS`, at least a screen tall — the `marginTop: auto` pin works inside
-  it), and the **cards page** runs on below it (§ The cards page). So the scroll no longer
-  ends at the platform: every "bottom" in this page's scroll maths is the **platform line**
-  (`towerScroll.ts` → `platformScrollTop`, the scrollTop that rests the tower section's
-  bottom on the screen's), never `scrollHeight`. The page opens on the platform line. A
-  refit within a world (its count arriving, a deck swap) re-snaps to it — unless the
-  learner is down in the cards page, where the refit keeps their place; arriving in another
-  world keeps the height of the world left (§ Worlds → "Scroll height").
+  it), which is the whole of this scroller's content: it is page 0 of td's pager, and the
+  **cards page** is page 1, its own scroller (§ Scrolling: two pages). The scroll's end is the
+  **platform line** (`towerScroll.ts` → `platformScrollTop`, the scrollTop that rests the tower
+  section's bottom on the screen's). The page opens on it. A refit within a world (its count
+  arriving, a deck swap) re-snaps to it; arriving in another world keeps the height of the
+  world left (§ Worlds → "Scroll height").
 - **Title.** The page header's own title is the world on screen's `TowerWorld.title`
   ("Flashcards", "Reading" or "Writing"; until 2026-10-19 it named
   the deck, and the count subtitle was removed 2026-10-17), at the standard hub size
@@ -263,7 +269,7 @@ and turned slate at night over the Dictionary).
   right wall — the token was added for this and `ISO.card.right` / `ISO.leverBase.right`
   now read it). The lip is **diagonal** (since 2026-11-08, `slabLipShadow`): the face's
   outline stepped 1px along (1, 1), so the wall shows below *and* to the right, like td's
-  filter keys and the mini cards' card stock (`sortCardStock.ts` → `panelWall`), and the face's
+  filter keys and the mini cards' card stock (`src/components/miniCardStock.ts` → `panelWall`), and the face's
   perimeter has the same hairline **rounded edge** (`src/theme/roundedEdge.ts`: a 0.5px fillet
   half-way between the face and wall colours, a 1px rim light on the top-left edge — mixed
   with CSS `color-mix` so the Dark theme's slate carries through). The active tab is marked by ONE sliding selector (`SlabFooterSelector`) rather than a per-tab background: a FLAT rounded rectangle in `COLORS.cardBeige` (the card's face panel, `ISO.cardPanel`) with a 1px outline in `footerVar("outline", COLORS.border)`, radius 11 (`SLAB_KEY_RADIUS`: the concentric 15 − 6px padding = 9, plus 2). It sits absolutely in the face's padding box, one `1fr` column wide, and moves by `translateX(index × 100%)` with a 280ms transform transition (`SLAB_SELECTOR_SLIDE`; none under `prefers-reduced-motion`), so switching between two slab routes slides it from the old cell to the new one — the footer is mounted once by `FooterPresenter`, so it survives the navigation. The slide starts **on the tap, not when the page arrives**: React Router v7 runs navigations as React transitions, so while a lazy route chunk loads or the page mounts, the location (and `activePage`) still reads the old tab. A tap therefore records the tab it is heading to (`pendingTab`, an urgent state update tagged with the current `location.key`), and the selector and tab ink follow `displayedTab` = that record while the location is unchanged, else `activePage`. Menu records nothing (it opens the popover). It has no side face or rounded edge: until 2026-11-10 it was a keycap with a 3px inset diagonal `cardWall` lip, which was dropped for the app's plain selected-rectangle look. Tabs, left to right, are a filled Material Symbol (`stacks` Deck,
@@ -306,13 +312,16 @@ Code: `src/components/MobileFooter.tsx` → `SlabFooter`, `SlabFooterFace`, `Sla
 | Reading | `reading` | Reading | `grnSky` | `pnk` | `redMk` | `users.readingGoal` |
 | Writing | `writing` | Writing | `pnkSky` | `bluCorn` | `redMk` | `users.writingGoal` |
 
+The lever knob turns `grnMk` in every world while that world's focus mode is on
+(`TowerWorld.leverKnobFocus`; [FOCUS_MODE.md](./FOCUS_MODE.md) § 5).
+
 Side by side, left to right (`WORLD_ORDER`): **reading ← main → writing**. One world is on
 screen at a time: the same platform and layout (`TOWER_LAYOUT`) in that world's colours.
 A world whose goal is off is skipped, and if it goes off while it is on screen the page falls back to main.
 
 - **Coming back to the same world.** The page opens on the world its route state names
   (`{ towerWorld }`, `DeckTowerPage` → `readTowerWorldState`). A launched page's arrow pushes
-  `/` with that state (`NOTEBOOK_EXIT`, `SORT_EXIT`). A browser-owned Back — the iOS/Android
+  `/` with that state (`NOTEBOOK_EXIT`, `towerExit(world)`). A browser-owned Back — the iOS/Android
   edge swipe, the browser back button, Android system back — is a `POP` to td's own earlier
   entry instead, so td keeps that entry naming the world on screen: `useRememberTowerWorld`
   writes the chosen world (`pan.world`) into `history.state.usr.towerWorld` with
@@ -325,8 +334,8 @@ A world whose goal is off is skipped, and if it goes off while it is on screen t
   bar's purple). Reading's `grnSky` and `pnk` and writing's `pnkSky` and `bluCorn` are single-tier tokens added for this page
   (`colors.ts` § "Sky green, pinks and cornflower"), outside the design's ramp. Main's sky is the ramp's `bluMk` (`#59BFFF`) in
   clear weather; on the page and on acp the weather turns it toward violet (`weatherSky.ts`, § Weather). (A softer `bluSky`,
-  `#83C7F0`, replaced it for part of 2026-11-04 and was deleted the same day.) Space is ONE night for every world (`SPACE` = `spaceOver(bluMk)`, the ramp's blue mark taken down to
-  night): each sky fades into the same starfield. `platformTone` gives a platform the gold platform's shading. No platform is yellow (it
+  `#83C7F0`, replaced it for part of 2026-11-04 and was deleted the same day.) Space is each world's own NIGHT sky under the weather shown (`phaseSky(world, "night")`,
+  DeckTowerPage → `spaceSkies`; owner, 2026-12-07 — until then one shared `SPACE`, `shadeHex(bluMk, 0.55)`, for every world): § Sky → space. `platformTone` gives a platform the gold platform's shading. No platform is yellow (it
   would hide the `yelM` LEARNING plate). The decks' plates are the same in every world —
   Mastered is always blue (`bluM`) — so writing's cornflower platform (`bluCorn`, `#A5C5FC`, 82% L)
   carries it as a much lighter blue (88% L).
@@ -354,7 +363,7 @@ A world whose goal is off is skipped, and if it goes off while it is on screen t
 - **The pan** (`useWorldPan`, ~0.8 s; instant under reduced motion). Its timings are
   `DASH_MOTION` (`src/utils/pageTransition.ts`) and its streaks `speedLineField`
   (`src/utils/speedLineField.ts`), both shared with the route **dash** that opens Add
-  Cards from the sort platform (§ The sort platform), so the two read as one move:
+  Cards from the menu row's Sort Cards key (§ The menu row), so the two read as one move:
   1. `OUT_MS` (260): the scene whips off the far side (ease-in) as the speed lines gather.
      A swipe carries straight into this (`PanCarry`): the release hands over the scene's
      dragged offset and the finger's release speed (`useSwipeCommit`'s `SwipeRelease`, both
@@ -383,10 +392,10 @@ A world whose goal is off is skipped, and if it goes off while it is on screen t
   `scrollTop` would not carry over). A
   shorter tower clips it at its top, but `climb` keeps the height asked for (the page's
   own scroll sets are ignored when recorded, `placedScrollTop`), so panning on to a taller
-  world climbs back to it. Down in the cards page `climb` is negative, and an arrival keeps
-  that depth in the next world's cards page. A refit within a world (counts arriving, a
-  deck swap) resets it to the platform, unless the learner is in the cards page. Not
-  persisted: a page open starts on the platform.
+  world climbs back to it. A refit within a world (counts arriving, a deck swap) resets it
+  to the platform. The cards page is its own page (§ Scrolling: two pages): an arrival
+  keeps the pager on it, and its scroller (not keyed by world) keeps the learner's place in
+  the next world's cards. Not persisted: a page open starts on the tower, on the platform.
 - **Its own deck.** Every world has its own plate, deck and swap (one `useDeckSwap` per
   world, [DECK_TOWER_TRANSITIONS.md](./DECK_TOWER_TRANSITIONS.md) § "Several worlds"):
   reading flips between reading Learning (off cooldown) and reading Mastered, writing
@@ -502,85 +511,115 @@ floor's right corner. It is the Writing Notebook's only entry point
   tower, so a strike can scorch the floor under the stack (the stack then hides the burn
   mark). The lever's corner is not excluded either.
 
-## The sort platform
+## The menu row
 
-`DeckTowerPage.tsx` (`sortBin` prop, `SORT_EXIT`, `learningLow`), `DeckTowerPlatform.tsx`
-(`sortBin`, `cornerButton`, `roam`), `towerPlatforms.ts` (`sortBin`, `sortBinRoam`,
-`roamWithCornerFixture`), `iso/IsoSortPlatform.tsx`, `iso/sortPlatformMetrics.ts`,
-`src/hooks/useDiscoverNavigation.ts` → `sortPath`, `src/hooks/useCategoryCounts.ts`,
-`server/contracts/wire.ts` → `LEARN_NOW_LOW_THRESHOLD`.
+`src/features/deckTower/TowerMenuRow.tsx` → `TowerMenuRow`, `TowerMenuItem`;
+`DeckTowerPage.tsx` (`menuItems`, `towerExit`, `learningLow`, the `wrapHeader` header
+layer); `src/hooks/useDiscoverNavigation.ts` → `sortPath`;
+`src/hooks/useCategoryCounts.ts`; `server/contracts/wire.ts` → `LEARN_NOW_LOW_THRESHOLD`;
+`server/contracts/featureFlags.ts` (`community`); `src/routes/routeMeta.ts` (`/community`,
+`/word-map`); `src/features/wordMap/WordMapPage.tsx`; `src/components/ComingSoonPlate.tsx`.
 
-The **main** world's platform has a miniature of acp's Comfortable bin (`IsoSortPlatform`; acp's
-band-coloured bins, SORT_CARDS_REQUIREMENTS.md § 5.3) in the floor's right corner — the corner the notebook stack takes on the writing world. It is
-the Add Cards button ([SORT_CARDS_REQUIREMENTS.md](./SORT_CARDS_REQUIREMENTS.md)).
+td's menu: one row of equal **wide keycaps** across the top of the screen, just under the
+header, one per destination. Since 2026-11-27 it is the only entry to Add Cards (acp) from
+td, and since 2026-12-07 the only entry to Community (it took the slot of Arena, which
+went back to the Menu popover). The row replaced, on 2026-12-07, the floating **menu tray** (a
+column of square keys in the top-right corner with a pull tab that slid it off screen,
+2026-11-27 → 12-07), which in turn replaced the main world's in-scene sort platform
+(`IsoSortPlatform`, 2026-11-11 → 11-27) and the Menu popover's Arena row.
 
-- **Look.** An exact miniature of acp's third bin, Comfortable, as it looks empty: its
-  platform in `BAND_MID.Comfortable` (`grnM`, the band MID tier) washed for the time of day,
-  with IsoPlatform's light rim bevel, and acp's own print on the top — the big "3" in the
-  deck's dotted outline (`src/features/discover/SortBinPrint.tsx` → `SortBinPrint`, in the
-  washed `SORT_BIN_PRINT_INK`). Everything is acp's bin scaled by 0.2
-  (`sortPlatformMetrics.ts` → `sortMiniScale`): a 1.28 × 1.6 footprint, corner radius 0.2,
-  0.24 thick (`sortMiniThickness`). No deck. It sits on the floor (acp's bins float).
-  On 2026-11-11 it went through one slab in four coloured quadrants → four platforms in
-  acp's S piece → a 2 × 2 → tiles set in a base (white, grey, red) → the Unfamiliar bin
-  (red; read muddy on the gold floor) → this. Green was picked for contrast: of the four band
-  colours it stands clearest of the gold floor (OKLab ΔE ~19, luminance ratio 1.43; red was
-  ~15 / 1.11) without repeating a colour beside it (the yellow Learning plate, the blue
-  Mastered plate and sky), and the print reads on it at ~4.3:1. Under snow one cap
-  hides the top, print included (docs/TOWER_SNOW.md). Its right edge is set in from the
-  floor's right edge so its shadow stops just inside the rim; its left edge is 1.25 off the
-  tower's right face, so the pawn still passes between (`towerPlatforms.ts` → `SORT_BIN`).
-- **Shown when.** Only on the main world, only while the **Learning** tower is drawn
-  (`stackDrawn && swap.towerDeck === "learn-now"`) — the notebook stack's rule. It falls
-  with the old tower on the trap door, and arriving it grows in on the notebook's clock
-  (`fixtureProgress`, from `readyMs`): the slab grows up out of the floor.
-- **Cards low: it jumps.** While the core Learning count (U+T+C, cooling or not —
+- **Keys, left to right.** **Sort Cards** (`style` icon, `grn`: Comfortable's band hue, the
+  colour the old sort bin wore) opens acp. **Word Map** (`map`, `blu`) opens `/word-map`, a
+  **placeholder** for the map of all words: a Node drill-in showing only "Coming soon"
+  (`WordMapPage` over the shared `ComingSoonPlate`, which Lessons also uses). **Community**
+  (`groups`, `org`: the hue and icon it wore as a Menu row) opens `/community`. Community
+  is shown only while the `community` flag is on, so the key is that feature's whole
+  client-side entry gate (FEATURE_FLAGS.md); with it off, the other two keys share the
+  width. (Arena held this slot 2026-11-27 → 12-07.)
+- **Look — a flat keycap on its base shadow.** Each key is a 2D key: face = the hue's
+  `mid` tier (a pastel `surface` washes out on the sky), the 1px `COLORS.border` outline as
+  an inset ring, radius `CARD_SURFACE_RADIUS` (15). Under it lies a **hard, unblurred ink
+  shadow** (`shadowInk(0.22)`), the key's footprint offset 4px down **and** right
+  (`BASE_PX`, the Dictionary keycap's lip depth) along the tower's (1, 1) diagonal: the
+  key's base, where the 2-side keycap's wall stands. It is a keycap with **no sides** —
+  the base is a shadow on the sky, not a wall in the key's colour. The press is the
+  keycap's snap press (`theme/keycapPress.ts`): held, the key sinks only 2px (`PRESS_SINK_PX`)
+  down that diagonal, half its base, so a 2px sliver of shadow still shows (the base
+  itself stays put on the sky). No hairline rounded edge: the key has no side
+  for it to round (owner's call, 2026-12-07; earlier that day it was briefly td's diagonal
+  2-side keycap, then a flat key on `SHADOW.float`). A 22px filled glyph sits **over** a
+  14px bold label in the tower's type (`TOWER_TYPE_SX`), like the footer's tabs; a label
+  too long for a narrow phone is trimmed with an ellipsis. **Not** washed for the time of
+  day: it is HTML chrome, like the header's avatar.
+- **Size and spacing.** The keys share the row equally (`flex: 1`), 16px in from each
+  screen edge (`ROW_GUTTER_PX`) and 10px apart (`KEY_GAP_PX`), the Friends bento's gutter
+  and gap, 6px under the header (`TOP_GAP_PX`).
+  Each key keeps the **aspect ratio of the Friends tab's 3-up action tiles**
+  (`FriendActionTiles`, the `compact` BentoTile: 74px tall, a third of a 390px phone's
+  bento row wide, ≈ 1.52 : 1 — `FRIENDS_TILE_ASPECT`), so it scales with the phone's width.
+- **Always shown.** No collapse. (The tray's per-device `deckTower.menuTray.collapsed`
+  localStorage key is no longer read; a stale value on a device is harmless.)
+- **Where it lives.** In flow inside the header layer (`wrapHeader`), after the header and
+  any feature-tester rows (testers see it lower down). So it fades and unmounts with the
+  header on a study's dive, hides with it under the card view, and leaves with the tower
+  page as the cards page rises (the pager moves the whole header layer — § Scrolling: two
+  pages). Its row box is `pointer-events: none`, and so is
+  the header layer's own box (only the header and tester rows, in
+  `deck-tower-page__header-controls`, and the row's keys turn events back on, all gated by
+  `headerInteractive`). A drag that starts in a gap between keys still scrolls the tower.
+  It shows on **every** world.
+- **Cards low: Sort Cards hops.** While the core Learning count (U+T+C, cooling or not:
   `builtinCollectionCount({ kind: "learn-now", world: "core" })` over
-  `useCategoryCounts("core")`) is under `LEARN_NOW_LOW_THRESHOLD`, it makes one big jump
-  every 2 s (`HOP_PERIOD_MS`): a 1.6-unit jump and two rebounds (0.28 and 0.08 of it),
-  all inside 1 s, each flight timed by the square root of its height, then 1 s of rest. Its
-  shadow shrinks and fades as it rises. This is deliberately the cards page's Learning figure, not the
-  tower's own off-cooldown figure (`DeckTowerPage` → `learningLow`). It reads `ok`, not `loaded`, so a failed fetch
-  never sets it jumping. It stops while it falls and freezes with the tower's bob during a study;
-  none under reduced motion. The count is fetched once per visit.
-- **Tap.** It opens `/discover/sort/:language` with the **dash transition**
+  `useCategoryCounts("core")`) is under `LEARN_NOW_LOW_THRESHOLD`, the key makes one
+  ball-like jump (14px) and two rebounds (0.28 and 0.08 of it) every 2 s (`HOP_PERIOD_MS`).
+  The hop rides a wrapper, so the key's own press still works. It reads `ok`, not `loaded`,
+  so a failed fetch never sets it hopping. It hops on every world, not only main: the count
+  is about the learner's card supply, not the world on screen. None under reduced motion.
+- **Notifications.** Any item can set `notify` (`TowerMenuItem`): its key wears a plain red
+  dot on its top-right corner (12px, `COLORS.notificationRed` ringed 2px in white,
+  overhanging the corner by 4px; it rides the key's face, so it sinks with the press). It is
+  a flag, not a count. ⚠️ **Sort Cards sets `notify: true` unconditionally
+  (DeckTowerPage → `menuItems`, marked `TEST`; Arena did too while it held the third slot).** That is a stand-in to exercise the dots,
+  not a real signal. Replace it with real sources or remove it.
+- **Sort Cards tap.** It opens `/discover/sort/:language` (via `DeckTowerPage` → `dashTo`) with the **dash transition**
   ([LEAF_NODE_PAGES.md](./LEAF_NODE_PAGES.md) § The dash transition): the world pan's camera
-  dash, travelling RIGHT — td whips off to the left, the speed lines stream past in this
-  world's washed `ISO.wind` (`light.wash`), and acp slides in from the right. The launch
-  carries `state.exitTo = SORT_EXIT` (`/`, `towerWorld: "core"`) and `state.dash`
-  (`{ lineColor }`), so acp's Back dashes LEFT back onto the tower and lands on main
-  (`AddCardsPage` → `leave`, `dashBack`; NodePage `exitDash`). The footer's **Flashcards
-  tab** does the same on such a launch: it plays Back, dash included, instead of jumping
-  (NodePage `backOnFooterTab="deck"`, `components/footerTabOverride.ts`; LEAF_NODE_PAGES.md
-  § Footer tab overrides). Without `exitTo` (a deep link, or a reload that lost the
-  state), acp's Back slides to `/`'s main world.
-  Taps are ignored while a swap, pan, resize or study is running (`busy`). The tap target
-  is the base's hull grown by 0.3 units, and up to the top of its jump while hopping.
-- **Shadow, fog, rain.** Its shadow (`iso-sort-platform__shadow`) is hidden by the same
-  `.deck-tower-page__falling` rule as the tower's. It is the pawn's third obstacle, and a
-  fog piercer / rain solid up to its slab's top.
-- **Shared code with the notebook.** Both corner fixtures go through
-  `DeckTowerPlatform` → `cornerButton` (the role/keyboard/hit-path wrapper and the circle
-  point — only the notebook still uses the point), and both roams are built by `roamWithCornerFixture`. Never both on one platform.
+  dash, travelling RIGHT, in this world's washed `ISO.wind` streaks (`light.wash`). The
+  launch carries `state.exitTo = towerExit(worldId)` (`/` with `towerWorld` = the world it
+  was opened from) and `state.dash` (`{ lineColor }`), so acp's Back dashes LEFT back onto
+  that world (`AddCardsPage` → `leave`, `dashBack`; NodePage `exitDash`). The footer's
+  **Flashcards tab** does the same on such a launch (NodePage `backOnFooterTab="deck"`,
+  `components/footerTabOverride.ts`). Without `exitTo` (a deep link, or a reload that lost
+  the state), acp's Back slides to `/`'s main world.
+- **Community tap.** Since 2026-12-07, Sort Cards' exact launch (`dashTo("/community")`): the
+  dash in, `state.exitTo = towerExit(worldId)` and `state.dash`, so CommunityPage's Back
+  (`CommunityPage` → `leave`) and the Flashcards footer tab dash back onto the world it was
+  opened from. Without the state, its Back is a history Back (`navigateBackOr`).
+  `/community` lights the Flashcards footer tab (`routeMeta.ts`).
+- **Word Map tap.** A plain slide to `/word-map`, a history Back (`navigateBackOr`, landing on
+  the world td stamped into its own entry — `useRememberTowerWorld`), and the Flashcards
+  footer tab lit.
+- **Busy.** Taps on the keys are ignored while a swap, pan, resize or study is running.
 
 ## Corner fixture labels
 
 `DeckTowerPlatform.tsx` (`FIXTURE_PRINT`, `fixturePrint`, `renderFixturePrint`, `floorDecalsShaded`, `decals`), `towerPlatforms.ts`
-(`sortBinLabelAt`, `notebookLabelAt`, `labelUnder`), `iso/IsoFloorPrint.tsx`,
-`src/softIntro/softIntroRegistry.ts` (`towerSortLabel`, `towerNotebookLabel`).
+(`notebookLabelAt`, `labelUnder`), `iso/IsoFloorPrint.tsx`,
+`src/softIntro/softIntroRegistry.ts` (`towerNotebookLabel`).
 
-Each corner fixture is named on the floor in front of it — "ADD MORE / CARDS →" under the sort
-platform, "WRITING / NOTEBOOK" with a "→" hung after row 2 under the notebook stack — as a soft introduction
-([SOFT_INTRODUCTION.md](./SOFT_INTRODUCTION.md)): the print shows until that fixture's si
-graduates (70 visits and 14 days on this device), then the fixture stands alone.
+The corner fixture (the notebook stack, the only one since the sort platform became the menu
+tray's Sort Cards key on 2026-11-27) is named on the floor in front of it — "WRITING /
+NOTEBOOK" with a "→" hung after row 2 — as a soft introduction
+([SOFT_INTRODUCTION.md](./SOFT_INTRODUCTION.md)): the print shows until its si graduates
+(70 visits and 14 days on this device), then the fixture stands alone. The machinery is
+still written for several fixtures (`FIXTURE_PRINT`, `labelUnder`, `cornerButton`,
+`roamWithCornerFixture`), so a new corner fixture slots in.
 
 - **Look.** Two lines printed flat into the floor (`IsoFloorPrint`, bold, letter-spaced, 0.7
-  units for both prints), turned a quarter-turn so they read along world −y (`run="-y"` —
+  units), turned a quarter-turn so they read along world −y (`run="-y"` —
   up-right on screen, toward the fixture) and set flush to their end (`align="right"`). Row 2
-  ends with a "→" that, reading in the run's direction, points straight at the fixture. On
-  the sort print it is part of the line ("CARDS →" ends flush with "ADD MORE"); on the
-  notebook's it hangs past row 2's end, outside the edge (`IsoFloorPrint` `tail`), so the
-  last letters line up (WRITING's G with NOTEBOOK's K).
+  ends with a "→" that, reading in the run's direction, points straight at the fixture. It
+  hangs past row 2's end, outside the edge (`IsoFloorPrint` `tail`), so the last letters
+  line up (WRITING's G with NOTEBOOK's K).
   In white (`COLORS.white`, washed for the time of day). No plate, not raised: the pawn walks over it. The pawn's shadow DARKENS it
   rather than covering it: the print is passed again in its shaded ink (`shadowTone` of the
   washed white) in the pawn's `decals`, alongside the shaded plate (`DeckTowerPlatform` →
@@ -590,13 +629,11 @@ graduates (70 visits and 14 days on this device), then the fixture stands alone.
   that face (`anchor="end"`, `labelUnder`), so the print runs out toward the viewer from there.
   Across the run the block is centred on the fixture's x, capped so its second line stays
   inside the rim (`FIXTURE_LABEL_MAX_X`).
-- **Shown when.** Exactly when its fixture is drawn (§ The notebook stack / § The sort
-  platform rules), and only in the intro state. It fades in on the fixture's grow-in
+- **Shown when.** Exactly when its fixture is drawn (§ The notebook stack rules), and only in the intro state. It fades in on the fixture's grow-in
   (`progress`), swings away with the floor on the trap door, and fades with the platform
   during a study (it is a floor decal).
-- **Visits.** One `useSoftIntro` per fixture in `DeckTowerPlatform`, each `enabled` only
-  while its fixture is passed in, so neither world nor the Mastered deck graduates the other's
-  print. The platform remounts per world, and the 30-minute dedupe keeps pans from counting
+- **Visits.** One `useSoftIntro` per fixture in `DeckTowerPlatform`, `enabled` only while
+  its fixture is passed in, so another world or the Mastered deck cannot graduate it. The platform remounts per world, and the 30-minute dedupe keeps pans from counting
   up. Testers force either style from Settings → "Soft introductions"
   ([SOFT_INTRODUCTION.md](./SOFT_INTRODUCTION.md) § 5).
 
@@ -609,18 +646,19 @@ graduates (70 visits and 14 days on this device), then the fixture stands alone.
 Every action that changes a standing tower's height in place plays an animation from one
 library (a study session's count changes play nothing, § Studying the tower; a shrink from the learner's own marks plays nothing, below): a **shrink** from `TOWER_SHRINKS`, a **grow** from `TOWER_GROWS`, picked at random
 (`pickTowerShrink` / `pickTowerGrow`, the shape of the deck swaps' `DECK_TRANSITIONS`). Each
-list has one entry today. Callers:
+list has one entry today: `CARD_SWEEP` and `SKY_DROP`. `GHOST_COLLAPSE` is still defined in
+the library but out of rotation. Callers:
 
 | Action | Shrink | Grow |
 |---|---|---|
-| Focus lever ([FOCUS_MODE.md](./FOCUS_MODE.md) § 5) | focus on (the pile → today's set, ≤ 25) | focus off (today's set → the pile) |
+| Focus lever ([FOCUS_MODE.md](./FOCUS_MODE.md) § 5) | focus on (the pile → today's set, ≤ 30; Writing ≤ 15) | focus off (today's set → the pile), with a launch out of the lever first |
 | Deck swap's new tower ([DECK_TOWER_TRANSITIONS.md](./DECK_TOWER_TRANSITIONS.md) § "The new tower's sky drop") | — | 0 → the new deck's count at the slam, either deck, no camera move (`startResize(…, { camera: false })`) |
 | Climbing out of a study (§ Studying the tower) | none — the tower just stands at the lower figure | cards came back off cooldown mid-session |
 | Opening the page, main only (§ Opening at the last height) | none — the tower just stands at the lower figure | cards came off cooldown since the last visit |
 | Back from Add Cards, main only (§ Back from Add Cards) | none | the cards sorted into Unfamiliar / Target / Comfortable (+ any cooldown releases meanwhile), after the return dash lands |
 
 - **Marks are not a removal.** Cards leaving the tower because they were marked correct, on
-  a card or in a game, are the learner's progress, so the ghost collapse never plays for
+  a card or in a game, are the learner's progress, so no shrink animation plays for
   them: only the focus lever's shrink shows it. The two hold with `quietShrink`
   (`useTowerResize` → `hold`, `holdQuietShrink`), and `resolveRecount` `release`s a lower
   figure instead of calling `startResize`.
@@ -646,19 +684,70 @@ list has one entry today. Callers:
   no longer on Learning, just lets the hold go.
 - **Instant** under reduced motion, or when the counts do not change: the count just changes.
 
-**Shrink: ghost collapse (`GHOST_COLLAPSE`).** `planCardCollapse(fromCards, fromCards − toCards)` picks the
-cards that go at random (`IsoCardRuns`): they ghost out a few at a time over about `planCardCollapse(mixCards, U+T)` picks the U+T count's worth
-of the tower's cards at random (`IsoCardRuns`): they ghost out a few at a time over about
+**Shrink: card sweep (`CARD_SWEEP`, the focus lever's since 2026-12-07).** Why: the ghost
+collapse made half the deck fade away in place, which read as cards being DELETED. Focus mode
+only sets them aside for the day, so the sweep shows them being stored in the lever.
+`planCardSweep(fromCards, fromCards − toCards)` (`iso/cardSweep.ts`) picks the cards that go
+at random (never the top card), and the platform draws it in two parts:
+
+1. **Slide** (IsoCardSweep): every removed card slides out of the tower toward the screen's
+   bottom-right (world +x), clear of its right face, a little staggered, over about 0.6 s.
+   The top card's figure counts down as they leave (`sweptShowingAt`).
+2. **Settle + sweep**, together after a short beat: the kept runs drop into the gaps under
+   gravity (IsoCardRuns, the ghost collapse's own fall and landing hops; the floor shadow
+   leaves and returns as it does there), while the slid-out cards fly to the lever **one at a
+   time, from the top down, `FLY_STAGGER_MS` (55 ms) apart, uncapped**. Each flies in a straight line
+   into the lever, picking up speed, and shrinks the card to nothing as it
+   reaches the lever's base (`LEVER_INTAKE_Z`).
+3. **Flinch:** every arrival (`useTowerResize` → `sweep.landed`, `sweptLandedAt`) restarts
+   the lever's flinch (IsoLever `flinch`): a squash onto its base and a jolt of the stick.
+
+**Real faces in flight.** The cards in the air print the actual cards that were set aside —
+icon, headword, pinyin, English — and every other card stays bare. The faces come with the
+lever's switch (`POST /api/focus` → `setAside`, [FOCUS_MODE.md](./FOCUS_MODE.md) § 6): the
+lever's `onRecount` hands them to the hold (`useTowerResize` → `hold` `faces`, `holdFaces`),
+`resolveRecount` → `startResize` → `play(plan, faces)`, and they ride the view as
+`sweep.faces` / `launch.faces` to DeckTowerPlatform, which turns them into `IsoCardWord`s
+(icon URL via `cardIcons/cardIconLayout.ts` → `iconImageUrl`). Which cards are in flight:
+[ISO_ART_FRAMEWORK.md](./ISO_ART_FRAMEWORK.md) § IsoCardSweep → "Faces". Every other shrink
+or grow has no faces (bare cards). The faces are assigned in order, not matched to the
+column position a card leaves from (the tower's cards have no identity).
+
+The swept cards draw in their own layer over everything standing on the floor
+(DeckTowerPlatform → `deck-tower-page__layer--sweep`), because they fly in front of the
+tower, the pawn and the lever. The resize is busy until the last card lands, so a big pile
+holds the plate, the lever and swipes for longer (300 cards ≈ 18 s). Full mechanics:
+[ISO_ART_FRAMEWORK.md](./ISO_ART_FRAMEWORK.md) § IsoCardSweep.
+
+**Shrink, out of rotation: ghost collapse (`GHOST_COLLAPSE`).** `planCardCollapse(fromCards, fromCards − toCards)` picks the
+cards that go at random (`IsoCardRuns`): they ghost out a few at a time over about
 a second, each leaving a light wireframe of its cards behind that holds a beat and then
 fades too (in the same order), while the top card's figure counts down to the new
 total. Once the last wireframe has gone the gaps hold open a beat, then every floating run
 drops into place under gravity, the lower ones landing first. If the bottom card is one of
 the ghosts, the tower's floor shadow fades with it and darkens back in as the lowest run
-lands on the floor, from the impact (it stays gone when every card ghosts). The scene stays fitted to the taller tower until the collapse ends, then refits to the
+lands on the floor, from the impact (it stays gone when every card ghosts).
+
+Either shrink keeps the scene fitted to the taller tower until it ends, then refits to the
 shorter one keeping the altitude (`keepClimbFor`), so the camera does not jump.
 
 **Grow: sky drop (`SKY_DROP`).** The page plans against the taller frame it is about to
 refit to (`fitScene`, pure):
+
+0. **Launch** (the focus lever's grow only — focus off): the card sweep in reverse. Every card
+   coming back (`toCards − fromCards`) shoots out of the lever, one every `FLY_STAGGER_MS`
+   (55 ms), **uncapped**: each grows from nothing at the lever's
+   base to full size over `FLY_MS` (760) on a curve (the time-reverse of the curve the sweep used to fly on), ending in the
+   sky above the tower, `LAUNCH_CLEARANCE` (7 units) over the view's top edge as it stands
+   before the camera moves (`planCardLaunch`, `skyZ`). The lever flinches at each departure
+   (`useTowerResize` → `launch.launched` → IsoLever `flinch`). After a `LAUNCH_HOLD_MS` (240)
+   beat with the last card gone, the camera move and the drop below play as usual. How it is
+   chosen: the lever's `onRecount` holds with `fromLever` (`useTowerResize` → `holdFromLever`),
+   and `resolveRecount` passes `launchFromLever` to `startResize`, which plans
+   `TowerGrowStart.launch`. Every other grow has no launch (`plan.launch` null). The cards draw
+   in the sweep's layer (IsoCardLaunch, [ISO_ART_FRAMEWORK.md](./ISO_ART_FRAMEWORK.md) § IsoCardLaunch).
+   Like the sweep it keeps the tower busy for its whole length (1,670 cards ≈ 93 s), and its
+   cards in flight print the real faces of the cards coming back (see "Real faces in flight").
 
 1. **Camera** (`CAMERA_BASE_MS` 260 + 0.5 ms/px, ≤ `CAMERA_MAX_MS` 900; 0 if already
    there): the scene refits to the taller frame keeping the altitude, then the scroller eases
@@ -741,8 +830,8 @@ is now the only twilight.
   override was a dawn or sunset recipe). `nightSky` (2026-11-08) is a different thing: a
   fixed night colour, not a recipe.
 
-  Night stays lighter than `SPACE` (L ≈ 0.25), so climbing a tall tower at night still
-  deepens into space. ⚠️ Derived colours, outside the colour framework (like `spaceOver`).
+  Night IS space (§ Sky → space), so climbing a tall tower at night does not change the
+  sky's colour. ⚠️ Derived colours, outside the colour framework.
 - **The wash** (`src/timeOfDay/wash.ts` → `PHASE_LIGHT`, `phaseWash`; `towerLight` → `wash`). Everything drawn ON the sky is lit:
   platform, floor, cards, plates, pawns, lever, clouds, wind, smoke, and the page's own
   white ink — the header title (`headerTitleColor`), the world arrows (`WorldIndicator`
@@ -862,18 +951,19 @@ from:
 | `rain` | longer, faster rain streaks just denser than drizzle (5–8 per 100k px²), plus drops in front of the tower splashing on the platform and the tower's top (`iso/IsoRain.tsx`) |
 | `snow` | falling, swaying flakes; flakes also fall in front of the platform and settle on it (`iso/IsoSnow.tsx`), and snow **settles on the platform's components** on page entry and stays until cleared — [TOWER_SNOW.md](./TOWER_SNOW.md) |
 | `storm` | heavy rain (with `IsoRain`'s front drops and splashes) + a double-strike white flash every ~11 s ± 45%, each with a 1% chance to strike the platform (§ Lightning strikes) |
+| **hail** (by WMO code, not a `kind`) | freezing drizzle / rain (56, 57, 66, 67) and thunderstorm with hail (96, 99) — `towerWeather.ts` → `HAIL_CODES`. **Pellets only, no rain**: round white pellets (4–10 per 100k px² by intensity) falling fast and straight in the sky (`WeatherLayer`), and in front of the tower **bouncing once** off the platform and the tower's top before vanishing (`iso/IsoHail.tsx`). 96/99 keep the storm's lightning. The server still folds these codes into `drizzle` / `rain` / `storm`; the client tells them apart by `wmoCode` (owner, 2026-11-29) |
 
 - **Sky colour (main world only):** `weatherSky.ts` → `weatherDaySky` sets main's DAY sky
   hue per WMO code at the original `bluMk` lightness and full chroma — clear (and no
   weather, including the Settings switch off) is the original `bluMk` `#59BFFF`, worse weather turns
-  toward violet up to fog's `#9DAEFF`. Overcast is the exception: the cloudy hue drained to a
-  pale blue-grey (`OVERCAST_SKY`, `#B3C6DE`). Night turns that sky as usual (`phaseSky`; a grey
-  day gives a grey night). Design and the full table: [TOWER_WEATHER_SKY.md](./TOWER_WEATHER_SKY.md).
+  toward violet up to fog's `#9DAEFF`. Overcast is the exception: the cloudy hue lifted to
+  L 0.82, a pale sky blue (`OVERCAST_SKY`, `#9AC8FF`); hail is the other, a deep saturated blue `#2495FF`
+  (tuned from Messenger blue, so hail reads as its own sky). Night turns that sky as usual (`phaseSky`). Design and the full table: [TOWER_WEATHER_SKY.md](./TOWER_WEATHER_SKY.md).
   This is why `WeatherNow` keeps `wmoCode`: the particle `kind` folds codes the sky tells
-  apart (partly cloudy vs overcast, sleet vs rain). Tester pins are WMO codes too
+  apart (partly cloudy vs overcast, hail vs drizzle / rain / storm), and hail's particles read it too. Tester pins are WMO codes too
   (`pinnedWeather`, § Tester toggle), so every sky kind can be pinned.
-- **Particles** are flat `ISO.rain` / `ISO.snow` / `ISO.fog` / `ISO.lightning` (all
-  `COLORS.white`) at the layer's own opacities. Rain and snow share one `<canvas>` and one
+- **Particles** are flat `ISO.rain` / `ISO.snow` / `ISO.hail` / `ISO.fog` / `ISO.lightning` (all
+  `COLORS.white`) at the layer's own opacities. Rain, snow and hail share one `<canvas>` and one
   rAF loop (no React state per frame), densities per 100k px² of sky, backing store capped
   at 2× DPR, frame step clamped to 50 ms. `prefers-reduced-motion`: no particles or flashes,
   fog holds still.
@@ -999,7 +1089,7 @@ counts as `settled`) rather than from "no weather", so coming back never draws a
 that then fades to the real one. The mount's refetch still runs and changes the sky only if
 the weather actually changed.
 
-**The sky fades.** A change of main's sky colour that is not a world pan (the weather
+**The sky fades.** A change of main's sky colour (or of its space, the night version of it) that is not a world pan (the weather
 arriving or changing, the clock moving through a twilight) eases over `SKY_FADE_MS` (10 s)
 in `SpaceBackdrop` rather than snapping; a pan still follows the blend at once (`snapSky`),
 and so does td while the launch screen fully hides it, so its circle opens onto the true time
@@ -1013,9 +1103,12 @@ changes at once. [LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md) § The sky fade.
 Feature testers get two chip rows under the time-of-day / aurora row (`WeatherToggle`,
 `TesterChipRow`):
 
-- **Family row:** Auto · Clear · Cloudy · Fog · Drizzle · Rain · Snow · Storm. A family chip
+- **Family row:** Auto · Clear · Cloudy · Fog · Drizzle · Rain · Hail · Snow · Storm. A family chip
   pins that family's default look (`towerWeather.ts` → `WEATHER_FAMILY_DEFAULT_PIN`: the
-  heaviest non-freezing one).
+  heaviest one; Hail's is Heavy 67, the pellets without lightning). The families are the
+  folded `WeatherKind`s plus **Hail** (`WeatherPinFamily`): every `HAIL_CODES` code draws
+  hail pellets under the hail sky, so they share one row although the server folds them
+  into drizzle / rain / storm.
 - **Variant row** (only when the pinned family has more than one look): one chip per
   **distinct look the app can draw** (`towerWeather.ts` → `WEATHER_PINS`, 20 pins):
 
@@ -1024,10 +1117,15 @@ Feature testers get two chip rows under the time-of-day / aurora row (`WeatherTo
   | Clear | Clear 0 [1] |
   | Cloudy | Partly 2 · Overcast 3 |
   | Fog | Fog 45 [48] |
-  | Drizzle | Light 51 · Moderate 53 · Dense 55 · Freezing light 56 · Freezing dense 57 |
-  | Rain | Slight 61 [80] · Moderate 63 [81] · Heavy 65 [82] · Freezing light 66 · Freezing heavy 67 |
+  | Drizzle | Light 51 · Moderate 53 · Dense 55 |
+  | Rain | Slight 61 [80] · Moderate 63 [81] · Heavy 65 [82] |
+  | Hail | Light 56 · Moderate 66 · Dense 57 · Heavy 67 · Thunder 96 [99] |
   | Snow | Grains 77 · Slight 71 [85] · Moderate 73 · Heavy 75 [86] |
-  | Storm | Thunder 95 · Hail 96 [99] |
+  | Storm | Thunder 95 |
+
+  Variants run light → heavy by folded intensity, so Snow's Grains (77, intensity 0.3) comes
+  first despite its high code; Hail runs by intensity across its drizzle and rain codes
+  (0.3 · 0.65 · 0.8 · 1), then thunderstorm hail (1, with lightning).
 
 Each pin is a real WMO code folded through the same `weatherFromWmoCode` the server uses
 (`server/contracts/weatherCodes.ts`), so a pin draws exactly what that observation would:
@@ -1133,19 +1231,28 @@ On a tall tower the sky turns into space as the learner scrolls up.
   viewBox y and gets `t` (0 below the band, 1 above it). While the tower is studied the
   page hands it the altitude at the tap instead and the sky holds it (`altitudeY`,
   § Studying the tower).
-  - It measures the scene through the scroller's direct `<svg>` child
-    (`:scope > svg`), not its first child — the scroller also holds the page's
-    falling-shadow `<style>`.
+  - **Capped at the tower's height** (`spaceBand.ceilingY`, the settled tower's top on its
+    axis): that altitude is clamped so it never reads above the tower's top. The
+    `TOP_HEADROOM` sky above the top card and any overscroll stretch past the top of the
+    scroll leave the sky as it is at the tower's top (owner, 2026-12-02).
+  - It finds the scene by class (`towerScroll.ts` → `towerSceneOf`, `svg.<TOWER_SCENE_CLASS>`),
+    not by first child — the scroller also holds the page's falling-shadow `<style>`.
   - The background blends the world's sky → space (`palette`, from `useWorldPan`) with
     `mixHex` on `smoothstep(0, 1, t)`. Mid-pan the palette itself blends between worlds;
     each change repaints at once, without waiting for a scroll.
+  - **Space is the night version of the sky shown** (owner, 2026-12-07): each world's
+    `phaseSky(world, "night")` under the current weather (`DeckTowerPage` → `spaceSkies`,
+    from `skyWorlds`). By day a climb darkens into tonight's sky; at night sky and space
+    are the same colour, so scrolling up never changes it — only the stars brighten (and
+    the weather and aurora thin out). Space follows the weather, so it eases with the sky
+    on the same `SKY_FADE_MS` clock (`SpaceBackdrop` → `SkyPair`, § Weather → the sky fade).
   - The stars fade in on `smoothstep(0.35, 1, t)` (`STARS_FADE_FROM`), so they never
     show on a light sky.
   - At night the stars already show faintly from the ground (`groundStars`, § Time of day);
     the fade-in only takes over once it is stronger.
-  - Scrolling back down brings the sky back. A tower whose top stays below the band
-    never sees space. One just short of it can show a slight darkening at its top,
-    because the screen's middle sits in the `TOP_HEADROOM` sky above the top card.
+  - Scrolling back down brings the sky back. Because of the cap, a tower whose top stays
+    below `SPACE_BAND_CARDS.from` never sees any darkening, and one that stops inside the
+    band gets only as far into the blend as its top card reaches.
 - **Stars.** Two tiled layers of flat white dots (`STAR_LAYERS`) are made once as SVG
   data URIs from a seeded PRNG, so the field is the same on every visit. The tiles are
   233 px and 317 px, so the repeat is hard to spot. The layers drift down at 0.4% and 0.8%
@@ -1379,7 +1486,7 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
   landed on the platform's floor and its light top-edge bevel with no contrast. Nothing else
   sits on the card's top edge (the `•••` card-options rail and the card-note strip were
   deleted 2026-11-05), so the band is the labels' alone.
-- **The climb** (back arrow, or the sort offer's "Leave anyway" — a dry session no longer climbs out by itself, § Running out of ready cards). The back arrow is the ONLY way out: a tap on the bare space round the card does nothing (it was Back until 2026-11-21, `handleTowerOffCardTap`, removed so a stray tap can't end a study). The dive
+- **The climb** (back arrow or the "Done for the day!" card's Exit plate — the lent-card sort offer no longer stands in the way; it opens on the tower once the climb lands, docs/PROVISIONAL_CARDS.md § 5 "On flp" — a dry session no longer climbs out by itself, § Running out of ready cards). Those are the ONLY ways out: a tap on the bare space round the card does nothing (it was Back until 2026-11-21, `handleTowerOffCardTap`, removed so a stray tap can't end a study). The dive
   in reverse (`CLIMB_MS` 480; a climb that cuts a dive short flies back from where it
   had got to), after the count card is back on (`covering`, above; skipped at 0 cards — there is
   no count card to put back). The tower header
@@ -1499,7 +1606,6 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
 `src/hooks/useFlpReadyCounts.ts` (`failed`), `src/features/deckTower/iso/IsoCardImprint.tsx`
 (`variant`), `src/features/flashcards/FlashcardsLearnPage/FlashcardsLearnPage.tsx`,
 `src/features/discover/AddCardsPage.tsx`, `src/App.tsx` (`RouteChunkFallback`),
-`src/features/flashcards/writingNotebook/WritingNotebookPage.tsx` (`summarySettled`),
 `src/features/flashcards/writingNotebook/NotebookGrid.tsx` (`jump`, `seeking`);
 the study session's own waits: `FlashcardsLearnPage.tsx` (`loaderAllowed`),
 `src/features/flashcards/FlashcardsLearnPage/gameBreak/useGameBreak.ts` (`PLAY_WAIT_TIMEOUT_MS`),
@@ -1541,7 +1647,6 @@ proportions change.
 | Back tapped after reviewing lent cards, the sort offer's lookup in flight | `ProvisionalSortOffer` → `showLoader` (flp passes `loaderAllowed`) | an empty or failed lookup carries the Back tap through (`onNothingToOffer`) | "Checking your borrowed cards" |
 | A writing card's character outline downloading | `useWritingFlashcard` → `overlays` (`guideLoadingFor`, reported by `HanziGuide` → `onLoadingChange`) | `loaderAllowed`, only the FRONT card, only faces that draw a guide; a failed load ends it (cell stays blank) | "Loading the character" |
 | Add Cards' first load / next pack | `AddCardsPage` (`loading`, and `!currentPack && !exhausted`) | | "Loading cards" |
-| The Writing Notebook's opening lookup of the last word | `WritingNotebookPage` (`summarySettled`), in the sheet's box in place of the "Tap Choose" hint | no word yet and `GET /summary` unanswered (a failure also settles it) | "Opening your notebook" |
 | The notebook's "Next empty" lookup | `NotebookGrid` → `jump` (`seeking`) | the `GET /nextEmpty` call is out (the button also stays disabled) | "Finding the next empty cell" |
 | A page's code-split chunk downloading | `App.tsx` → `renderRoute`'s Suspense fallback (`RouteChunkFallback`) | not while the boot cover is up (it covers that wait, and the loader's z 1300 would paint over its 200) | "Loading page" |
 
@@ -1627,7 +1732,9 @@ announced by a card in the stack:
   dictionary with nothing left to lend. "Done for the
   day!" — title only, no subtext — celebrated by a one-shot confetti burst
   (`src/components/ConfettiBurst.tsx`) that plays as the card turns `done`. It stays put; the
-  learner leaves with the back arrow. A session that never lends (`FlashcardsLearnPage` →
+  learner leaves with its **Exit** plate (`ReadyOutCardLayer` → `onExit`, the "Got it!" plate's
+  look) or the back arrow — Exit calls the same `handleBack`, so a session that borrowed cards
+  still gets the sort offer first. A session that never lends (`FlashcardsLearnPage` →
   `neverLends`: focused, or the writing world) never sees the `lend` card.
 - **The card behind the last card** (`readyOutBacking`, ReadyOutCardLayer `backing`). While
   the loop holds one card there is no word behind it, so the card that comes next is drawn
@@ -1653,9 +1760,112 @@ announced by a card in the stack:
   announced lent cards on arrival was replaced by the `lend` card. The end-of-visit offer to
   keep the lent words reviewed (`ProvisionalSortOffer`) still gates the way out.
 
+## Scrolling: two pages
+
+Owner, 2026-12-07: td's scrolling is **two pages, each its own scroller**, with real ends.
+
+```
+  ┌ VIEWPORT (clips) ─────────────────────────────────────┐
+  │ ┌ TRACK (translateY = the pager's offset) ─────────────┐ │
+  │ │ page 0  TOWER scroller — its bottom IS the platform │ │
+  │ │ page 1  CARDS scroller — its top IS the cards page's top │
+  │ └───────────────────────────────────────────────────┘ │
+  └─────────────────────────────────────────────────────────┘
+```
+
+**Why.** Until 2026-12-07 the tower and the cards page shared one native scroller, so the line
+between them was not a real scroll end. Everything that made it feel like one — a stop pinning
+flings to the platform line and the cards line, a snap zone gliding a resting scroll to one of
+them, overflow-hidden frames to kill momentum, a momentum guard — fought the browser's own
+momentum from JavaScript, a frame late and differently per browser: a launched scroll stuttered
+back, the band and momentum fought, and a fresh scroll after a stop was slow to respond. As two
+scrollers, a fling stops at each page's ends **natively**, and nothing is ever locked.
+
+**The ends.** Every end is driven by the learner's own PULL past it, never by momentum — a fling
+that coasts into an end just stops (`src/hooks/useScrollEdgeBand.ts` → `useScrollEdgeBand`, one
+mode per end):
+
+| End | Mode | What a pull past it does |
+|---|---|---|
+| Tower top | `"band"` | The drawn rubber band; a fresh pull goes home (HOME_SCREEN.md § Back to home) |
+| Tower bottom (the platform) | follow → `pager.towerBottom` | The cards page rises 1:1 under the finger |
+| Cards top | follow → `pager.cardsTop` | The tower page comes back down 1:1 |
+| Cards bottom | `"band"` | The drawn rubber band |
+
+- **Touch.** A finger at an end that keeps pushing past it drives the end — whether the drag
+  started there or reached it mid-drag, so a drag down the tower that reaches the platform and
+  keeps going carries straight on into the cards page, as the one scroll did. Reversing hands the
+  scroll back to the browser.
+- **Wheel / trackpad.** A **gesture** that started at the end drives it (its release speed is
+  reported in the end's own frame — a sign slip once made every trackpad flick off the platform
+  read as flicking back and spring back); one that coasted in (a
+  trackpad's momentum tail) never does, and no pull ever starts from a momentum delta. Gestures
+  and momentum are read out of the stream by `src/utils/wheelInput.ts` → `createWheelGestureReader`,
+  shared with the pull home (docs/HOME_SCREEN.md § "Back to home"). A new
+  gesture starts on a quiet gap (`WHEEL_STREAM_GAP_MS`, 240 ms), on a change
+  of direction, or on a stream that **rises again** after slowing: `RISE_RUN` (3) events in a row
+  each with a bigger delta AND a higher speed (px/ms, over the events' own `timeStamp`s) than the
+  last, to `RISE_FACTOR` (2) × the slowest speed it got, on a delta of at least `RISE_MIN_PX`.
+  Momentum only slows, so that is a finger back on the trackpad. Momentum jitters: a long frame
+  carries a bigger delta, a late-delivered event shows a higher speed. When one such jump counted
+  as a rise, a fling that coasted to the top of the cards page restarted as a gesture AT the end
+  and sailed on to the tower (owner, 2026-12-07). Each kind of jitter moves only one of the two
+  measures, and alternates; a finger's ramp moves both, steadily. The last two exist for rapid
+  swipes back and forth (owner, 2026-12-07), which never leave a gap: a Mac's momentum streams on
+  for about a second, and every swipe after the first used to be refused as part of one stream.
+  Released by a quiet gap (`WHEEL_RELEASE_MS`), by scrolling back, or by the gesture turning into
+  momentum (`MOMENTUM_DECAY_RUN` events in a row each slower than the last, speed in px/ms — owner, 2026-12-07: momentum must not hold a
+  pull).
+- **Notched mouse wheel** (`isNotchedWheel`): may drive an end mid-stream (no momentum to guard
+  against). A band stretches per notch; a page boundary commits after `FOLLOW_NOTCHES` (2) notches
+  rather than dragging in 100 px jumps.
+
+**The rubber band** (`"band"` ends). Owner, 2026-12-07: the ends give like iOS's, at most ~120 px,
+**on every platform and input** — drawn by the app, since most platforms have no bounce (the
+scrollers set `overscroll-behavior: none`, which also turns off iOS's). The scroller moves off its
+edge on its CSS `translate` (td's `transform` stays free for the home shift) along
+`BAND_MAX_PX · x / (x + BAND_HALF_PX)` (120, 140) — saturating, displacement-driven — and springs
+back on release (`RELEASE_TAU_MS`); grabbing a springing band holds it. One rAF loop eases it
+exponentially (no overshoot, no CSS transition). **A coast into an end does not bounce** (owner,
+2026-12-07: the old impact bounce "doesn't interact well with momentum"; removed). The pull home
+ends the band (`takeOver`) and carries its stretch into the shift (HOME_SCREEN.md § Back to home →
+"The release carries on").
+
+**The pager** (`src/features/deckTower/towerPager.ts` → `useTowerPager`). A boundary pull moves the
+TRACK 1:1 (`move`, capped at a screen). A pull may **grab a glide in flight** (owner, 2026-12-07:
+rapid swipes back and forth were dropped while the last swipe's glide ran): its first move stops
+the glide where it stands and carries on from there (`pullFrom`, `pullBase`). It may likewise
+grab the **other boundary's pull** before that one is released (a wheel pull lives on
+`WHEEL_RELEASE_MS` past its last event): the reverse swipe wins, and the pull it took over is
+marked `stolen`, so its later moves are ignored and its release only clears the mark. On release it
+commits when the track stands
+`PAGE_COMMIT_SHARE` (a quarter) of the screen from the page it leaves and is not flicking back,
+or is a flick
+(`FLICK_MIN_PX` at `FLICK_SPEED`) — `pageCommits`, tested in `__tests__/towerPager.test.ts` — else it
+springs back. The settle glide is an ease-out whose starting speed matches the release
+(`settleMsFor`, 180–420 ms), so a flick carries straight on. Taps glide with `goTo`
+(`PAGE_GLIDE_MS` ease-in-out): the cards cue → the cards page; the cards page's up arrow → `up`.
+Every frame is written straight to the track's and the header layer's `transform`; the `page`
+state changes only when a move settles (`aria-hidden` on the page off screen). A resize keeps the
+offset on its page (`refit`). A pull cannot start while a pan, deck swap, resize, study, the
+launch / home cover or the card view holds the page (`enabled`), nor mid-glide.
+
+**The header** (title, flame, avatar, tester chips, menu row — `deck-tower-page__header-layer`)
+rides with the tower page: the pager writes it the track's offset, so it leaves with the tower and
+the cards page's own sticky title row stands where it stood.
+
+**Off** while a session is up or under the launch / home cover or the card view (`endsEnabled`);
+bands are off under reduced motion (the page boundaries still work).
+
+Code: `useScrollEdgeBand.ts` → `useScrollEdgeBand`, `EdgeFollow`, `EdgeMode`, `ScrollEdgeBand.takeOver`;
+`src/utils/wheelInput.ts` → `createWheelGestureReader`, `isNotchedWheel`, `wheelPushPx`;
+`towerPager.ts` → `useTowerPager`, `pageCommits`, `settleMsFor`, `PAGE_GLIDE_MS`;
+`DeckTowerPage.tsx` → `pager`, `pagerTrackRef`, `cardsScrollerRef`, `endsEnabled`, `edgeBand`,
+`goToCards`; `towerScroll.ts` → `platformScrollTop`, `heightAbovePlatform`.
+
 ## The cards page
 
-Below the platform, td's scroll runs on into the world's card library. The data, the
+Under the tower, one page down (§ "Scrolling: two pages"), is the world's card library. The data, the
 filter keys' figures, the mini card, the windowed grid, the search field and the sort menu
 are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
 
@@ -1664,18 +1874,29 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
   ── platform ── (the platform LINE: the platform resting on the slab footer)
   ┌ Cards                           [↑] ┐ ← sticky title row; becomes the page header
   │ [ Learning 212 ] [ Mastered 400 ]   │ ← filters (scroll away)
-  │ [ Search your cards…       (sort) ] │ ← search + sort (scroll away)
-  │  ▢  ▢  ▢                            │ ← the cards, three to a row
+  │ [ Search your cards… (sort) ]  [▦]  │ ← search + sort + card-size toggle (scroll away)
+  │  ▢  ▢  ▢                            │ ← the cards, three to a row (or two big ones)
   └ …                                   ┘
 ```
 
+- **The card-size toggle** (2026-11-29). Right of the search field, which gives up its
+  width plus a 10px gap: an outlined `HeaderIconButton` in the up arrow's skin (the sky's
+  ink for glyph and ring). It switches the grid between `regular` cards three to a row and
+  the `large` big-preview face two to a row (CARD_LIBRARY.md § "The big preview face").
+  The glyph shows the layout currently shown (`grid_view` on 2 per row, `view_module` on
+  3); its aria label still names the tap's action. Remembered **per device** (`localStorage` `deckTower.cardsPage.cardSize`), shared
+  by all three worlds, so unlike search and filter it survives a world pan. A switch
+  remounts the grid (its key carries the size) so the set re-arrives with its cascade.
+  *Code:* `src/hooks/useGridCardSize.ts` → `useGridCardSize` (key `deckTower.cardsPage.cardSize`), `src/components/GridCardSizeToggle.tsx`;
+  `TowerCardsPage.tsx` → `.tower-cards-page__card-size-toggle`; `src/components/miniCardStock.ts` →
+  `TOWER_CARD_STOCKS`.
 - **Per world.** Each world's page reads that world's bar (`useCardLibrary(world)`): the
   filter keys' figures and each card's mastery strip answer the same question as its tower. The
   page is keyed by world, so a pan mounts the next world's page fresh (search, sort and
   filter are per visit). It slides with the scene through a pan (`pan.sceneShiftX`, and the
   swipe's `paint` moves it with the svg), and a world swipe works from inside it too.
 - **The filter keys.** Learning and Mastered are TWO-STATE KEYCAPS
-  (`src/features/deckTower/TowerFilterKeys.tsx` → `TowerFilterKeys`): rounded tiles
+  (`src/features/deckTower/TowerFilterKeys.tsx` → `TowerFilterKeys`, an adapter over the shared `src/components/FilterKeycaps.tsx`): rounded tiles
   (radius, padding, glyph-over-label-and-figure layout; no outline since 2026-11-06), painted like the floor plate of the same deck: face `TOWER_DECKS[deck].band` (`yelM`
   Learning, `bluM` Mastered — blue in every world, like the plate), on that plate's front
   wall (`plateWallSteps.right`, else `bandMaterial`'s), not washed for the time of day. A key
@@ -1683,7 +1904,7 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
   toggle-group contract (`useCardLibrary` → `toggleCardsFilter`: at most one key down;
   pressing the other moves the latch across). The wall is DIAGONAL — it shows below and to
   the right of the face, stepped 1px along (1, 1) like the mini cards' card stock
-  (`sortCardStock` → `panelWall`), and the latch and the press move the face along that same
+  (`miniCardStock` → `panelWall`), and the latch and the press move the face along that same
   diagonal. **Edge:** a hairline rounded perimeter (`keyShadow` →
   `src/theme/roundedEdge.ts` `roundedEdgeFillet` / `roundedEdgeRimLight`, 2026-11-08): one 0.5px
   wall copy half-way between face and wall colour over the solid wall, plus a crisp 1px rim light
@@ -1698,16 +1919,16 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
   (2026-11-08) — with no count: the latched key names the set and carries the figure.
 - **The cards** are acp's mini cards: `MiniCard` on the Deck Tower's card stock (cream rim,
   beige panel), drawn as a **thick panel** — a 4px wall and a near-solid cast shadow
-  down-right, with no outline (removed 2026-11-06) (`src/features/discover/sortCardStock.ts` → `sortCardStockSx`,
+  down-right, with no outline (removed 2026-11-06) (`src/components/miniCardStock.ts` → `sortCardStockSx`,
   `cardStockShadow`, through `MiniVocabCard` `stock`) — the same stock as acp's cards
-  (2026-11-05). With the mastery strip and without acp's levitation. The strip is pulled in
-  off the cream rim onto the panel (`TowerCardsPage.tsx` → `STRIP_SIDE_INSET_PX`, the
-  panel's inset + 5px, overriding MiniCard's 8px through `.mini-card__mastery-window`). A card with its own
+  (2026-11-05). With the mastery strip and without acp's levitation. The strip is MiniCard's
+  own short centred bar (`miniCardFace.ts` → `MINI_CARD_BAR_STRIP`), which sits on the
+  panel unaided; the stock no longer overrides its inset (removed 2026-11-29). A card with its own
   colour (an advanced layout's `cardColor`) fills the panel and keeps the cream rim
   (`--mini-card-panel`), the rule the tower-hosted flp's faces follow. The ground is the
   world's sky, so the shadow is that sky's iso shadow tone (`shadowTone`), set as the
   `--tower-cards-ground-shadow` variable on the page root so a sky that changes every pan
-  frame never re-renders a card. **Pressed, a card is pushed back** (`sortCardStock.ts` →
+  frame never re-renders a card. **Pressed, a card is pushed back** (`src/components/miniCardStock.ts` →
   `cardStockPressSx`, the app's raised-key press from `theme/keycapPress.ts`): it stops
   floating without going flush. The cast shadow vanishes and the face moves 2px down-right
   (`PRESS_SINK_PX`), while the outlined 4px wall stays, so it is still a thick card. It snaps and is held at least `KEYCAP_MIN_HELD_MS`. The press moves through
@@ -1715,105 +1936,44 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
   these cards; a press that travels into a scroll lets the card up. The card view
   opens on release (`click`), through the world's lens (§ "The card view"); the click that
   ends a desktop swipe drag is ignored.
-- **The platform stop.** Momentum always stops at the platform line, from above or below
-  (`useTowerCardsScroll`): a scroll event that CROSSES the line while no finger is down
-  (touch momentum, wheel, trackpad) is pinned to it, and the scroller's overflow goes
-  `hidden` for one frame, which ends native momentum on WebKit and Blink. A finger dragging
-  across the line is left alone. The page's own placed scrolls (refits, the resize camera)
-  are never caught. Not CSS scroll-snap: the tower above and the grid below are both taller
-  than the screen, and free scrolling inside an oversized snap area differs between iOS and
-  Chrome.
-- **The cards stop.** Heading **down**, momentum stops at the cards line too: a fling
-  from the platform lands on the top of the cards page rather than sailing on into the
-  grid (`useTowerCardsScroll`, behaviour 4). Two catches: a touch release in the snap zone
-  whose projected momentum overshoots the cards line glides to that line
-  (`snapOnRelease`), and a no-finger downward crossing of the line (wheel, trackpad,
-  momentum the projection under-read) is pinned to it the way the platform stop pins
-  (`onScroll`). A finger dragging across is left alone, and an **upward** crossing out of
-  the grid is not caught: that fling carries on up to the platform stop.
-- **The snap zone.** The screen of scroll between the platform line and the cards line
-  (`towerScroll.ts` → `cardsTopScrollTop`: the cards page's top at the screen's top, its
-  title row standing in as the header) is never a resting place: a scroll that would stop
-  inside it glides to one of the two lines (`SNAP_MS`, ease-out so it carries on from the
-  scroll). **When it decides:** a touch released inside the zone decides the moment the
-  finger lifts (`useTowerCardsScroll` → `snapOnRelease`), on the position its momentum
-  would reach — release velocity (`releaseVelocityOf`, over the drag's last
-  `RELEASE_VELOCITY_WINDOW_MS`) × `MOMENTUM_PROJECTION_MS` — and glides there with the
-  momentum dropped (the scroller's overflow held `hidden` for the glide; a finger
-  touching down releases it). Waiting for an iOS fling to coast to a stop took most of a
-  second. A release whose momentum would carry it up out of the zone is left to coast to
-  the platform stop; one that would carry it down past the cards line glides to the cards
-  line instead (the cards stop, below). Everything else — wheel, trackpad, a fling
-  released outside the zone that coasts into it — waits for `SETTLE_MS` of quiet
-  (`snapIfInZone`; a timer, since older iOS Safari has no `scrollend`). The breakpoint depends on
-  the scroll's **last direction of movement** (`towerScroll.ts` → `snapTargetOf`):
-  heading down, it goes on to the cards once a quarter of the zone past the platform line;
-  heading up, it goes on to the platform once a quarter above the cards line
-  (`SNAP_COMMIT_SHARE`); short of that it springs back to the line it left. The rule and
-  the direction tracking live in `src/utils/directionalSnap.ts` (`directionalSnapTarget`,
-  `nextSnapDirection`), shared with the eip's maximize / shrink
-  (docs/EIP_SHEET_GESTURES.md § "Height model"). Finger drags
-  count, so a drag down that turns back up is heading up; steps under
-  `DIRECTION_MIN_STEP_PX` are ignored so a lifting finger's jitter cannot flip it. With
-  no direction known it falls back to the halfway point. Above the platform (the tower)
-  and below the cards line (the grid) scroll freely. It applies to wheel and trackpad
-  scrolling too: at a quarter-screen, one or two wheel notches commit. A finger or
-  a wheel cancels the glide; the page's own placements (refits, the resize camera —
-  `cancelGlide`) neither trigger it nor let one run on under them, and it is off while a
-  pan, deck swap, resize or study holds the scroller (`snapEnabled`). It also stands down
-  while any glide is in flight (`useTowerCardsScroll` → `gliding`, checked in
-  `snapLines`): a glide is already headed for a line and its frames pass through the zone.
-  Without that, a tap on the up arrow at the top of the cards page was reversed — the
-  tap's `touchend` armed the `SETTLE_MS` timer, which fired 140 ms into the arrow's glide,
-  still near the cards line with the last hand-scroll heading down, and snapped back.
-- **The glide.** The cue, the up arrow and the snap share one rAF tween
-  (`useTowerCardsScroll` → `glideTo`: `GLIDE_MS` ease-in-out for the cue and the arrow,
-  `SNAP_MS` ease-out for the snap). Every frame goes through `onPlaced`, which marks it as the
-  page's own (`placedScrollTop`) and records the altitude it reached as `climb`, so the
-  platform stop lets it through and a glide into the cards page leaves `climb` negative.
-  Not `scrollTo({ behavior: "smooth" })`: a smooth scroll crosses the platform line with
-  no finger down, which the platform stop would catch.
-- **The header hand-off.** The title row is `position: sticky` at the scroller's top, laid
-  out as a hub page header (`pageHeaderSizing.ts` → `HUB_HEADER_*`, with the safe-area
-  inset). As the cards page's top rises into the page header, it pushes the header layer
-  (title, flame, avatar, tester chips — `deck-tower-page__header-layer`) up with it px for
-  px (a `transform` written straight to the DOM on scroll), so the title row arrives at the
-  top as the old header leaves. It is not a second `PageHeader` (each runs a minute-points
-  tick). It has no fill: the title and up arrow float on the sky, and the cards scroll visibly under them and off the top. Only the title row sticks;
-  the filter keys and the search bar scroll away with the cards.
+- **The title row.** `position: sticky` at the cards scroller's top, laid out as a hub page
+  header (`pageHeaderSizing.ts` → `HUB_HEADER_*`, with the safe-area inset), so it stands
+  exactly where td's header stood once that has left with the tower page (§ "Scrolling: two
+  pages" → "The header"). It is not a second `PageHeader` (each runs a minute-points tick). It
+  has no fill: the title and up arrow float on the sky, and the cards scroll visibly under them
+  and off the top. Only the title row sticks; the filter keys and the search bar scroll away
+  with the cards.
 - **The up arrow** in the title row's right slot (`HeaderIconButton` `outlined`, ring and
   glyph in the sky's ink via `outlineColor` — the paper hairline goes muddy on a scene
-  ground) climbs one stop (`useTowerCardsScroll` → `up`, the glide): from anywhere below
-  the top of the cards page (scrolled into the grid, past the cards line) it glides back
-  to the top of the cards page; from the top of the cards page it glides on up to the
-  platform line. So two taps from deep in the grid return to the deck.
-  It must work **mid-fling**: the arrow sits inside td's scroller, and a tap on a coasting
-  scroller is spent on stopping it (no `click`). So it passes `scrollSafeTap`
-  (`src/hooks/useScrollSafeTap.ts` → `useScrollSafeTap`: touch fires on `pointerup`), and
-  `up` glides with the overflow `lock` so any momentum the tap did not stop cannot overwrite
-  the glide's frames.
+  ground) climbs one stop (`towerPager.ts` → `up`): from anywhere down the grid it glides
+  the cards scroller back to its top; from the top it glides the pager back to the tower
+  page. So two taps from deep in the grid return to the deck.
+  It must work **mid-fling**: a tap on a coasting scroller is spent on stopping it (no
+  `click`). So it passes `scrollSafeTap` (`src/hooks/useScrollSafeTap.ts` →
+  `useScrollSafeTap`: touch fires on `pointerup`), and the grid glide holds the cards
+  scroller's overflow `hidden` so any momentum the tap did not stop cannot overwrite its
+  frames.
 - **The cards cue** (`CardsCue.tsx` → `CardsCue`). "Cards" over a down chevron at the
   bottom centre, in the WorldIndicators' box and ink (`skyInk`), so "Cards" stands on one
   line with "Reading" and "Writing". A squat chevron (16 × 7) hangs just under the word,
   and the two bob together, centred on that line, on their `FLOAT_MS` clock (`skyCueFloat.ts` → `floatPhaseDelay`) so
-  all three cues move in step. A tap glides to the
-  cards page, its title row at the top (`useTowerCardsScroll` → `toCards`, the glide). It fades out over the first 48px below the platform line (its own
-  scroll listener writes `opacity`), and hides with the world arrows (`panBlocked`). Like
-  them it lives in the tower section and scrolls with the platform. It
+  all three cues move in step. A tap glides the pager to the cards page
+  (`DeckTowerPage` → `goToCards`). It fades out over the pager's first 48px of travel
+  (`FADE_PX`, from the pager's per-frame offset — `towerPager.ts` → `subscribe`), and hides with
+  the world arrows (`panBlocked`). Like them it lives in the tower section and leaves with the
+  tower page. It
   overlaps the platform's front corner.
 - **The footer.** The slab floats over the last rows the way it floats over the tower; the
-  page pads its bottom by `SLAB_FOOTER_TOTAL_HEIGHT` and is at least a screen tall, so the
-  title row can always reach the top.
+  page pads its bottom by `SLAB_FOOTER_TOTAL_HEIGHT` and is at least a screen tall.
 - **Studying.** The page fades with the tower's UI on the dive (`towerUiOpacity`) and takes
-  no input while a session is up; the platform stop is off then (the scroller is locked).
+  no input while a session is up (its scroller is locked, and the pager cannot move).
 - **The card view.** A tapped card opens in place over the page (§ "The card view"); td stays
-  mounted, so scroll, search and filter are all where they were when it closes. The page
+  mounted, so page, scroll, search and filter are all where they were when it closes. The page
   re-reads its library and key figures quietly on every close (`refreshKey`).
 
-Code: `TowerCardsPage.tsx` → `TowerCardsPage`; `towerCardStock.ts` → `TOWER_CARD_STOCK`; `towerScroll.ts` →
-`useTowerCardsScroll`, `platformScrollTop`; `DeckTowerPage.tsx` → `cardsPageRef`,
-`headerLayerRef`, `onOpenTowerCard`, `cardsPageStyle`; `useTowerCardsScroll` → `toCards`,
-`up`, `cancelGlide`; `towerScroll.ts` → `cardsTopScrollTop`, `snapTargetOf`, `releaseVelocityOf` (both tested in `__tests__/towerScroll.test.ts`); `CardsCue.tsx` → `CardsCue`.
+Code: `TowerCardsPage.tsx` → `TowerCardsPage`; `src/components/miniCardStock.ts` → `TOWER_CARD_STOCKS`;
+`DeckTowerPage.tsx` → `cardsScrollerRef`, `cardsPageRef`, `headerLayerRef`, `onOpenTowerCard`,
+`cardsPageStyle`, `goToCards`; `towerPager.ts` → `up`, `goTo`, `subscribe`; `CardsCue.tsx` → `CardsCue`.
 
 ## The card view
 
@@ -1846,7 +2006,7 @@ no slide. It replaced the routed card detail page (`/flashcards/card/:id`,
   chrome fades in on the same motion. Phases are `rest` (one painted frame on the tile) →
   `open`. The tile itself is hidden through its own style, so the memoized grid does not
   re-render. The sky (`SpaceBackdrop`) stays as the ground. The ghost is a `MiniVocabCard`
-  on `TOWER_CARD_STOCK`, carrying the cast-shadow variable (`GROUND_SHADOW_VAR_NAME`) the
+  on `TOWER_CARD_STOCKS[ghostSize]`, carrying the cast-shadow variable (`GROUND_SHADOW_VAR_NAME`) the
   page root normally supplies. The mini card (92 × 132) and the hero (295 × 426) share an
   aspect to within 1%, so one scale carries both. The hero's transform sits on the inner
   card, never on its measured frame (`heroFrameRef`).
@@ -1889,7 +2049,7 @@ no slide. It replaced the routed card detail page (`/flashcards/card/:id`,
   tone to separate from the face) whose length is the
   progress — an empty bar is a short red bar (`BAR_MIN_WIDTH_PX`, ~2⅓ bar-heights), and it grows by
   `masteryFillFraction` toward the full row, repainting per band, until it is a maxed-out
-  blue bar. Behind it a faded outline of long, heavy, round-capped dashes (an SVG stroke in the sky's ink, `BAR_OUTLINE_DASH`, `BAR_OUTLINE_OPACITY`) traces
+  blue bar. Behind it a faded outline of long, heavy, round-capped dashes (an SVG path in the sky's ink, `BAR_OUTLINE_DASH`, `BAR_OUTLINE_OPACITY`; `TowerMasteryPanel` → `BarOutline`, which measures its width so its ends can follow the plate's G2 corners — `HTML_CORNER_EXPONENT`, docs/designGuidelines.md § "G2 corners") traces
   the full keycap's perimeter — face AND wall, the stroke kept inside the silhouette and
   CLIPPED to the part past the plate's end (`bar-outline-clip`), so no dash shows over or
   beside the plate — so a short bar reads as part of a whole. At
@@ -1928,8 +2088,8 @@ Code: `cardView/TowerCardView.tsx` → `TowerCardView`, `localRect`, `HERO_WIDTH
 The main world's **Learning** tower opens at the height it last stood at on this device,
 then animates to today's figure: a learner who left with 10 cards, and had 5 come off
 cooldown overnight, opens on 10 and watches 5 drop in (a sky drop); cards that went on
-cooldown elsewhere (games mark cards too) just leave: it stands at the lower figure, with
-no ghost collapse.
+cooldown elsewhere (games mark cards too) just leave: it stands at the lower figure,
+with no shrink animation.
 
 - **How.** On arrival (once per account + language, before the bar's counts land) the
   stored height is `hold`-ed on main's `useTowerResize` against the counts' fetch
@@ -1957,8 +2117,8 @@ Cards gained in acp drop onto main's Learning tower when the learner comes back,
 sky drop.
 
 - **The grow is § Opening at the last height.** td remounts on the return: main's Learning
-  tower is held at its stored height (written while it stood settled before the sort
-  platform's tap) and grows to the re-read figure. No acp-specific count is passed back.
+  tower is held at its stored height (written while it stood settled before the Sort
+  Cards key's tap) and grows to the re-read figure. No acp-specific count is passed back.
 - **Which cards count.** Only cards that are off cooldown join the tower, so the sort seeds
   decide it: Unfamiliar seeds no marks; Target and Comfortable seeds are stamped
   `now − the band's window`, so they come off cooldown the moment they are sorted
@@ -1970,6 +2130,10 @@ sky drop.
   settles (~820 ms, `DASH_MOTION`) the camera moves and the stack falls. Without the dash
   (reduced motion, a deep link) nothing waits.
 - Cards that came off cooldown while the learner was on acp fall in the same drop.
+- **Opened from another world.** The Sort Cards key is on every world, and acp's Back
+  returns to the world it was opened from (`towerExit`). Back on the reading or writing world,
+  the learner does not watch main's drop: the regrow is main's (§ Opening at the last
+  height), and another world is on screen.
 
 ## Cooldown releases
 

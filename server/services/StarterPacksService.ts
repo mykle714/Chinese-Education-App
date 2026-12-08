@@ -11,6 +11,7 @@ import { sortSeedTypedMarkHistory } from '../contracts/cooldown.js';
 import { DISCOVER_SORT_BUCKETS, isHiddenBucket, type DiscoverSortBucket } from '../contracts/wire.js';
 import { LazyEnrichmentService } from './LazyEnrichmentService.js';
 import { resolveDisplayDefinition, resolveDisplayPronunciation } from '../utils/definitions.js';
+import { isTooLongForMultiCardPack } from '../utils/sortPackRules.js';
 
 /**
  * Starter Packs Service
@@ -621,14 +622,28 @@ export class StarterPacksService {
     }));
   }
 
-  /** Turn authored sort_packs rows into SortPack DTOs (cards hydrated; no sentence — not shown in this flow). */
+  /**
+   * Turn authored sort_packs rows into SortPack DTOs (cards hydrated; no sentence — not shown in this flow).
+   *
+   * Serve-time guard for the short-word rule (server/utils/sortPackRules.ts): a card whose
+   * word is too long for a MULTI-card pack is dropped from it, never shown in it. The
+   * validator flags such a row at authoring time; this keeps one that slipped through from
+   * reaching acp's enlarged multi-pack cpcd. The dropped word is not lost: it is not added
+   * to the caller's excludeCardIds, so the fallback supply can serve it as a single. A pack
+   * left with one card is served as that single card (acp lays out by card count).
+   */
   private async _hydrateAuthoredPacks(rows: SortPackRow[], userId: string, language: string): Promise<SortPack[]> {
-    return Promise.all(rows.map(async (row) => ({
-      packKey: `pack:${row.id}`,
-      packId: row.id,
-      level: row.level,
-      cards: await this._hydrateCards(row.entryIds, userId, language),
-    })));
+    return Promise.all(rows.map(async (row) => {
+      const hydrated = await this._hydrateCards(row.entryIds, userId, language);
+      const cards = hydrated.length > 1
+        ? hydrated.filter((c) => !isTooLongForMultiCardPack(c.entryKey, language))
+        : hydrated;
+      if (cards.length < hydrated.length) {
+        const dropped = hydrated.filter((c) => !cards.includes(c)).map((c) => c.entryKey);
+        console.warn(`[SortPackRule] pack ${row.id} holds word(s) too long for a multi-card pack; dropped ${JSON.stringify(dropped)} — fix the row (validate-sort-packs.ts)`);
+      }
+      return { packKey: `pack:${row.id}`, packId: row.id, level: row.level, cards };
+    }));
   }
 
   /**

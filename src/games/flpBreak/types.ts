@@ -56,7 +56,7 @@ export interface FlpBreakPersonalBest {
  * however a game scores.
  */
 export interface FlpBreakResults {
-    /** The card's heading: "Finished!", "Run ended". */
+    /** The card's heading: `FINISHED_RUN_TITLE` ("Done!") for a finished run, else "Run ended" etc. */
     title: string;
     /**
      * The run's speed and accuracy grades with their figures, shown as two large panels

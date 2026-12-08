@@ -5,7 +5,7 @@ import SheetPanel, { type SheetPanelBodyHandle } from "../../components/sheet/Sh
 import MiniCard from "../../components/MiniCard";
 import DelayedCircularProgress from "../../components/DelayedCircularProgress";
 import HoldProgressRing from "../../components/HoldProgressRing";
-import { MINI_CARD_WIDTH, MINI_CARD_HEIGHT, MINI_CARD_RADIUS } from "../../components/miniCardFace";
+import { MINI_CARD_WIDTH, MINI_CARD_HEIGHT, MINI_CARD_RADIUS_PX } from "../../components/miniCardFace";
 import { shadowTone } from "../deckTower/iso";
 import { sortCardStockSx, CARD_LEVITATE_MS, cardLevitateKeyframes, LEVITATE_PHASES_MS } from "./sortCardStock";
 import { useLongPress } from "../../hooks/useLongPress";
@@ -48,8 +48,8 @@ const RECYCLE_HOLD_MS = 1500;
 // The recycled card's exit (fade + shrink) before it leaves the list.
 const CARD_EXIT_MS = 220;
 
-// MINI_CARD_RADIUS is a CSS string ("8px"); the ring's SVG geometry needs the number.
-const MINI_CARD_RADIUS_PX = parseFloat(MINI_CARD_RADIUS);
+// The regular face's corner radius — the ring traces a regular mini card.
+const MINI_CARD_RING_RADIUS_PX = MINI_CARD_RADIUS_PX.regular;
 const cardExit = keyframes({ to: { opacity: 0, transform: "scale(0.85)" } });
 
 // The cards wear acp's on-deck stock (sortCardStock): cream rim + beige panel, one
@@ -296,7 +296,7 @@ function RecyclableSkippedCard({ card, levitatePhaseMs, leaving, onOpenInfo, onR
                 <HoldProgressRing
                     className="skipped-cards-sheet__recycle-ring"
                     durationMs={RECYCLE_HOLD_MS}
-                    radius={MINI_CARD_RADIUS_PX}
+                    radius={MINI_CARD_RING_RADIUS_PX}
                 />
             )}
         </Box>

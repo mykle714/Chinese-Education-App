@@ -55,17 +55,45 @@ export const MINI_CARD_HEIGHT = 132;
  *
  * Referenced by docs/SORT_CARDS_REQUIREMENTS.md § 4.5 ("Compact dock").
  */
-export type MiniCardSize = "regular" | "compact";
+export type MiniCardSize = "regular" | "compact" | "large";
+
+/**
+ * The `large` face: the BIG PREVIEW card, 146×210 (the same ~0.70 ratio, ~1.59×). Its
+ * width is exactly what lets TWO cards share a row of td's cards page grid
+ * (MiniVocabCardGrid: 364px row − 2 × 28px padding − one 16px gap = 292 → 146 each), so
+ * the cards page's 2-per-row setting and acp's single-card pack draw one geometry.
+ * Like `compact`, a genuine re-layout (MINI_CARD_CONTENT_LAYOUT.large), never a scale().
+ *
+ * Callers: acp's single-card pack (AddCardsPage → `packCardSize`) and td's cards page
+ * when its size toggle is on 2 per row (TowerCardsPage → `useGridCardSize`).
+ * Referenced by docs/SORT_CARDS_REQUIREMENTS.md § 4.5 and docs/DECK_TOWER.md § "The cards page".
+ */
+export const MINI_CARD_LARGE_WIDTH = 146;
 export const MINI_CARD_DIMENSIONS: Record<MiniCardSize, { width: number; height: number }> = {
     regular: { width: MINI_CARD_WIDTH, height: MINI_CARD_HEIGHT },
     compact: { width: 78, height: 112 },
+    large: { width: MINI_CARD_LARGE_WIDTH, height: 210 },
 };
 /**
- * Tightened from 12px to 8px on 2026-09-01 — less round, so the tile reads as a card
- * rather than a chip at this size. One edit, because all three mini cards take their
- * radius from here; before the extraction it would have been three.
+ * How much bigger the `large` face is than the regular one, by width (146 / 92 ≈ 1.59).
+ * The face's CHROME — corner radius, mastery strip — scales by this so the big preview
+ * reads as the same card enlarged, not a regular card's trim on a bigger slab
+ * (user decision 2026-11-29). The compact face keeps the regular chrome unscaled.
  */
-export const MINI_CARD_RADIUS = "8px";
+const LARGE_FACE_SCALE = MINI_CARD_LARGE_WIDTH / MINI_CARD_WIDTH;
+
+/**
+ * The tile's corner radius (px), per face size. The regular radius was tightened from
+ * 12px to 8px on 2026-09-01 — less round, so the tile reads as a card rather than a chip
+ * at this size. `large` is that 8px scaled by LARGE_FACE_SCALE (≈ 12.7px), so the corner
+ * keeps its proportion to the card. Read by miniCardFaceSx, miniCardSvgLayout.ts and
+ * SkippedCardsSheet's hold ring.
+ */
+export const MINI_CARD_RADIUS_PX: Record<MiniCardSize, number> = {
+    regular: 8,
+    compact: 8,
+    large: 8 * LARGE_FACE_SCALE,
+};
 
 /**
  * The design's hairline ring (`.mcd`), as an INSET box-shadow rather than a border.
@@ -73,7 +101,7 @@ export const MINI_CARD_RADIUS = "8px";
  * ⚠️ Inset shadow, never `border`. Everything on the face — the icon layer, the corner
  * badges, the mastery strip — is absolutely positioned against the card box, and a real
  * border insets the padding box and shifts all of it by 1px. The inset ring paints over
- * the content instead and follows the 12px radius.
+ * the content instead and follows the corner radius.
  *
  * Exported on its own so a card composing a fancier shadow (the challenge card's
  * selected state adds an outer 2px ring) can keep the hairline rather than dropping it.
@@ -110,7 +138,7 @@ export const miniCardFaceSx = ({ background, hoverLift = false, animationDelayMs
     width: MINI_CARD_DIMENSIONS[size].width,
     height: MINI_CARD_DIMENSIONS[size].height,
     backgroundColor: background,
-    borderRadius: MINI_CARD_RADIUS,
+    borderRadius: `${MINI_CARD_RADIUS_PX[size]}px`,
     boxShadow: `${MINI_CARD_RING}, ${SHADOW.raised}`,
     transition: "box-shadow 0.2s ease-in-out",
     position: "relative" as const,
@@ -164,6 +192,34 @@ export const MINI_CARD_CONTENT_LAYOUT: Record<MiniCardSize, {
 }> = {
     regular: { sideInset: 8, iconTop: 14, iconSize: 26, keyTop: 46, cpcdCompact: false, plainFontSize: "14px", definitionFontSize: SIZE.body, definitionStepDownSizes: [SIZE.caption, SIZE.micro], definitionMinHeight: 24 },
     compact: { sideInset: 6, iconTop: 11, iconSize: 22, keyTop: 38, cpcdCompact: true, plainFontSize: "12px", definitionFontSize: SIZE.caption, definitionStepDownSizes: [SIZE.micro], definitionMinHeight: 20 },
+    // The big preview (146×210). Offsets ~1.6× regular's; the word is set at cpcd `sm`
+    // (LARGE_WORD_SIZE, below) and the gloss steps UP the type scale to subtitle (18px),
+    // stepping back down through bodyLg → body for a word too wide for the 120px body.
+    large: { sideInset: 13, iconTop: 26, iconSize: 44, keyTop: 86, cpcdCompact: false, plainFontSize: SIZE.subtitle, definitionFontSize: SIZE.subtitle, definitionStepDownSizes: [SIZE.bodyLg, SIZE.body], definitionMinHeight: 38 },
+};
+
+/**
+ * The ENLARGED-WORD variant of the regular and compact faces: acp's multi-card packs
+ * (user request 2026-11-29). A multi-card pack only ever holds words of 1–2 characters
+ * (server/utils/sortPackRules.ts), so its cards can set the word a size or two larger
+ * than the default `xs`: `smd` on the 92px face (5 + 2 × 35 = 75px, inside the 76px
+ * body) and `sm` on the 78px compact face (6 + 2 × 26 = 58px of 66).
+ *
+ * The taller word does not fit under the default icon slot without colliding with a
+ * two-line gloss (smd is 66px tall: at keyTop 46 it would end at 112, the gloss starts
+ * at ~95), so the variant also shrinks the icon and lifts icon + word (user decision
+ * 2026-11-29 "tighten icon + gaps"): regular → icon 18px at 8, word 30..96; compact →
+ * icon 16px at 7, word (sm, compact fonts: 49px) 26..75 against a gloss at ~79.
+ *
+ * Applied only to zh words of at most 2 characters (`miniCardWordFit`); anything else
+ * falls back to the default layout, so the variant can never clip a word. The `large`
+ * face has no variant — its word is already `sm`.
+ * Referenced by docs/SORT_CARDS_REQUIREMENTS.md § 4.5 ("Enlarged words in multi-card packs").
+ */
+const ENLARGED_WORD_MAX_CHARS = 2;
+const MINI_CARD_ENLARGED_WORD: Partial<Record<MiniCardSize, { cpcdSize: CPCDSize; iconTop: number; iconSize: number; keyTop: number }>> = {
+    regular: { cpcdSize: "smd", iconTop: 8, iconSize: 18, keyTop: 30 },
+    compact: { cpcdSize: "sm", iconTop: 7, iconSize: 16, keyTop: 26 },
 };
 
 // ── Long words in the definition ─────────────────────────────────────────────────────
@@ -209,13 +265,51 @@ export function miniCardDefinitionFontSize(definition: string, size: MiniCardSiz
 }
 
 /**
- * The mastery strip's geometry (MiniCard → MasteryStrip, whose comment carries the
- * design rationale). Here because the definition's anchor depends on it.
+ * The mastery strip's geometry, per face size (MiniCard → MasteryStrip, whose comment
+ * carries the design rationale). Here because the definition's anchor depends on it.
  */
-export const MINI_CARD_BAR_STRIP = {
+export interface MiniCardBarStrip {
+    height: number;
+    /** Left AND right — equal, so the strip is centred. */
+    inset: number;
+    bottom: number;
+    /** The clearance between the strip's top and the definition's anchor. */
+    gapAbove: number;
+}
+/**
+ * The regular strip's length (px). It spanned the card (8px insets → 76px) until
+ * 2026-11-29, when the owner shortened it to ~70% of that (53.2 → 54, centred) so it reads
+ * as a mark on the card rather than a rule across it (38px was tried and was too short).
+ */
+const REGULAR_BAR_STRIP_WIDTH = 54;
+const REGULAR_BAR_STRIP: MiniCardBarStrip = {
     height: 3.5,      // v2 frame 17's hairline (`.mcd .mk`, was 3)
-    inset: 8,         // left AND right — the window spans the card
-    bottom: 8,
+    inset: (MINI_CARD_WIDTH - REGULAR_BAR_STRIP_WIDTH) / 2,   // 19px each side → centred
+    // Raised from 8 on 2026-11-29 (user: the strip sat too low) — it now floats a little
+    // higher than its side inset. Scales into `large` below.
+    bottom: 10,
+    gapAbove: 5,
+};
+/**
+ * Where the definition ends on a card WITHOUT a mastery strip (it takes the strip's
+ * place). Kept at the strip's ORIGINAL 8px offset when the strip was raised, so
+ * strip-less cards (the acp dock's) did not lose room under their word.
+ */
+const DEFINITION_FLOOR: Record<MiniCardSize, number> = {
+    regular: 8,
+    compact: 8,
+    large: 8 * LARGE_FACE_SCALE,
+};
+/** `large` = the regular strip scaled by LARGE_FACE_SCALE, so it sits in the same proportional spot. */
+export const MINI_CARD_BAR_STRIP: Record<MiniCardSize, MiniCardBarStrip> = {
+    regular: REGULAR_BAR_STRIP,
+    compact: REGULAR_BAR_STRIP,
+    large: {
+        height: REGULAR_BAR_STRIP.height * LARGE_FACE_SCALE,
+        inset: REGULAR_BAR_STRIP.inset * LARGE_FACE_SCALE,
+        bottom: REGULAR_BAR_STRIP.bottom * LARGE_FACE_SCALE,
+        gapAbove: REGULAR_BAR_STRIP.gapAbove * LARGE_FACE_SCALE,
+    },
 };
 
 /** How far (px) the definition sits below its natural anchor — see `miniCardDefinitionBottom`. */
@@ -240,8 +334,10 @@ export const DEFINITION_MAX_LINES = 2;
  * `DEFINITION_DROP` lower — the definition grows UPWARD from this anchor, so a two-line
  * gloss otherwise crowds the cpcd row above it (2026-09-28). Shared with MiniCardSvg.
  */
-export function miniCardDefinitionBottom(hasMasteryStrip: boolean): number {
-    return MINI_CARD_BAR_STRIP.bottom + (hasMasteryStrip ? MINI_CARD_BAR_STRIP.height + 5 : 0) - DEFINITION_DROP;
+export function miniCardDefinitionBottom(hasMasteryStrip: boolean, size: MiniCardSize = "regular"): number {
+    const strip = MINI_CARD_BAR_STRIP[size];
+    const anchor = hasMasteryStrip ? strip.bottom + strip.height + strip.gapAbove : DEFINITION_FLOOR[size];
+    return anchor - DEFINITION_DROP;
 }
 
 // ── Long words (docs/CARD_LIBRARY.md § "Long words on the mini card") ───────────────
@@ -273,6 +369,9 @@ export interface MiniCardWordFit {
     wraps: boolean;
     /** Draw the icon slot's icon / the custom icon layer. False when the word wraps. */
     showIcon: boolean;
+    /** The icon slot's top and size — the face's, or the enlarged-word variant's. */
+    iconTop: number;
+    iconSize: number;
     /** The word's top edge: `keyTop`, or the icon slot's top when the word wraps. */
     keyTop: number;
     /**
@@ -282,8 +381,18 @@ export interface MiniCardWordFit {
     maxWidth: number | undefined;
 }
 
+/** The size the big preview (`large` face) sets every word at: the largest cpcd size
+ *  that fits FOUR characters in its 120px body (6 + 4 × 26 = 110px; smd would need 145).
+ *  One size for every word (user decision 2026-11-29); 5+ characters wrap, balanced. */
+const LARGE_WORD_SIZE: CPCDSize = "sm";
+
+export interface MiniCardWordFitOptions {
+    /** acp's multi-card packs: set a short zh word larger (MINI_CARD_ENLARGED_WORD). */
+    enlargedWord?: boolean;
+}
+
 /**
- * How the mini card sets its headword (see the block comment above). Read by MiniCard
+ * How the mini card sets its headword (see the block comments above). Read by MiniCard
  * (HTML) AND miniCardSvgLayout (its SVG twin), so both pick the same size, drop the icon
  * on the same words and break lines at the same characters.
  *
@@ -292,28 +401,53 @@ export interface MiniCardWordFit {
  * balanced split (5 → 3+2, 6 → 3+3, 7 → 4+3, 9 → 3+3+3). Deterministic arithmetic rather
  * than CSS `text-wrap: balance`, which the SVG twin could not mirror.
  */
-export function miniCardWordFit(entryKey: string, language: string | null | undefined, size: MiniCardSize): MiniCardWordFit {
+export function miniCardWordFit(
+    entryKey: string,
+    language: string | null | undefined,
+    size: MiniCardSize,
+    { enlargedWord = false }: MiniCardWordFitOptions = {},
+): MiniCardWordFit {
     const layout = MINI_CARD_CONTENT_LAYOUT[size];
     const charCount = [...entryKey].length;
-    // Regular face: unchanged (xs, the old greedy wrap, icon kept) — user 2026-11-14.
-    if (size !== "compact" || isLatinScriptLang(language) || charCount < MINI_CARD_SMALL_WORD_MIN_CHARS) {
-        return { cpcdSize: "xs", wraps: false, showIcon: true, keyTop: layout.keyTop, maxWidth: undefined };
+    const latin = isLatinScriptLang(language);
+    const faceDefault = { wraps: false, showIcon: true, iconTop: layout.iconTop, iconSize: layout.iconSize, keyTop: layout.keyTop, maxWidth: undefined };
+    // Big preview: one size for every word, wrapping past four characters.
+    if (size === "large") {
+        return latin ? { ...faceDefault, cpcdSize: LARGE_WORD_SIZE } : balancedWordFit(charCount, size, LARGE_WORD_SIZE);
     }
+    // acp multi-card packs: a short zh word set larger, under a smaller, raised icon.
+    const enlarged = MINI_CARD_ENLARGED_WORD[size];
+    if (enlargedWord && enlarged && !latin && charCount <= ENLARGED_WORD_MAX_CHARS) {
+        return { ...faceDefault, ...enlarged };
+    }
+    // Regular face: unchanged (xs, the old greedy wrap, icon kept) — user 2026-11-14.
+    if (size !== "compact" || latin || charCount < MINI_CARD_SMALL_WORD_MIN_CHARS) {
+        return { ...faceDefault, cpcdSize: "xs" };
+    }
+    return balancedWordFit(charCount, size, SMALL_WORD_SIZE);
+}
+
+/** One line at `wordSize` if the word fits the face's body, else balanced lines that
+ *  take the icon's place (the icon is dropped and the word starts at the icon slot). */
+function balancedWordFit(charCount: number, size: MiniCardSize, wordSize: CPCDSize): MiniCardWordFit {
+    const layout = MINI_CARD_CONTENT_LAYOUT[size];
     const bodyWidth = MINI_CARD_DIMENSIONS[size].width - 2 * layout.sideInset;
     // CPCDRow: the chars block pads |overlap| on the left; each cell's margin box is
     // `column + overlap` (overlap is negative).
-    const pad = Math.abs(OVERLAP_BY_SIZE[SMALL_WORD_SIZE]);
-    const pitch = COLUMN_WIDTH[SMALL_WORD_SIZE] + OVERLAP_BY_SIZE[SMALL_WORD_SIZE];
+    const pad = Math.abs(OVERLAP_BY_SIZE[wordSize]);
+    const pitch = COLUMN_WIDTH[wordSize] + OVERLAP_BY_SIZE[wordSize];
     const capacity = Math.max(1, Math.floor((bodyWidth - pad) / pitch));
+    const icon = { iconTop: layout.iconTop, iconSize: layout.iconSize };
     if (charCount <= capacity) {
-        return { cpcdSize: SMALL_WORD_SIZE, wraps: false, showIcon: true, keyTop: layout.keyTop, maxWidth: undefined };
+        return { cpcdSize: wordSize, wraps: false, showIcon: true, ...icon, keyTop: layout.keyTop, maxWidth: undefined };
     }
     const lineCount = Math.ceil(charCount / capacity);
     const perLine = Math.ceil(charCount / lineCount);
     return {
-        cpcdSize: SMALL_WORD_SIZE,
+        cpcdSize: wordSize,
         wraps: true,
         showIcon: false,
+        ...icon,
         keyTop: layout.iconTop,
         maxWidth: pad + perLine * pitch + BALANCED_LINE_SLACK_PX,
     };

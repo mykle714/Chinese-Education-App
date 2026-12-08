@@ -53,40 +53,53 @@ a plain day ↔ night blend. Their weather is a later design.
 
 Code: `weatherSky.ts` → `SKY_BY_KIND`, `skyKindOf`. Keyed on `WeatherNow.wmoCode` (WMO), which
 is finer than `WeatherNow.kind` (no partly cloudy or freezing kinds); an unknown code falls
-back to `kind`. Noon hex = L 0.77 (the original `bluMk`'s lightness) at max chroma, except
-overcast; night = the §1 recipe, its chroma scaled by the day sky's (`timeOfDay.ts` →
-`SATURATED_DAY_CHROMA`: every saturated sky gets night's full 0.08, overcast's grey gets a
-grey night).
+back to `kind`. Noon hex = max chroma at L 0.77 (the original `bluMk`'s lightness), except
+overcast at L 0.82 and hail (below); night = the §1 recipe, its chroma scaled by the day sky's (`timeOfDay.ts` →
+`SATURATED_DAY_CHROMA`: every sky at 0.11+ gets night's full 0.08; overcast, at 0.092, gets
+~84% of it).
 
 | Sky kind | WMO codes | Hue | Noon | Night | Tester pin |
 |---|---|---|---|---|---|
 | Clear | 0, 1 | 239° | `#59BFFF` (`bluMk`) | `#113A5F` | Clear |
 | Snow | 71, 73, 75, 77, 85, 86 | 252° | `#79B9FF` | `#1C3861` | Snow → any |
 | Partly cloudy | 2 | 254° | `#7DB8FF` (`PARTLY_CLOUDY_SKY`) | `#1D3761` | Cloudy → Partly |
-| Rain (incl. drizzle) | 51, 53, 55, 61, 63, 65, 80, 81, 82 | 260° | `#88B5FF` | `#223661` | Drizzle / Rain → non-freezing variants |
-| Sleet | 56, 57, 66, 67 | 263° | `#8DB4FF` | `#243661` | Drizzle / Rain → Freezing variants |
-| Storm | 95, 96, 99 | 267° | `#93B2FF` | `#263561` | Storm → any |
+| Rain (incl. drizzle) | 51, 53, 55, 61, 63, 65, 80, 81, 82 | 260° | `#88B5FF` | `#223661` | Drizzle → any · Rain → any |
+| **Hail** | 56, 57, 66, 67, 96, 99 | 255°, L **0.675**, chroma **0.206** | `#2495FF` | `#1C3861` | Hail → any |
+| Storm | 95 | 267° | `#93B2FF` | `#263561` | Storm → Thunder |
 | Fog | 45, 48 | 274° (lavender) | `#9DAEFF` | `#2A3461` | Fog |
-| **Overcast** | 3 | 254°, L **0.82**, chroma **0.04** | `#B3C6DE` (`OVERCAST_SKY`) | `#2F3847` | Cloudy → Overcast |
+| **Overcast** | 3 | 254°, L **0.82**, chroma **0.0919** (Cmax at that L) | `#9AC8FF` (`OVERCAST_SKY`) | `#22385A` | Cloudy → Overcast |
 
-**Overcast is the one grey (2026-11-13).** It keeps the cloudy family's hue (254°), is
-lifted to L 0.82 (a real overcast sky is a bright pale sheet) and drops to chroma 0.04 (both
-tuned by the owner the same day: "slightly bluer and lighter"), derived in code from `PARTLY_CLOUDY_SKY` (`weatherSky.ts` →
-`OVERCAST_SKY`) rather than picked, and flies **no clouds** (`towerWeather.ts` →
+**Hail is the one deep, saturated sky** (owner, 2026-11-29). It covers freezing drizzle /
+rain (56/57/66/67 — Open-Meteo's nearest thing to sleet) and thunderstorm with hail (96/99),
+all of which draw hail pellets (`towerWeather.ts` → `HAIL_CODES`, `weatherEffect`; pellets
+bounce once off the platform, `iso/IsoHail.tsx`). The hue started as Facebook Messenger's
+classic blue `#0084FF` and was lifted in the Sky Lab to `#2495FF` (L 0.675). It sits
+about 12–13 ΔE from every neighbour, against the 0.4–1.8 between the rest of the family.
+History: the freezing codes were a "sleet" kind at `#8DB4FF` (263°), 3° from rain and
+indistinguishable from it; 96/99 had storm's sky.
+
+**Overcast is the one lifted lightness.** It keeps the cloudy family's hue (254°) and is
+lifted to L 0.82 (a real overcast sky is a bright pale sheet), at the most chroma sRGB holds
+there (0.0919, `OVERCAST_CHROMA`), derived in code from `PARTLY_CLOUDY_SKY` (`weatherSky.ts` →
+`OVERCAST_SKY`) rather than picked. History: a pale blue-grey from 2026-11-13 (chroma 0.03,
+then 0.04, `#B3C6DE`, night `#2F3847`); the owner raised it to full chroma on 2026-11-27 in the
+Sky Lab, so overcast now reads as a lighter blue rather than a grey. It flies **no clouds** (`towerWeather.ts` →
 `weatherCloudCount`): an overcast sky is one unbroken sheet. Partly cloudy took over the look
 overcast had before (`#7DB8FF`, 4 clouds); its old 246° `#6CBBFF` is retired. At night overcast
-turns into its own darker grey (`#2F3847`) instead of night blue.
+is `#22385A`: its chroma sits just under `SATURATED_DAY_CHROMA`, so its night is a touch softer
+than the other kinds' night blue.
 
 Chosen 2026-11-04 over two alternatives shown side by side: a hue spread to 302° (wet
 weather turned purple) and a hue + lightness version (overcast paler, storms deeper). These
-hues are close — neighbours are about 0.4–1.8 ΔE (OKLab ×100) apart, under the ~4 needed to
+hues are close — neighbours (sleet aside) are about 0.4–1.8 ΔE (OKLab ×100) apart, under the ~4 needed to
 tell two skies apart one at a time — so the kinds read as a gradual shift rather than
 distinct looks; the particles (WeatherLayer) carry most of the difference.
 
 Notes on the data:
 - Open-Meteo has no standalone hail or sleet code. Hail appears only inside thunderstorm
   codes 96/99 (and only from models with a hail forecast, e.g. DWD ICON, UKMO); freezing
-  drizzle/rain (56/57/66/67) is the nearest thing to sleet, so it carries the hail/sleet hue.
+  drizzle/rain (56/57/66/67) is the nearest thing to sleet. Both groups draw as hail under
+  the hail sky.
 - A fetched summary of the docs also listed a code 97 ("severe thunderstorm"); unconfirmed —
   if it exists, it maps to Thunderstorm.
 - Fog sits past storm (the most violet sky).

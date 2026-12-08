@@ -1,10 +1,10 @@
 import {
   SENTENCE_TILES_DAILY_JUDGE_LIMIT,
+  SENTENCE_TILES_FREE_WORDS,
   SENTENCE_TILES_GLOBAL_DAILY_JUDGE_LIMIT,
   SENTENCE_TILES_MAX_ACTIVE_GAMES,
   SENTENCE_TILES_MAX_REJECTED_PER_TURN,
-  SENTENCE_TILES_RACK_SIZE,
-  SENTENCE_TILES_SCORELESS_END,
+  SENTENCE_TILES_TURNS_PER_PLAYER,
 } from '../contracts/sentenceTiles.js';
 import type {
   SentenceTilesDirection,
@@ -14,12 +14,15 @@ import type {
   SentenceTilesMoveView,
   SentenceTilesPlacement,
   SentenceTilesRackTile,
+  SentenceTilesVerdictView,
   SentenceTilesWordInfo,
 } from '../contracts/sentenceTiles.js';
+import type { LongDefinitionPart } from '../contracts/wire.js';
 import type {
   ISentenceTilesDAL,
   SentenceTilesGameRow,
   SentenceTilesGameState,
+  SentenceTilesMoveRow,
   SentenceTilesVerdictRow,
 } from '../dal/interfaces/ISentenceTilesDAL.js';
 import type { IFriendshipDAL } from '../dal/interfaces/IFriendshipDAL.js';
@@ -35,10 +38,9 @@ import {
   type TransactionRunner,
 } from '../types/dal.js';
 import { resolveDisplayDefinition, resolveDisplayPronunciation } from '../utils/definitions.js';
-import { buildBag, draw, refillInPlace, shuffle, sumPoints, tilePoints } from './sentenceTiles/bag.js';
+import { ALL_TILES, authoredReading, bagOf, dealRack, refillInPlace, tilePoints } from './sentenceTiles/bag.js';
 import { PlayRuleError, lineKey, resolvePlay, scoreLine } from './sentenceTiles/rules.js';
-import { judgeLine } from './sentenceTiles/sentenceJudge.js';
-import { ZH_TILES } from './sentenceTiles/tileSet.zh.js';
+import { judgeLine, SENTENCE_JUDGE_VERSION } from './sentenceTiles/sentenceJudge.js';
 
 /**
  * Sentence Tiles — game policy (docs/SENTENCE_TILES_GAME.md).
@@ -46,7 +48,17 @@ import { ZH_TILES } from './sentenceTiles/tileSet.zh.js';
  * A correspondence game between two friends. playerA (the challenger) creates the game and
  * plays the opening; the game stays invisible to the opponent until then ('draft'). The
  * opponent's first move of any kind is the accept ('pending' → 'active'); they may decline
- * instead. The server holds the bag and both racks; a client only ever sees its own rack.
+ * instead. The server holds both racks; a client only ever sees its own rack. Tiles are drawn
+ * from four bottomless POS bags (sentenceTiles/bag.ts), and the game ends after
+ * SENTENCE_TILES_TURNS_PER_PLAYER turns each (advanceTurn).
+ *
+ * ── A draft is not a game ──
+ * A game with no move played is not a legal state; the 'draft' row exists only because the
+ * challenger needs a dealt rack to compose the opening. It is scrapped (hard-deleted, like an
+ * empty new doc) the moment the challenger leaves it — the page's DELETE on leave
+ * (discardDraft) — and, as a backstop for a killed app, every list read and every new game
+ * sweeps the caller's leftover drafts (deleteDrafts). No list ever shows a draft, and a
+ * withdraw on a draft is a discard, not a 'cancelled' row.
  *
  * ── Who may play (testing phase) ──
  * Feature testers only (`users.isFeatureTester`), checked on every endpoint. Both players must
@@ -103,6 +115,8 @@ export class SentenceTilesService {
 
   async listGames(userId: string): Promise<SentenceTilesGameSummary[]> {
     await this.assertTester(userId);
+    // Backstop sweep: a draft the page never got to discard (app killed, request lost).
+    await this.dal.deleteDrafts(userId, null, JUDGE_STALE_SECONDS);
     const rows = await this.dal.listGamesForUser(userId, LIST_LIMIT);
     return rows.map(({ game, opponent }) => {
       const isA = game.playerAId === userId;
@@ -154,17 +168,21 @@ export class SentenceTilesService {
       // The cap is a COUNT, so it is checked under an advisory lock on both users
       // (docs/API_ABUSE_HARDENING.md § 1a).
       await this.dal.lockUsers([userId, opponentId], client);
+      // At most one draft per challenger: starting a new game scraps any one left behind.
+      await this.dal.deleteDrafts(userId, null, JUDGE_STALE_SECONDS, client);
       if ((await this.dal.countUnfinishedGames(userId, client)) >= SENTENCE_TILES_MAX_ACTIVE_GAMES) {
         throw new ValidationError(`You already have ${SENTENCE_TILES_MAX_ACTIVE_GAMES} games going. Finish one first.`);
       }
       if ((await this.dal.countUnfinishedGames(opponentId, client)) >= SENTENCE_TILES_MAX_ACTIVE_GAMES) {
         throw new ValidationError('Your friend has too many games going right now.');
       }
-      const bag = buildBag();
-      const rackA = draw(bag, SENTENCE_TILES_RACK_SIZE);
-      const rackB = draw(bag, SENTENCE_TILES_RACK_SIZE);
+      // Bottomless bags (2026-12-02): nothing to compose up front, so the stored `bag` stays empty
+      // for new games (the column is vestigial — docs/DEFERRED_WORK.md).
+      const taken = new Set<number>();
+      const rackA = dealRack(taken);
+      const rackB = dealRack(taken);
       return this.dal.insertGame(
-        { language: 'zh', playerAId: userId, playerBId: opponentId, turnUserId: userId, rackA, rackB, bag },
+        { language: 'zh', playerAId: userId, playerBId: opponentId, turnUserId: userId, rackA, rackB, bag: [] },
         client
       );
     });
@@ -179,14 +197,28 @@ export class SentenceTilesService {
     });
   }
 
-  /** The challenger withdraws a game the opponent has not accepted yet. */
+  /**
+   * The challenger withdraws a challenge the opponent has seen but not accepted. A draft is
+   * never withdrawn — it is discarded (discardDraft), leaving no row behind.
+   */
   async cancel(userId: string, gameId: string, usageDate: string): Promise<SentenceTilesMoveResponse> {
     return this.endEarly(userId, gameId, usageDate, (game) => {
-      if (!(game.status === 'draft' || game.status === 'pending') || game.playerAId !== userId) {
+      if (game.status !== 'pending' || game.playerAId !== userId) {
         throw new ValidationError('Only an unaccepted challenge can be withdrawn');
       }
       return 'cancelled';
     });
+  }
+
+  /**
+   * Scrap the caller's draft: the challenger left it without an opening move. Idempotent and
+   * silent — a game that is not the caller's draft (already sent, already gone, someone else's)
+   * is left alone — because the client fires it blind on leave (page unmount / pagehide).
+   */
+  async discardDraft(userId: string, gameId: string): Promise<void> {
+    await this.assertTester(userId);
+    if (typeof gameId !== 'string' || !UUID_RE.test(gameId)) return;
+    await this.dal.deleteDrafts(userId, gameId, JUDGE_STALE_SECONDS);
   }
 
   /** Concede an active game. The opponent wins. */
@@ -235,11 +267,14 @@ export class SentenceTilesService {
     const { lineWords } = this.resolveOrThrow(snapshot, userId, placements, direction, turnNumber);
     const key = lineKey(lineWords);
 
-    // ── Phase 2: the verdict — cached, or one guarded model call ──
-    const verdict = (await this.dal.findVerdict(snapshot.language, key)) ?? (await this.judgeFresh(snapshot, userId, lineWords, usageDate));
+    // ── Phase 2: the verdict — cached (from the CURRENT judge version only), or one guarded model call ──
+    const verdict =
+      (await this.dal.findVerdict(snapshot.language, key, SENTENCE_JUDGE_VERSION)) ??
+      (await this.judgeFresh(snapshot, userId, lineWords, usageDate));
 
     // ── Phase 3: apply against the locked row, if it has not moved on ──
     let points = 0;
+    let moveId = 0;
     const game = await this.txRunner.executeInTransaction(async (tx) => {
       const client = tx.getClient();
       const g = await this.requireGameForUpdate(userId, gameId, client);
@@ -250,11 +285,11 @@ export class SentenceTilesService {
       const resolved = this.resolveOrThrow(g, userId, placements, direction, turnNumber);
 
       if (!verdict.legal) {
-        await this.dal.insertMove(
+        moveId = await this.dal.insertMove(
           {
             gameId: g.id, userId, turnNumber, kind: 'rejected',
             placements: resolved.placed.map(({ tileId, row, col, word }) => ({ tileId, row, col, word })),
-            lineWords, points: 0,
+            lineWords, points: 0, verdictId: verdict.id ?? null,
           },
           client
         );
@@ -264,44 +299,59 @@ export class SentenceTilesService {
 
       points = scoreLine(lineWords);
       const isA = g.playerAId === userId;
-      const placedIds = new Set(resolved.placed.map((t) => t.tileId));
-      const bag = [...g.bag];
-      // Each placed tile's slot gets the new draw, so the kept tiles stay where they were.
-      const rack = refillInPlace(isA ? g.rackA : g.rackB, placedIds, bag);
+      // Free grammar tiles (tileId null) came from no rack slot, so they refill nothing.
+      const placedIds = new Set(resolved.placed.flatMap((t) => (t.tileId === null ? [] : [t.tileId])));
+      // Each placed tile's slot gets a new draw from the same POS bag, so the kept tiles stay where they were.
+      const rack = refillInPlace(isA ? g.rackA : g.rackB, placedIds, liveTileIds(g));
 
       const state: SentenceTilesGameState = {
         ...stateOf(g),
         board: [...g.board, ...resolved.placed],
-        bag,
         rackA: isA ? rack : g.rackA,
         rackB: isA ? g.rackB : rack,
         scoreA: g.scoreA + (isA ? points : 0),
         scoreB: g.scoreB + (isA ? 0 : points),
         scorelessTurns: 0,
       };
-      await this.dal.insertMove(
+      moveId = await this.dal.insertMove(
         {
           gameId: g.id, userId, turnNumber, kind: 'play',
           placements: resolved.placed.map(({ tileId, row, col, word }) => ({ tileId, row, col, word })),
-          lineWords, points,
+          lineWords, points, verdictId: verdict.id ?? null,
         },
         client
       );
-      // Going out: the mover's rack and the bag are both empty.
-      const wentOut = rack.length === 0 && bag.length === 0;
-      return this.dal.saveState(g.id, advanceTurn(g, userId, state, wentOut ? 'wentOut' : null), client);
+      return this.dal.saveState(g.id, advanceTurn(g, userId, state, turnNumber), client);
     });
 
-    return {
-      outcome: verdict.legal ? 'accepted' : 'rejected',
-      lineWords,
-      reason: verdict.reason,
-      points,
-      game: await this.buildView(userId, game, usageDate),
-    };
+    const [view, verdictView] = await Promise.all([
+      this.buildView(userId, game, usageDate),
+      this.buildVerdictView({ id: moveId, userId, turnNumber, kind: verdict.legal ? 'play' : 'rejected', lineWords, points }, verdict),
+    ]);
+    return { outcome: verdict.legal ? 'accepted' : 'rejected', verdict: verdictView, game: view };
   }
 
-  /** Swap tiles with the bag. Scores nothing; counts toward the scoreless-turn end. */
+  /**
+   * Reopen one judged move's verdict popup from the moves log (GET …/:id/moves/:moveId/verdict).
+   * Plays from either player are open; a rejected attempt only to the player who made it, the
+   * rule the game view's move list follows. A move made before migration 209 has no `verdictId`,
+   * so it gets the newest verdict for its line (possibly a later judge version than it got).
+   */
+  async getMoveVerdict(userId: string, gameId: string, moveId: number): Promise<SentenceTilesVerdictView> {
+    await this.assertTester(userId);
+    const game = await this.loadParticipantGame(userId, gameId);
+    if (!Number.isSafeInteger(moveId) || moveId <= 0) throw new NotFoundError('Move not found');
+    const move = await this.dal.findMove(game.id, moveId);
+    const visible = move && (move.kind === 'play' || (move.kind === 'rejected' && move.userId === userId));
+    if (!move || !visible || !move.lineWords?.length) throw new NotFoundError('Move not found');
+    const verdict =
+      (move.verdictId !== null ? await this.dal.findVerdictById(move.verdictId) : null) ??
+      (await this.dal.findLatestVerdict(game.language, lineKey(move.lineWords)));
+    if (!verdict) throw new NotFoundError('No ruling is stored for this line');
+    return this.buildVerdictView({ ...move, lineWords: move.lineWords }, verdict);
+  }
+
+  /** Swap rack tiles for fresh draws from the same POS bags. Scores nothing; uses up the turn. */
   async exchange(userId: string, gameId: string, tileIds: number[], usageDate: string): Promise<SentenceTilesMoveResponse> {
     await this.assertTester(userId);
     if (!Array.isArray(tileIds) || tileIds.length === 0 || !tileIds.every(Number.isInteger)) {
@@ -317,13 +367,8 @@ export class SentenceTilesService {
       const rack = isA ? g.rackA : g.rackB;
       const returning = tileIds.map((id) => rack.find((t) => t.id === id));
       if (returning.some((t) => !t)) throw new ValidationError('That tile is not in your rack');
-      if (g.bag.length < tileIds.length) throw new ValidationError(`Only ${g.bag.length} tiles are left in the bag`);
-
-      // Draw first, then return the old tiles, so a player never redraws what they gave back.
-      const bag = [...g.bag];
-      const newRack = refillInPlace(rack, new Set(tileIds), bag);
-      bag.push(...(returning as SentenceTilesRackTile[]));
-      shuffle(bag);
+      // The bags are bottomless, so a swap always succeeds; the returned tiles simply leave the game.
+      const newRack = refillInPlace(rack, new Set(tileIds), liveTileIds(g));
 
       const turnNumber = (await this.dal.countCompletedTurns(g.id, client)) + 1;
       await this.dal.insertMove(
@@ -336,17 +381,16 @@ export class SentenceTilesService {
       );
       const state: SentenceTilesGameState = {
         ...stateOf(g),
-        bag,
         rackA: isA ? newRack : g.rackA,
         rackB: isA ? g.rackB : newRack,
         scorelessTurns: g.scorelessTurns + 1,
       };
-      return this.dal.saveState(g.id, advanceTurn(g, userId, state, null), client);
+      return this.dal.saveState(g.id, advanceTurn(g, userId, state, turnNumber), client);
     });
     return { outcome: 'accepted', game: await this.buildView(userId, game, usageDate) };
   }
 
-  /** Skip the turn. Scores nothing; counts toward the scoreless-turn end. */
+  /** Skip the turn. Scores nothing; uses up the turn. */
   async pass(userId: string, gameId: string, usageDate: string): Promise<SentenceTilesMoveResponse> {
     await this.assertTester(userId);
     const game = await this.txRunner.executeInTransaction(async (tx) => {
@@ -359,7 +403,7 @@ export class SentenceTilesService {
         client
       );
       const state: SentenceTilesGameState = { ...stateOf(g), scorelessTurns: g.scorelessTurns + 1 };
-      return this.dal.saveState(g.id, advanceTurn(g, userId, state, null), client);
+      return this.dal.saveState(g.id, advanceTurn(g, userId, state, turnNumber), client);
     });
     return { outcome: 'accepted', game: await this.buildView(userId, game, usageDate) };
   }
@@ -404,7 +448,10 @@ export class SentenceTilesService {
       line: lineKey(lineWords),
       legal: result.legal,
       reason: result.reason,
+      naturalPhrasing: result.naturalPhrasing,
+      grammarTip: result.grammarTip,
       model: result.model,
+      judgeVersion: result.judgeVersion,
       requestedBy: userId,
     });
   }
@@ -463,11 +510,16 @@ export class SentenceTilesService {
     return game;
   }
 
-  /** Pinyin + dd for every tile word, read from det once per process. */
+  /**
+   * Pinyin + dd for every tile word, read from det once per process. The free grammar words
+   * (SENTENCE_TILES_FREE_WORDS) and the hand-authored misc words (bag.ts → MISC_EXTRA_TILES) use
+   * their authored reading instead of det's default sense, which for 得 / 过 / 地 is the content
+   * word (dé "to get", …) and for 被 / 跟 is "quilt" / "heel".
+   */
   private wordInfo(): Promise<Map<string, SentenceTilesWordInfo>> {
     if (!this.wordInfoPromise) {
       this.wordInfoPromise = this.dictionaryDAL
-        .findMultipleByWord1(ZH_TILES.map((t) => t.word), 'zh')
+        .findMultipleByWord1(ALL_TILES.map((t) => t.word), 'zh')
         .then((entries) => {
           const map = new Map<string, SentenceTilesWordInfo>();
           for (const e of entries) {
@@ -478,6 +530,12 @@ export class SentenceTilesService {
               points: tilePoints(e.word1),
             });
           }
+          // Authored misc words win over det, and need no det row at all.
+          for (const t of ALL_TILES) {
+            const authored = authoredReading(t.word);
+            if (authored) map.set(t.word, { ...authored, points: tilePoints(t.word) });
+          }
+          for (const f of SENTENCE_TILES_FREE_WORDS) map.set(f.word, { pinyin: f.pinyin, definition: f.definition, points: 0 });
           return map;
         })
         .catch((error) => {
@@ -486,6 +544,53 @@ export class SentenceTilesService {
         });
     }
     return this.wordInfoPromise;
+  }
+
+  /**
+   * The verdict popup's contents for one judged move. The line is one foreign part whose segments
+   * are its TILES (pinyin + dd from wordInfo), so the popup shows the same word boundaries as the
+   * board. The judge's three texts go through the shared mixed English/Chinese segmenter
+   * (IDictionaryDAL.segmentTexts — the Compare panel's and Voice's path) so their Chinese renders
+   * as inline cpcd; if it fails the popup still opens, with the plain strings.
+   */
+  private async buildVerdictView(
+    move: Pick<SentenceTilesMoveRow, 'id' | 'userId' | 'turnNumber' | 'kind' | 'points'> & { lineWords: string[] },
+    verdict: SentenceTilesVerdictRow
+  ): Promise<SentenceTilesVerdictView> {
+    const reason = verdict.reason ?? '';
+    const texts = [reason, verdict.naturalPhrasing ?? '', verdict.grammarTip ?? ''];
+    const [segmented, info] = await Promise.all([
+      this.dictionaryDAL.segmentTexts(texts, 'zh').catch((error) => {
+        console.warn('[sentence-tiles] verdict segmentation failed:', error?.message ?? error);
+        return texts.map(() => null);
+      }),
+      this.wordInfo().catch(() => new Map<string, SentenceTilesWordInfo>()),
+    ]);
+    const lineMetadata: Record<string, { pronunciation?: string; definition?: string }> = {};
+    for (const w of move.lineWords) {
+      const facts = info.get(w);
+      lineMetadata[w] = { pronunciation: facts?.pinyin || undefined, definition: facts?.definition || undefined };
+    }
+    const lineParts: LongDefinitionPart[] = [
+      { type: 'foreign', foreignText: move.lineWords.join(''), _segments: move.lineWords, segmentMetadata: lineMetadata },
+    ];
+    return {
+      moveId: move.id,
+      userId: move.userId,
+      turnNumber: move.turnNumber,
+      // The MOVE decides the outcome: a pre-209 move's fallback verdict may come from a later
+      // judge version that ruled the other way, and the board reflects what actually happened.
+      legal: move.kind === 'play',
+      points: move.points,
+      lineWords: move.lineWords,
+      lineParts,
+      reason,
+      reasonParts: segmented[0] ?? null,
+      naturalPhrasing: verdict.naturalPhrasing,
+      naturalParts: verdict.naturalPhrasing ? (segmented[1] ?? null) : null,
+      grammarTip: verdict.grammarTip,
+      grammarTipParts: verdict.grammarTip ? (segmented[2] ?? null) : null,
+    };
   }
 
   private async buildView(userId: string, game: SentenceTilesGameRow, usageDate: string): Promise<SentenceTilesGameView> {
@@ -512,6 +617,7 @@ export class SentenceTilesService {
       // The opponent's rejected attempts are private; your own show in your log.
       .filter((m) => m.kind !== 'rejected' || m.userId === userId)
       .map((m) => ({
+        id: m.id,
         turnNumber: m.turnNumber,
         userId: m.userId,
         kind: m.kind,
@@ -531,9 +637,10 @@ export class SentenceTilesService {
       youAreChallenger: isA,
       isYourTurn: game.turnUserId === userId,
       turnNumber,
-      rack,
+      // Each slot's bag rides along so the client can colour the rack's zones.
+      rack: rack.map((t) => ({ ...t, bag: bagOf(t.word) })),
       board: game.board,
-      bagCount: game.bag.length,
+      turnLimit: SENTENCE_TILES_TURNS_PER_PLAYER * 2,
       rejectedThisTurn: moves.filter((m) => m.kind === 'rejected' && m.userId === userId && m.turnNumber === completedTurns + 1).length,
       judgeUsedToday,
       moves: moveViews,
@@ -570,43 +677,40 @@ function stateOf(g: SentenceTilesGameRow): SentenceTilesGameState {
   };
 }
 
+/** Every tile id live in the game (both racks + the board), so a new draw never reuses one. */
+function liveTileIds(g: SentenceTilesGameRow): Set<number> {
+  const ids = new Set<number>();
+  for (const t of [...g.rackA, ...g.rackB]) ids.add(t.id);
+  for (const t of g.board) if (t.tileId !== null) ids.add(t.tileId);
+  return ids;
+}
+
 /**
- * After a completed move by `userId`: step the challenge lifecycle (draft → pending on the
- * challenger's opening, pending → active on the opponent's first move — the accept), then
- * either end the game or pass the turn.
+ * After a completed move by `userId` (turn `turnNumber`: a play, swap or pass): step the
+ * challenge lifecycle (draft → pending on the challenger's opening, pending → active on the
+ * opponent's first move — the accept), then either end the game or pass the turn.
  *
- * Endings (§ "Ending"):
- *   - wentOut: the mover emptied their rack with the bag empty. They gain the opponent's
- *     remaining tile points and the opponent loses the same.
- *   - SCORELESS_END consecutive scoreless turns: each player loses their own rack's points.
+ * Ending (§ "Ending", owner 2026-12-02): the game ends once turn 2 × TURNS_PER_PLAYER has been
+ * played, and the higher score wins (equal = draw). Nothing is added or taken for the tiles left
+ * in a rack. This replaced the finite-bag endings (going out, and 4 scoreless turns in a row):
+ * with bottomless bags a rack never empties, and the turn limit already bounds a stalled game.
+ * A game dealt earlier that is already past the limit ends on its next completed move.
+ * `scorelessTurns` is still counted but no longer ends anything.
  */
 export function advanceTurn(
   g: SentenceTilesGameRow,
   userId: string,
   state: SentenceTilesGameState,
-  ending: 'wentOut' | null
+  turnNumber: number
 ): SentenceTilesGameState {
   let status = state.status;
   if (status === 'draft') status = 'pending';
   else if (status === 'pending' && userId === g.playerBId) status = 'active';
 
-  const stalled = state.scorelessTurns >= SENTENCE_TILES_SCORELESS_END;
-  if (!ending && !stalled) {
+  if (turnNumber < SENTENCE_TILES_TURNS_PER_PLAYER * 2) {
     return { ...state, status, turnUserId: otherPlayer(g, userId) };
   }
-
-  let { scoreA, scoreB } = state;
-  const leftA = sumPoints(state.rackA);
-  const leftB = sumPoints(state.rackB);
-  if (ending === 'wentOut') {
-    const isA = userId === g.playerAId;
-    const left = isA ? leftB : leftA;
-    scoreA += isA ? left : -left;
-    scoreB += isA ? -left : left;
-  } else {
-    scoreA -= leftA;
-    scoreB -= leftB;
-  }
+  const { scoreA, scoreB } = state;
   const winnerId = scoreA === scoreB ? null : scoreA > scoreB ? g.playerAId : g.playerBId;
-  return { ...state, status: 'finished', turnUserId: null, scoreA, scoreB, winnerId, finished: true };
+  return { ...state, status: 'finished', turnUserId: null, winnerId, finished: true };
 }

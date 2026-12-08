@@ -24,6 +24,11 @@ export interface SignUpNext {
     signUpTicket: string;
     suggestedUsername: string;
     channel: 'email' | 'phone';
+    /**
+     * False for an UNVERIFIED ticket (verificationCodes flag OFF, startUnverifiedSignUp): the
+     * address was typed, not proved, and DetailsStep must require a password.
+     */
+    verified: boolean;
 }
 
 export interface CodeSent {
@@ -37,6 +42,12 @@ export const fetchSignInMethods = () => apiGet<{ email: boolean; phone: boolean 
 /** The verification window's "Send code" / "Forgot password?". Same response whether or not the address has an account. */
 export const sendEmailCode = (email: string, purpose: 'sign-in' | 'reset') =>
     apiPost<CodeSent>('/api/auth/email/sendCode', { email, purpose });
+
+/**
+ * verificationCodes flag OFF only (server/contracts/featureFlags.ts): "Create an account" on the
+ * email window. An unverified sign-up ticket for the typed address; no code is sent.
+ */
+export const startUnverifiedSignUp = (email: string) => apiPost<SignUpNext>('/api/auth/email/startSignUp', { email });
 
 export const verifyEmailCode = (email: string, code: string) =>
     apiPost<SignedIn | SignUpNext>('/api/auth/email/verifyCode', { email, code });
@@ -99,6 +110,10 @@ export const startEmailChange = (email: string, stepUpToken: string) =>
 
 export const confirmEmailChange = (email: string, code: string) =>
     apiPost<UserProfile>('/api/auth/email/confirmChange', { email, code });
+
+/** verificationCodes flag OFF only: change the email with no code (saved unverified). */
+export const changeEmailUnverified = (email: string, stepUpToken: string) =>
+    apiPost<UserProfile>('/api/auth/email/change', { email, stepUpToken });
 
 export const changePhone = (idToken: string, stepUpToken: string) =>
     apiPost<UserProfile>('/api/auth/phone/change', { idToken, stepUpToken });

@@ -5,6 +5,7 @@ import GoogleIcon from "@mui/icons-material/Google";
 import { Disclosure, Field, FieldNote, PlateButton, StepHeading } from "./loginUi";
 import PhoneDigitsField from "./PhoneDigitsField";
 import { isTestSignUpPhone } from "./testSignUp";
+import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 import { US_PHONE_DIGITS, parseEmail, parseUsPhoneDigits, type ParsedIdentifier } from "./identifier";
 
 /**
@@ -19,6 +20,11 @@ import { US_PHONE_DIGITS, parseEmail, parseUsPhoneDigits, type ParsedIdentifier 
  *
  *   Until phone sign-in is set up (Firebase on both halves) the phone field and its Continue are
  *   greyed out with "Phone sign-in is coming soon." — still shown first, by the owner's call.
+ *
+ *   With the `verificationCodes` flag OFF (server/contracts/featureFlags.ts; owner, 2026-12-07)
+ *   phone sign-in cannot exist at all (it is code-only), so the step opens on EMAIL
+ *   (FIRST_IDENTIFIER_MODE) and "Continue with phone" is not offered: the disclosure holds only
+ *   the SSO slots.
  *
  *   SSO_PROVIDERS are placeholders: disabled buttons with no handler, so the layout already has
  *   their room. Wiring one up means a provider, a server endpoint and an account-linking rule —
@@ -37,6 +43,15 @@ export interface IdentifierDraft {
     /** The ten phone boxes, "" for an empty box. */
     phoneDigits: string[];
 }
+
+/**
+ * Whether the phone way in is offered at all. Phone sign-in is code-only (an SMS), so it goes
+ * with the `verificationCodes` flag. Off, the step is email-only.
+ */
+const PHONE_OFFERED = isFeatureEnabled("verificationCodes");
+
+/** The box step 1 opens on: phone first (Q10, amended), or email while phone is not offered. */
+export const FIRST_IDENTIFIER_MODE: IdentifierDraft["mode"] = PHONE_OFFERED ? "phone" : "email";
 
 /** The reserved single-sign-on slots, in display order. Placeholders: none is wired up yet. */
 const SSO_PROVIDERS = [
@@ -170,9 +185,11 @@ export default function IdentifierStep({ initial, phoneEnabled, onContinue, onMo
                             Continue with email
                         </PlateButton>
                     ) : (
-                        <PlateButton className="login-identifier-step__use-phone" variant="secondary" onClick={() => switchTo("phone")}>
-                            Continue with phone
-                        </PlateButton>
+                        PHONE_OFFERED && (
+                            <PlateButton className="login-identifier-step__use-phone" variant="secondary" onClick={() => switchTo("phone")}>
+                                Continue with phone
+                            </PlateButton>
+                        )
                     )}
                     {SSO_PROVIDERS.map(({ id, label, Icon }) => (
                         <PlateButton key={id} className={`login-identifier-step__sso login-identifier-step__sso--${id}`} variant="secondary" disabled>

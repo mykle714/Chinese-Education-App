@@ -1720,10 +1720,10 @@ The `.duebar` was dropped 2026-09-05 (DEFERRED_WORK.md § "Recently closed").
 
 **Status: PAGE DELETED (2026-10-17).** `DiscoverPage` and the `/discover` route are
 gone; with its last other tile folded into acp it was a one-tile hub, so Add Cards
-became a drill-in (today reached from the Deck Tower's sort platform, back → `/`; see
+became a drill-in (today reached from the Deck Tower menu row's Sort Cards key, back → `/`; see
 [DISCOVER_FLOW.md](./DISCOVER_FLOW.md)). The outstanding pins/shelf items below no longer
 have a screen to live on — any "waiting to be sorted" count would now belong on the
-tower's sort platform or inside acp. Everything below is the entry's history.
+tower's menu row or inside acp. Everything below is the entry's history.
 
 **Earlier status: DONE (2026-08-21) — the MENU only.** Converted at the user's explicit
 instruction, overriding the D11 block. Add Cards is the `hero`, Quick Mark and
@@ -2060,7 +2060,7 @@ come from `getToneColor` inside cpcd, never the artboard's inlined hexes.
     header's dd and the underlined cell in the list.
   - **The search row** goes through `src/utils/definitionUtils.ts` → `resolveSearchRowView`, then
     `joinDefinitionList`. A `matchedSense` moves that sense's dd to the front and supplies the
-    pinyin. The Compare panel's search shares the row; `CommunitySearchBar` prints the list's first item.
+    pinyin. The Compare panel's search and `CommunitySearchBar`'s section headers share the row.
   - **Search still reads every gloss** (`server/dal/implementations/DictionaryDAL.ts` →
     `STRIPPED_ALL_GLOSSES`), so a hit on a later gloss can show a row that does not print the
     searched word: "pretty" finds 漂亮, whose row reads "beautiful".
@@ -2258,7 +2258,8 @@ results*. It **supersedes several decisions above** — the full-bleed rows, the
     (`LessonsPage.tsx`), the vocab cdp until its deletion 2026-11-23 (see "The cdp at night"
     below), and — since 2026-11-17 —
     both Reader pages (`/reader`, `/reader/:id`; USER_DOCUMENT_FEATURE_SUMMARY.md § Look,
-    which lists what the Reader leaves unthemed: its pastels and its dictionary keycap).
+    which lists what the Reader leaves unthemed: its pastels and its dictionary keycap), and —
+    since 2026-12-07 — Community (`/community`; COMMUNITY_PAGE.md § Look).
   - **The cdp at night** (2026-11-23). *Superseded the same day: the routed cdp was deleted
     and td's card view replaced it with no night / Tier 2 theming — it sits on td's sky and
     takes td's `skyInk` (DECK_TOWER.md § "The card view"). The record follows.*
@@ -2623,9 +2624,11 @@ page chrome around the feeds — not the card.
 > and geometry the rest of the app's cards use. That fill landed instead; see the **Decisions**
 > section, D12.
 
-**Today.** `CommunityPage` already is a `NodePage` with `CommunitySearchBar` over
+**Today (since 2026-12-07).** `CommunityPage` is a Tier 2 `NodePage` with `CommunitySearchBar` over
 two horizontally-scrolling, infinitely-paginated `CommunityFeedRow`s — "For words
-you're learning" and "Top this week" — with a search-active mode that replaces both.
+you're learning" and "Top designs this week" — with a search-active mode that replaces both. Its
+tiles are flat mini preview cards (`MiniVocabCard`, no tower card stock)
+([COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md) § Look).
 
 **Design.** Same structure. Only the card chrome changes — and that chrome is the part that
 was rejected.
@@ -2635,14 +2638,15 @@ belongs" — each slot is an actual user-made card icon layout. The pastel block
 the artboard are **placeholders for real designs**. Do not implement them as
 pastels.
 
-**Two loose ends the reverted build surfaced, both still true and neither fixed:**
-- `CommunitySearchBar`'s per-entry heading interpolates `word1 · pronunciation` into a plain
-  `<Typography>` — a Chinese headword on the UI sans face with its pinyin inlined as ASCII
-  beside it. It should go through `ForeignText`, the only public way to draw a foreign word.
+**Two loose ends the reverted build surfaced — both fixed 2026-12-07:**
+- `CommunitySearchBar`'s per-entry heading interpolated `word1 · pronunciation` into a plain
+  `<Typography>`. Fixed: the heading is now the Dictionary's own result row
+  (`DictionaryEntryRow variant="slab"` on a `DictionaryResultSlab`), which draws the headword
+  through `ForeignText`.
 - Community thumbnails draw `MiniVocabCard`'s **mastery strip**, but their `VocabEntry` is
   synthesized from somebody else's design and carries no mark history — so the strip renders an
-  empty bar, a readout of the VIEWER's standing on a surface not asking about it. It wants
-  `showMasteryStrip={false}`.
+  empty bar, a readout of the VIEWER's standing on a surface not asking about it. Fixed:
+  `CommunityDesignCard` passes `showMasteryStrip={false}`.
 
 **Code:** `src/features/community/CommunityPage.tsx`;
 `src/features/community/CommunityFeedRow.tsx`;

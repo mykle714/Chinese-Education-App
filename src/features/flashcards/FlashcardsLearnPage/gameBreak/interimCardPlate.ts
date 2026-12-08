@@ -6,7 +6,7 @@ import { PLATE_WALL_PX, towerPlateSx, type PlateTones } from "../../../../theme/
  * interimCardPlate — the plate buttons on the flp's INTERIM cards: the cards that sit in
  * the word stack without being words. Shared by the game break's title card
  * (GameBreakCard.tsx: Skip / Play) and the out-of-ready-cards card
- * (../ReadyOutCardLayer.tsx: "Got it!"). They are the tower's floor-plate push button
+ * (../ReadyOutCardLayer.tsx: "Got it!", and the `done` card's Exit). They are the tower's floor-plate push button
  * (src/theme/towerPlate.ts), cut full-size for a card panel.
  *
  * Docs: docs/FLP_GAME_BREAKS.md § 5, docs/DECK_TOWER.md § "Running out of ready cards".

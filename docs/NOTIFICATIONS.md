@@ -6,8 +6,10 @@
 
 A notification is a short message the app raises on its own, such as a failed save, a
 one-time hint or a deck-size nudge. Every one goes through `useNotify()`. **MUI
-`Snackbar` / `Alert` toasts are deprecated and must not be added.** The one left is behind
-the OFF Community flag ([DEFERRED_WORK.md](./DEFERRED_WORK.md) #53).
+`Snackbar` / `Alert` toasts are deprecated and must not be added.** None is left: the last,
+Community's Apply Design toast, moved to `useNotify` on 2026-12-07 when the feature was switched
+back on. That key has since been replaced by the design-library keys
+(`src/features/community/DesignLibraryKeys.tsx`, id `community-design-library`).
 
 ---
 
@@ -37,10 +39,13 @@ white, outlined bubble with `SHADOW.chip`, grows down out of its top edge
   `SAFE_TOP`), up to 360px wide with a 16px gutter, at `NOTIFICATION_Z_INDEX` (2000). That
   puts it above the footer, dims and sheets, so an error raised inside the eip or the
   AccountSheet is still seen.
-- **Content:** a leading 20px `Icon` and the message in caption/semibold ink (the hint
-  pawn's line style). **Sticky** banners also print the pawn's "Tap / to / dismiss" cue
-  (`src/components/hintBubble/DismissCue.tsx`, shared with `PawnHintBody`). Auto-hiding
-  ones don't, because they leave by themselves.
+- **Content:** a leading 22px `Icon` and the message in `SIZE.bodyLg` (16px) semibold ink
+  — deliberately much larger than the hint pawn's 12px caption line (owner, 2026-11-29;
+  `NotificationViewport` → `BANNER_MESSAGE_FONT_SIZE`, `BANNER_ICON_SIZE`). **Sticky**
+  banners also print the pawn's "Tap / to / dismiss" cue
+  (`src/components/hintBubble/DismissCue.tsx`, shared with `PawnHintBody`), bumped one step
+  to `SIZE.micro` (11px, hand 13px) for banners only via `BANNER_DISMISS_CUE_SX` — the
+  pawn's cue stays 10px. Auto-hiding ones don't print it, because they leave by themselves.
 - **Tone is the icon only.** Our framework sets every semantic ink to ink
   (`src/theme/colors.ts` § "Semantic roles"), so no tone has a hue. `TONE_ICON`: info →
   `info`, success → `check_circle`, warning → `warning`, error → `error`. A caller may name
@@ -58,8 +63,11 @@ white, outlined bubble with `SHADOW.chip`, grows down out of its top edge
   call is a new banner. Two mounts of one call site (the flp and its eip) share an id and so
   show one banner.
 - **Lifetime.** `autoHideMs` omitted → the tone's default (`DEFAULT_AUTO_HIDE_MS`: info 4 s,
-  success 3 s, warning 5 s, error 4 s). A number → that. `null` → sticky until tapped or
-  dismissed. Re-notifying an id restarts its timer.
+  success 3 s, warning 5 s, error 4 s). A number → that. `null` → **sticky**: it prints the
+  "Tap to dismiss" cue and leaves after `STICKY_AUTO_HIDE_MS` (**15 s**, owner 2026-11-29)
+  unless tapped or dismissed first. `persistent: true` → sticky with **no** timeout, for a
+  notice that mirrors live state (only `connection-lost` uses it). The resolved
+  `ActiveNotification.sticky` drives the cue. Re-notifying an id restarts its timer.
 - **`onClose(reason)`** fires once per notification: `tap`, `timeout`, `evicted` or
   `dismissed` (the owner called `dismiss(id)`). It is called outside any setState updater, so
   it never double-fires under StrictMode.
@@ -81,7 +89,7 @@ like this a lot"). The aim is to show as few errors as possible, the way most ap
    for an endpoint that is safe to receive twice (`RequestOptions.retry` lists them and the
    rule — a flashcard mark is never retried). Most failures are a network blip this absorbs.
 2. **Say "No connection" once.** `ConnectionNoticeHost` (mounted in `src/App.tsx`) shows one
-   sticky warning banner, id `connection-lost`, while the device is offline (`offline` /
+   persistent (sticky, never times out) warning banner, id `connection-lost`, while the device is offline (`offline` /
    `online` events) or a request has failed at the network level after its retries
    (`CONNECTION_EVENT`). The next request that gets any response takes it down. Individual
    sites do not add their own banner for a network failure.
@@ -108,12 +116,12 @@ like this a lot"). The aim is to show as few errors as possible, the way most ap
 | `EipSheet.tsx` | `eip-sheet-learning-error` | error, 2.5 s | Learning add/remove failed |
 | `FlashcardsLearnPage.tsx` | `flp-eip-learning-error` | error, 2.5 s | eip Add key failed |
 | `FlashcardsLearnPage.tsx`, `features/deckTower/cardView/TowerCardView.tsx` | `card-icon-save-error` | error, 4 s | fie layout save/reset failed |
-| `src/components/notifications/ConnectionNoticeHost.tsx` (app-wide, `src/App.tsx`) | `connection-lost` | warning (`wifi_off`), sticky until the connection is back | offline, or a request unreachable after its quiet retries (§ 3a) |
+| `src/components/notifications/ConnectionNoticeHost.tsx` (app-wide, `src/App.tsx`) | `connection-lost` | warning (`wifi_off`), `persistent` — until the connection is back | offline, or a request unreachable after its quiet retries (§ 3a) |
 | `src/features/deckTower/useFocusLever.tsx` | `focus-mode-save-error` | error, 4 s | focus lever switch failed to save (§ 3a) |
 | `src/pages/settings/SettingsBody.tsx` | `settings-language-result` | success 3 s / error 5 s | language preference saved / failed |
 | `src/features/reader/ReaderDocumentPage.tsx` | `reader-edit-save-error` | error, 4 s | inline edit failed to save |
-| `src/features/discover/useDeckFillNotices.ts` (acp) | `acp-deck-fill-goal` | info (`style`), sticky | "Sort at least N…" goal, counting down |
-| `useDeckFillNotices.ts` (acp) | `acp-deck-fill-warning` | warning, sticky | today's deck at/over 40 (on arrival or after a sort) |
+| `src/features/discover/useDeckFillNotices.ts` (acp) | `acp-deck-fill-goal` | info (`style`), sticky (15 s) | "Sort at least N…" goal, counting down |
+| `useDeckFillNotices.ts` (acp) | `acp-deck-fill-warning` | warning, sticky (15 s) | today's deck at/over 40 (on arrival or after a sort) |
 
 ## 5. Tests
 

@@ -39,7 +39,7 @@ export class WritingNotebookService {
     private recognize: NotebookRecognizer = recognizeChinese
   ) {}
 
-  /** The belt card's total + the word the page reopens on. */
+  /** The paper stack's total + `lastWord` (no client reader since 2026-11-29 — DEFERRED_WORK item 66). */
   async getSummary(userId: string, language: string): Promise<NotebookSummary> {
     const [lastWord, credits] = await Promise.all([
       this.notebookDAL.findLastWord(userId, language),

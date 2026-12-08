@@ -68,6 +68,13 @@ interface HanziGuideProps {
   outlineVisible: boolean;
   /** Tab 1: continuously animate the stroke order over the outline. */
   loopAnimation?: boolean;
+  /**
+   * Hold the first pass of `loopAnimation` this long after the writer is created (ms).
+   * The writing flp's back face waits out the card flip (TOWER_CARD_FLIP_MS) so the
+   * first stroke is not played while the card is still edge-on. Read once per writer,
+   * so changing it never redraws the guide.
+   */
+  loopDelayMs?: number;
   /** Grey tone for the outline. */
   outlineColor?: string;
   /**
@@ -102,6 +109,7 @@ export default function HanziGuide({
   size,
   outlineVisible,
   loopAnimation = false,
+  loopDelayMs = 0,
   outlineColor = COLORS.border, // --line2, an ink alpha
   loopStrokeIndex,
   regionClip,
@@ -119,6 +127,9 @@ export default function HanziGuide({
   // Latest `onLoadingChange`, so the writer-creation effect below needn't depend on it.
   const onLoadingChangeRef = useRef(onLoadingChange);
   onLoadingChangeRef.current = onLoadingChange;
+  // Latest `loopDelayMs`, read when a writer is created (not a redraw trigger).
+  const loopDelayMsRef = useRef(loopDelayMs);
+  loopDelayMsRef.current = loopDelayMs;
 
   // ── Fade sequencing ─────────────────────────────────────────────────────────
   // `applied` is what is actually drawn; `incoming` is what the props ask for.
@@ -207,8 +218,16 @@ export default function HanziGuide({
       },
     });
     writerRef.current = writer;
-    if (loopAnimation) writer.loopCharacterAnimation();
+    // The loop may wait (loopDelayMs) — e.g. for a card flip to finish. Hanzi Writer
+    // queues the animation until its data has loaded, so either path is safe pre-data.
+    let loopTimer: ReturnType<typeof setTimeout> | null = null;
+    if (loopAnimation) {
+      const delay = loopDelayMsRef.current;
+      if (delay > 0) loopTimer = setTimeout(() => writer.loopCharacterAnimation(), delay);
+      else writer.loopCharacterAnimation();
+    }
     return () => {
+      if (loopTimer) clearTimeout(loopTimer);
       // Hanzi Writer has no destroy(); dropping the SVG + ref is sufficient.
       el.innerHTML = "";
       writerRef.current = null;

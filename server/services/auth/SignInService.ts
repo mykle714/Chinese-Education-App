@@ -9,6 +9,7 @@ import type { UserGender } from '../../contracts/wire.js';
 import { EmailDeliveryError, type EmailSender } from './EmailSender.js';
 import { PhoneVerificationError, type PhoneVerifier } from './FirebasePhoneVerifier.js';
 import { DevConsolePhoneVerifier } from './DevConsolePhoneVerifier.js';
+import { isFeatureEnabled } from '../../contracts/featureFlags.js';
 
 /**
  * SignInService — every way into an account except the plain password login, and every
@@ -19,6 +20,16 @@ import { DevConsolePhoneVerifier } from './DevConsolePhoneVerifier.js';
  *   Sign-up           completeSignUp (a sign-up TICKET proves the channel; Q14)
  *   Step-up re-auth   sendStepUpCode / verifyStepUp (password, email code or phone)
  *   Channel changes   startEmailChange / confirmEmailChange / changePhone / deleteAccountWithStepUp
+ *
+ * ── The `verificationCodes` flag (server/contracts/featureFlags.ts) ─────────────
+ * While it is OFF no code can be sent (no sender accounts yet), so two flag-off-only paths
+ * stand in for the code flows, and the routes for the code flows are not mounted:
+ *   startUnverifiedSignUp   an UNVERIFIED sign-up ticket for an email (no inbox proof); the
+ *                           account is born with emailVerifiedAt NULL and MUST set a password,
+ *                           its only way back in
+ *   changeEmailUnverified   step-up gated, saved without a code, emailVerifiedAt NULL
+ * Both assert the flag is off, and completeSignUp refuses an unverified ticket once it is on.
+ * verifyStepUp accepts only a password while it is off.
  *
  * ── Hidden enumeration (Q13 / Q17) ─────────────────────────────────────────────
  * No response before a code is redeemed may say whether an address has an account:
@@ -67,10 +78,23 @@ function derivedKey(label: string): string {
 
 export type SignUpChannel = { channel: 'email'; value: string } | { channel: 'phone'; value: string };
 
+/**
+ * A sign-up ticket's claims. `unverified` is set only on a ticket from startUnverifiedSignUp
+ * (verificationCodes flag OFF): the channel was typed, never proved.
+ */
+type SignUpTicketClaims = SignUpChannel & { unverified?: true };
+
 /** What redeeming a sign-in code / a phone token yields. */
 export type SignInOutcome =
   | { status: 'signed-in'; auth: AuthResponse }
-  | { status: 'sign-up'; signUpTicket: string; suggestedUsername: string; channel: 'email' | 'phone' };
+  | {
+      status: 'sign-up';
+      signUpTicket: string;
+      suggestedUsername: string;
+      channel: 'email' | 'phone';
+      /** False for an unverified ticket (verificationCodes OFF): the details step must require a password. */
+      verified: boolean;
+    };
 
 export interface CodeSent {
   /** Seconds before the client may ask again. */
@@ -176,13 +200,39 @@ export class SignInService {
     await this.redeemCode(email, 'sign-in', code);
     const known = await this.userDAL.findByEmail(email);
     if (known) {
-      const user = await this.requireUser(known.id);
+      // The code just proved the inbox: an account made while verificationCodes was off
+      // (emailVerifiedAt NULL) becomes verified here, on its first code sign-in.
+      let user = await this.requireUser(known.id);
+      if (!user.emailVerifiedAt) {
+        await this.userDAL.update(known.id, { emailVerifiedAt: new Date() });
+        user = await this.requireUser(known.id);
+      }
       return { status: 'signed-in', auth: this.userService.issueSession(user) };
     }
     return {
       status: 'sign-up',
       channel: 'email',
+      verified: true,
       signUpTicket: this.signSignUpTicket({ channel: 'email', value: email }),
+      suggestedUsername: await this.userService.suggestUsername(email.split('@')[0]),
+    };
+  }
+
+  /**
+   * verificationCodes OFF only: "Create an account" on the email window. Issues an UNVERIFIED
+   * sign-up ticket for the typed address without any proof of the inbox (there is no sender to
+   * prove it with). The answer is the same whether or not the address has an account; a taken
+   * address is refused at completeSignUp ("Email already exists"), which an unverified sign-up
+   * cannot avoid revealing.
+   */
+  async startUnverifiedSignUp(rawEmail: unknown): Promise<SignInOutcome> {
+    this.assertCodesOff();
+    const email = this.normalizeEmail(rawEmail);
+    return {
+      status: 'sign-up',
+      channel: 'email',
+      verified: false,
+      signUpTicket: this.signSignUpTicket({ channel: 'email', value: email, unverified: true }),
       suggestedUsername: await this.userService.suggestUsername(email.split('@')[0]),
     };
   }
@@ -270,6 +320,7 @@ export class SignInService {
     return {
       status: 'sign-up',
       channel: 'phone',
+      verified: true,
       signUpTicket: this.signSignUpTicket({ channel: 'phone', value: phone }),
       suggestedUsername: await this.userService.suggestUsername(null),
     };
@@ -280,10 +331,17 @@ export class SignInService {
   /** Create the account a sign-up ticket was issued for, and sign it in (Q14, Q19–Q21). */
   async completeSignUp(input: CompleteSignUpInput): Promise<AuthResponse> {
     const ticket = this.verifySignUpTicket(input.signUpTicket);
+    if (ticket.unverified) {
+      // Minted while verificationCodes was off; refused once it is on (the flag's header).
+      if (isFeatureEnabled('verificationCodes')) throw new ValidationError('Your sign-up has expired. Please start again');
+      // No code can sign this account in, so the password is its only way back.
+      if (!input.password) throw new ValidationError('Choose a password');
+    }
     const user = await this.userService.createUser({
       email: ticket.channel === 'email' ? ticket.value : null,
       phone: ticket.channel === 'phone' ? ticket.value : null,
-      // Optional for both channels (migration 191).
+      channelVerified: !ticket.unverified,
+      // Optional for both channels (migration 191), except on an unverified ticket (above).
       password: input.password || null,
       username: input.username,
       name: input.name ?? null,
@@ -309,6 +367,10 @@ export class SignInService {
    */
   async verifyStepUp(userId: string, proof: StepUpProof): Promise<string> {
     const user = await this.requireUser(userId);
+    // verificationCodes OFF: no code was ever sent, so only the password can prove the account.
+    if (!isFeatureEnabled('verificationCodes') && !('password' in proof)) {
+      throw new ValidationError('Confirm with your password');
+    }
     if ('password' in proof) {
       const ok = await this.userService.checkPassword(userId, proof.password);
       if (!ok) throw new ValidationError('Password is incorrect');
@@ -353,6 +415,23 @@ export class SignInService {
     return this.issueCode(email, 'verify-new-email');
   }
 
+  /**
+   * verificationCodes OFF only: add or change the email with no code (none can be sent). Step-up
+   * gated like startEmailChange; the address is stored UNVERIFIED (emailVerifiedAt NULL) and is
+   * verified by its first code sign-in once the flag is on (redeemSignInCode).
+   */
+  async changeEmailUnverified(userId: string, rawEmail: unknown, stepUpToken: unknown): Promise<User> {
+    this.assertCodesOff();
+    this.assertStepUp(userId, stepUpToken);
+    const email = this.normalizeEmail(rawEmail);
+    const user = await this.requireUser(userId);
+    if (user.email === email) throw new ValidationError('That is already your email');
+    const holder = await this.userDAL.findByEmail(email);
+    if (holder && holder.id !== userId) throw new DuplicateError('That email is already in use');
+    await this.userDAL.update(userId, { email, emailVerifiedAt: null });
+    return this.requireUser(userId);
+  }
+
   /** Finish an email change: the code proves the new inbox; the email becomes verified. */
   async confirmEmailChange(userId: string, rawEmail: string, code: string): Promise<User> {
     const email = this.normalizeEmail(rawEmail);
@@ -380,6 +459,14 @@ export class SignInService {
   }
 
   // ── Internals ───────────────────────────────────────────────────────────────
+
+  /**
+   * The flag-off stand-ins must never run beside the code flows. Their routes are mounted only
+   * while the flag is off (authRoutes.ts); this is the service's own check.
+   */
+  private assertCodesOff(): void {
+    if (isFeatureEnabled('verificationCodes')) throw new NotFoundError('Not available');
+  }
 
   private normalizeEmail(raw: unknown): string {
     if (typeof raw !== 'string' || !raw.trim()) throw new ValidationError('Email is required');
@@ -474,16 +561,21 @@ export class SignInService {
     }
   }
 
-  private signSignUpTicket(channel: SignUpChannel): string {
-    return jwt.sign(channel, derivedKey('sign-up-ticket'), { expiresIn: SIGNUP_TICKET_TTL });
+  private signSignUpTicket(claims: SignUpTicketClaims): string {
+    return jwt.sign(claims, derivedKey('sign-up-ticket'), { expiresIn: SIGNUP_TICKET_TTL });
   }
 
-  private verifySignUpTicket(token: unknown): SignUpChannel {
+  private verifySignUpTicket(token: unknown): SignUpTicketClaims {
     if (typeof token !== 'string' || !token) throw new ValidationError('Your sign-up has expired. Please start again');
     try {
-      const claims = jwt.verify(token, derivedKey('sign-up-ticket')) as Partial<SignUpChannel>;
+      const claims = jwt.verify(token, derivedKey('sign-up-ticket')) as Partial<SignUpTicketClaims>;
       if ((claims.channel === 'email' || claims.channel === 'phone') && typeof claims.value === 'string') {
-        return { channel: claims.channel, value: claims.value } as SignUpChannel;
+        return {
+          channel: claims.channel,
+          value: claims.value,
+          // Only an email ticket can be unverified (startUnverifiedSignUp).
+          ...(claims.unverified === true && claims.channel === 'email' ? { unverified: true as const } : {}),
+        } as SignUpTicketClaims;
       }
     } catch {
       // fall through

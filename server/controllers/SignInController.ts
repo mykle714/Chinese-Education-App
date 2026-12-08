@@ -5,6 +5,7 @@ import { DALError } from '../types/dal.js';
 import type { AuthResponse } from '../types/index.js';
 import { clearAuthCookies, setAuthCookies } from './authCookies.js';
 import { respondWithError } from './httpErrors.js';
+import { isFeatureEnabled } from '../contracts/featureFlags.js';
 
 /**
  * SignInController — HTTP for the identifier-first sign-in and the account-channel settings
@@ -19,6 +20,9 @@ import { respondWithError } from './httpErrors.js';
  *   POST /api/auth/signUp                { signUpTicket, username, name?, password?, gender?, birthDate?, tz? }
  *   GET  /api/auth/usernameAvailable     ?username=
  *   GET  /api/auth/methods               → which sign-in methods this server can run
+ *   (verificationCodes flag OFF only — authRoutes.ts mounts these INSTEAD of the code routes)
+ *   POST /api/auth/email/startSignUp     { email }                  → sign-up (unverified ticket)
+ *   POST /api/auth/email/change          { email, stepUpToken }     → user (saved unverified)
  *   (dev only, DevConsolePhoneVerifier)
  *   POST /api/auth/phone/devSendCode     { phone }                  → code printed to the backend log
  *   POST /api/auth/phone/devConfirmCode  { phone, code }            → { idToken }
@@ -57,6 +61,8 @@ export class SignInController {
   phoneVerify = (req: Request, res: Response): Promise<void> => this.run(req, res, this.phoneVerifyImpl);
   devSendPhoneCode = (req: Request, res: Response): Promise<void> => this.run(req, res, this.devSendPhoneCodeImpl);
   devConfirmPhoneCode = (req: Request, res: Response): Promise<void> => this.run(req, res, this.devConfirmPhoneCodeImpl);
+  startUnverifiedSignUp = (req: Request, res: Response): Promise<void> => this.run(req, res, this.startUnverifiedSignUpImpl);
+  changeEmailUnverified = (req: Request, res: Response): Promise<void> => this.run(req, res, this.changeEmailUnverifiedImpl);
   signUp = (req: Request, res: Response): Promise<void> => this.run(req, res, this.signUpImpl);
   usernameAvailable = (req: Request, res: Response): Promise<void> => this.run(req, res, this.usernameAvailableImpl);
   sendStepUpCode = (req: Request, res: Response): Promise<void> => this.run(req, res, this.sendStepUpCodeImpl);
@@ -99,7 +105,17 @@ export class SignInController {
   }
 
   private async methodsImpl(_req: Request, res: Response): Promise<void> {
-    res.json({ email: true, phone: this.signInService.phoneConfigured });
+    // Phone sign-in is code-only, so it is off with the verificationCodes flag.
+    res.json({ email: true, phone: isFeatureEnabled('verificationCodes') && this.signInService.phoneConfigured });
+  }
+
+  private async startUnverifiedSignUpImpl(req: Request, res: Response): Promise<void> {
+    res.json(await this.signInService.startUnverifiedSignUp(req.body?.email));
+  }
+
+  private async changeEmailUnverifiedImpl(req: Request, res: Response): Promise<void> {
+    const { email, stepUpToken } = req.body ?? {};
+    res.json(await this.signInService.changeEmailUnverified(this.userIdOf(req), email, stepUpToken));
   }
 
   private async sendEmailCodeImpl(req: Request, res: Response): Promise<void> {

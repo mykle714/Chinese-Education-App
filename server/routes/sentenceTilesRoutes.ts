@@ -16,6 +16,8 @@ const c = sentenceTilesController;
 router.get('/api/sentenceTiles/games', authenticateToken, handle(c.listGames, c));
 router.post('/api/sentenceTiles/games', authenticateToken, handle(c.createGame, c));
 router.get('/api/sentenceTiles/games/:id', authenticateToken, handle(c.getGame, c));
+router.delete('/api/sentenceTiles/games/:id', authenticateToken, handle(c.discardDraft, c));
+router.get('/api/sentenceTiles/games/:id/moves/:moveId/verdict', authenticateToken, handle(c.getMoveVerdict, c));
 router.post('/api/sentenceTiles/games/:id/play', authenticateToken, handle(c.play, c));
 router.post('/api/sentenceTiles/games/:id/exchange', authenticateToken, handle(c.exchange, c));
 router.post('/api/sentenceTiles/games/:id/pass', authenticateToken, handle(c.pass, c));

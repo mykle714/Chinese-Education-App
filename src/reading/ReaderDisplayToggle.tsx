@@ -1,21 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@mui/material";
-import { READER_PILL_OFF_OPACITY, readerPillButtonSx } from "./readerStyles";
+import { readerKeySx } from "./readerStyles";
 import type { ReaderDisplayMode } from "./useReaderDisplayMode";
 import type { Tier2Look } from "../timeOfDay/tier2Look";
 
 /**
- * ReaderDisplayToggle — the "Pinyin" pill at the right of the Reader's display strip
+ * ReaderDisplayToggle — the "Pinyin" key at the right of the Reader's display strip
  * (ReaderDocumentPage → `.reader-document-display-strip`). One button, always labelled
- * "Pinyin", with two style states:
+ * "Pinyin", with two states:
  *
- *   off (Text mode)   — the NEUTRAL surface pill, FADED (readerStyles → READER_PILL_OFF_OPACITY).
- *   on  (Pinyin mode) — the same pill at full strength.
+ *   off (Text mode)   — the NEUTRAL half keycap, raised on its 2px lip.
+ *   on  (Pinyin mode) — the same key LATCHED fully down: flush, ring only.
  *
- * The Reader's pill recipe (readerStyles → readerPillButtonSx, neutral: white by day,
- * slate at night), like the Read/Stop pill at the strip's left edge. No hue for "on"
- * (owner's call 2026-11-18: faded → not faded, not blue). Replaced the Account-sheet-style
- * "Text ◯━ Pinyin" MUI Switch (owner's call 2026-11-18).
+ * The Reader key (readerStyles → readerKeySx, neutral: white by day, slate at night;
+ * theme/halfKeycap.ts), like the Read/Stop key at the strip's left edge. No hue for "on".
+ * Until 2026-11-27 it was a flat pill faded to 45% when off (owner's call 2026-11-18);
+ * the latch replaced the fade when the Reader moved to half keycaps. Replaced the
+ * Account-sheet-style "Text ◯━ Pinyin" MUI Switch (owner's call 2026-11-18).
  *
  * Layer: shared presentation (src/reading — the reading engine shared by the Reader and cyoa, docs/CYOA_FEATURE.md § 4); state lives in
  * useReaderDisplayMode (`displayMode`, per device — one setting for the Reader and cyoa).
@@ -79,8 +80,8 @@ function ReaderDisplayToggle({ look, value, onChange, className, hidden = false 
             aria-pressed={pinyinOn}
             aria-label="Show pinyin"
             sx={{
-                ...readerPillButtonSx(look),
-                opacity: pinyinOn ? 1 : READER_PILL_OFF_OPACITY,
+                // ON = latched down (the half keycap's on state, readerKeySx); OFF = raised.
+                ...readerKeySx(look, { latched: pinyinOn }),
                 visibility: hidden ? "hidden" : "visible",
             }}
         >

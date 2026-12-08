@@ -151,7 +151,7 @@ export class VocabEntryService {
    * Persist (or clear) a custom flashcard icon arrangement for one of the user's vet
    * rows. `layout` of null clears it back to the default centered icon. Two per-card
    * editor settings ride along on the same write — each follows the SAME tri-state rule:
-   * `undefined` leaves the column untouched (community copy path), `null` clears it, an
+   * `undefined` leaves the column untouched, `null` clears it, an
    * object/value sets it. `snapConfig` = the snap toggles (migration 88); `textColors` = the
    * Contrast text-color overrides (migration 89); `cardColor` = the card background fill
    * (migration 94). Validates each shape here (business rule), then writes via the
@@ -165,8 +165,7 @@ export class VocabEntryService {
     snapConfig?: SnapConfig | null,
     textColors?: TextColors | null,
     textLayout?: TextLayout | null,
-    cardColor?: string | null,
-    author?: string | null
+    cardColor?: string | null
   ): Promise<VocabEntry> {
     const clean = layout === null ? null : this.validateIconLayout(layout);
     const cleanSnap = snapConfig === undefined ? undefined : this.validateSnapConfig(snapConfig);
@@ -174,10 +173,12 @@ export class VocabEntryService {
     const cleanText = textLayout === undefined ? undefined : this.validateTextLayout(textLayout);
     const cleanCardColor = cardColor === undefined ? undefined : this.validateCardColor(cardColor);
     // Community attribution (migration 119). Only an ADVANCED layout is a "design", so a basic /
-    // cleared layout drops the attribution outright; otherwise the caller decides — the community
-    // copy path passes the original designer's id, and the editor passes nothing so the DAL
-    // self-attributes iff the layout actually changed. See docs/COMMUNITY_PAGE.md.
-    const cleanAuthor = author === undefined && !isAdvancedLayout(clean) ? null : author;
+    // cleared layout drops the attribution outright (null); otherwise pass nothing so the DAL
+    // self-attributes iff the layout actually changed. Since migration 210 the only writer is
+    // the icon editor — community designs are LINKED (usingDesignOwnerId), never copied, so
+    // nothing forces a foreign author any more. See docs/COMMUNITY_PAGE.md.
+    const cleanAuthor = isAdvancedLayout(clean) ? undefined : null;
+    // The DAL also clears usingDesignOwnerId: saving your own look leaves USE mode.
     const updated = await this.vocabEntryDAL.updateIconLayout(userId, entryId, language, clean, cleanSnap, cleanColors, cleanText, cleanCardColor, cleanAuthor);
     if (!updated) {
       // No row matched the id for this user — either it doesn't exist or isn't theirs.

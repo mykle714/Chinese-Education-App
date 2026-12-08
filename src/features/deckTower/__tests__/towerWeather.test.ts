@@ -3,6 +3,7 @@ import {
     WEATHER_FAMILY_DEFAULT_PIN,
     WEATHER_PINS,
     isEffectless,
+    isHailCode,
     parseWeatherOverride,
     pinnedWeather,
     weatherCloudCount,
@@ -19,6 +20,25 @@ describe("weatherEffect", () => {
         expect(weatherEffect(pinnedWeather("storm")).lightning).toBe(true);
     });
 
+    it("draws hail pellets only (no rain) for every hail code, keeping lightning for thunderstorm hail", () => {
+        for (const id of ["drizzle-freezing-light", "drizzle-freezing-dense", "rain-freezing-light", "rain-freezing-heavy", "storm-hail"] as const) {
+            const fx = weatherEffect(pinnedWeather(id));
+            expect(fx.hailDensity).toBeGreaterThan(0);
+            expect(fx.rainDensity).toBe(0);
+            expect(fx.lightning).toBe(id === "storm-hail");
+        }
+        expect(weatherEffect(pinnedWeather("storm")).hailDensity).toBe(0);
+        expect(weatherEffect(pinnedWeather("rain-heavy")).hailDensity).toBe(0);
+    });
+
+    it("gives every hail code the hail sky, and plain thunder the storm sky", () => {
+        const hailSky = weatherDaySky(pinnedWeather("rain-freezing-heavy"));
+        expect(hailSky).toBe("#2495FF");
+        expect(weatherDaySky(pinnedWeather("storm-hail"))).toBe(hailSky);
+        expect(weatherDaySky(pinnedWeather("drizzle-freezing-light"))).toBe(hailSky);
+        expect(weatherDaySky(pinnedWeather("storm"))).not.toBe(hailSky);
+    });
+
     it("treats clear, cloudy and no weather as nothing to draw", () => {
         expect(isEffectless(weatherEffect(null))).toBe(true);
         expect(isEffectless(weatherEffect(pinnedWeather("clear")))).toBe(true);
@@ -30,7 +50,7 @@ describe("weatherEffect", () => {
 describe("weatherCloudCount", () => {
     it("draws clouds only under the cloudy kind", () => {
         expect(weatherCloudCount(null)).toBe(0);
-        for (const kind of ["clear", "fog", "drizzle", "rain", "snow", "storm"] as const) {
+        for (const kind of ["clear", "fog", "drizzle", "rain", "hail", "snow", "storm"] as const) {
             expect(weatherCloudCount(pinnedWeather(WEATHER_FAMILY_DEFAULT_PIN[kind]))).toBe(0);
         }
         expect(weatherCloudCount(pinnedWeather("partly-cloudy"))).toBe(4);
@@ -53,9 +73,15 @@ describe("pinnedWeather", () => {
         expect(pinnedWeather("storm").wmoCode).toBe(95);
     });
 
-    it("files every pin under the family its code folds into", () => {
+    it("files every pin under the family its code folds into (Hail: exactly the hail codes)", () => {
         for (const pin of WEATHER_PINS) {
-            expect(pinnedWeather(pin.id).kind).toBe(pin.family);
+            const kind = pinnedWeather(pin.id).kind;
+            expect(pin.family === "hail").toBe(isHailCode(pin.wmoCode));
+            if (pin.family === "hail") {
+                expect(["drizzle", "rain", "storm"]).toContain(kind);
+            } else {
+                expect(kind).toBe(pin.family);
+            }
         }
     });
 

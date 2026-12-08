@@ -1,20 +1,21 @@
 import { Box, Button } from "@mui/material";
 import Icon from "../components/Icon";
 import { COLORS } from "../theme/colors";
-import { readerPillButtonSx } from "./readerStyles";
+import { readerKeySx } from "./readerStyles";
 import { READ_ALOUD_CONTROL_ATTR } from "./useReaderReadAloud";
 import type { Tier2Look } from "../timeOfDay/tier2Look";
 
 /**
- * ReaderReadAloudButton — the play/stop pill at the LEFT of the Reader's display strip
+ * ReaderReadAloudButton — the play/stop key at the LEFT of the Reader's display strip
  * (ReaderDocumentPage → `.reader-document-display-strip`), opposite the Pinyin
  * pill (ReaderDisplayToggle). Starts useReaderReadAloud from the caret — or, in the Reader
  * with a sentence selected, reads just that sentence (useReaderReadAloud → "A selected
  * sentence is read alone").
  *
- * The Reader's pill recipe (readerStyles → readerPillButtonSx): the neutral surface pill
- * (white by day, slate at night — the page's time-of-day `look`) with "Read" while idle, and the Reader's own blue mid tier (`COLORS.bluM`, the toolbar Save's fill)
- * with "Stop" while playing, so the state reads at a glance. Ink text either way (a hue
+ * The Reader key (readerStyles → readerKeySx, a half keycap): the neutral raised key
+ * (white by day, slate at night — the page's time-of-day `look`) with "Read" while idle,
+ * and the blue key (RAMP.blu, the toolbar Save's) LATCHED down with "Stop" while playing,
+ * so the state reads at a glance. Ink text either way (a hue
  * never carries text). While playing, any tap on the page stops the reading and still
  * reaches its target (useReaderReadAloud → ANY INPUT STOPS IT); this pill is exempt from
  * that listener (`READ_ALOUD_CONTROL_ATTR`) and stops through its own onClick, so the tap
@@ -46,7 +47,8 @@ function ReaderReadAloudButton({ look, playing, onStart, onStop, disabled = fals
             disabled={disabled}
             aria-label={playing ? "Stop reading aloud" : "Read aloud from the cursor"}
             sx={{
-                ...readerPillButtonSx(look, playing ? COLORS.bluM : undefined),
+                // Playing: the blue key, latched down until Stop pops it back up.
+                ...readerKeySx(look, playing ? { hue: "blu", latched: true } : {}),
                 gap: 0.5,
                 pl: 1.25,
                 visibility: hidden ? "hidden" : "visible",

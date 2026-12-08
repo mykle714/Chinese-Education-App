@@ -30,10 +30,12 @@ interface NotebookCellProps {
     /** Encoded ink, when filled. */
     ink: string | undefined;
     loaded: boolean;
+    /** Overrides the spoken label (the blank sheet's cells say what a tap does). */
+    ariaLabel?: string;
     onOpen: (cellIndex: number, element: HTMLElement) => void;
 }
 
-const NotebookCell = memo(function NotebookCell({ cellIndex, size, left, top, ink, loaded, onOpen }: NotebookCellProps) {
+const NotebookCell = memo(function NotebookCell({ cellIndex, size, left, top, ink, loaded, ariaLabel, onOpen }: NotebookCellProps) {
     // Decoding is per ink string; a malformed one (never expected — the server validates
     // every write) draws as blank rather than taking the sheet down.
     const strokes = useMemo(() => {
@@ -50,7 +52,7 @@ const NotebookCell = memo(function NotebookCell({ cellIndex, size, left, top, in
             component="button"
             type="button"
             className={`notebook-cell${ink ? " notebook-cell--filled" : ""}${loaded ? "" : " notebook-cell--loading"}`}
-            aria-label={`Cell ${cellIndex + 1}${ink ? ", written" : ""}`}
+            aria-label={ariaLabel ?? `Cell ${cellIndex + 1}${ink ? ", written" : ""}`}
             disabled={!loaded}
             onClick={(e) => onOpen(cellIndex, e.currentTarget)}
             sx={{

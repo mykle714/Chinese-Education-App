@@ -136,8 +136,8 @@ Built 2026-11-09; it replaced the new tower's card-by-card build-up.
 - **The startle and the sky bands** fire on the impact (`dropLanded`), as for any sky drop.
 - **An empty deck** plays nothing: the "0 cards" imprint simply stays.
 - **Reduced motion:** the swap is instant, so nothing is pending and nothing drops.
-- **Fixtures.** The corner fixtures (the notebook stack and the sort platform) do not drop
-  with the tower. They grow in on their own clock from `readyMs` (`useFixtureGrow`,
+- **Fixtures.** The corner fixture (the notebook stack) does not drop
+  with the tower. It grows in on its own clock from `readyMs` (`useFixtureGrow`,
   [DECK_TOWER.md](./DECK_TOWER.md) § The notebook stack).
 
 ### Pawns during a swap

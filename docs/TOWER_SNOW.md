@@ -18,12 +18,12 @@ checked in a browser.
 |---|---|---|
 | Page logic | `src/features/deckTower/towerSnow.ts` → `settleOnEntry`, `clearedClock`, `SNOW_SETTLES_AFTER_MS`, `SnowComponent`, `SNOW_COMPONENTS`, `snowKey`, `readSnowClocks`, `writeSnowClocks`, `clearSnowStorage` | The rule (pure) and the per-device store |
 | Page logic | `src/features/deckTower/useTowerSnow.ts` → `useTowerSnow`, `TowerSnow` | Live state: settling each world on entry, `clear` (with or without a brush-off), each world's trail store, the tester `reset` |
-| Page | `src/features/deckTower/DeckTowerPage.tsx` → `towerSnow`, `snowCoverText`, `platformSnow`, `snowFall`, the swap / study / drop clear effects (`swapBefore`, `studyWorld`, `dropLandedKey`), the lever / notebook / sort-bin `onTap` wrappers | Wires state to the scene and calls the clears |
+| Page | `src/features/deckTower/DeckTowerPage.tsx` → `towerSnow`, `snowCoverText`, `platformSnow`, `snowFall`, the swap / study / drop clear effects (`swapBefore`, `studyWorld`, `dropLandedKey`), the lever / notebook `onTap` wrappers | Wires state to the scene and calls the clears |
 | Page view | `src/features/deckTower/DeckTowerPlatform.tsx` → `snow`, `snowFall` props, `ground`, `snowTop`, `textSurface`, `textOverSnow`, `plateBuried`, `plateDrift`, `PLATE_DRIFT_RECT`, `floorSlide`, `snowLying`, `shadowReceiverFor`, `shadowGround`, `trailWalkers`, `SNOW_SLID_OFF_ANGLE` | Draws every cover, the floor sheet + trail, the falling snow |
 | Page view | `src/features/deckTower/TowerCoverCard.tsx` → `snow` prop | The study's count card carrying the snow off |
 | Page | `src/features/deckTower/SnowResetChip.tsx` → `SnowResetChip` | Tester "❄ Reset" chip |
-| Framework | `iso/IsoSnowCap.tsx` → `SnowCover`, `IsoSnowShed`, `SnowSlab`, `IsoSnowCap`, `IsoCardSnow`, `IsoBallSnow`, `SNOW_CAP_DEPTH`, `SNOW_SHED_MS`; `iso/IsoSnowFloor.tsx` → `IsoFloorSnow` (`drift`), `IsoSnowSkirt`, `FLOOR_SNOW_DEPTH`; `iso/snowTrail.ts` → `SnowTrail`, `newSnowTrail`, `capSnowTrail`, `MAX_TRAIL_POINTS`; `iso/pawnFigure.ts` → `PAWN_BODY_RADIUS`, `pawnSnowClip`; `iso/snowChannel.ts` → `useSnowTrailRecorder`, `useSnowChannel`, `SnowWalker`; IsoPawn / usePawnMotion `snowDepth`, `PawnStep` `snowDepth`; `shadowReceiver` on `IsoCardStack`, `IsoPaperStack`, `IsoSortPlatform`; `iso/IsoSnow.tsx` → `IsoSnow`, `IsoSnowFall`; `iso/palette.ts` → `snowMaterial` | The drawing parts |
-| Framework | `snow` props on `IsoCardStack`, `IsoLever`, `IsoSortPlatform`, `IsoPaperStack` | Each object draws its own snow |
+| Framework | `iso/IsoSnowCap.tsx` → `SnowCover`, `IsoSnowShed`, `SnowSlab`, `IsoSnowCap`, `IsoCardSnow`, `IsoBallSnow`, `SNOW_CAP_DEPTH`, `SNOW_SHED_MS`; `iso/IsoSnowFloor.tsx` → `IsoFloorSnow` (`drift`), `IsoSnowSkirt`, `FLOOR_SNOW_DEPTH`; `iso/snowTrail.ts` → `SnowTrail`, `newSnowTrail`, `capSnowTrail`, `MAX_TRAIL_POINTS`; `iso/pawnFigure.ts` → `PAWN_BODY_RADIUS`, `pawnSnowClip`; `iso/snowChannel.ts` → `useSnowTrailRecorder`, `useSnowChannel`, `SnowWalker`; IsoPawn / usePawnMotion `snowDepth`, `PawnStep` `snowDepth`; `shadowReceiver` on `IsoCardStack`, `IsoPaperStack`; `iso/IsoSnow.tsx` → `IsoSnow`, `IsoSnowFall`; `iso/palette.ts` → `snowMaterial` | The drawing parts |
+| Framework | `snow` props on `IsoCardStack`, `IsoLever`, `IsoPaperStack` | Each object draws its own snow |
 | Page | `src/features/deckTower/usePlatePress.ts` → `onPress` | The plate's press, which brushes its snow off |
 | Constants | `src/features/deckTower/towerWeather.ts` → `SNOW_ALPHA`, `SNOW_R`, `SNOW_SPEED`, `SNOW_SWAY`, `SNOW_SWAY_RATE` | The flake look, shared by the sky's snow (`WeatherLayer`) and `IsoSnow` |
 | si | `src/softIntro/softIntroRegistry.ts` → `towerSnowCover` | Whether snow may cover text |
@@ -33,7 +33,7 @@ checked in a browser.
 `towerSnow.ts` → `settleOnEntry`, `clearedClock`; `useTowerSnow.ts` (entry effect).
 
 Each **component** of each world keeps a clock: `{ lastClearedAt, snowy }`. The
-components are `floor`, `plate`, `tower`, `lever`, `sortBin` and `notebook`
+components are `floor`, `plate`, `tower`, `lever` and `notebook`
 (`SNOW_COMPONENTS`), keyed `<world>:<component>` (`snowKey`).
 
 - **The plate has no rule of its own.** It is the floor's snow lying over the deck plate.
@@ -97,13 +97,7 @@ navigate away in the same tap and the page can unmount before an effect would ru
 - **Standing in it.** Everything standing on the floor still stands at the floor's own z.
   While the snow lies (`snowLying`: snowy, not sliding off a door):
   - the tower and the notebook stack are banked in by an `IsoSnowSkirt`, which paints
-    their walls' lowest 0.4 (all of them, if shorter) in the snow's top tone. The sort
-    platform (0.24) is thinner than the snow, so on any snowy floor it is drawn as deep as
-    the snow (`sortThickness`, IsoSortPlatform `thickness`): its top lies flush with the
-    snow's, the snow meeting it at its outer edge with its bevel showing, and it casts no
-    shadow. It takes no skirt — painting over its walls left their anti-aliased edges
-    showing as lines — but does not draw its walls below the snow line at all
-    (IsoSortPlatform `buriedTo`); one cap covers its top, print included; hopping, the part lifted out of the snow shows. A thin notebook is still shorter than the snow:
+    their walls' lowest 0.4 (all of them, if shorter) in the snow's top tone. A thin notebook is still shorter than the snow:
     its top shows sunk below the snow's (no fix yet);
   - shadows fall on the snow's top (`shadowReceiverFor`): an object standing out of the
     snow casts onto it, and the skirt repaints the part inside its band; a buried one casts
@@ -155,7 +149,6 @@ During that time the snow hops up, drops and fades, while eight flakes spray out
 | Component | Look | Brushed off by |
 |---|---|---|
 | Focus lever | A scalloped cap on the ball (`IsoBallSnow`); it rides every pull, sink and fall | Pulling it (the tap that raises its popup) |
-| Sort platform (main) | A cap over the slab's whole top, hiding its four band colours; it hops with the slab | The tap, concurrent with the dash to acp |
 | Notebook stack (writing) | A cap on the top sheet | The tap, concurrent with the circle into the notebook |
 | Deck plate | Buried under the floor's sheet, a drift over it; a hole opens over it | The press (before the release swaps the deck) |
 | Tower | (above) | A sky drop's landing |
@@ -208,7 +201,9 @@ platform. `IsoSnow` is the snow counterpart of `IsoRain`. Each flake has a landi
 open floor or a solid's top (the same `rainSolids`). Its sway eases out over the last
 36 px so it lands on its spot, where it lies fading for 0.9 s. The flake look is the sky's
 (`towerWeather.ts` `SNOW_*`), unwashed like the sky's. It is not mounted during a study or
-under an aurora, and it starts no higher than `rainCeilingY`.
+under an aurora, and it starts no higher than `rainCeilingY`. Like IsoRain and IsoHail, it never
+draws over a pawn or the lever: the three share one layer, slotted into the draw order behind
+them (ISO_ART_FRAMEWORK.md § IsoRain → "Never over a pawn").
 
 ## Tester reset
 

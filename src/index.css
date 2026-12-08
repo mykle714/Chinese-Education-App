@@ -56,6 +56,38 @@ a:hover {
   color: #6b6873;
 }
 
+/* G2 CORNERS EVERYWHERE (src/theme/corners.ts; docs/designGuidelines.md § "G2 corners").
+   Every rounded box draws its corners as a superellipse quadrant instead of a quarter
+   circle, so each corner meets its straight edges with matching curvature (G2) rather than
+   a curvature jump (G1). `corner-shape` only reshapes corners a box already rounds with
+   `border-radius`, so a square box is untouched; border, background, box-shadow, outline
+   and overflow clipping all follow the new shape.
+   --corner-superellipse-k mirrors CORNER_SUPERELLIPSE_K in src/theme/corners.ts (CSS can't
+   import the TS token): keep the two in lock-step.
+   Chromium only (the Android app, desktop Chrome/Edge). WebKit (the iOS app, Safari) and
+   Firefox do not support `corner-shape` yet; there the @supports block is skipped and boxes
+   keep plain round corners (CLAUDE.md § Target Platforms).
+   TRUE CIRCLES OPT OUT: a 50% circle has no straight edge and would become a squircle.
+   Inline-styled circles spread ROUND_CORNERS (corners.ts); MUI's own circles are listed
+   below. */
+:root {
+  --corner-superellipse-k: 1.5;
+}
+@supports (corner-shape: superellipse(2)) {
+  *,
+  *::before,
+  *::after {
+    corner-shape: superellipse(var(--corner-superellipse-k));
+  }
+  /* MUI's circular parts: the round icon button, its press ripple, and the circular progress. */
+  .MuiIconButton-root,
+  .MuiTouchRipple-ripple,
+  .MuiTouchRipple-child,
+  .MuiCircularProgress-root {
+    corner-shape: round;
+  }
+}
+
 /* APP SHELL IS NON-SCROLLABLE BY DEFAULT.
    html + body are pinned to the *visible* viewport (height: 100%) and never
    scroll themselves (overflow: hidden). Scrolling is opt-in: a page that needs

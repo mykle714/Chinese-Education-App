@@ -80,9 +80,10 @@ Relationship to the two boards that already exist:
 
 ## 2. Surfaces
 
-One page, a **Menu drill-in** ([NAVIGATION.md](./NAVIGATION.md) § Menu): `NodePage` (built on
-`MobileTabScreen`), back arrow → history else `/` (`navigateBackOr`), slides in from the right,
-lights the Menu tab. It was a footer tab 2026-11-04 → 2026-11-10, until Lessons took the slot.
+One page, a **drill-in from the Deck Tower's menu row** ([DECK_TOWER.md](./DECK_TOWER.md)
+§ "The menu row"): `NodePage` (built on `MobileTabScreen`), back arrow → history else `/`
+(`navigateBackOr`), slides in from the right, lights the Flashcards tab. It was a footer tab
+2026-11-04 → 2026-11-10 (until Lessons took the slot), then a Menu popover row until 2026-11-27.
 
 **The page's design is `Arena Flow - Shelf System.html`** in the user's Claude Design
 project — 15 artboards plus a state map, covering every state rather than the single
@@ -99,9 +100,9 @@ than above it. The banner is the page's masthead, not a card on it.
 |---|---|---|
 | `/arena` | `src/features/arena/ArenaPage.tsx` | The board. `chrome: "node"`, `footerTab: "menu"` |
 
-The footer's **Arena** tab (`src/components/MobileFooter.tsx` → `TABS`, icon
-`emoji_events` on the slab, second of Flashcards · Arena · Dictionary · Menu) is the only entry;
-there is no Menu popover row.
+The Menu popover's **Arena** row (`src/components/menuPopover/menuDestinations.ts` →
+`useMenuDestinations`; icon `emoji_events`, hue `yel`) is the only entry, since 2026-12-07.
+(It was a key in td's menu row 2026-11-27 → 12-07; Community took that slot.)
 
 ### 2.1 The board is the shared `Board` primitive
 
@@ -1381,7 +1382,7 @@ No change to `userminutepoints` or any vet table.
 | Client (shared) | `src/components/SteppedHelpPopup.tsx` + `steppedHelp.ts` | the stepped explainer, shared with Study Challenge (§ 2.4) |
 | Client (shared) | `src/components/NodePage.tsx` / `MobileTabScreen.tsx` | `wrapHeader`, which exists for this page's banner |
 | Client (shared) | `src/components/leaderboard/Board.tsx` | `Board` / `BoardRow` / `BoardZone` — the ranked-table primitive. **Not** the friends person row; see § 2.1 for why that plan was dropped |
-| Client | `src/components/menuPopover/menuDestinations.ts` (`useMenuDestinations`), `src/routes/routeMeta.ts`, `src/routes/registry.ts` | the Menu row and the route |
+| Client | `src/features/deckTower/DeckTowerPage.tsx` (`menuItems`) + `src/features/deckTower/TowerMenuRow.tsx`, `src/routes/routeMeta.ts`, `src/routes/registry.ts` | the menu row key and the route |
 
 ### Endpoints
 

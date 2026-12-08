@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Box, Typography } from "@mui/material";
 import PersonalBestLine from "../../../../games/shared/PersonalBestLine";
 import RunTierPanels from "../../../../games/shared/RunTierPanels";
+import ConfettiBurst from "../../../../components/ConfettiBurst";
 import type { FlpBreakPersonalBest, FlpBreakResults } from "../../../../games/flpBreak";
 import { COLORS } from "../../../../theme/colors";
 import { LEADING, SIZE, WEIGHT } from "../../../../theme/scale";
@@ -24,11 +25,22 @@ const PANEL_PAD = "calc(var(--card-stock-inset, 0px) + 16px)";
  * Layer: feature component (features/flashcards). Rendered through `BreakCardLayer`; reads
  * display strings only, so it needs no change when another game gets an adapter.
  *
+ * Celebration: a FINISHED run (`tiers` set, headed `FINISHED_RUN_TITLE`, "Done!") bursts
+ * confetti (`ConfettiBurst`) once the card has LANDED (`landed`, the break's `results`
+ * phase) — not while it is still shrinking back under the closing circle, where the burst
+ * would play unseen. The same moment as the flp's "Done for the day!" card
+ * (ReadyOutCardLayer). An unfinished run gets none.
+ *
  * `sideways` (a landscape game's adapter, `FlpBreakGame.sideways`) turns the face 90° the
  * game's way, as the title card did: the learner is still holding the phone sideways when
  * the game closes onto this card.
  */
-const GameBreakResultCard: React.FC<{ results: FlpBreakResults; sideways?: boolean }> = ({ results, sideways = false }) => {
+const GameBreakResultCard: React.FC<{
+    results: FlpBreakResults;
+    sideways?: boolean;
+    /** The card has settled on the stack (the break's `results` phase): the confetti's cue. */
+    landed?: boolean;
+}> = ({ results, sideways = false, landed = false }) => {
     const [personalBest, setPersonalBest] = useState<FlpBreakPersonalBest | null>(null);
     useEffect(() => {
         let live = true;
@@ -42,7 +54,8 @@ const GameBreakResultCard: React.FC<{ results: FlpBreakResults; sideways?: boole
         <SidewaysCardFace sideways={sideways}>
         <Box
             className="game-break-result-card"
-            sx={{ width: "100%", height: "100%", boxSizing: "border-box", padding: PANEL_PAD, display: "flex", flexDirection: "column", textAlign: "center" }}
+            // `position: relative` anchors the confetti burst (it fills its nearest positioned ancestor).
+            sx={{ position: "relative", width: "100%", height: "100%", boxSizing: "border-box", padding: PANEL_PAD, display: "flex", flexDirection: "column", textAlign: "center" }}
         >
             <Box
                 className="game-break-result-card__info"
@@ -77,6 +90,9 @@ const GameBreakResultCard: React.FC<{ results: FlpBreakResults; sideways?: boole
             <Typography className="game-break-result-card__hint" sx={{ fontSize: SIZE.body, lineHeight: LEADING.normal, color: COLORS.textSecondary }}>
                 Tap or swipe to continue
             </Typography>
+            {/* Mounts once the card lands, so the one-shot burst plays where it is seen.
+                Over the face; taps pass through to BreakCardLayer. */}
+            {landed && results.tiers && <ConfettiBurst className="game-break-result-card__confetti" zIndex={1} />}
         </Box>
         </SidewaysCardFace>
     );

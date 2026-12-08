@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import IsoSolid from "./IsoSolid";
 import IsoSpacedText from "./IsoSpacedText";
 import IsoText from "./IsoText";
+import IsoCardWordPrint, { type IsoCardWord } from "./IsoCardWordPrint";
 import { faceTransform, flatPath, insetRect, prism, type WorldRect } from "./geometry";
 import { useIsoPalette, useIsoProjector } from "./sceneContext";
 import { FONTS } from "../../../theme/fonts";
@@ -45,12 +46,18 @@ interface IsoCardProps {
      * Default 1.
      */
     printOpacity?: number;
+    /**
+     * Print a real flashcard's face (IsoCardWordPrint) instead of figure / label / caption:
+     * the cards flying into and out of the focus lever (IsoCardSweep, IsoCardLaunch). Wins
+     * over `printOpacity` 0, which those draw their bare cards with.
+     */
+    word?: IsoCardWord;
 }
 
 /**
  * Face layout, in world units on the card's own plane. FACE_PAD is the cream rim around
  * the beige panel; the tower-hosted flp paints the same rim as a share of the card's width
- * (`FLP_CARD_STOCK_INSET_RATIO`, src/features/flashcards/constants.ts = FACE_PAD / CARD_W)
+ * (`FLP_CARD_STOCK_INSET_RATIO`, src/theme/cardStockRatios.ts = FACE_PAD / CARD_W)
  * — retune both together.
  *
  * PANEL_RADIUS is the panel's own corner — the rim's INNER radius. It is deliberately
@@ -68,7 +75,7 @@ const PANEL_RADIUS = 0.24;
 const BAND_DEPTH = 1.05;
 const BAND_RADIUS = PANEL_RADIUS;
 
-const IsoCard: React.FC<IsoCardProps> = ({ rect, z, thickness, figure, label, caption, bandColor, printOpacity = 1 }) => {
+const IsoCard: React.FC<IsoCardProps> = ({ rect, z, thickness, figure, label, caption, bandColor, printOpacity = 1, word }) => {
     const proj = useIsoProjector();
     const palette = useIsoPalette();
     const bandFill = bandColor ?? palette.cardBand;
@@ -84,6 +91,15 @@ const IsoCard: React.FC<IsoCardProps> = ({ rect, z, thickness, figure, label, ca
     const bodyMidY = bodyTop + (panel.y + panel.d - bodyTop) / 2;
 
     // The hairline rounded edge (IsoSolid → `roundedEdge`), as on the card-stock mini cards.
+    if (word)
+        return (
+            <IsoSolid geometry={geometry} material={palette.card} roundedEdge={palette.edgeLight} className="iso-card iso-card--word">
+                <path className="iso-card__panel" d={flatPath(proj, panel, faceZ)} fill={palette.cardPanel} />
+                <g className="iso-card__print" transform={faceTransform(proj, faceZ, { x: cx, y: rect.y + rect.d / 2 })} fontFamily={FONTS.cjk}>
+                    <IsoCardWordPrint panel={panel} word={word} ink={palette.ink} />
+                </g>
+            </IsoSolid>
+        );
     if (printOpacity <= 0) return <IsoSolid geometry={geometry} material={palette.card} roundedEdge={palette.edgeLight} className="iso-card" />;
     return (
         <IsoSolid geometry={geometry} material={palette.card} roundedEdge={palette.edgeLight} className="iso-card">

@@ -2,6 +2,7 @@ import React, { memo, useId, useMemo } from "react";
 import { useTheme } from "@mui/material";
 import type { Language } from "../types";
 import { COLORS } from "../theme/colors";
+import { HTML_CORNER_EXPONENT, g2RoundedRectPath } from "../theme/corners";
 import { iconImageUrl } from "../cardIcons/cardIconLayout";
 import { useFontLoadEpoch } from "../hooks/useFontLoadEpoch";
 import type { FontSpec } from "../utils/canvasText";
@@ -102,15 +103,14 @@ const MiniCardSvg: React.FC<MiniCardSvgProps> = ({
                     />
                 </clipPath>
             </defs>
-            <rect className="mini-card-svg__tile" x={0} y={0} width={layout.width} height={layout.height} rx={layout.radius} fill={fill} />
+            {/* Paths, not `<rect rx>`: the corners follow the HTML MiniCard's on this engine (G2 where
+                CSS `corner-shape` draws it, round where it does not — theme/corners.ts →
+                HTML_CORNER_EXPONENT), so a card does not change shape between its HTML and SVG forms. */}
+            <path className="mini-card-svg__tile" d={g2RoundedRectPath(0, 0, layout.width, layout.height, layout.radius, HTML_CORNER_EXPONENT)} fill={fill} />
             {/* MINI_CARD_RING: a 1px inset hairline — a stroke centred half a px inside the edge. */}
-            <rect
+            <path
                 className="mini-card-svg__ring"
-                x={0.5}
-                y={0.5}
-                width={layout.width - 1}
-                height={layout.height - 1}
-                rx={layout.radius - 0.5}
+                d={g2RoundedRectPath(0.5, 0.5, layout.width - 1, layout.height - 1, layout.radius - 0.5, HTML_CORNER_EXPONENT)}
                 fill="none"
                 stroke={COLORS.border}
                 strokeWidth={1}

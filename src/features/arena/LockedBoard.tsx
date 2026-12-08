@@ -2,6 +2,7 @@ import { Box } from "@mui/material";
 import Icon from "../../components/Icon";
 import { Board } from "../../components/leaderboard/Board";
 import { COLORS } from "../../theme/colors";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 /**
  * `.bd.locked` — the frozen board (`Arena Flow - Shelf System.html` A9, A10, A11).
@@ -69,7 +70,7 @@ const LockedBoard: React.FC<LockedBoardProps> = ({ children, className }) => (
                 justifyContent: "center",
                 width: `${MEDALLION}px`,
                 height: `${MEDALLION}px`,
-                borderRadius: "50%",
+                borderRadius: "50%", ...ROUND_CORNERS,
                 backgroundColor: COLORS.gldFrame,
             }}
         >

@@ -41,7 +41,8 @@ export default function ConnectionNoticeHost(): null {
                     tone: "warning",
                     icon: "wifi_off",
                     message: "No connection. Your changes may not save.",
-                    autoHideMs: null,
+                    // Live state, not an event: stays while offline (no 15 s timeout).
+                    persistent: true,
                 });
             } else {
                 dismiss(CONNECTION_NOTICE_ID);

@@ -19,7 +19,7 @@ Parent doc: [USER_DOCUMENT_FEATURE_SUMMARY.md](./USER_DOCUMENT_FEATURE_SUMMARY.m
 |---|---|
 | Client util (pure) | `src/reading/documentSegmentation.ts` — gsa port, span computation, navigation |
 | Client util (pure) | `src/reading/phraseChunking.ts` (phrase rules), `wordRoles.ts` (one role per word), `phrasePick.ts` (the split keycap's pick-2), `readerDrill.ts` (tap inside the selection) — § "Phrase stepping" |
-| Client state | `src/reading/useReadingText.ts` (`phrases`, `stepSpans`, `drillAtOffset`), `useReaderStepMode.ts` (the Phrase pill's per-device setting) |
+| Client state | `src/reading/useReadingText.ts` (`phrases`, `stepSpans`, `drillAtOffset`), `useReaderStepMode.ts` (the Phrase key's per-device setting) |
 | Client feature | `ReaderDocumentPage.tsx` (span memo) → `TextArea.tsx` (arrow keys) / `useTextSelection.ts` (auto select) / `ReaderTapOverlay.tsx` (tap gestures) / `ReaderCpcdView.tsx` (Pinyin display mode: renders the same spans as cpcd words and highlights the textarea's selected span — see USER_DOCUMENT_FEATURE_SUMMARY.md § Display modes) |
 | Server (canonical algorithm) | `server/dal/shared/segmentString.ts` — `segmentWithDict` et al. (est enrichment) |
 | Server (data source) | `POST /api/vocabEntries/byTokens` (`VocabEntryController.getEntriesByTokens`) |
@@ -222,7 +222,7 @@ the read ⇄ edit hand-off effect); `src/features/beginnerKeyboard/eligibility.t
 ## Phrase stepping
 
 Built 2026-11-23, no migration. A **Phrase** pill (`src/reading/ReaderPhraseToggle.tsx`), just
-left of the Pinyin pill on the Reader's display strip and the cyoa story toolbar, makes one
+left of the Pinyin key on the Reader's display strip and the cyoa story toolbar, makes one
 forward / back tap select a whole **phrase** instead of one gsa word: 太多的 in one tap, not
 three. Chinese texts only (the pill is not drawn for other languages). Per device
 (`useReaderStepMode`, localStorage `reader.stepMode`), shared by the Reader and cyoa.

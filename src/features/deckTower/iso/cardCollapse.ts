@@ -19,7 +19,8 @@ import { fallEasing, fallMs, fallParams } from "../../../theme/gravity";
  * down on the topmost run. Only when every card goes does it fade too.
  *
  * Depended on by: IsoCardRuns.tsx (draws a plan), src/features/deckTower/towerResizes.ts
- * → `GHOST_COLLAPSE` (makes one), useTowerResize.ts (times the shrink by it).
+ * → `GHOST_COLLAPSE` (makes one), useTowerResize.ts (times the shrink by it), cardSweep.ts
+ * (`planRuns`, `pickRemovedCards`, `runsSettleMs`: the card sweep's runs are planned the same way).
  */
 
 /** Ghosts start fading at random over this many ms… */
@@ -69,7 +70,14 @@ export interface CardCollapsePlan {
     /** Cards kept. */
     remaining: number;
     runs: CollapseRun[];
+    /** The ghost chunks fading in place — empty for a sweep (cardSweep.ts), whose removed cards are drawn by IsoCardSweep. */
     ghosts: GhostChunk[];
+    /**
+     * When the BOTTOM card leaves (fading as a ghost, or sliding out in a sweep), so the
+     * floor shadow it casts goes with it; null while it stays. IsoCardRuns fades the shadow
+     * out over this and back in as the lowest run lands.
+     */
+    floorLeave: { delayMs: number; durationMs: number } | null;
     /** Ms after the start at which every run starts to fall. */
     fallStartMs: number;
     /** Ms after the start at which the last run has landed and hopped: the stack is settled. */
@@ -89,27 +97,66 @@ export function shadowLandTiming(landAtMs: number): { delayMs: number; durationM
     return { delayMs: Math.max(0, landAtMs), durationMs: SHADOW_LAND_MS };
 }
 
-export function planCardCollapse(cards: number, ghostCount: number, random: () => number = Math.random): CardCollapsePlan {
+/**
+ * The kept RUNS of a column whose `removed[i]` cards go, each falling by the cards removed
+ * under it under the `collapse` fall type. Shared by the ghost collapse (below) and the
+ * card sweep (cardSweep.ts → `planCardSweep`), which differ only in how the removed cards leave.
+ */
+export function planRuns(removed: readonly boolean[]): CollapseRun[] {
+    const n = removed.length;
+    // Every run falls under the same gravity, start speed and jerk (src/theme/gravity.ts → `fallParams("collapse")`), read once per plan.
+    const fall = fallParams("collapse");
+    const runs: CollapseRun[] = [];
+    let gone = 0;
+    for (let i = 0; i < n; ) {
+        let j = i;
+        if (removed[i]) {
+            while (j < n && removed[j]) j++;
+            gone += j - i;
+        } else {
+            while (j < n && !removed[j]) j++;
+            runs.push({ from: i, count: j - i, dropCards: gone, fallMs: fallMs(gone * CARD_THICKNESS, fall), fallEase: fallEasing(gone * CARD_THICKNESS, fall), hasLid: j === n });
+        }
+        i = j;
+    }
+    return runs;
+}
+
+/**
+ * Which `count` of a column's `cards` go, picked at random: never the top card (the lid)
+ * while any card is kept. Shared by the ghost collapse and the card sweep.
+ */
+export function pickRemovedCards(cards: number, count: number, random: () => number = Math.random): boolean[] {
     const n = Math.max(0, Math.floor(cards));
-    const k = Math.min(n, Math.max(0, Math.floor(ghostCount)));
-    // The pool ghosts are drawn from: every card but the lid, unless all of them go.
+    const k = Math.min(n, Math.max(0, Math.floor(count)));
+    // The pool removals are drawn from: every card but the lid, unless all of them go.
     const pool = Array.from({ length: k >= n ? n : n - 1 }, (_, i) => i);
-    // Partial Fisher–Yates: the first k of the shuffled pool are the ghosts.
+    // Partial Fisher–Yates: the first k of the shuffled pool are removed.
     for (let i = 0; i < k; i++) {
         const j = i + Math.floor(random() * (pool.length - i));
         [pool[i], pool[j]] = [pool[j], pool[i]];
     }
-    const ghost = new Array<boolean>(n).fill(false);
-    for (let i = 0; i < k; i++) ghost[pool[i]] = true;
-    // Every run falls under the same gravity, start speed and jerk (src/theme/gravity.ts → `fallParams("collapse")`), read once per plan.
-    const fall = fallParams("collapse");
+    const removed = new Array<boolean>(n).fill(false);
+    for (let i = 0; i < k; i++) removed[pool[i]] = true;
+    return removed;
+}
 
-    const runs: CollapseRun[] = [];
+/** Ms after `fallStartMs` at which the last run has landed and hopped (0 when none falls). */
+export function runsSettleMs(runs: readonly CollapseRun[]): number {
+    const longestFall = runs.reduce((m, r) => Math.max(m, r.fallMs), 0);
+    return longestFall > 0 ? longestFall + LAND_HOP_MS : 0;
+}
+
+export function planCardCollapse(cards: number, ghostCount: number, random: () => number = Math.random): CardCollapsePlan {
+    const ghost = pickRemovedCards(cards, ghostCount, random);
+    const n = ghost.length;
+    const k = ghost.filter(Boolean).length;
+
     const ghosts: GhostChunk[] = [];
-    let gone = 0;
     for (let i = 0; i < n; ) {
-        let j = i;
+        let j = i + 1;
         if (ghost[i]) {
+            j = i;
             while (j < n && ghost[j] && j - i < GHOST_CHUNK_MAX) j++;
             const fadeDelayMs = random() * GHOST_SPREAD_MS;
             ghosts.push({
@@ -119,25 +166,23 @@ export function planCardCollapse(cards: number, ghostCount: number, random: () =
                 wireFadeDelayMs: fadeDelayMs + GHOST_FADE_MS + GHOST_WIRE_HOLD_MS,
                 hasLid: j === n,
             });
-            gone += j - i;
-        } else {
-            while (j < n && !ghost[j]) j++;
-            runs.push({ from: i, count: j - i, dropCards: gone, fallMs: fallMs(gone * CARD_THICKNESS, fall), fallEase: fallEasing(gone * CARD_THICKNESS, fall), hasLid: j === n });
         }
         i = j;
     }
+    const runs = planRuns(ghost);
 
     // The last wireframe gone (each outlasts its own solid).
     const lastFade = ghosts.reduce((m, g) => Math.max(m, g.wireFadeDelayMs + GHOST_WIRE_FADE_MS), 0);
     const fallStartMs = k > 0 ? lastFade + GHOST_HOLD_MS : 0;
-    const longestFall = runs.reduce((m, r) => Math.max(m, r.fallMs), 0);
+    const bottomGhost = ghosts.find((g) => g.from === 0);
     return {
         cards: n,
         remaining: n - k,
         runs,
         ghosts,
+        floorLeave: bottomGhost ? { delayMs: bottomGhost.fadeDelayMs, durationMs: GHOST_FADE_MS } : null,
         fallStartMs,
-        durationMs: fallStartMs + (longestFall > 0 ? longestFall + LAND_HOP_MS : 0),
+        durationMs: fallStartMs + runsSettleMs(runs),
     };
 }
 

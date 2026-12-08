@@ -55,11 +55,10 @@ export interface SortLook {
      * The tower's ambient wash at this time (`towerLight(time).wash` = `phaseWash`,
      * src/timeOfDay/wash.ts): the identity by day, night's cool dim light after dark. The
      * bins' band-coloured platforms and what is printed on them go through it, so they are
-     * lit exactly like the Deck Tower's Add Cards button (IsoSortPlatform, a miniature of
-     * the Comfortable bin in the same band colour and print ink through the same wash) — user request 2026-11-09, "make
-     * sure the colours are consistent between night and day and between the button and the
-     * page". (Replaced `platformShade`, a 10% HSL darken at night that the button did not
-     * share.) The cards are not washed: they stay the dock's cream stock in every phase.
+     * lit exactly like the Deck Tower's scene — user request 2026-11-09, "make sure the
+     * colours are consistent between night and day" (it was then also matched to td's
+     * miniature-bin Add Cards button, replaced by the menu tray on 2026-11-27). (Replaced
+     * `platformShade`, a 10% HSL darken at night.) The cards are not washed: they stay the dock's cream stock in every phase.
      */
     wash: IsoWash;
     /** The star field's opacity: the tower's own from-the-ground value at this hour. */

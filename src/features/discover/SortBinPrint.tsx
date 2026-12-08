@@ -1,6 +1,7 @@
 import React from "react";
 import { IsoText, insetRect, type WorldRect } from "../deckTower/iso";
 import { COLORS } from "../../theme/colors";
+import { g2RoundedRectPath, g2RoundedRectPerimeter } from "../../theme/corners";
 import { FONTS } from "../../theme/fonts";
 import { WEIGHT } from "../../theme/scale";
 import { MINI_CARD_HEIGHT, MINI_CARD_WIDTH } from "../../components/miniCardFace";
@@ -11,12 +12,11 @@ import { MINI_CARD_HEIGHT, MINI_CARD_WIDTH } from "../../components/miniCardFace
  * coordinates (the platform spans x −1 → 5.4, y −1 → 7, SortBins.tsx → `PLATFORM`); the
  * caller maps it onto a top face.
  *
- * Layer: feature UI (`src/features/discover`). Two callers draw the exact same print:
- *   - acp's bins (SortBins.tsx → `NumberPrint`, via `faceTransform` at z 0), under the deck;
- *   - the Deck Tower's Add Cards button, a miniature of acp's Comfortable bin (DeckTowerPlatform →
- *     `sortBin`, through IsoSortPlatform `print`, which scales acp's coordinates down).
+ * Layer: feature UI (`src/features/discover`). One caller: acp's bins (SortBins.tsx →
+ * `NumberPrint`, via `faceTransform` at z 0), under the deck. (The Deck Tower's miniature
+ * Comfortable bin drew it too until it was replaced by the menu tray, 2026-11-27.)
  *
- * Docs: docs/SORT_CARDS_REQUIREMENTS.md § 5.3, docs/DECK_TOWER.md § "The sort platform".
+ * Docs: docs/SORT_CARDS_REQUIREMENTS.md § 5.3.
  */
 
 /**
@@ -55,13 +55,15 @@ const NUMBER_EMBOLDEN = 0.18;
  * were round dots): NUMBER_BOX_DASH long plus the round caps (one stroke width more),
  * then NUMBER_BOX_DASH_GAP (less the caps) clear — ~0.4 inked to ~0.3 clear (0.6 / 0.35
  * read "too long"). Thinned 0.2 → 0.12 ("less thick"), the dash and gap retuned so the
- * dashes keep their length.
+ * dashes keep their length. Then lengthened and thickened a step (user request 2026-11-29
+ * "even longer … 1 unit thicker"): stroke 0.12 → 0.16, ~0.62 inked to ~0.30 clear (was
+ * ~0.40 / ~0.30) — the gap grows only by the fatter caps, so the clear space reads the same.
  * Stroked in the number's grey (PRINT_INK, washed). Before this it was a solid line
  * inset from the platform's edge (2026-11-09, briefly).
  */
-const NUMBER_BOX_STROKE = 0.12;
-const NUMBER_BOX_DASH = 0.28;
-const NUMBER_BOX_DASH_GAP = 0.42;
+const NUMBER_BOX_STROKE = 0.16;
+const NUMBER_BOX_DASH = 0.46;
+const NUMBER_BOX_DASH_GAP = 0.46;
 const NUMBER_BOX_CLEARANCE = 0.15;
 /**
  * The outline's own corner radius — rounder than the inset card's (insetRect leaves only
@@ -72,14 +74,14 @@ const NUMBER_BOX_RADIUS = 0.7;
 const NUMBER_BOX: WorldRect = { ...insetRect(SORT_BIN_DECK, NUMBER_BOX_STROKE / 2 + NUMBER_BOX_CLEARANCE), r: NUMBER_BOX_RADIUS };
 /**
  * The outline's dash pattern, fitted to the loop: a whole number of dash + gap periods round
- * the rounded rect's perimeter (four straight runs + one full circle of corners), each
- * stretched or squeezed a little from NUMBER_BOX_DASH / NUMBER_BOX_DASH_GAP. With a
- * fractional count the last dash ran into the first where the <rect>'s stroke starts and
- * ends (its top-left, past the corner) — user report 2026-11-09.
+ * the rounded rect's perimeter (four straight runs + four G2 corners — theme/corners.ts
+ * measures it), each stretched or squeezed a little from NUMBER_BOX_DASH / NUMBER_BOX_DASH_GAP.
+ * With a fractional count the last dash ran into the first where the outline's stroke starts
+ * and ends (its top-left, past the corner) — user report 2026-11-09.
  */
 const NUMBER_BOX_DASHES = (() => {
     const { w, d, r } = NUMBER_BOX;
-    const perimeter = 2 * (w + d) - 8 * r + 2 * Math.PI * r;
+    const perimeter = g2RoundedRectPerimeter(w, d, r);
     const period = NUMBER_BOX_DASH + NUMBER_BOX_DASH_GAP;
     const fit = perimeter / Math.max(1, Math.round(perimeter / period)) / period;
     return `${NUMBER_BOX_DASH * fit} ${NUMBER_BOX_DASH_GAP * fit}`;
@@ -100,13 +102,9 @@ export const SORT_BIN_PRINT_INK = COLORS.textSecondary;
  */
 export const SortBinPrint: React.FC<{ number: number; ink: string }> = ({ number, ink }) => (
     <g className="sort-bin-print">
-        <rect
+        <path
             className="sort-bin-print__box"
-            x={NUMBER_BOX.x}
-            y={NUMBER_BOX.y}
-            width={NUMBER_BOX.w}
-            height={NUMBER_BOX.d}
-            rx={NUMBER_BOX.r}
+            d={g2RoundedRectPath(NUMBER_BOX.x, NUMBER_BOX.y, NUMBER_BOX.w, NUMBER_BOX.d, NUMBER_BOX.r)}
             fill="none"
             stroke={ink}
             strokeWidth={NUMBER_BOX_STROKE}

@@ -36,7 +36,9 @@ import type { Language, DiscoverCard, SortPack } from "../../types";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { useAuth } from "../../AuthContext";
 import { useTestingFeatures } from "../../hooks/useTestingFeatures";
+import { useSoftIntro } from "../../softIntro/useSoftIntro";
 import { useTTS } from "../../hooks/useTTS";
+import { useElementSize } from "../../hooks/useElementSize";
 import AudioModeChip from "../../components/AudioModeChip";
 import { COLORS } from "../../theme/colors";
 import ShootingStars from "../deckTower/ShootingStars";
@@ -55,6 +57,7 @@ import { SORTED_STOCK, SORTED_PRINT_OPACITY, cardStockShadow, sortCardStockSx, C
 import { navigateBackOr } from "../../utils/navigateBack";
 import { useDeckFillNotices } from "./useDeckFillNotices";
 import { countedSessionSorts } from "./deckFillNotices";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 // The on-deck unit is now a SORT PACK (docs/SORT_CARDS_REQUIREMENTS.md §4.5): up to 4
 // draggable cards (no sentence band). The client holds a short FIFO queue of PACKS
@@ -349,7 +352,7 @@ const OnDeckSection = styled(Box)({
 });
 
 // Holds the up-to-4 cards side by side on ONE line — it never wraps. `compact` (a pack
-// laid out on compact MiniCards — see `dockCardSize`) also tightens the gap between slots,
+// laid out on compact MiniCards — see `packCardSize`) also tightens the gap between slots,
 // since a 4-card row is what needs the room. The artboard's 24 / 14. A compact row is
 // also padded top and bottom by half the face-height difference
 // (`COMPACT_ROW_BLOCK_PAD_PX`), so it stands exactly as tall as a regular row: the tier
@@ -358,7 +361,7 @@ const OnDeckSection = styled(Box)({
 // regular faces (1–3 cards) or compact ones (4 cards on a phone).
 //
 // Every slot is pinned to its card's face width (`& .add-cards__card-slot`), so the
-// row's true width is exactly what `dockCardSize` computes. The tier label and action row
+// row's true width is exactly what `packCardSize` computes. The tier label and action row
 // may be wider than a compact face; they overflow their slot symmetrically (the slot
 // centres them) instead of widening it. Before this pin the compact slot was really the
 // 84px action row (36 + 12 + 36), not the 78px card, so a 4-card pack measured as fitting
@@ -368,17 +371,68 @@ const OnDeckSection = styled(Box)({
 // `nowrap` + horizontal `clip` cuts the outer slots off at the screen edges rather than
 // wrapping. `overflow-x: clip` (not `hidden`) leaves the y axis `visible`, so a dragged
 // card can still travel up to the bins.
-const CARDS_ROW_GAP: Record<MiniCardSize, number> = { regular: 24, compact: 14 };
+//
+// A SINGLE-card pack (`large`, the big preview — user request 2026-11-29) is laid out
+// differently: its labels stand in a card-height info panel to its LEFT
+// (SingleCardLabels) — the tier tag and the audio + info glyphs spaced evenly down it.
+// The card stands where centring [panel][gap][card] as one group would put it, and the
+// panel's content is centred across ALL the free width to the card's left. The row is pinned to a
+// regular row's height (REGULAR_ROW_HEIGHT_PX) so the dock — and the bins above it —
+// still never change height between packs; the 210px card plus its bottom gap is shorter
+// than that, so the spare height is empty space at the top of the row.
+const CARDS_ROW_GAP: Record<MiniCardSize, number> = { regular: 24, compact: 14, large: 24 };
 /** Half of (regular − compact) face height: 10px. See CardsRow. */
 const COMPACT_ROW_BLOCK_PAD_PX = (MINI_CARD_DIMENSIONS.regular.height - MINI_CARD_DIMENSIONS.compact.height) / 2;
 const CARDS_ROW_INLINE_PADDING = 8;
 // Gap between a slot's two action glyphs (CardActionRow). Compact tightens it so the row
 // (36 + 6 + 36 = 78) matches the compact face instead of spilling 3px past each side.
-const CARD_ACTIONS_GAP: Record<MiniCardSize, number> = { regular: 12, compact: 6 };
+const CARD_ACTIONS_GAP: Record<MiniCardSize, number> = { regular: 12, compact: 6, large: 12 };
+/** The tier tag's reserved height (CardDeckHeader `minHeight`): two label lines + the meter. */
+const CARD_DECK_HEADER_MIN_HEIGHT_PX = 48;
+/** The action row's height: one 36px glyph target (CardActionButton). */
+const CARD_ACTION_TARGET_PX = 36;
+/** A regular row's full height — tag, gap, card, gap, actions. The single-card row is pinned to it. */
+const REGULAR_ROW_HEIGHT_PX = CARD_DECK_HEADER_MIN_HEIGHT_PX + 12 + MINI_CARD_DIMENSIONS.regular.height + 12 + CARD_ACTION_TARGET_PX;
+/** The big card's distance above the slab footer: the regular slot's card-to-actions gap,
+ *  so its 4px wall and cast shadow clear the footer the way an action row does. */
+const SINGLE_CARD_BOTTOM_GAP_PX = 12;
+/** The single card's info panel's minimum horizontal breathing room: half on each side of
+ *  its content, so the content is never closer than half of this to the card. */
+const SINGLE_CARD_SIDE_GAP_PX = 24;
 const CardsRow = styled(Box, {
-    shouldForwardProp: (prop) => prop !== "compact",
-})<{ compact?: boolean }>(({ compact }) => {
-    const size: MiniCardSize = compact ? "compact" : "regular";
+    shouldForwardProp: (prop) => prop !== "cardSize",
+})<{ cardSize: MiniCardSize }>(({ cardSize: size }) => {
+    if (size === "large") {
+        return {
+            width: "100%",
+            boxSizing: "border-box" as const,
+            height: REGULAR_ROW_HEIGHT_PX,
+            display: "flex",
+            flexDirection: "row" as const,
+            flexWrap: "nowrap" as const,
+            overflowX: "clip" as const,
+            alignItems: "flex-end",
+            paddingInline: CARDS_ROW_INLINE_PADDING,
+            paddingBottom: SINGLE_CARD_BOTTOM_GAP_PX,
+            // The slot spans the row and lays out [info panel][card][balance spacer]. The
+            // panel (flex-basis = content + SINGLE_CARD_SIDE_GAP_PX of padding) and the
+            // `::after` spacer (basis 0) both grow 1, so the row's spare width E splits
+            // evenly between them: the card lands E/2 + panel + gap from the left — the
+            // spot a centred [panel][gap][card] group gives it — while the panel spans
+            // everything to the card's left and centres its content in that space.
+            // The slot stretches its children, so the panel stands exactly as tall as
+            // the card's well and spaces its contents down that height.
+            "& .add-cards__card-slot": {
+                flex: "1 1 auto",
+                flexDirection: "row",
+                alignItems: "stretch",
+                "&::after": { content: '""', flex: "1 1 0" },
+            },
+            "& .add-cards__card-well": { flexShrink: 0 },
+            "& .add-cards__card-actions": { gap: `${CARD_ACTIONS_GAP.large}px` },
+        };
+    }
+    const compact = size === "compact";
     return {
         width: "100%",
         display: "flex",
@@ -397,7 +451,8 @@ const CardsRow = styled(Box, {
 
 /**
  * The face size ONE pack is laid out on, given its card count and the row's width
- * (docs/SORT_CARDS_REQUIREMENTS.md §4.5 "Compact dock"): regular 92px cards whenever the
+ * (docs/SORT_CARDS_REQUIREMENTS.md §4.5 "Compact dock", "Single-card pack"): a single card
+ * is the `large` big preview (146×210) beside its info panel; otherwise regular 92px cards whenever the
  * pack's own row fits across at that size, else the compact 78px face — in practice a
  * 4-card pack on a phone is compact and a 1–3-card pack stays regular (packs never hold
  * more than 4). Per pack again since 2026-11-14 (user request: "larger card size for
@@ -407,8 +462,9 @@ const CardsRow = styled(Box, {
  * at compact clips (never wraps).
  * An unmeasured row (`dockWidth` null — the first commit only) reads as regular.
  */
-function dockCardSize(cardCount: number, dockWidth: number | null): MiniCardSize {
-    if (dockWidth == null || cardCount <= 1) return "regular";
+function packCardSize(cardCount: number, dockWidth: number | null): MiniCardSize {
+    if (cardCount <= 1) return "large";
+    if (dockWidth == null) return "regular";
     const regularRowWidth = cardCount * MINI_CARD_DIMENSIONS.regular.width + (cardCount - 1) * CARDS_ROW_GAP.regular;
     return regularRowWidth <= dockWidth - 2 * CARDS_ROW_INLINE_PADDING ? "regular" : "compact";
 }
@@ -416,7 +472,7 @@ function dockCardSize(cardCount: number, dockWidth: number | null): MiniCardSize
 // One on-deck slot: a vertical column holding the card's tier tag stacked above the
 // draggable card, with the card's action icons below it. Its width is pinned to the
 // card's face (regular or compact) by CardsRow, so the tier tag / action row never widen
-// it — they overflow centred instead, keeping `dockCardSize`'s arithmetic exact.
+// it — they overflow centred instead, keeping `packCardSize`'s arithmetic exact.
 const CardSlot = styled(Box)({
     flex: "0 0 auto",
     minWidth: 0,
@@ -431,6 +487,29 @@ const CardSlot = styled(Box)({
 // user request 2026-10-29).
 const SLOT_HEADER_GAP_PX = 12;
 const SLOT_ACTIONS_GAP_PX = 12;
+
+// A single-card pack's info panel, LEFT of the big card (CardsRow's `large` layout).
+// Fills all the width left of the card (`flex: 1 1 auto` — CardsRow's `large` layout
+// grows it alongside a balance spacer on the card's right) with its labels centred across
+// it, never narrower than its widest label plus SINGLE_CARD_SIDE_GAP_PX of padding; and,
+// stretched by the slot, the card's full 210px height. `space-evenly` gives the tier tag
+// (label over meter) and the audio + info glyphs equal space above, between and below,
+// so the pair sits balanced against the card instead of pinned to its edges.
+// docs/SORT_CARDS_REQUIREMENTS.md §4.5 "Single-card pack".
+const SingleCardLabels = styled(Box)({
+    flex: "1 1 auto",
+    paddingInline: SINGLE_CARD_SIDE_GAP_PX / 2,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "space-evenly",
+});
+
+// The info panel's tier tag is set one step up the type scale (SIZE.body → bodyLg), its
+// meter's circles scaled with it (UnitMeter's default 10 → 12), since the panel has the
+// room a ~92px multi-card slot does not.
+const SINGLE_TIER_LABEL_FONT_SIZE = SIZE.bodyLg;
+const SINGLE_TIER_METER_UNIT_SIZE = 12;
 
 // How a CardSlot arrives on deck (docs/SORT_CARDS_REQUIREMENTS.md §4.1
 // "Pack entrance"):
@@ -574,9 +653,9 @@ const CardActionRow = styled(Box)({
 
 // One action glyph's hit target: 36px round, the glyph centred, no chrome.
 const CardActionButton = styled(ButtonBase)({
-    width: 36,
-    height: 36,
-    borderRadius: "50%",
+    width: CARD_ACTION_TARGET_PX,
+    height: CARD_ACTION_TARGET_PX,
+    borderRadius: "50%", ...ROUND_CORNERS,
 });
 
 // Above each card: its commonality tier tag — the tier label over the 5-dot frequency
@@ -584,7 +663,7 @@ const CardActionButton = styled(ButtonBase)({
 // with neighbours that do. Sits on the ground, not on the draggable card, so it stays
 // put while the card is dragged away. Ink comes from the look (renderSlotBody).
 const CardDeckHeader = styled(Box)({
-    minHeight: 48,
+    minHeight: CARD_DECK_HEADER_MIN_HEIGHT_PX,
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -769,7 +848,7 @@ const HOVER_RAISE_MS = 180;
 // entirely and keeps its gesture intact.
 const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, groundShadow, levitatePhaseMs = 0, settleIn = false, onCheckCollision, onHighlight, onDrop, onFirstDrag }: {
     card: DiscoverCard;
-    /** The pack's face size (see dockCardSize). Held/fall lift is relative to it. */
+    /** The pack's face size (see packCardSize). Held/fall lift is relative to it. */
     size: MiniCardSize;
     /** Not draggable (an already-sorted card, or any card in the leaving overlay). */
     locked: boolean;
@@ -910,6 +989,10 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
             // boxShadow rides the spring (inline, so it wins over the sx one below).
             style={{ x, y, scale, opacity, zIndex: 1000, boxShadow: lift.to((l) => cardStockShadow(sorted, groundShadow, l)) }}
             size={size}
+            // Multi-card packs hold 1–2-character words only (server/utils/sortPackRules.ts),
+            // so their cards set the word larger (miniCardFace.ts → MINI_CARD_ENLARGED_WORD).
+            // No effect on the single-card pack's `large` face, nor on a longer word.
+            enlargedWord
             language={card.language}
             entryKey={card.entryKey}
             pronunciation={card.pronunciation}
@@ -1033,24 +1116,13 @@ const AddCardsPage: React.FC = () => {
     // exact same spot and know how far it has to travel to clear the section's top.
     const cardsRowRef = useRef<HTMLDivElement>(null);
     // The on-deck row's width, which decides whether a pack fits across on regular
-    // MiniCards or takes the compact face (dockCardSize). A callback ref, not a ref +
+    // MiniCards or takes the compact face (packCardSize). A callback ref, not a ref +
     // effect: the platform only mounts once the first pack arrives (the page shows a
     // spinner before that), so an effect keyed on mount would miss it. The first width
     // is read synchronously in the commit, so a compact dock is laid out compact before
     // its first paint rather than flashing at the regular size.
-    const [dockWidth, setDockWidth] = useState<number | null>(null);
-    const dockResizeObserverRef = useRef<ResizeObserver | null>(null);
-    const onDeckSectionRef = useCallback((el: HTMLDivElement | null) => {
-        dockResizeObserverRef.current?.disconnect();
-        dockResizeObserverRef.current = null;
-        if (!el) return;
-        setDockWidth(el.clientWidth);
-        const observer = new ResizeObserver(([entry]) => {
-            if (entry) setDockWidth(entry.contentRect.width);
-        });
-        observer.observe(el);
-        dockResizeObserverRef.current = observer;
-    }, []);
+    const [onDeckSectionRef, dockSize] = useElementSize<HTMLDivElement>("client");
+    const dockWidth = dockSize?.w ?? null;
     // Cards resolved (sorted or skipped) this session, per packKey → set of cardIds.
     // Drives which cards are still draggable; survives advancing so Undo can restore.
     // `doneRef` is the authoritative copy read by handlers (so rapid successive sorts
@@ -1128,6 +1200,11 @@ const AddCardsPage: React.FC = () => {
     const { weather } = useTowerWeather(testingFeatures);
     const mainDaySky = weatherDaySky(weather);
     const look = useMemo(() => sortLookAt(dayTime, mainDaySky), [dayTime, mainDaySky]);
+    // The "Rate each card 1–4…" sky prompt is a soft introduction (docs/SOFT_INTRODUCTION.md,
+    // `sortRatePrompt`): shown until the learner has opened acp 12 times over 12+ days,
+    // then dropped — by then the numbers printed on the platforms say enough. One visit
+    // per acp mount; the prompt is absolutely placed, so removing it moves nothing.
+    const ratePromptIntro = useSoftIntro("sortRatePrompt");
     // The tower's night sky behind the page. Memoised because this page re-renders on every
     // drag move and TTS flip; the sky only changes with the clock.
     const nightSky = useMemo(() => (
@@ -1573,7 +1650,7 @@ const AddCardsPage: React.FC = () => {
         launchExit
             ? navigate(launchExit.path, { state: launchExit.state })
             : navigate("/", { state: { towerWorld: "core" } });
-    // Opened from the Deck Tower's platform (the only launch carrying `exitTo`), the footer's
+    // Opened from the Deck Tower menu row's Sort Cards key (the only launch carrying `exitTo`), the footer's
     // Flashcards tab leads back to the same place as Back, so a tap on it plays Back too — the
     // dash back onto the tower — rather than the footer's plain jump (NodePage
     // `backOnFooterTab`, components/footerTabOverride.ts).
@@ -1912,82 +1989,122 @@ const AddCardsPage: React.FC = () => {
         // Resolved this session (sorted/skipped) and not pre-sorted: the card is gone,
         // its well left empty. Pre-sorted (locked) cards stay in place, greyed.
         const resolvedHere = !card.sorted && done[pack.packKey]?.has(card.id) === true;
-        // Per pack (dockCardSize): a leaving 4-card pack keeps the compact face it was
+        // Per pack (packCardSize): a leaving 4-card pack keeps the compact face it was
         // shown at while a 3-card pack replacing it rises in at regular size. The dock's
         // height stays put either way (CardsRow's compact padding).
-        const cardSize = dockCardSize(pack.cards.length, dockWidth);
+        const cardSize = packCardSize(pack.cards.length, dockWidth);
         const infoLoading = !leaving && eipLoadingKey === card.entryKey;
+        // A single-card pack (the `large` big preview) spreads its labels down a full-height
+        // info panel to the card's LEFT (CardsRow's large layout, SingleCardLabels); a
+        // multi-card pack stacks them above and below each card. The same three pieces
+        // either way, with the same class names, so the entrance/exit label fades
+        // (SLOT_LABELS) apply to both.
+        const single = cardSize === "large";
+        // Tier tag: this card's tier label over the 5-circle commonality meter
+        // (frequencyScore, 1 = almost never spoken … 5 = constant in daily
+        // speech). NOT a register scale — that was the pre-migration-122
+        // `vernacularScore` meaning; see docs/DEFINITION_MAPPING.md. Lives on the
+        // ground, not the card, so it stays put while the card is dragged.
+        const tierTag = (
+            <CardDeckHeader
+                className="add-cards__card-deck-header"
+                // In the info panel: no reserved height or bottom gap (the panel's
+                // space-evenly does the spacing).
+                sx={single ? { minHeight: 0, justifyContent: "flex-start" } : { mb: `${SLOT_HEADER_GAP_PX}px` }}
+            >
+                {card.frequencyScore != null && (
+                    <>
+                        <CommonalityTierLabel
+                            className="add-cards__commonality-tier-label"
+                            // In the panel the label drops the fixed two-line box that
+                            // bottom-aligns a multi-card row's labels (nothing to align
+                            // with here), so a one-line label isn't padded off-centre.
+                            sx={single
+                                ? { color: look.inkSoft, height: "auto", fontSize: SINGLE_TIER_LABEL_FONT_SIZE }
+                                : { color: look.inkSoft }}
+                        >
+                            {COMMONALITY_TIER_LABELS[card.frequencyScore] ?? ""}
+                        </CommonalityTierLabel>
+                        <CommonalityMeter
+                            className="add-cards__card-commonality-meter"
+                            score={card.frequencyScore}
+                            unitSize={single ? SINGLE_TIER_METER_UNIT_SIZE : undefined}
+                            filledColor={look.inkSoft}
+                            emptyColor={look.inkSoft}
+                        />
+                    </>
+                )}
+            </CardDeckHeader>
+        );
+        const cardWell = (
+            <CardWell className="add-cards__card-well" cardSize={cardSize}>
+                {!resolvedHere && (
+                    <DraggableCard
+                        card={card}
+                        size={cardSize}
+                        locked={leaving || !!card.sorted}
+                        sorted={!!card.sorted}
+                        groundShadow={look.groundShadow}
+                        levitatePhaseMs={leaving ? 0 : LEVITATE_PHASES_MS[slotIndex % LEVITATE_PHASES_MS.length]}
+                        // Undo re-showing a card in a slot that never left.
+                        settleIn={!leaving && undoRestore?.entrance === "rise" && undoRestoredPackKey === pack.packKey}
+                        onCheckCollision={checkBucketCollision}
+                        onHighlight={highlightBucket}
+                        onDrop={handleSortCard}
+                        onFirstDrag={handleCardPickup}
+                    />
+                )}
+            </CardWell>
+        );
+        // Per-card actions below the card: play audio (docs §4.5) and open the
+        // eip (docs §4.7). They stay live under an emptied well, so a word that
+        // was just sorted can still be heard / looked up until its pack leaves.
+        const actionRow = (
+            <CardActionRow className="add-cards__card-actions" sx={{ mt: single ? 0 : `${SLOT_ACTIONS_GAP_PX}px` }}>
+                <CardActionButton
+                    className="add-cards__card-audio-button"
+                    aria-label={`Play ${card.entryKey}`}
+                    onClick={() => handlePlayCardAudio(card)}
+                >
+                    {!leaving && tts.speakingKey === card.entryKey ? (
+                        // Plain (not Delayed): tap feedback must appear at once.
+                        <CircularProgress className="add-cards__card-audio-spinner" size={20} thickness={4} sx={{ color: look.inkSoft }} />
+                    ) : (
+                        <Icon name="volume_up" size={28} color={look.inkSoft} />
+                    )}
+                </CardActionButton>
+                <CardActionButton
+                    className="add-cards__card-info-button"
+                    aria-label={`More info about ${card.entryKey}`}
+                    onClick={() => handleOpenCardInfo(card)}
+                    disabled={!leaving && eipLoadingKey !== null}
+                >
+                    {infoLoading ? (
+                        // Sized inside the 36px target so the row never changes height
+                        // mid-lookup. Plain (not Delayed): tap feedback.
+                        <CircularProgress className="add-cards__card-info-spinner" size={20} thickness={4} sx={{ color: look.inkSoft }} />
+                    ) : (
+                        <Icon name="info" size={28} color={look.inkSoft} />
+                    )}
+                </CardActionButton>
+            </CardActionRow>
+        );
+        if (single) {
+            return (
+                <>
+                    <SingleCardLabels className="add-cards__single-card-labels">
+                        {tierTag}
+                        {actionRow}
+                    </SingleCardLabels>
+                    {cardWell}
+                </>
+            );
+        }
         return (
             <>
-                {/* Tier tag: this card's tier label over the 5-circle commonality meter
-                    (frequencyScore, 1 = almost never spoken … 5 = constant in daily
-                    speech). NOT a register scale — that was the pre-migration-122
-                    `vernacularScore` meaning; see docs/DEFINITION_MAPPING.md. Lives on the
-                    ground, not the card, so it stays put while the card is dragged. */}
-                <CardDeckHeader className="add-cards__card-deck-header" sx={{ mb: `${SLOT_HEADER_GAP_PX}px` }}>
-                    {card.frequencyScore != null && (
-                        <>
-                            <CommonalityTierLabel className="add-cards__commonality-tier-label" sx={{ color: look.inkSoft }}>
-                                {COMMONALITY_TIER_LABELS[card.frequencyScore] ?? ""}
-                            </CommonalityTierLabel>
-                            <CommonalityMeter
-                                className="add-cards__card-commonality-meter"
-                                score={card.frequencyScore}
-                                filledColor={look.inkSoft}
-                                emptyColor={look.inkSoft}
-                            />
-                        </>
-                    )}
-                </CardDeckHeader>
-                <CardWell className="add-cards__card-well" cardSize={cardSize}>
-                    {!resolvedHere && (
-                        <DraggableCard
-                            card={card}
-                            size={cardSize}
-                            locked={leaving || !!card.sorted}
-                            sorted={!!card.sorted}
-                            groundShadow={look.groundShadow}
-                            levitatePhaseMs={leaving ? 0 : LEVITATE_PHASES_MS[slotIndex % LEVITATE_PHASES_MS.length]}
-                            // Undo re-showing a card in a slot that never left.
-                            settleIn={!leaving && undoRestore?.entrance === "rise" && undoRestoredPackKey === pack.packKey}
-                            onCheckCollision={checkBucketCollision}
-                            onHighlight={highlightBucket}
-                            onDrop={handleSortCard}
-                            onFirstDrag={handleCardPickup}
-                        />
-                    )}
-                </CardWell>
-                {/* Per-card actions below the card: play audio (docs §4.5) and open the
-                    eip (docs §4.7). They stay live under an emptied well, so a word that
-                    was just sorted can still be heard / looked up until its pack leaves. */}
-                <CardActionRow className="add-cards__card-actions" sx={{ mt: `${SLOT_ACTIONS_GAP_PX}px` }}>
-                    <CardActionButton
-                        className="add-cards__card-audio-button"
-                        aria-label={`Play ${card.entryKey}`}
-                        onClick={() => handlePlayCardAudio(card)}
-                    >
-                        {!leaving && tts.speakingKey === card.entryKey ? (
-                            // Plain (not Delayed): tap feedback must appear at once.
-                            <CircularProgress className="add-cards__card-audio-spinner" size={20} thickness={4} sx={{ color: look.inkSoft }} />
-                        ) : (
-                            <Icon name="volume_up" size={28} color={look.inkSoft} />
-                        )}
-                    </CardActionButton>
-                    <CardActionButton
-                        className="add-cards__card-info-button"
-                        aria-label={`More info about ${card.entryKey}`}
-                        onClick={() => handleOpenCardInfo(card)}
-                        disabled={!leaving && eipLoadingKey !== null}
-                    >
-                        {infoLoading ? (
-                            // Sized inside the 36px target so the row never changes height
-                            // mid-lookup. Plain (not Delayed): tap feedback.
-                            <CircularProgress className="add-cards__card-info-spinner" size={20} thickness={4} sx={{ color: look.inkSoft }} />
-                        ) : (
-                            <Icon name="info" size={28} color={look.inkSoft} />
-                        )}
-                    </CardActionButton>
-                </CardActionRow>
+                {tierTag}
+                {cardWell}
+                {actionRow}
             </>
         );
     };
@@ -2020,17 +2137,20 @@ const AddCardsPage: React.FC = () => {
                 >
                     {/* "Rate each card 1–4…": painted on the sky, centred between the
                         toolbar and the platforms; the numbers are printed big on the
-                        platforms' tops (SortBins → `NumberPrint`). */}
-                    <SortPrompt
-                        className="add-cards__sort-prompt"
-                        sx={{
-                            ...TOWER_TYPE_SX,
-                            color: look.ink,
-                            pt: `${TOOLBAR_TOP_PX + TOOLBAR_KEY_HEIGHT_PX}px`,
-                        }}
-                    >
-                        Rate each card 1–4 on how well you know it
-                    </SortPrompt>
+                        platforms' tops (SortBins → `NumberPrint`). A soft intro: gone
+                        once graduated (`sortRatePrompt`). */}
+                    {ratePromptIntro === "intro" && (
+                        <SortPrompt
+                            className="add-cards__sort-prompt"
+                            sx={{
+                                ...TOWER_TYPE_SX,
+                                color: look.ink,
+                                pt: `${TOOLBAR_TOP_PX + TOOLBAR_KEY_HEIGHT_PX}px`,
+                            }}
+                        >
+                            Rate each card 1–4 on how well you know it
+                        </SortPrompt>
+                    )}
                     <BinsScene className="add-cards__bins-scene">
                         <SortBins
                             className="add-cards__bins"
@@ -2086,7 +2206,7 @@ const AddCardsPage: React.FC = () => {
                     <CardsRow
                         ref={cardsRowRef}
                         className="add-cards__cards-row"
-                        compact={dockCardSize(currentPack.cards.length, dockWidth) === "compact"}
+                        cardSize={packCardSize(currentPack.cards.length, dockWidth)}
                     >
                         {currentPack.cards.map((card, slotIndex) => (
                             // Keyed on pack + card, and the SAME element whether the card
@@ -2110,7 +2230,7 @@ const AddCardsPage: React.FC = () => {
                             <CardsRow
                                 key={leavingPack.exitId}
                                 className="add-cards__cards-row add-cards__cards-row--leaving"
-                                compact={dockCardSize(leavingPack.pack.cards.length, dockWidth) === "compact"}
+                                cardSize={packCardSize(leavingPack.pack.cards.length, dockWidth)}
                                 sx={{
                                     position: "absolute",
                                     left: 0,

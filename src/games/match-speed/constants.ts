@@ -2,7 +2,7 @@ import { COLORS, type RampHue } from "../../theme/colors";
 import type { MarkType } from "../../types";
 import type { GameCategory } from "./types";
 import { formatTimeMs } from "../../utils/timeUtils";
-import { gradeAccuracy, gradeSpeed, type AccuracyTierLadder, type RunTiers, type SpeedTierLadder } from "../shared/runTiers";
+import { FINISHED_RUN_TITLE, gradeAccuracy, gradeSpeed, type AccuracyTierLadder, type RunTiers, type SpeedTierLadder } from "../shared/runTiers";
 
 /**
  * Match Speed — tunable constants.
@@ -209,7 +209,7 @@ export function runResultTiers(score: number, attempts: number, finishMs: number
 
 /** The flp break results card's heading (docs/FLP_GAME_BREAKS.md § 5b). */
 export function runResultTitle(score: number): string {
-    return score >= TARGET_PAIRS ? "Finished!" : "Run ended";
+    return score >= TARGET_PAIRS ? FINISHED_RUN_TITLE : "Run ended";
 }
 
 export function runResultScore(score: number, finishMs: number): string {

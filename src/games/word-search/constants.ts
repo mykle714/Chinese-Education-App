@@ -3,7 +3,7 @@ import type { CPCDSize } from "../../components/ForeignText";
 import type { MarkType } from "../../types";
 import { formatTimeMs } from "../../utils/timeUtils";
 import { WORD_SEARCH_BOARDS, type WordSearchBoardId } from "../../../server/contracts/wire";
-import { gradeSpeed, type RunTiers, type SpeedTierLadder } from "../shared/runTiers";
+import { FINISHED_RUN_TITLE, gradeSpeed, type RunTiers, type SpeedTierLadder } from "../shared/runTiers";
 
 /** Target words on the standard board. Older saves can hold another count (`savedWordCount`). */
 export const TOTAL_WORDS = WORD_SEARCH_BOARDS.standard.words;
@@ -265,7 +265,7 @@ export function personalBestMode(mode: WordSearchMode, board: WordSearchBoardId)
 
 /** The flp break's results-card heading (docs/FLP_GAME_BREAKS.md § 5b). */
 export function runResultTitle(finished: boolean): string {
-    return finished ? "Finished!" : "Run ended";
+    return finished ? FINISHED_RUN_TITLE : "Run ended";
 }
 
 /** The results card's headline figure. A run left early has no finish time to show. */

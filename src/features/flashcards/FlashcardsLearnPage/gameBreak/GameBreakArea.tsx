@@ -12,6 +12,7 @@ import { gameBreakFrameFor } from "./GameBreakFrame";
 import GameBreakChrome, { type BreakChromeWave } from "./GameBreakChrome";
 import { GameBreakHostContext, type GameBreakHost } from "./gameBreakHost";
 import type { UseGameBreakReturn } from "./useGameBreak";
+import { ROUND_CORNERS } from "../../../../theme/corners";
 
 /** Above the footer bar (100); below `MinimizablePopup`'s 200, so a game's popups stay on top. */
 const GAME_BREAK_Z_INDEX = 120;
@@ -220,7 +221,7 @@ const GameBreakArea: React.FC<{
                                 position: "absolute",
                                 left: "50%",
                                 top: "50%",
-                                borderRadius: "50%",
+                                borderRadius: "50%", ...ROUND_CORNERS,
                                 backgroundColor: COLORS.white,
                                 pointerEvents: "none",
                             }}

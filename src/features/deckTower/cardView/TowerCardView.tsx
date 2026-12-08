@@ -26,6 +26,7 @@ import { useToolbarInset } from "../../../cardIcons/editor/useToolbarInset";
 import WordToolsRail from "../../../components/WordToolsRail";
 import MiniVocabCard from "../../../components/MiniVocabCard";
 import { MINI_CARD_DIMENSIONS } from "../../../components/miniCardFace";
+import type { GridCardSize } from "../../../components/MiniVocabCardGrid";
 import { HeaderIconButton } from "../../../components/PageHeader";
 import PawnLoader from "../../../components/PawnLoader";
 import { HUB_HEADER_PAD_TOP_PX, HUB_HEADER_PAD_X_PX } from "../../../components/pageHeaderSizing";
@@ -36,11 +37,12 @@ import { apiGet } from "../../../api/http";
 import { afterNextPaint } from "../../../utils/afterNextPaint";
 import type { MasteryWorldId } from "../../../utils/masteryCompute";
 import { STUDY_PLATE_TONES } from "../useTowerStudy";
-import { GROUND_SHADOW_VAR_NAME, TOWER_CARD_STOCK } from "../towerCardStock";
+import { GROUND_SHADOW_VAR_NAME, TOWER_CARD_STOCKS } from "../../../components/miniCardStock";
 import { CARD_VIEW_EASING, CARD_VIEW_MOTION_MS } from "./cardViewTiming";
 import { shadowTone } from "../iso";
 import TowerMasteryPanel from "./TowerMasteryPanel";
 import type { TowerCardViewState } from "./useTowerCardView";
+import { resolveCardLook } from "../../../cardIcons/cardLook";
 
 /**
  * TowerCardView — td's CARD VIEW: a saved card's detail, opened IN PLACE over the cards page
@@ -268,6 +270,13 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
     }, [view.closing]); // eslint-disable-line react-hooks/exhaustive-deps -- runs once, when the close starts
 
     const isOpen = phase === "open";
+    // The ghost is drawn at the tapped tile's face size: the cards page shows `regular` or
+    // `large` cards (its size toggle), and the measured tile tells which — anything wider
+    // than halfway between the two faces is a large one. Read off the rect rather than
+    // passed through the open call, so no caller can hand the ghost a size that disagrees
+    // with the tile it stands in for.
+    const ghostSize: GridCardSize =
+        origin && origin.width > (MINI_CARD_DIMENSIONS.regular.width + MINI_CARD_DIMENSIONS.large.width) / 2 ? "large" : "regular";
     // On the tile at rest and on the way back; on the hero slot while open.
     const atTile = !isOpen;
     // The zoom between the two rects: the ghost is laid out on the tile and grows onto the
@@ -316,11 +325,12 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
     // The fie — the same editor the flp opens on its back face (docs/CARD_ICON_LAYOUT.md).
     // No "next card" here, so nextEntry is null.
     const {
-        editMode, advMode, advDraft, selectedIcon, textDraft, selectedText,
+        editMode, advMode, useMode, useModeAvailable, designTray, canSave, toggleAdv, toggleUse,
+        advDraft, selectedIcon, textDraft, selectedText,
         snapMove, snapRotate, snapResize, textForeign, textEnglish, cardColor,
         advHistory, advFuture, savingLayout, saveError, iconSearchOpen, lastIconQuery,
         resetConfirmOpen, canReset, selectedLocked, displayCurrentEntry, editingCurrentEntry,
-        pickerPrefetched, setAdvMode, selectTarget, setTextDraftBoth, setIconSearchOpen,
+        pickerPrefetched, selectTarget, setTextDraftBoth, setIconSearchOpen,
         setLastIconQuery, setResetConfirmOpen, setSaveError, setTextForeign, setTextEnglish,
         setCardColor, setAdvDraftBoth, enterEdit, exitEdit, handlePickIcon, handleDeleteSelected,
         handleDuplicateSelected, handleAlign, handleMirror, handleToggleLock, handleToggleLockAt,
@@ -330,7 +340,9 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
     } = useCardIconEditor({ currentEntry: entry, nextEntry: null });
     // Same id as the flp's: one editor, one message (docs/NOTIFICATIONS.md).
     useNotificationFor(saveError, () => setSaveError(null), { id: "card-icon-save-error", tone: "error" });
-    const shownEntry = editingCurrentEntry ?? entry;
+    // Resolved through the USE-mode link (migration 210): a linked card shows its design's live
+    // look; while editing, `editingCurrentEntry` already sets usingDesign to the active mode's.
+    const shownEntry = useMemo(() => resolveCardLook(editingCurrentEntry ?? entry), [editingCurrentEntry, entry]);
 
     const handleSelectSense = useCallback((index: number) => {
         setSelectedSenseIndex(index);
@@ -482,7 +494,12 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
                     canRedo={advFuture.length > 0}
                     onChangeIcon={() => setIconSearchOpen(true)}
                     onAddIcon={() => setIconSearchOpen(true)}
-                    onToggleAdv={() => setAdvMode((v) => !v)}
+                    onToggleAdv={toggleAdv}
+                    // USE mode (migration 210): the third, adv-exclusive mode + its tray.
+                    useMode={useMode}
+                    onToggleUse={toggleUse}
+                    designTray={useModeAvailable ? designTray : null}
+                    canSave={canSave}
                     onUndo={undoAdv}
                     onRedo={redoAdv}
                     onDeleteSelected={handleDeleteSelected}
@@ -707,7 +724,7 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
                         zIndex: 1,
                     }}
                 >
-                    <MiniVocabCard entry={view.entry} lens={view.world} stock={TOWER_CARD_STOCK} />
+                    <MiniVocabCard entry={view.entry} lens={view.world} size={ghostSize} stock={TOWER_CARD_STOCKS[ghostSize]} />
                 </Box>
             )}
 

@@ -11,7 +11,8 @@
  * FEATURE_FLAGS.cyoa is on; with it off every call 404s (the client hides the entry points
  * under the same flag, so nothing calls these).
  *
- * Callers: features/cyoa/AdventuresPage.tsx (list, create), features/cyoa/useStoryPlay.ts
+ * Callers: features/reader/useReaderStories.ts (list) and ReaderPage.tsx (create) — the story
+ * list is the Reader's Adventures collection since 2026-11-27 — features/cyoa/useStoryPlay.ts
  * (play, choose), features/cyoa/useStoryEdit.ts (every author call). Every author call is
  * refused server-side (403) unless users."isAuthor" AND the story is the caller's own.
  */

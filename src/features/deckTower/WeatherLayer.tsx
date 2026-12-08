@@ -2,10 +2,10 @@ import React, { useEffect, useRef } from "react";
 import { Box } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
 import { ISO } from "./iso";
-import { RAIN_ALPHA, RAIN_LEAN, RAIN_STROKE_PX, SNOW_ALPHA, SNOW_R, SNOW_SPEED, SNOW_SWAY, SNOW_SWAY_RATE, type WeatherEffect } from "./towerWeather";
+import { HAIL_ALPHA, HAIL_R, HAIL_SPEED, RAIN_ALPHA, RAIN_LEAN, RAIN_STROKE_PX, SNOW_ALPHA, SNOW_R, SNOW_SPEED, SNOW_SWAY, SNOW_SWAY_RATE, type WeatherEffect } from "./towerWeather";
 
 /**
- * WeatherLayer — rain, snow and lightning over the Deck Tower's sky
+ * WeatherLayer — rain, snow, hail and lightning over the Deck Tower's sky
  * (docs/DECK_TOWER.md § "Weather").
  *
  * Layer: page-private component (feature module `src/features/deckTower`). Mounted inside
@@ -13,10 +13,13 @@ import { RAIN_ALPHA, RAIN_LEAN, RAIN_STROKE_PX, SNOW_ALPHA, SNOW_R, SNOW_SPEED, 
  * the tower, platform and cards stay crisp in front of the weather and nothing over the
  * scene (the flp session, the footer) is touched. Being behind, its rain disappears behind
  * the tower and the platform; the drops that fall IN FRONT of them and splash on the
- * platform are PlatformRain's, drawn inside the scene.
+ * platform are iso/IsoRain's (snow: iso/IsoSnow; hail: iso/IsoHail), drawn inside the scene.
  *
  * How it draws (flat, like the rest of the iso style — no gradients or glows):
- *   - RAIN and SNOW: one <canvas>, one rAF loop, particles recycled top → bottom. Counts
+ *   - RAIN, SNOW and HAIL: one <canvas>, one rAF loop, particles recycled top → bottom.
+ *     Hail is round white pellets falling fast and straight (no lean, no sway; look:
+ *     towerWeather.ts `HAIL_*`) — they bounce only in front of the scene (IsoHail), since
+ *     nothing here has a floor to land on. Counts
  *     scale with the sky's AREA (`WeatherEffect` densities are per 100k px²) so a tablet
  *     is not sparse. The canvas is backed at ≤ 2× devicePixelRatio. The loop only runs
  *     while there are particles to draw; rAF itself pauses in a hidden tab.
@@ -34,7 +37,7 @@ import { RAIN_ALPHA, RAIN_LEAN, RAIN_STROKE_PX, SNOW_ALPHA, SNOW_R, SNOW_SPEED, 
  * space (weather belongs to the sky, not to orbit) with a direct style write.
  *
  * Depends on: iso/palette.ts (`ISO.rain/snow/lightning`), towerWeather.ts
- * (`WeatherEffect`, `RAIN_LEAN`/`RAIN_ALPHA`/`RAIN_STROKE_PX`). Depended on by: SpaceBackdrop.tsx.
+ * (`WeatherEffect`, `RAIN_*`, `SNOW_*`, `HAIL_*`). Depended on by: SpaceBackdrop.tsx.
  */
 
 interface WeatherLayerProps {
@@ -56,7 +59,7 @@ function prefersReducedMotion(): boolean {
     return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** One recycled particle. Rain uses x/y/speed; snow adds radius and a sway phase. */
+/** One recycled particle. Rain uses x/y/speed; snow adds radius and a sway phase; hail uses x/y/speed/radius. */
 interface Particle {
     x: number;
     y: number;
@@ -77,7 +80,7 @@ const flash = keyframes`
 const WeatherLayer: React.FC<WeatherLayerProps> = ({ effect, rootRef, flashId = 0 }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const reducedMotion = prefersReducedMotion();
-    const { rainDensity, rainSpeed, rainLength, snowDensity } = effect;
+    const { rainDensity, rainSpeed, rainLength, snowDensity, hailDensity } = effect;
     // The flash count when this layer mounted: an old flash must not replay because the
     // layer (re)mounted, e.g. on a tester's weather pin.
     const mountFlashId = useRef(flashId);
@@ -86,7 +89,7 @@ const WeatherLayer: React.FC<WeatherLayerProps> = ({ effect, rootRef, flashId = 
     useEffect(() => {
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext("2d");
-        if (!canvas || !ctx || reducedMotion || (rainDensity <= 0 && snowDensity <= 0)) {
+        if (!canvas || !ctx || reducedMotion || (rainDensity <= 0 && snowDensity <= 0 && hailDensity <= 0)) {
             ctx?.clearRect(0, 0, canvas?.width ?? 0, canvas?.height ?? 0);
             return;
         }
@@ -95,6 +98,7 @@ const WeatherLayer: React.FC<WeatherLayerProps> = ({ effect, rootRef, flashId = 
         let height = 0;
         let rain: Particle[] = [];
         let snow: Particle[] = [];
+        let hail: Particle[] = [];
 
         // (Re)size the backing store and repopulate to the new area's particle count.
         const fit = () => {
@@ -119,6 +123,13 @@ const WeatherLayer: React.FC<WeatherLayerProps> = ({ effect, rootRef, flashId = 
                 speed: between(SNOW_SPEED),
                 r: between(SNOW_R),
                 phase: Math.random() * Math.PI * 2,
+            }));
+            hail = Array.from({ length: Math.round(hailDensity * area) }, () => ({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                speed: between(HAIL_SPEED),
+                r: between(HAIL_R),
+                phase: 0,
             }));
         };
         fit();
@@ -171,6 +182,23 @@ const WeatherLayer: React.FC<WeatherLayerProps> = ({ effect, rootRef, flashId = 
                 ctx.fill();
             }
 
+            if (hail.length) {
+                // Straight down, recycled above the top at a new x.
+                ctx.fillStyle = ISO.hail;
+                ctx.globalAlpha = HAIL_ALPHA;
+                ctx.beginPath();
+                for (const p of hail) {
+                    p.y += p.speed * dt;
+                    if (p.y - p.r > height) {
+                        p.y = -p.r - Math.random() * height * 0.1;
+                        p.x = Math.random() * width;
+                    }
+                    ctx.moveTo(p.x + p.r, p.y);
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                }
+                ctx.fill();
+            }
+
             ctx.globalAlpha = 1;
             frame = requestAnimationFrame(tick);
         };
@@ -181,7 +209,7 @@ const WeatherLayer: React.FC<WeatherLayerProps> = ({ effect, rootRef, flashId = 
             resizeObserver.disconnect();
             ctx.clearRect(0, 0, width, height);
         };
-    }, [rainDensity, rainSpeed, rainLength, snowDensity, reducedMotion]);
+    }, [rainDensity, rainSpeed, rainLength, snowDensity, hailDensity, reducedMotion]);
 
     return (
         <Box ref={rootRef} className="weather-layer" sx={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" }}>

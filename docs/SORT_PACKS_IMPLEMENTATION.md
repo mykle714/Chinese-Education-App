@@ -20,6 +20,19 @@ to **multi-card sort packs**, plus the new **Skipped Cards page**. It is forward
   header button that defers all remaining unsorted cards in the pack.
 - A pack the user finishes or skips is **never shown again** (tracked in
   `users.seenPacks`).
+- **Multi-card packs hold short words only** (Chinese, 2026-11-29): a pack of 2+ cards
+  may not hold a word of 3+ characters. acp draws a multi-card pack's cards with an
+  enlarged cpcd that only has room for two characters (SORT_CARDS_REQUIREMENTS.md § 4.5
+  "Enlarged words in multi-card packs"); a longer word is served on its own, where acp
+  shows the big preview card. Enforced twice:
+    - **Authoring time:** `validate-sort-packs.ts` reports each offending card as a violation.
+    - **Serve time:** `StarterPacksService` → `_hydrateAuthoredPacks` drops an offending
+      card from a multi-card pack (logged as `[SortPackRule]`), never shows it in the pack.
+      The dropped word is not added to `excludeCardIds`, so the fallback supply can still
+      serve it as a single. A pack left with one card is served as that single card.
+  Spanish is exempt (nearly every Spanish headword has 3+ letters). Not a DB constraint.
+  *Code:* `server/utils/sortPackRules.ts` → `MULTI_CARD_PACK_MAX_WORD_CHARS`,
+  `isTooLongForMultiCardPack`.
 - **Undo** reverses one card action at a time (sort or skip), 4 deep (one full pack).
 - **Skipped Cards page** lists skipped words; tap → action popup; header **Recycle all**.
 
@@ -146,8 +159,9 @@ docker exec cow-postgres psql -U cow_user -d cow_db \
 
 (The query hard-codes the zh det table; there are no es packs yet.)
 
-Expected on PPE (2026-10-22, derived levels): `zh` → **13 packs at level 1, 7 at level 2,
-2 at level 3, 3 at level 4, and nothing else** (25 total). Levels 5 and 6 are empty **by
+Expected on PPE (2026-11-29, derived levels): `zh` → **13 packs at level 1, 6 at level 2,
+2 at level 3, 1 at level 4, and nothing else** (22 total). Packs 42, 82 and 83 were deleted
+on 2026-11-29 for holding a 3+ character word (§ 1, "Multi-card packs hold short words only"). Levels 5 and 6 are empty **by
 decision** — see below. After a pull, dev must match exactly.
 
 ### 2.2 Levels 5 and 6 have no authored packs
@@ -299,7 +313,7 @@ Replace `DiscoverFetchResponse.cards` with `packs`.
 - **Build/deploy test (required):** `server/scripts/validate-sort-packs.ts`. For every
   `sort_packs` row it asserts structural validity (1–4 `entryIds`, `MAX_CARDS_PER_PACK`, every
   `entryId` exists in the per-language det table, `entryWords` in sync, every card has a
-  `difficulty` so the derived level is real). Enforced at build time, not runtime.
+  `difficulty` so the derived level is real, no 3+ character word in a multi-card zh pack). Enforced at build time, not runtime.
 - Author `sort_packs` directly on PPE and pull it to dev with `/data-ppe-to-dev`
   (§2.1). Seed migration 131 is legacy; no more seed migrations are written.
 

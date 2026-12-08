@@ -3,6 +3,7 @@
 import { describe, it, expect } from "vitest";
 import {
     DEFAULT_AUTO_HIDE_MS,
+    STICKY_AUTO_HIDE_MS,
     TONE_ICON,
     resolveNotification,
     upsertNotification,
@@ -13,8 +14,16 @@ describe("resolveNotification", () => {
         const n = resolveNotification({ tone: "error", message: "x" }, "fallback");
         expect(n).toMatchObject({ id: "fallback", tone: "error", icon: TONE_ICON.error, autoHideMs: DEFAULT_AUTO_HIDE_MS.error });
     });
-    it("keeps null as sticky rather than defaulting it", () => {
-        expect(resolveNotification({ message: "x", autoHideMs: null }, "f").autoHideMs).toBeNull();
+    it("resolves null to a sticky banner that times out after STICKY_AUTO_HIDE_MS", () => {
+        expect(resolveNotification({ message: "x", autoHideMs: null }, "f"))
+            .toMatchObject({ autoHideMs: STICKY_AUTO_HIDE_MS, sticky: true });
+    });
+    it("gives a persistent banner no timer, even with an autoHideMs", () => {
+        expect(resolveNotification({ message: "x", persistent: true, autoHideMs: 2000 }, "f"))
+            .toMatchObject({ autoHideMs: null, sticky: true });
+    });
+    it("does not mark short auto-hiding banners sticky", () => {
+        expect(resolveNotification({ message: "x", autoHideMs: 2500 }, "f").sticky).toBe(false);
     });
 });
 

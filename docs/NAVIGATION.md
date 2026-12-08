@@ -48,9 +48,8 @@ There is **no hamburger / nav drawer** and **no desktop sidebar** (both removed 
 
    | Lights | Routes |
    | --- | --- |
-   | `deck` | `/`, `/discover/sort/:language` |
-   | `menu` | `/community`, `/friends/challenges*`, `/reader` |
-   | `arena` | `/arena` |
+   | `deck` | `/`, `/discover/sort/:language`, `/word-map`, `/community` (all three opened from td's menu row) |
+   | `menu` | `/arena`, `/friends/challenges*`, `/reader`, `/adventures` (a redirect to `/reader`), `/voice`, `/sentence-tiles` |
    | `dictionary` | `/dictionary` |
 
    The union type is `FooterTab` (exported from `MobileFooter.tsx`). The tab list
@@ -76,11 +75,16 @@ There is **no hamburger / nav drawer** and **no desktop sidebar** (both removed 
    a list of rows, one per secondary destination; tapping a row goes to that page.
 
    - **Rows** (`src/components/menuPopover/menuDestinations.ts` → `useMenuDestinations`,
-     returning `{ main, gated }`): **Reader**, **Adventures**, **Arena** and **Community**
-     (Adventures, Arena and Community only while their flags are on; Adventures is
-     `/adventures` — [CYOA_FEATURE.md](./CYOA_FEATURE.md) § 7, flag `cyoa`, ON). Arena (`/arena`, `ArenaPage` —
-     [ARENA_FEATURE.md](./ARENA_FEATURE.md)) was a footer tab 2026-11-04 → 2026-11-10 and is a
-     Node drill-in again (`chrome: "node"`, `footerTab: "menu"`, back → history else `/`). Every row navigates to
+     returning `{ main, gated }`): **Reader** and **Arena** (Arena only while its
+     flag is on). There is **no Adventures row** since 2026-11-27: the story list is the
+     Reader's third collection key ([CYOA_FEATURE.md](./CYOA_FEATURE.md) § 7,
+     [USER_DOCUMENT_FEATURE_SUMMARY.md](./USER_DOCUMENT_FEATURE_SUMMARY.md) § Collections;
+     `/adventures` only redirects to `/reader`). There is
+     **no Community row** since 2026-12-07: Community (`/community`, `CommunityPage` —
+     [COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md)) is a key in td's menu row, where it took
+     Arena's slot ([DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"), a Node drill-in
+     (`chrome: "node"`, `footerTab: "deck"`, back → history else `/`). Arena (`/arena`,
+     [ARENA_FEATURE.md](./ARENA_FEATURE.md)) came back to this list the same day. Every row navigates to
      its `route`. There is **no Friends row**: the `/friends` page was deleted 2026-11-06,
      and Friends lives only in the AccountSheet's Friends tab (td's header avatar). There is
      **no Games row**: the Games hub (`/games`) was deleted 2026-11-06 and the routed games'
@@ -122,7 +126,10 @@ There is **no hamburger / nav drawer** and **no desktop sidebar** (both removed 
    keep the footer, slide in-from-right / out-to-right via the arrow).
    - Menu destinations → **back one history entry**, i.e. to the page the Menu popover
      was opened over, or `/` on a cold deep link (`src/utils/navigateBack.ts` →
-     `navigateBackOr(navigate, "/")`): `/community`, `/reader` (node); `/tester-dashboard` (leaf).
+     `navigateBackOr(navigate, "/")`): `/reader` (node); `/tester-dashboard` (leaf).
+   - Dashed from td's menu row (`DeckTowerPage` → `dashTo`): `/discover/sort/:language` and
+     `/community` → Back dashes back onto the tower world they were opened from
+     (`state.exitTo`, NodePage `exitDash`); a deep link falls back to the slide.
    - Friends drill-in (`/friends/challenges`), opened from the AccountSheet's Friends tab → back one history
      entry (`navigateBackOr(navigate, "/")`), landing on the page the sheet was over with
      the sheet closed. (They used to `slideNavigate("/friends")`.)

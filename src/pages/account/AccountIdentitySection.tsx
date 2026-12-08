@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Box, Button, Dialog, DialogContent, InputAdornment, TextField, Typography } from "@mui/material";
 import { SettingsSection } from "../../components/primitives";
 import { useAuth } from "../../AuthContext";
-import { changeName, changePhone, changeUsername, checkUsername, confirmEmailChange, startEmailChange } from "../../api/auth";
+import { changeEmailUnverified, changeName, changePhone, changeUsername, checkUsername, confirmEmailChange, startEmailChange } from "../../api/auth";
+import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 import { USERNAME_MAX_LENGTH, normalizeUsername, usernameProblem } from "../../../server/contracts/wire";
 import { phoneAuthConfigured, sendSmsCode, type PendingSms } from "../../utils/firebasePhone";
 import { formatPhone, parseEmail, parsePhone } from "../login/identifier";
@@ -19,6 +20,11 @@ import type { User } from "../../types";
  *   - email / phone: add or change. Each runs: confirm it's you (StepUpPanel, a 10-minute
  *     step-up token) → the new address → its code (an email code from us, or Firebase's SMS) →
  *     the server stores it as verified.
+ *
+ * With the `verificationCodes` flag off (server/contracts/featureFlags.ts) no code can be sent:
+ * the email change skips the code (confirm it's you, by password → the new address → saved,
+ * UNVERIFIED, via changeEmailUnverified), and the phone row has no Change button
+ * (phoneAuthConfigured is false).
  *
  * Layer: page view (src/pages/account/). Rendered by src/pages/AccountSecurityPage.tsx.
  */
@@ -208,6 +214,9 @@ function ChannelRow({ label, value, onEdit, unavailableNote, className }: { labe
     );
 }
 
+/** Whether a code confirms the new address (verificationCodes flag). Off: an email change saves at once. */
+const CODES_ON = isFeatureEnabled("verificationCodes");
+
 type FlowStage = { kind: "step-up" } | { kind: "enter"; stepUpToken: string } | { kind: "code"; stepUpToken: string; target: string };
 
 /** Confirm it's you → the new address → its code → saved and verified. */
@@ -233,6 +242,11 @@ function ChannelChangeFlow({ channel, onDone, onCancel }: { channel: "email" | "
         setBusy(true);
         setError(null);
         try {
+            if (channel === "email" && !CODES_ON) {
+                // No code to send: save it now (unverified) and close the dialog.
+                onDone(await changeEmailUnverified(parsed.value, stage.stepUpToken));
+                return;
+            }
             if (channel === "email") await startEmailChange(parsed.value, stage.stepUpToken);
             else if (recaptchaRef.current) pendingSms.current = await sendSmsCode(parsed.value, recaptchaRef.current);
             setStage({ kind: "code", stepUpToken: stage.stepUpToken, target: parsed.value });
@@ -271,7 +285,9 @@ function ChannelChangeFlow({ channel, onDone, onCancel }: { channel: "email" | "
             <Typography sx={metaSx}>
                 {entering
                     ? channel === "email"
-                        ? "We'll send a code to confirm it."
+                        ? CODES_ON
+                            ? "We'll send a code to confirm it."
+                            : "You'll sign in with this email and your password."
                         : "Include your country code, e.g. +1 555 123 4567. We'll text a code to confirm it."
                     : `We sent a 6-digit code to ${stage.target}.`}
             </Typography>
@@ -298,7 +314,7 @@ function ChannelChangeFlow({ channel, onDone, onCancel }: { channel: "email" | "
                     Cancel
                 </Button>
                 <Button variant="contained" onClick={entering ? sendToNew : confirmCode} disabled={busy || !value} sx={{ flex: 1, borderRadius: "14px" }}>
-                    {entering ? "Send code" : "Confirm"}
+                    {entering ? (channel === "email" && !CODES_ON ? "Save" : "Send code") : "Confirm"}
                 </Button>
             </Box>
             <Box ref={recaptchaRef} className="account-identity-section__recaptcha" />

@@ -1494,6 +1494,12 @@ export interface UsedInItem {
   entryKey: string;
   pronunciation: string | null;
   definition: string | null;
+  /**
+   * 1–5 commonality of the SENSE `definition` shows (the learner's chosen sense on a saved
+   * word, else the default sense), falling back to the word-level score — server
+   * `resolveDisplayFrequencyScore`. Drawn as the row's CommonalityMeter in the eip
+   * "Used In" list (InfoCardListRow).
+   */
   frequencyScore: number | null;
 }
 
@@ -1792,6 +1798,14 @@ export interface VocabEntryBase {
   textLayout?: TextLayout | null;
   /** Per-card background fill, one of CARD_COLOR_VALUES (migration 94). NULL = theme. */
   cardColor?: string | null;
+  /** USE mode link (migration 210): whose design for this word the card renders. NULL = basic/adv. */
+  usingDesignOwnerId?: string | null;
+  /**
+   * The linked design's live look, resolved by the read (`usingDesignSelect`). NULL when not
+   * linked, when the design has gone away, or with the community flag off — then the card's
+   * own look renders. Render through `resolveCardLook`, never read the look columns raw.
+   */
+  usingDesign?: UsingDesignLook | null;
 
   exampleSentences?: ExampleSentence[];
   /** Related library words (computed dynamically). */
@@ -2019,10 +2033,53 @@ export interface CommunityDesign {
   tone?: string | null;
   script?: string | null;
   definition?: string | null;
+  /** The rest of the design's look (a card in USE mode renders all of it). */
+  textLayout?: TextLayout | null;
+  textColors?: TextColors | null;
+  cardColor?: string | null;
   /** Votes since the viewer's current week boundary. */
   voteCountThisWeek: number;
-  /** Whether the viewer already has this word saved (drives the apply-button label). */
+  /** Whether the viewer has a card for this word (gates "Add to Design and use"). */
   inLibrary: boolean;
+  /** Whether the viewer has saved this design to their library (migration 210). */
+  inDesigns: boolean;
+  /** Whether the viewer's card for this word is linked to this design (USE mode). */
+  usingThis: boolean;
+  /**
+   * Library (use-tray) rows only: false when the saved design has gone away (owner deleted
+   * the card or reset it to basic) — rendered as a "no longer available" tile, look null.
+   */
+  available?: boolean;
+}
+
+/**
+ * The live look of the design a card is LINKED to (USE mode, migration 210), carried on a
+ * vet read as `VocabEntryBase.usingDesign`. The card's own look columns are untouched; the
+ * client renders this instead (src/cardIcons/cardLook.ts → resolveCardLook).
+ */
+export interface UsingDesignLook {
+  ownerUserId: string;
+  /** The design's author's name (falls back to the owner's), for the tray credit. */
+  authorName: string | null;
+  iconLayout: IconLayoutItem[] | null;
+  textLayout: TextLayout | null;
+  textColors: TextColors | null;
+  cardColor: string | null;
+}
+
+/** Result of "Add to Designs" (optionally "…and use"). */
+export interface AddDesignResult {
+  /** False when the design was already in the library. */
+  added: boolean;
+  /** True when the card is now linked to it. */
+  using: boolean;
+}
+
+/** Result of removing a design from the library. */
+export interface RemoveDesignResult {
+  removed: boolean;
+  /** The card was using it (and has been unlinked) — Undo re-links it. */
+  wasUsing: boolean;
 }
 
 /** A design the viewer voted on this week (identity key only) — used to grey voted designs. */
@@ -2033,7 +2090,6 @@ export interface VotedDesignKey {
 }
 
 export type VoteResult = 'recorded' | 'already-voted';
-export type ApplyDesignResult = 'applied' | 'added-and-applied' | 'would-override';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Speed Reading game (docs/SPEED_READING_GAME.md)
@@ -2592,7 +2648,8 @@ export interface WeatherNow {
   /**
    * The raw WMO weather code `kind` was folded from, kept for surfaces that need finer
    * distinctions than the particle families — docs/TOWER_WEATHER_SKY.md picks the sky's
-   * hue per code (partly cloudy vs overcast, sleet vs rain). A tester pin IS a code
+   * hue per code (partly cloudy vs overcast, hail vs the rest), and the client draws hail
+   * pellets by code (src/features/deckTower/towerWeather.ts → `HAIL_CODES`). A tester pin IS a code
    * (src/features/deckTower/towerWeather.ts → `WEATHER_PINS`).
    */
   wmoCode: number;

@@ -52,7 +52,7 @@ export interface FlpTowerHost {
      * parked host, and before the counts have loaded.
      */
     readyBandCounts?: Readonly<Record<string, number>>;
-    /** The learner left the session (back arrow, or "Leave anyway" on the sort offer). */
+    /** The learner left the session (back arrow, or the "Done for the day!" card's Exit plate). */
     onExit: () => void;
     /**
      * A card was swiped: true = correct (right). Fired at the swipe, before the server

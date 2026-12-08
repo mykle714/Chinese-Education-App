@@ -15,6 +15,7 @@ import type { VoiceSessionListItem } from "../../../server/contracts/voice";
 import VoiceSessionSheet from "./VoiceSessionSheet";
 import { voiceReviewPath } from "./voicePaths";
 import { formatDuration, voiceCardSx, voiceMutedTextSx, voiceOverlineSx, voicePillButtonSx, VOICE_HUE } from "./voiceStyles";
+import { ROUND_CORNERS } from "../../theme/corners";
 
 /**
  * VoicePage — `/voice`, the voice tutor's home (docs/VOICE_ASSISTANT.md § 8–9, Q2).
@@ -87,7 +88,7 @@ function VoicePage() {
             <Box className="voice-page__hero" sx={{ ...voiceCardSx(look), margin: "13px 16px 0", padding: "20px 16px", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
                 <Box
                     className="voice-page__hero-mark"
-                    sx={{ width: 64, height: 64, borderRadius: "50%", backgroundColor: RAMP[VOICE_HUE].mid, display: "flex", alignItems: "center", justifyContent: "center" }}
+                    sx={{ width: 64, height: 64, borderRadius: "50%", ...ROUND_CORNERS, backgroundColor: RAMP[VOICE_HUE].mid, display: "flex", alignItems: "center", justifyContent: "center" }}
                 >
                     <Icon name="graphic_eq" size={32} color={look.ink} />
                 </Box>

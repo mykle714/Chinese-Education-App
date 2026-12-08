@@ -4,6 +4,7 @@ import { keyframes } from "@mui/material/styles";
 import { COLORS } from "../theme/colors";
 import { textareaOffsetAtPoint } from "./textSelectionUtils";
 import { findAlternativeCellAt, findOffsetAt } from "./readerAlternatives";
+import { ROUND_CORNERS } from "../theme/corners";
 
 /** The two tap zones: `left` = back (the left third), `right` = forward. */
 export type TapZoneSide = "left" | "right";
@@ -582,7 +583,7 @@ function ReaderTapOverlay({ inputRef, scrollRef, wordSource, onSelectSpanAtOffse
                         width: DONUT_SIZE_PX,
                         height: DONUT_SIZE_PX,
                         boxSizing: "border-box",
-                        borderRadius: "50%",
+                        borderRadius: "50%", ...ROUND_CORNERS,
                         border: `${DONUT_STROKE_PX}px solid ${night ? DONUT_NIGHT_FILL : COLORS.onSurface}`,
                     },
                     "& .reader-page-tap-overlay__press-donut-window, & .reader-page-tap-overlay__press-donut-half": {

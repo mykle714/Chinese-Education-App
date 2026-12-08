@@ -34,11 +34,12 @@ interface DictionaryEntryRowProps {
     headwordTapToCopy?: boolean;
     /**
      * `list` (default) — the full-bleed `.dr` row: 22px gutters, a hairline under every
-     *   row, a 12.5px faint gloss. Used by the Compare picker and the community search.
+     *   row, a 12.5px faint gloss. Used by the Compare picker.
      * `slab` — the Dictionary page's row since the 2026-10-29 redesign (design project
      *   "Tower Tier 2 - Time of Day", artboard "Dictionary · search + results"): rows
      *   grouped on one white slab (DictionaryResultSlab), tighter 16/12px insets, a
-     *   15px gloss in ink2 and a larger chevron. The slab draws the hairline BETWEEN
+     *   15px gloss in ink2 and a larger chevron. Also the Community search's section
+     *   headers (one row per slab, features/community/CommunitySearchBar). The slab draws the hairline BETWEEN
      *   rows, so the last row has no rule under it. `inset` is ignored.
      */
     variant?: 'list' | 'slab';

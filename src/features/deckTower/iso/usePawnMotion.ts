@@ -972,6 +972,9 @@ export function usePawnMotion(opts: {
         // right size THERE: it only rescales by the change from there to here.
         const shadowSizeHere = p.scaleAt(s.pos.x, s.pos.y, z0 + s.lift) / p.scaleAt(at.x, at.y, z0);
         if (refs.presence.current) refs.presence.current.style.visibility = hidden ? "hidden" : "";
+        // Mirrored on the figure itself: a `<use>` of it (IsoPawn `silhouetteId`) does not
+        // inherit `presence`'s visibility, and a hidden pawn must leave no silhouette.
+        if (refs.sunk.current) refs.sunk.current.style.visibility = hidden ? "hidden" : "";
         if (refs.travel.current) refs.travel.current.style.transform = `translate(${here.x - home.x}px, ${here.y - home.y}px)`;
         if (refs.decalAnchor.current) refs.decalAnchor.current.style.transform = `translate(${home.x - here.x}px, ${home.y - here.y}px)`;
 

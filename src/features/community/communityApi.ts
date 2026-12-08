@@ -13,7 +13,6 @@ import type {
   CommunityDesign,
   VotedDesignKey,
   VoteResult,
-  ApplyDesignResult,
   Language,
 } from "../../types";
 
@@ -109,21 +108,5 @@ export async function unvoteDesign(
   return data.removed;
 }
 
-/**
- * Copy a design onto the viewer's card. Without `override`, an existing advanced layout on the
- * viewer's card returns 'would-override' (no write) so the UI can confirm first.
- */
-export async function applyDesign(
-  ownerUserId: string,
-  entryKey: string,
-  language: Language,
-  override = false,
-): Promise<ApplyDesignResult> {
-  const data = await apiPost<{ result: ApplyDesignResult }>("/api/community/applyDesign", {
-    ownerUserId,
-    entryKey,
-    language,
-    override,
-  });
-  return data.result;
-}
+// The design library endpoints (/api/community/designs/*) live in
+// src/cardIcons/designLibraryApi.ts: both this page and the card editor's use tray call them.

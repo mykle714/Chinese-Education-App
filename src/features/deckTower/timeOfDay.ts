@@ -21,8 +21,10 @@ import type { TowerWorld } from "./towerWorlds";
  *     velvet violet) or, for a world without one (main), its day sky turned in OKLCH
  *     (`NIGHT_SKY`): its hue rotated part-way toward night's hue along the shortest arc, its
  *     lightness set to night's and its chroma to night's (scaled down for a desaturated
- *     day sky — overcast's grey — by `SATURATED_DAY_CHROMA`). ⚠️ Derived colours, outside the colour framework
- *     (the same divergence as `spaceOver`): the framework has no night tier.
+ *     day sky — overcast's grey — by `SATURATED_DAY_CHROMA`). ⚠️ Derived colours, outside the colour framework:
+ *     the framework has no night tier.
+ *   - SPACE: each world's night sky (`phaseSky(world, "night")`, DeckTowerPage → `spaceSkies`)
+ *     at EVERY hour — the colour a tall tower climbs into. At night the sky already is it.
  *   - AURORA: a rare (1%) aurora over the reading world's night — towerAurora.ts.
  *   - WASH (night only; `phaseWash`, src/timeOfDay/wash.ts): everything drawn ON the sky (platform, cards, pawns, clouds, wind,
  *     plates, the page's white text and arrows) is lit by night's light (the iso
@@ -45,8 +47,8 @@ export { timeOfDayAt, type DayPhase, type TimeOfDay } from "../../timeOfDay/dayP
  * Night's sky for a world WITHOUT its own `TowerWorld.nightSky` (today: main), as a turn
  * of the world's day sky (OKLCH): `hueBy` of the shortest turn toward `hue`, at lightness
  * `L` and chroma `C`. Night is dark and cool but keeps most of
- * the world's own hue (a 35% turn toward 270°), and is lighter than SPACE (L ≈ 0.25), so a
- * climb at night still deepens. (Dawn and sunset had their own, much stronger turns until
+ * the world's own hue (a 35% turn toward 270°). It is also the world's SPACE, at every hour
+ * (DeckTowerPage → `spaceSkies`), so a climb at night does not change colour. (Dawn and sunset had their own, much stronger turns until
  * they were cut 2026-11-04 — docs/TOWER_WEATHER_SKY.md § 1 — along with the per-world
  * `skyRecipes` overrides, which only ever overrode those two.)
  */
@@ -62,10 +64,12 @@ const NIGHT_SKY: SkyRecipe = { hue: 270, hueBy: 0.35, L: 0.34, C: 0.08 };
 /**
  * The day-sky chroma at or above which night takes its full `NIGHT_SKY.C`. Every saturated
  * day sky (the world tokens and the weather skies, gamut-max at L 0.77: 0.116–0.132) is
- * above it, so their nights are unchanged. A DESATURATED day sky — today only overcast
- * (weatherSky.ts → `OVERCAST_SKY`, chroma 0.04) — gets the same share of night's chroma,
- * so a grey day turns into a darker grey night (≈ #2F3847) rather than night blue
- * (2026-11-13, docs/TOWER_WEATHER_SKY.md § 2).
+ * above it, so their nights are unchanged. A DESATURATED day sky gets the same share of
+ * night's chroma, so a grey day would turn into a darker grey night rather than night blue
+ * (2026-11-13, docs/TOWER_WEATHER_SKY.md § 2). Today only overcast (weatherSky.ts →
+ * `OVERCAST_SKY`, chroma 0.0919 since 2026-11-27) sits under it, and only just: its night
+ * (≈ #22385A) takes ~84% of night's chroma. No shipped sky is grey any more; this rule is
+ * kept so a future desaturated sky still darkens to a grey night.
  */
 const SATURATED_DAY_CHROMA = 0.11;
 
@@ -130,8 +134,8 @@ export function towerLight(time: TimeOfDay): TowerLight {
 
 /**
  * A world as it looks under `light`: its sky (and the sky's ground plane, which takes the
- * platform's shadow) at this time, its platform, floor and lever ball washed. Space is
- * left as it is — one night above every world, at every hour.
+ * platform's shadow) at this time, its platform, floor and lever ball washed. (Space is
+ * not part of a world: the page takes it from `phaseSky(world, "night")`.)
  */
 export function litWorld(world: TowerWorld, light: TowerLight): TowerWorld {
     const sky = light.skyOf(world);
@@ -143,5 +147,6 @@ export function litWorld(world: TowerWorld, light: TowerLight): TowerWorld {
         floor: { ...world.floor, color: platform.material.top },
         ground: { ...world.ground, color: sky },
         leverKnob: light.wash(world.leverKnob),
+        leverKnobFocus: light.wash(world.leverKnobFocus),
     };
 }

@@ -3228,6 +3228,9 @@ keyboard, pinyin mode*.
   lip (`oklch(.82 .09 h)`) is less saturated than MARK; MARK is the nearest framework
   tier. Backspace / ← → / action keys are white with a `COLORS.grey` lip. Every key carries the
   1px `COLORS.border` outline as an inset ring.
+- **Vowels type on RELEASE, with an iOS key preview and slide** (2026-11-29, § 6z-17):
+  pressing a vowel raises its keyhole balloon, sliding moves it to the vowel under the
+  finger, and lifting types that vowel. Released off the vowel grid, nothing is typed.
 - **Same height as the 写 surface** (the host's `keyboardHeight`), on the same
   `COLORS.header` ground, so a 写 ⇄ ā flip swaps the keys in place and never jumps.
 - **It suppresses the OS keyboard exactly as 写 does.** The host's suppression effect
@@ -3237,7 +3240,7 @@ keyboard, pinyin mode*.
   and a field may declare `data-beginner-keyboard-default="pinyin"` (§ 6z-3a).
 
 **Code:**
-- `src/features/beginnerKeyboard/PinyinToneKeyboard.tsx` → `TONE_ROWS`, `actionFor`, `startRepeat`, `repeatKeyProps`
+- `src/features/beginnerKeyboard/PinyinToneKeyboard.tsx` → `TONE_ROWS`, `actionFor`, `startRepeat`, `repeatKeyProps`, `useVowelSlide`
 - `src/features/beginnerKeyboard/KeyboardSwitchBar.tsx` → `KeyboardSource`, `SEGMENTS`, `onSelect`
 - `src/features/beginnerKeyboard/BeginnerKeyboardHost.tsx` → `suppressOs`, `selectSource`
 - `src/features/beginnerKeyboard/insertAtCaret.ts` → `deleteBeforeCaret`, `moveCaret`
@@ -3587,7 +3590,7 @@ declined in favour of accuracy.
   `server/__tests__/outlineMedians.test.ts` → "gives every guide stroke a piece even when
   two pieces sit nearest the same one"
 
-## 6z-15. BUILT 2026-11-21 — reading which keyboard is up
+## 6z-16. BUILT 2026-11-21 — reading which keyboard is up (renumbered from a duplicate 6z-15, 2026-11-29)
 
 A page can ask which keyboard is on screen: `useActiveKeyboardSource()` returns `'ours'`
 (写), `'pinyin'` (ā), `'os'` (abc) or `null`. The provider publishes the **effective**
@@ -3604,6 +3607,78 @@ First consumer: the cyoa editors, where abc typing does not count as minute-poin
 - `src/features/beginnerKeyboard/activeSourceContext.ts` → `ActiveKeyboardSourceContext`,
   `useActiveKeyboardSource`
 - `src/features/beginnerKeyboard/BeginnerKeyboardProvider.tsx` → publishes it beside the inset context
+
+## 6z-17. BUILT 2026-11-29 — the key preview (the iOS key-press balloon)
+
+While a finger (or the mouse) is down on a key that **writes**, an enlarged copy of what it
+writes rises above it in a keyhole-shaped balloon grown out of the key, as on the iPhone
+keyboard. The finger covers the key it is pressing, so the balloon is the learner's
+confirmation of which key they hit.
+
+**Which keys** (owner, 2026-11-29): every tap that writes to the text box or the parts
+collection, and nothing else.
+
+| Surface | Keys | Writes | Typing |
+|---|---|---|---|
+| ā pad | the 24 tone vowels | text box | **on release, with slide** (below) |
+| 写 candidate row | every chip: glyph mode (appends a part), result mode and the direct chip (commit) | parts / text box | on the chip's own click (release) |
+| 写 parts strip | every parts chip | parts (removal) | on the chip's own click (release) |
+| — | ⌫ / ← → / action, Clear / Undo / Redo, switch bar, hint bubbles | — | no balloon |
+
+Utility keys get no balloon (iOS gives none either), and neither do the hint bubbles,
+which are balloons already. **Touch and mouse** both raise it (owner's call: iOS is touch-only,
+but the app also runs in a desktop phone frame).
+
+**Slide (ā pad only).** As on iOS, sliding moves the balloon to whichever vowel is under the
+finger, and lifting types it, so a learner who lands on ǎ can slide to à first. Released
+off the vowel grid, nothing is typed. The 4px key gaps and 16px group gaps are not dead:
+the balloon stays on the last vowel until the finger reaches another. A second finger
+landing while the first is down types the first finger's vowel at once ("rollover").
+The vowel keys' `onClick` now serves only keyboard access (Enter/Space, `event.detail === 0`).
+The 写 chips do **not** slide: a swipe on the candidate row (pan-x) or the parts strip
+(pan-y) is a scroll, and the browser's `pointercancel` drops the balloon at once.
+
+**The shape.** One silhouette: a head (the glyph at `SIZE.display`, or `SIZE.heading` for a
+multi-character word chip, which also widens the head), an S-curve neck with vertical
+tangents and zero curvature at both ends (a smootherstep, `6τ⁵ − 15τ⁴ + 10τ³`, so the neck
+joins the head and the key with G2 continuity), and a bottom that lies **exactly over the key's resting face**. The
+key itself snaps down under it, so the balloon reads as the key growing upward. The
+resting box is the key's rect minus its own current `translateY`, so it is right whether or
+not the press class landed before the measurement. Head flare = 0.3 × key width, clamped
+9–14px a side; head height = 1.15 × key height, floor 52px; head radius 12; neck gap 10.
+Every corner is G2 (docs/designGuidelines.md § "G2 corners"): the head's always, the foot's
+only where the engine draws the key itself G2 (`HTML_CORNER_EXPONENT`), so the foot always
+sits exactly on the key. Code: `src/components/keyBalloon/balloonLayout.ts` → `layoutBalloon`.
+An edge key's head is clamped 4px inside the frame and never cut into the key, so it goes lopsided
+like iOS's.
+
+**The look = the key's own** (owner: colour matches the key): the ā vowels' ramp SURFACE
+face on its MARK lip, the white chips on the `COLORS.grey` lip. It is drawn as SVG because
+a box-shadow cannot follow a keyhole outline, layer for layer mirroring `keycapShadow`:
+lip (silhouette shifted `KEY_LIP` down) → 0.5px fillet (`filletColor`) → face → rim light
+(`rimLightColor`, top-facing edges only: a face copy shifted 2px down over a rim-coloured
+fill) → 1px inset outline ring (a 2px stroke clipped to the silhouette).
+
+**Timing.** It stays up at least `KEYCAP_MIN_HELD_MS` (the key press's own floor), so a quick
+tap still shows it. `pointercancel` / `pointerleave` drop it immediately.
+
+**Mounting.** Portalled to the phone frame (`frameOverlayHost`) as `absolute`, z-index 1350
+(above the keyboard's 1300). It cannot sit beside the key: the keyboard is inside `Slide`'s
+transform, and both chip scrollers clip vertically. Coordinates are captured at show time,
+so it survives the chip re-rendering or unmounting under it (a commit replaces the row).
+`pointer-events: none`, so the slide tracking's `elementFromPoint` sees straight through it.
+
+### Code
+
+- `src/features/beginnerKeyboard/KeyPreview.tsx` → `KeyPreviewBalloon` (the SVG; header = the full spec)
+- `src/features/beginnerKeyboard/keyPreviewLayout.ts` → `layoutPreview`, `ownTranslateY`, `KeyPreviewSpec` (the silhouette geometry itself is `src/components/keyBalloon/balloonLayout.ts` → `layoutBalloon`; `layoutPreview` fills in the keycap radius)
+- `src/features/beginnerKeyboard/useKeyPreview.tsx` → `useKeyPreview` (`show`, `hide`, `pressProps`, `node`)
+- `src/features/beginnerKeyboard/PinyinToneKeyboard.tsx` → `useVowelSlide`, `vowelPreviewSpec`, `VOWEL_ATTR`
+- `src/features/beginnerKeyboard/CandidateRow.tsx` → `renderChip` (`preview.pressProps`)
+- `src/features/beginnerKeyboard/ComponentBuffer.tsx` → the parts chip (`preview.pressProps`)
+- `src/theme/roundedEdge.ts` → `rimLightColor`, `filletColor` (exported for this SVG form)
+- `src/features/beginnerKeyboard/keycapStyle.ts` → `KEY_RADIUS_PX`
+- Tests: `src/__tests__/beginnerKeyboardKeyPreview.test.ts`
 
 ## 7. Outstanding before we can build
 

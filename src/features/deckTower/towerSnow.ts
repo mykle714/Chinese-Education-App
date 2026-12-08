@@ -27,8 +27,8 @@ import type { TowerWorldId } from "./towerWorlds";
  * Everything on a platform that holds snow. `plate` is the floor's snow lying over the deck
  * plate (buried under the floor's sheet): pressing the plate brushes it off on its own.
  */
-export type SnowComponent = "floor" | "plate" | "tower" | "lever" | "sortBin" | "notebook";
-export const SNOW_COMPONENTS: readonly SnowComponent[] = ["floor", "plate", "tower", "lever", "sortBin", "notebook"];
+export type SnowComponent = "floor" | "plate" | "tower" | "lever" | "notebook";
+export const SNOW_COMPONENTS: readonly SnowComponent[] = ["floor", "plate", "tower", "lever", "notebook"];
 
 /** How long since its last clear a component must be before falling snow can settle on it. */
 export const SNOW_SETTLES_AFTER_MS = 6 * 60 * 60 * 1000;

@@ -18,7 +18,7 @@ Referenced from [ARCHITECTURE_REVIEW.md](./ARCHITECTURE_REVIEW.md) (findings 5 a
 | `src/cardIcons/` | The card-icon subsystem (layout math, text layout, API client, `editor/`) | Consumed by both the flp (`features/flashcards`) and td's card view (`features/deckTower/cardView`) |
 | `src/reading/` | The reading engine: the reading box (`TextArea`), tap overlay, selection, segmentation, the rdb keycap's wiring (`useReadingKeycap`), Sentence Explain, tap-to-hear, the eip mount | Consumed by the Reader and Adventures (cyoa) — [CYOA_FEATURE.md](./CYOA_FEATURE.md) § 4. ⚠️ Still imports the eip kit from `features/flashcards` and the pawn from `features/deckTower` (DEFERRED_WORK item 61) |
 | `src/api/` | The HTTP transport (§ 3) | — |
-| `src/routes/` | `routeMeta.ts` (path table, **no page imports**) + `registry.ts` (components, **all `React.lazy`**) | — |
+| `src/routes/` | `routeMeta.ts` (path table, **no page imports**) + `registry.ts` (components, **all `React.lazy`**) + path builders for a route family that two features navigate to (`adventuresPaths.ts`: the Reader opens stories, the cyoa pages return to the Reader) | — |
 
 > **No `src/engine/` any more.** It held the Night Market / Immersive World iso engine
 > (pure simulation, guarded by an `enginePurity` test) and was deleted with those features

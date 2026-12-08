@@ -232,7 +232,7 @@ A cell keeps its pinyin band (as `padding-bottom`) even when the syllable is hid
 toggling pinyin never resizes the row. A host that flex-centers the cell in a fixed box
 (a board tile, a game card) therefore centers glyph+**empty** band, and the character
 rides half a band above center. The opt-in `centerGlyphWhenPinyinHidden` prop (passed
-through by `ForeignText`, row layout only) fixes this inside CPCDRow: when **every**
+through by `ForeignText`; row layout, and the block layout via `CPCDBlock`) fixes this inside CPCDRow: when **every**
 item's syllable is hidden, each cell that reserves a band paints its glyph
 `pinyinReservedHeight / 2` low, in place of `GLYPH_DROP_PX`.
 
@@ -242,6 +242,10 @@ item's syllable is hidden, each cell that reserves a band paints its glyph
 - **Paint offset only** (`position: relative; top`), like `GLYPH_DROP_PX`: the cell
   box, `cpcdNaturalSize` and any fit-scaler's measurement are unchanged.
 - **Opt-in**: prose and flashcard surfaces keep the glyph still when pinyin toggles.
+- **Block layout** (`src/components/CPCDBlock.tsx`): 1–2 characters delegate to CPCDRow and
+  forward the prop; 3–4 characters have no reserved band, but their pinyin line(s) carry a
+  top margin even when empty, so with the prop on and nothing shown those lines are left out.
+  Used by Sentence Tiles (`features/sentenceTiles/TileFace.tsx`).
 
 Code: `src/components/CPCDRow.tsx` → `centerGlyphWhenPinyinHidden`,
 `centerHiddenPinyinGlyph`, `centeredGlyphDropPx`; `src/components/ForeignText.tsx`.

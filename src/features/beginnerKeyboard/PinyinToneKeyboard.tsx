@@ -34,6 +34,18 @@
  * "sh" on ABC and comes here for "í". Numbered pinyin (shi2) still works from ABC,
  * since the dictionary search accepts it.
  *
+ * KEY PREVIEW + SLIDE (§ 6z-17; owner, 2026-11-29 — the iOS keyboard's behaviour). While a finger
+ * (or the mouse) is down on a vowel, its keyhole balloon rises over it (KeyPreview.tsx).
+ * Sliding moves the balloon to whichever vowel is under the finger, and the vowel is typed
+ * on RELEASE, not on press — so a learner who lands on ǎ can slide to à before lifting.
+ * Released off the vowel grid, nothing is typed. The gaps between keys (4px) and groups
+ * (16px) are not dead: the balloon stays on the last vowel until the finger reaches another
+ * one, so crossing a gap never flickers it. A second finger landing while the first is
+ * still down types the first finger's vowel at once (iOS "rollover"), so fast two-thumb
+ * typing loses nothing. The vowel keys' own onClick only fires the keyboard-access path
+ * (Enter / Space on a focused key, `event.detail === 0`); pointer typing is all in
+ * `useVowelSlide`.
+ *
  * COLOUR. Each vowel group takes one ramp hue in the order the vowels are taught
  * (a→red, e→org, i→yel, o→grn, u→blu, ü→pur) — the same mapping as the older
  * inline PinyinKeypad (src/components/PinyinKeypad.tsx → ZH_ROWS), so a learner
@@ -42,7 +54,7 @@
  * tiers are SURFACE for the face and MARK for the lip. MARK is more saturated than
  * the artboard's lip — flagged to the user, kept on-framework.
  */
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { Box } from '@mui/material';
 import BackspaceOutlinedIcon from '@mui/icons-material/BackspaceOutlined';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -55,6 +67,7 @@ import { deleteBeforeCaret, insertAtCaret, moveCaret } from './insertAtCaret';
 import { KEYBOARD_COLORS } from './keyboardColors';
 import { KEY_RADIUS, keyPressSx, whiteKeySx } from './keycapStyle';
 import type { EditableField } from './eligibility';
+import { useKeyPreview, type KeyPreviewSpec } from './useKeyPreview';
 
 /** One vowel's four tones, and the ramp hue the group is painted in. */
 interface ToneGroup {
@@ -68,6 +81,22 @@ const TONE_ROWS: [ToneGroup, ToneGroup][] = [
   [{ keys: ['ī', 'í', 'ǐ', 'ì'], hue: 'yel' }, { keys: ['ō', 'ó', 'ǒ', 'ò'], hue: 'grn' }],
   [{ keys: ['ū', 'ú', 'ǔ', 'ù'], hue: 'blu' }, { keys: ['ǖ', 'ǘ', 'ǚ', 'ǜ'], hue: 'pur' }],
 ];
+
+/** The attribute every vowel key carries, so slide tracking can find the key under a finger. */
+const VOWEL_ATTR = 'data-tone-vowel';
+
+/** A vowel key's balloon: the vowel enlarged, in its group's own face and lip. */
+const vowelPreviewSpec = (vowel: string, hue: RampHue): KeyPreviewSpec => ({
+  content: vowel,
+  fontFamily: FONTS.sans,
+  face: RAMP[hue].surface,
+  lip: RAMP[hue].mark,
+});
+
+/** Which ramp hue a vowel key belongs to. */
+const VOWEL_HUE = new Map<string, RampHue>(
+  TONE_ROWS.flatMap((row) => row.flatMap((group) => group.keys.map((key) => [key, group.hue] as const))),
+);
 
 // Artboard `.tp` metrics. Widest row = 8·40 + 6·4 + 16 = 360px; on a narrower
 // phone the keys shrink (each group is a 4-column grid) rather than overflow.
@@ -101,6 +130,85 @@ function actionFor(field: EditableField): { label: string; icon: 'search' | 'ret
   }
 }
 
+/**
+ * The iOS slide-to-type gesture over the vowel grid (see the header's KEY PREVIEW + SLIDE).
+ *
+ * The grid takes pointer capture on press, so every move and the release come back to it
+ * wherever the finger goes; the key under the finger is found by hit-testing
+ * (`elementFromPoint` — the balloon is `pointer-events: none`, so it never answers).
+ * One pointer is tracked at a time; a second press rolls the first over (types it).
+ */
+function useVowelSlide(gridRef: RefObject<HTMLDivElement | null>, onCommit: (text: string) => void) {
+  const preview = useKeyPreview();
+  // The tracked press: which pointer, and the vowel key it is currently over.
+  const press = useRef<{ pointerId: number; key: HTMLElement } | null>(null);
+
+  /** The vowel key at a viewport point, or null over a gap / off the grid. */
+  const keyAt = (x: number, y: number): HTMLElement | null => {
+    const hit = document.elementFromPoint(x, y);
+    const key = hit instanceof Element ? hit.closest<HTMLElement>(`[${VOWEL_ATTR}]`) : null;
+    return key && gridRef.current?.contains(key) ? key : null;
+  };
+
+  /** Whether a viewport point is still over the grid (gaps included). */
+  const overGrid = (x: number, y: number) => {
+    const box = gridRef.current?.getBoundingClientRect();
+    return !!box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  };
+
+  const showOn = (key: HTMLElement) => {
+    const vowel = key.getAttribute(VOWEL_ATTR) ?? '';
+    const hue = VOWEL_HUE.get(vowel);
+    if (hue) preview.show(key, vowelPreviewSpec(vowel, hue));
+  };
+
+  const commitKey = (key: HTMLElement) => {
+    const vowel = key.getAttribute(VOWEL_ATTR);
+    if (vowel) onCommit(vowel);
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const key = keyAt(event.clientX, event.clientY);
+    if (!key) return;
+    // Rollover: a second finger down types the first finger's vowel now.
+    if (press.current) commitKey(press.current.key);
+    press.current = { pointerId: event.pointerId, key };
+    // Capture, so a mouse dragged off the grid still reports its release here (touch is
+    // captured implicitly, but only to the key it landed on — the grid is the right owner).
+    gridRef.current?.setPointerCapture?.(event.pointerId);
+    showOn(key);
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const current = press.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    const key = keyAt(event.clientX, event.clientY);
+    if (key && key !== current.key) {
+      current.key = key;
+      showOn(key);
+    }
+  };
+
+  const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const current = press.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    press.current = null;
+    // Released over the grid (a key, or a gap next to the last key): type it. Off the grid:
+    // the learner slid away to cancel.
+    if (overGrid(event.clientX, event.clientY)) commitKey(current.key);
+    preview.hide();
+  };
+
+  const onPointerCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (press.current?.pointerId !== event.pointerId) return;
+    press.current = null;
+    preview.hide(true);
+  };
+
+  return { gridProps: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel }, previewNode: preview.node };
+}
+
 interface PinyinToneKeyboardProps {
   /** The focused field the pad edits. */
   field: EditableField;
@@ -114,6 +222,8 @@ interface PinyinToneKeyboardProps {
 
 export default function PinyinToneKeyboard({ field, height, onCommit, onDismiss }: PinyinToneKeyboardProps) {
   const action = actionFor(field);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const { gridProps, previewNode } = useVowelSlide(gridRef, onCommit);
 
   // ── Hold-to-repeat (backspace, ← →) ─────────────────────────────────────────
   // Timers live in refs so a re-render mid-hold does not orphan them; every exit
@@ -195,49 +305,63 @@ export default function PinyinToneKeyboard({ field, height, onCommit, onDismiss 
         userSelect: 'none',
       }}
     >
-      {TONE_ROWS.map((row, rowIndex) => (
-        <Box
-          key={rowIndex}
-          className="pinyin-tone-keyboard__row"
-          sx={{ display: 'flex', gap: `${GROUP_GAP}px`, width: '100%', maxWidth: GRID_MAX_WIDTH, mx: 'auto' }}
-        >
-          {row.map((group) => (
-            <Box
-              key={group.hue}
-              className={`pinyin-tone-keyboard__group pinyin-tone-keyboard__group--${group.hue}`}
-              sx={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: `${KEY_GAP}px` }}
-            >
-              {group.keys.map((vowel) => (
-                <Box
-                  key={vowel}
-                  component="button"
-                  type="button"
-                  className="pinyin-tone-keyboard__key"
-                  aria-label={vowel}
-                  onClick={() => onCommit(vowel)}
-                  sx={{
-                    height: KEY_HEIGHT,
-                    minWidth: 0,
-                    p: 0,
-                    border: 'none',
-                    borderRadius: KEY_RADIUS,
-                    backgroundColor: RAMP[group.hue].surface,
-                    fontFamily: FONTS.sans,
-                    fontSize: SIZE.subtitle,
-                    fontWeight: WEIGHT.medium,
-                    lineHeight: 1,
-                    color: COLORS.onSurface,
-                    cursor: 'pointer',
-                    ...keyPressSx(RAMP[group.hue].surface, RAMP[group.hue].mark),
-                  }}
-                >
-                  {vowel}
-                </Box>
-              ))}
-            </Box>
-          ))}
-        </Box>
-      ))}
+      {/* The vowel grid: one pointer surface for the slide gesture (useVowelSlide). It
+          repeats the outer ROW_GAP, so wrapping the rows changes no spacing. */}
+      <Box
+        ref={gridRef}
+        className="pinyin-tone-keyboard__vowel-grid"
+        {...gridProps}
+        sx={{ display: 'flex', flexDirection: 'column', gap: `${ROW_GAP}px` }}
+      >
+        {TONE_ROWS.map((row, rowIndex) => (
+          <Box
+            key={rowIndex}
+            className="pinyin-tone-keyboard__row"
+            sx={{ display: 'flex', gap: `${GROUP_GAP}px`, width: '100%', maxWidth: GRID_MAX_WIDTH, mx: 'auto' }}
+          >
+            {row.map((group) => (
+              <Box
+                key={group.hue}
+                className={`pinyin-tone-keyboard__group pinyin-tone-keyboard__group--${group.hue}`}
+                sx={{ flex: 1, display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: `${KEY_GAP}px` }}
+              >
+                {group.keys.map((vowel) => (
+                  <Box
+                    key={vowel}
+                    component="button"
+                    type="button"
+                    className="pinyin-tone-keyboard__key"
+                    aria-label={vowel}
+                    {...{ [VOWEL_ATTR]: vowel }}
+                    // Keyboard access only (Enter / Space on a focused key reports detail 0).
+                    // A pointer tap types on release through useVowelSlide instead.
+                    onClick={(event: React.MouseEvent) => {
+                      if (event.detail === 0) onCommit(vowel);
+                    }}
+                    sx={{
+                      height: KEY_HEIGHT,
+                      minWidth: 0,
+                      p: 0,
+                      border: 'none',
+                      borderRadius: KEY_RADIUS,
+                      backgroundColor: RAMP[group.hue].surface,
+                      fontFamily: FONTS.sans,
+                      fontSize: SIZE.subtitle,
+                      fontWeight: WEIGHT.medium,
+                      lineHeight: 1,
+                      color: COLORS.onSurface,
+                      cursor: 'pointer',
+                      ...keyPressSx(RAMP[group.hue].surface, RAMP[group.hue].mark),
+                    }}
+                  >
+                    {vowel}
+                  </Box>
+                ))}
+              </Box>
+            ))}
+          </Box>
+        ))}
+      </Box>
 
       {/* Utility row: backspace at the far LEFT, the ← → caret pair in the middle,
           the action at the far right. */}
@@ -289,6 +413,8 @@ export default function PinyinToneKeyboard({ field, height, onCommit, onDismiss 
           {action.label}
         </Box>
       </Box>
+      {/* The vowel balloon (KeyPreview.tsx) — portalled to the frame, so its place here is nominal. */}
+      {previewNode}
     </Box>
   );
 }

@@ -37,6 +37,19 @@ export interface FocusCardRow {
   maxCharStrokeCount?: number | null;
 }
 
+/** Raw face data for one card (IFocusModeDAL → `listCardFaceRows`). */
+export interface FocusCardFaceRow {
+  id: number;
+  entryKey: string;
+  pronunciation: string | null;
+  /** det `definitions[0]`. */
+  definition: string | null;
+  definitionClusters: Array<{ sense?: string | null; glosses?: string[] | null; frequencyScore?: number | null; reading?: string | null }> | null;
+  selectedSense: string | null;
+  /** The first icon of the card's own layout, else the det default icon; null for none. */
+  iconId: string | null;
+}
+
 /**
  * Data access for focus mode. LAYER: DAL — all of the feature's SQL, none of its rules
  * (those are in services/FocusModeService.ts).
@@ -90,6 +103,13 @@ export interface IFocusModeDAL {
    * card removed since is gone).
    */
   listCardsByIds(userId: string, language: string, world: MasteryWorldId, ids: number[]): Promise<FocusCardRow[]>;
+
+  /**
+   * What these cards' faces print, unresolved (the service picks the sense): headword,
+   * pinyin column, det definitions and sense clusters, the learner's sense pick and the
+   * card's main icon id. Same population rule as `listCardsByIds`; order not guaranteed.
+   */
+  listCardFaceRows(userId: string, language: string, world: MasteryWorldId, ids: number[]): Promise<FocusCardFaceRow[]>;
 
   /**
    * Replace the virtual writing-deck ids (negative) in `ids` with real hidden character

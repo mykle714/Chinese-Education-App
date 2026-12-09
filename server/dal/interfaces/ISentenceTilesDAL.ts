@@ -95,6 +95,14 @@ export interface ISentenceTilesDAL {
   countUnfinishedGames(userId: string, client?: PoolClient): Promise<number>;
 
   /**
+   * Games between these two players, either way round, that are pending or active (the
+   * one-open-game-per-pair rule, SentenceTilesService → assertNoOpenGameBetween). Drafts don't
+   * count: they are invisible to the opponent and scrapped on leave. `excludeGameId` leaves out
+   * the draft being opened.
+   */
+  countOpenGamesBetween(userA: string, userB: string, excludeGameId: string | null, client?: PoolClient): Promise<number>;
+
+  /**
    * Hard-delete the challenger's drafts (games with no move played; their moves cascade).
    * `gameId` narrows it to one game; null sweeps them all. A draft whose opening is with the
    * judge right now (`judgeStartedAt` newer than `staleSeconds`) is kept. Returns the count.
@@ -139,11 +147,11 @@ export interface ISentenceTilesDAL {
   /** One move of one game, or null (a move id from another game misses). */
   findMove(gameId: string, moveId: number): Promise<SentenceTilesMoveRow | null>;
 
-  /** Moves that ended a turn (anything but 'rejected'). The current turn number is this + 1. */
+  /** Moves that ended a turn (anything but SENTENCE_TILES_NON_TURN_KINDS: 'rejected', 'swap'). The current turn number is this + 1. */
   countCompletedTurns(gameId: string, client?: PoolClient): Promise<number>;
 
-  /** Rejected attempts by `userId` on turn `turnNumber`. */
-  countRejected(gameId: string, userId: string, turnNumber: number, client?: PoolClient): Promise<number>;
+  /** `userId`'s moves of one `kind` on turn `turnNumber` (today: 'swap', for the one-free-swap rule). */
+  countTurnMoves(gameId: string, userId: string, turnNumber: number, kind: SentenceTilesMoveKind, client?: PoolClient): Promise<number>;
 
   /** The cached verdict for `line` made by judge version `judgeVersion`; other versions miss. */
   findVerdict(language: string, line: string, judgeVersion: number): Promise<SentenceTilesVerdictRow | null>;

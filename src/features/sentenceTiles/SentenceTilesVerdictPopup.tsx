@@ -16,7 +16,7 @@ import { TILES_HUE, pillButtonSx } from "./sentenceTilesStyles";
  * "The verdict popup").
  *
  * Opens on its own after every line YOU send to the judge (accepted or rejected), and again
- * whenever a judged row of the moves log is tapped (SentenceTilesMoveLog) — your plays and
+ * whenever a judged row of the History sheet is tapped (SentenceTilesHistorySheet → SentenceTilesMoveLog) — your plays and
  * rejections, and your opponent's plays. Top to bottom:
  *   1. the outcome (Accepted +N / Not a sentence) and who laid it, on which turn
  *   2. the line itself as a cpcd row, one segment per TILE (tap a word for its dd)
@@ -29,7 +29,7 @@ import { TILES_HUE, pillButtonSx } from "./sentenceTilesStyles";
  * back to the plain string.
  *
  * Built on MinimizablePopup WITHOUT minimizing (owner, 2026-12-02): the only exit is Close, and
- * the moves log is how a closed verdict comes back.
+ * the History sheet is how a closed verdict comes back.
  *
  * Layer: feature component, presentational. The caller owns which verdict is open.
  */
@@ -51,7 +51,10 @@ export default function SentenceTilesVerdictPopup({
     const whose = byYou ? "Your" : "Their";
 
     return (
-        <MinimizablePopup classPrefix="sentence-tiles-verdict" zIndex={210}>
+        // zIndex 1210: above SheetPanel's scrim/sheet (1200/1201, both on the same frame host), so a
+        // verdict opened from the History sheet stacks over it; below CpcdPopup (1300), which a
+        // word tap inside the verdict raises.
+        <MinimizablePopup classPrefix="sentence-tiles-verdict" zIndex={1210}>
             {/* ── 1. Outcome ── */}
             <Box className="sentence-tiles-verdict__head" sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
                 <Typography

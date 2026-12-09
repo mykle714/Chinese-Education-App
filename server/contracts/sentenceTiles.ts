@@ -48,18 +48,20 @@ export const SENTENCE_TILES_MAX_WORD_CHARS = 2;
 export type SentenceTilesBagId = 'noun' | 'verb' | 'describer' | 'misc';
 
 /**
- * How a rack is split across the bags, in rack-slot order (3 × 4 = RACK_SIZE; 3 each since
- * 2026-12-02, briefly 4 / 2 / 4 / 2 before that). Each slot
- * keeps its bag for the whole game: a played or swapped tile is replaced from the bag it came from.
- * The ORDER is the client's layout: the rack shows two rows of 6, so noun + describer fill the top
- * row and verb + function the bottom, and every bag's coloured band sits inside one row
- * (src/features/sentenceTiles/RackZones.tsx).
+ * How a rack is split across the bags, in rack-slot order (sums to RACK_SIZE): 4 noun, 2 misc,
+ * 3 verb, 3 describer since 2026-12-09 (owner: more nouns, fewer misc). History: 3 each from
+ * 2026-12-02, briefly 4 / 2 / 4 / 2 before that. Each slot keeps its bag for the whole game: a
+ * played or swapped tile is replaced from the bag it came from, so a game dealt under an older
+ * split keeps that split.
+ * The ORDER is the client's layout: the rack shows two rows of 6, so noun + misc fill the top
+ * row and verb + describer the bottom (verb left, owner 2026-12-09), and every bag's coloured band sits inside one row
+ * (src/features/sentenceTiles/RackZones.tsx). Keep each row's counts summing to 6.
  */
 export const SENTENCE_TILES_RACK_SPLIT: readonly { bag: SentenceTilesBagId; count: number }[] = [
-  { bag: 'noun', count: 3 },
-  { bag: 'describer', count: 3 },
+  { bag: 'noun', count: 4 },
+  { bag: 'misc', count: 2 },
   { bag: 'verb', count: 3 },
-  { bag: 'misc', count: 3 },
+  { bag: 'describer', count: 3 },
 ];
 
 /**
@@ -76,10 +78,23 @@ export const SENTENCE_TILES_LONG_LINE_BONUS = 10;
 
 // ── Free grammar tiles (docs/SENTENCE_TILES_GAME.md § "Free grammar tiles") ──────
 
-/** One free grammar word: spawned from the Grammar menu, never drawn from the bag. */
+/**
+ * The Free menu's TABS (owner, 2026-12-09): the particles, the measure words, and misc (the
+ * helper words 都 也 就 很 不 还). Order = the tab order. GrammarTray shows one tab at a time.
+ */
+export const SENTENCE_TILES_FREE_GROUPS = [
+  { id: 'particle', label: 'Particles' },
+  { id: 'measure', label: 'Measure words' },
+  { id: 'misc', label: 'Misc' },
+] as const;
+export type SentenceTilesFreeGroup = (typeof SENTENCE_TILES_FREE_GROUPS)[number]['id'];
+
+/** One free word: spawned from the Free menu, never drawn from the bag. */
 export interface SentenceTilesFreeWord {
   word: string;
-  /** The PARTICLE reading. Authored here, not read from det: det's default sense for 得 / 过 / 地 is the content-word one (dé "to get", guò "to cross", dì "ground"). */
+  /** Which tab of the Free menu it sits in. */
+  group: SentenceTilesFreeGroup;
+  /** The GRAMMAR reading. Authored here, not read from det: det's default sense for 得 / 过 / 地 is the content-word one (dé "to get", guò "to cross", dì "ground"). */
   pinyin: string;
   /** One- or two-word caption under the tile in the Grammar menu. */
   label: string;
@@ -88,23 +103,45 @@ export interface SentenceTilesFreeWord {
 }
 
 /**
- * Grammar particles any player may place, as many as they like, on any turn (owner, 2026-12-02).
+ * Free grammar words any player may place, as many as they like, on any turn (owner, 2026-12-02):
+ * the particles, plus everyday HELPER words a line needs to sound natural (都 也 就 很 不 还,
+ * owner 2026-12-09: "include words that are needed to make sentences sound more natural"). A word moved here leaves
+ * its bag automatically (bag.ts → POOLS skips this set) and scores 0.
  * They score 0 wherever they sit, are in no bag, and a play must still use at least one
  * rack tile (so 吗 alone can't re-score a long line already on the board). The server checks
  * every free placement against this list, so it is still true that no client text reaches the
- * judge. Order = the Grammar menu's order.
+ * judge. Order within a group = the menu's order.
+ *
+ * MEASURE WORDS (owner, 2026-12-09) are free too, on their own tab: in the bag they were too
+ * hard to use, since each needs the right noun (and usually a number) around it. They were misc
+ * tiles (bag.ts → MISC_EXTRA_TILES) until then.
  */
 export const SENTENCE_TILES_FREE_WORDS: readonly SentenceTilesFreeWord[] = [
-  { word: '了', pinyin: 'le', label: 'done', definition: 'completed action / change of state' },
-  { word: '的', pinyin: 'de', label: "'s", definition: "possessive / modifier particle ('s, of)" },
-  { word: '吗', pinyin: 'ma', label: 'yes/no?', definition: 'yes/no question particle' },
-  { word: '吧', pinyin: 'ba', label: '…OK?', definition: 'suggestion / assumption particle (…, OK? / …, right?)' },
-  { word: '呢', pinyin: 'ne', label: 'and…?', definition: '"and what about…?" / ongoing-situation particle' },
-  { word: '得', pinyin: 'de', label: 'degree', definition: 'links a verb to how well / how much (跑得快 "runs fast")' },
-  { word: '地', pinyin: 'de', label: '-ly', definition: 'adverbial particle, before a verb (慢慢地走 "walk slowly")' },
-  { word: '着', pinyin: 'zhe', label: '-ing', definition: 'ongoing action or lasting state' },
-  { word: '过', pinyin: 'guo', label: 'have done', definition: 'past experience ("have ever done")' },
-  { word: '啊', pinyin: 'a', label: 'ah!', definition: 'exclamation / softening particle' },
+  { word: '了', group: 'particle', pinyin: 'le', label: 'done', definition: 'completed action / change of state' },
+  { word: '的', group: 'particle', pinyin: 'de', label: "'s", definition: "possessive / modifier particle ('s, of)" },
+  { word: '吗', group: 'particle', pinyin: 'ma', label: 'yes/no?', definition: 'yes/no question particle' },
+  { word: '吧', group: 'particle', pinyin: 'ba', label: '…OK?', definition: 'suggestion / assumption particle (…, OK? / …, right?)' },
+  { word: '呢', group: 'particle', pinyin: 'ne', label: 'and…?', definition: '"and what about…?" / ongoing-situation particle' },
+  { word: '得', group: 'particle', pinyin: 'de', label: 'degree', definition: 'links a verb to how well / how much (跑得快 "runs fast")' },
+  { word: '地', group: 'particle', pinyin: 'de', label: '-ly', definition: 'adverbial particle, before a verb (慢慢地走 "walk slowly")' },
+  { word: '着', group: 'particle', pinyin: 'zhe', label: '-ing', definition: 'ongoing action or lasting state' },
+  { word: '过', group: 'particle', pinyin: 'guo', label: 'have done', definition: 'past experience ("have ever done")' },
+  { word: '啊', group: 'particle', pinyin: 'a', label: 'ah!', definition: 'exclamation / softening particle' },
+  // Helper words (not particles), owner 2026-12-09. All were Desc-bag adverbs until then (还 was
+  // never dealt: not in the tile set); 都 也 不 很 就 were core words with a fixed bag share.
+  { word: '都', group: 'misc', pinyin: 'dōu', label: 'all', definition: 'all / both, after a plural subject (我们都去 "we all go")' },
+  { word: '也', group: 'misc', pinyin: 'yě', label: 'also', definition: 'also / too, before the verb (我也去 "I am going too")' },
+  { word: '就', group: 'misc', pinyin: 'jiù', label: 'then', definition: 'then / right away / just (我现在就去 "I am going right now")' },
+  { word: '很', group: 'misc', pinyin: 'hěn', label: 'very', definition: 'very; often just links a subject to an adjective (我很好 "I am well")' },
+  { word: '不', group: 'misc', pinyin: 'bù', label: 'not', definition: 'not / no, before a verb or adjective (我不去 "I am not going")' },
+  { word: '还', group: 'misc', pinyin: 'hái', label: 'still', definition: 'still / also / even more (他还在 "he is still here")' },
+  // Measure words (owner, 2026-12-09), the misc bag's six until then.
+  { word: '个', group: 'measure', pinyin: 'gè', label: 'general', definition: 'measure word for most things (一个人 "a person")' },
+  { word: '本', group: 'measure', pinyin: 'běn', label: 'books', definition: 'measure word for books (两本书 "two books")' },
+  { word: '只', group: 'measure', pinyin: 'zhī', label: 'animals', definition: 'measure word for animals (一只猫 "a cat")' },
+  { word: '杯', group: 'measure', pinyin: 'bēi', label: 'cup', definition: 'cup of (一杯茶 "a cup of tea")' },
+  { word: '次', group: 'measure', pinyin: 'cì', label: 'times', definition: 'time(s), occurrence (去过三次 "have been three times")' },
+  { word: '些', group: 'measure', pinyin: 'xiē', label: 'some', definition: 'some, a few (这些书 "these books")' },
 ];
 
 /** The free words as a lookup set. */
@@ -112,10 +149,12 @@ export const SENTENCE_TILES_FREE_WORD_SET: ReadonlySet<string> = new Set(SENTENC
 
 // ── AI spend limits (docs/SENTENCE_TILES_GAME.md § "Abuse protection") ──────────
 
-/** Judge calls (cache misses only) one player may cause per local day. */
-export const SENTENCE_TILES_DAILY_JUDGE_LIMIT = 40;
-/** Rejected lines per turn before the player must exchange or pass. */
-export const SENTENCE_TILES_MAX_REJECTED_PER_TURN = 3;
+/**
+ * Judge calls (cache misses only) one player may cause per local day. 10 since 2026-12-09
+ * (owner; was 40). With the per-turn rejection cap gone (owner, 2026-12-09) this is the
+ * per-player bound on judge spend.
+ */
+export const SENTENCE_TILES_DAILY_JUDGE_LIMIT = 10;
 /** Unfinished games (draft / pending / active) one player may be in at once. */
 export const SENTENCE_TILES_MAX_ACTIVE_GAMES = 8;
 /** Judge calls across ALL players in a rolling 24 hours before judging pauses. */
@@ -128,7 +167,18 @@ export const SENTENCE_TILES_POLL_MS = 10_000;
 
 export type SentenceTilesStatus = 'draft' | 'pending' | 'active' | 'finished' | 'declined' | 'cancelled';
 export type SentenceTilesDirection = 'across' | 'down';
-export type SentenceTilesMoveKind = 'play' | 'exchange' | 'pass' | 'resign' | 'rejected';
+/**
+ * `exchange` = the old turn-ending swap (written before 2026-12-09, still in history);
+ * `swap` = the FREE swap (owner, 2026-12-09; migration 212): once per turn, does not use the turn.
+ */
+export type SentenceTilesMoveKind = 'play' | 'exchange' | 'swap' | 'pass' | 'resign' | 'rejected';
+
+/**
+ * Move kinds that do NOT use up a turn: a rejected line (try again) and the free swap. The turn
+ * number is "completed moves of any OTHER kind + 1". Read by SentenceTilesService.buildView and
+ * mirrored in SentenceTilesDAL.countCompletedTurns' SQL — keep the two in step.
+ */
+export const SENTENCE_TILES_NON_TURN_KINDS: ReadonlySet<SentenceTilesMoveKind> = new Set(['rejected', 'swap']);
 
 /**
  * A tile in the caller's own rack. `id` is a random integer, unique among the game's live tiles
@@ -179,7 +229,7 @@ export interface SentenceTilesMoveView {
   /** play / rejected: the line in reading order. */
   lineWords: string[] | null;
   points: number;
-  /** exchange: how many tiles went back. */
+  /** exchange / swap: how many tiles went back. */
   tileCount: number;
   createdAt: string;
 }
@@ -201,8 +251,8 @@ export interface SentenceTilesGameView {
   board: SentenceTilesBoardTile[];
   /** The game's last turn number (2 × SENTENCE_TILES_TURNS_PER_PLAYER); it ends once that turn is played. */
   turnLimit: number;
-  /** Lines the caller has had rejected on the current turn (resets each turn). */
-  rejectedThisTurn: number;
+  /** Whether the caller has used this turn's one free swap (Swap is then disabled until their next turn). */
+  freeSwapUsed: boolean;
   /** Judge calls the caller has used today / the daily cap. */
   judgeUsedToday: number;
   /** Newest last. */

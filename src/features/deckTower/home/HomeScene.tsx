@@ -1,11 +1,11 @@
 import React, { memo, useMemo, useRef } from "react";
-import { BOB_HEIGHT, IsoScene, cardStackMetrics, prism, type FogCloud, type IsoRainFall, type IsoSnowFall, type IsoWash, type Projector } from "../iso";
+import { BOB_HEIGHT, ISO, IsoScene, cardStackMetrics, prism, type IsoWash, type Projector } from "../iso";
 import DeckTowerPlatform from "../DeckTowerPlatform";
 import { FLOOR_Z, PLATFORM_THICKNESS, TOWER_LAYOUT } from "../towerPlatforms";
 import { TOWER_DECKS } from "../towerDecks";
 import type { TowerWorld } from "../towerWorlds";
 import type { SwapPawn } from "../useDeckSwap";
-import HomeCloudBed, { type CloudBedBounds } from "./HomeCloudBed";
+import { HOME_EARTH_Z } from "./globeGeometry";
 
 /**
  * HomeScene — the home screen's platform (docs/HOME_SCREEN.md § "The platform").
@@ -21,12 +21,13 @@ import HomeCloudBed, { type CloudBedBounds } from "./HomeCloudBed";
  * screen and the home stage scrolls to climb it (HomeStage § SCROLLING). With no Mastered
  * cards (or before the count arrives) the spot stands empty.
  *
- * It rests in a BED OF CLOUDS (HomeCloudBed; owner, 2026-12-07) filling the screen's bottom
- * half, carved tight round the slab and drawn in two parts round it, so the slab sinks into
- * it; no ground shadow.
+ * It floats over THE GLOBE (HomeGlobe, drawn by HomeStage on a canvas under this svg; owner,
+ * 2026-12-08), and casts its ground shadow on it: the platform's `ground` is the globe's sea
+ * level (`HOME_EARTH_Z`, td's own ground plane) in the land's colour, so the shadow lands where
+ * td's lands on its sky and darkens the land or sea under it (a see-through shadow).
  *
- * The world is the main world lit for the hour (`litWorld(core, light)`); the hour's wash,
- * the weather's platform rain and fog come from td, drawn the way td draws them.
+ * The world is the main world lit for the hour (`litWorld(core, light)`); the hour's wash comes
+ * from td. No weather: the home is in space (owner, 2026-12-08: "drop weather").
  *
  * WHAT STANDS ON IT LATER. Unlocks are meant to spawn on this platform as the learner
  * progresses; none exist yet and there is deliberately no plumbing (owner, 2026-11-09: "pawn
@@ -58,8 +59,6 @@ export interface HomeSceneFrame {
     width: number;
     /** td's scene viewBox bottom edge (`fitScene` → `maxY`): the platform shadow plus td's bottom margin. */
     maxY: number;
-    /** IsoRain's cloud base (`fitScene` → `rainCeilingY`). */
-    rainCeilingY: number;
 }
 
 interface HomeSceneProps {
@@ -70,22 +69,11 @@ interface HomeSceneProps {
     world: TowerWorld;
     /** The hour's wash over the platform (`light.wash`). */
     wash: IsoWash;
-    /** The weather's platform rain, when it is raining (DeckTowerPage → `rainFall`). */
-    rain?: IsoRainFall;
-    /** The weather's platform snow, when it is snowing (DeckTowerPage → `snowFall`). Settled snow is td's only. */
-    snowFall?: IsoSnowFall;
-    /** The fog over the platform, when foggy (DeckTowerPage → `fogClouds`, `weatherFx.fog`). */
-    fog?: { opacity: number; clouds: FogCloud[] };
     /**
-     * The main world's Mastered deck count (DeckTowerPage → `deckCountsFor("core").mastered`),
-     * drawn as the tower. Undefined while it loads (or failed): no tower, like 0.
+     * The core-bar Mastered count summed over ALL languages (DeckTowerPage → `homeTowerCount`:
+     * the saved count, then useHomeMasteredCount), drawn as the tower. Undefined while it loads (or failed): no tower, like 0.
      */
     masteredCount?: number;
-    /**
-     * The cloud bed's screen rectangle in this svg's units (HomeStage measures it: the screen's
-     * middle at rest down past its bottom). Undefined until measured: no bed yet.
-     */
-    bed?: CloudBedBounds;
 }
 
 /** No pawn on the home platform (owner, 2026-12-07). */
@@ -98,7 +86,7 @@ const HOME_PLATE = {
     busy: false,
 };
 
-const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, rain, snowFall, fog, masteredCount, bed }) => {
+const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, masteredCount }) => {
     const cards = masteredCount ?? 0;
     // td's left edge, width and bottom edge; only the top is the home's own: HEADROOM_Z over
     // the higher of the slab and the Mastered tower's top (fitScene's tower top, in td).
@@ -111,6 +99,9 @@ const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, rain, s
         const height = frame.maxY - minY;
         return { viewBox: `${frame.minX} ${minY} ${frame.width} ${height}`, aspectRatio: `${frame.width} / ${height}` };
     }, [proj, frame.minX, frame.width, frame.maxY, cards]);
+    // The platform's shadow falls on the globe's sea level, toned for the land (a see-through
+    // shadow darkens whatever is under it, so it reads on the sea too).
+    const earthWorld = useMemo<TowerWorld>(() => ({ ...world, ground: { z: HOME_EARTH_Z, color: wash(ISO.land.top) } }), [world, wash]);
     // Where a pawn on the tower's top would stand (DeckTowerPlatform's prop; unused with no pawn).
     const summitSpot = useRef<{ x: number; y: number } | null>(null);
 
@@ -120,12 +111,11 @@ const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, rain, s
             wash={wash}
             viewBox={fit.viewBox}
             className="home-stage__scene"
-            style={{ width: "100%", aspectRatio: fit.aspectRatio, display: "block", overflow: "visible" }}
+            // Positioned over the globe's canvas (HomeStage puts it in the same box, at z-index 0).
+            style={{ width: "100%", aspectRatio: fit.aspectRatio, display: "block", overflow: "visible", position: "relative", zIndex: 1 }}
         >
-            {/* The cloud bed it rests in: the part behind the slab, then the slab, then the part in front. */}
-            {bed && <HomeCloudBed bounds={bed} part="back" />}
             <DeckTowerPlatform
-                world={world}
+                world={earthWorld}
                 hingeAngle={0}
                 // Decorative: no `onTap`, so no pointer cursor and not focusable.
                 stack={
@@ -144,13 +134,7 @@ const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, rain, s
                 summitHeld={false}
                 summitSpot={summitSpot}
                 swapOutgoing={false}
-                rain={rain}
-                snowFall={snowFall}
-                rainCeilingY={frame.rainCeilingY}
-                fog={fog}
-                noGroundShadow={bed !== undefined}
             />
-            {bed && <HomeCloudBed bounds={bed} part="front" />}
         </IsoScene>
     );
 };

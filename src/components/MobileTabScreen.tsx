@@ -181,6 +181,9 @@ interface MobileTabScreenProps {
     headerTrailingActions?: ReactNode;
     // Header title ink, forwarded to PageHeader's `titleColor`. The Deck Tower, and acp (via NodePage).
     headerTitleColor?: string;
+    // Left-side header node after the back arrow (PageHeader `leadingContent`). Sentence
+    // Tiles' game page only (via NodePage).
+    headerLeadingContent?: ReactNode;
     // Title scale override, forwarded to PageHeader. Pass "dense" when
     // `headerExtraActions` carries three or more controls — the title drops to 21px (dense)
     // so it stops colliding with them. See PageHeader's SIZE_SPEC.
@@ -244,6 +247,7 @@ const MobileTabScreen: React.FC<MobileTabScreenProps> = ({
     headerExtraActions,
     headerTrailingActions,
     headerTitleColor,
+    headerLeadingContent,
     headerSize,
     surfaceColor = COLORS.background,
     backdrop,
@@ -290,6 +294,7 @@ const MobileTabScreen: React.FC<MobileTabScreenProps> = ({
                         extraActions={headerExtraActions}
                         trailingActions={headerTrailingActions}
                         titleColor={headerTitleColor}
+                        leadingContent={headerLeadingContent}
                     />
                 );
                 return wrapHeader ? wrapHeader(header) : header;

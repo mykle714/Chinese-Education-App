@@ -32,9 +32,10 @@ interface TileFaceProps {
     word: string;
     /** Square side in px (the face; the wall adds TILE_WALL_ALLOWANCE_PX right and below). */
     sizePx: number;
-    /** Fill override (this turn's tiles, the last play, exchange picks). Defaults to the cream face. */
+    /** Fill override (the owner's player hue, exchange picks). Defaults to the cream face. */
     face?: string;
-    /** A strong ink ring (selected). */
+    /** The slab-tracing ink ring (tileStockShadow `selected`). Only drawn here for a "grounded"
+     *  tile; a "none" host draws the stock — and so the ring — itself (DraggableRackTile). */
     selected?: boolean;
     stock?: "grounded" | "none";
     className?: string;
@@ -53,13 +54,12 @@ export default function TileFace({ word, sizePx, face = COLORS.cardFace, selecte
             className={className ?? "sentence-tiles-tile"}
             sx={{
                 ...tileFaceSx(face),
-                ...(stock === "grounded" ? { boxShadow: tileStockShadow(face, null) } : null),
+                ...(stock === "grounded" ? { boxShadow: tileStockShadow(face, null, selected) } : null),
                 width: sizePx,
                 height: sizePx,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                ...(selected ? { outline: `2px solid ${COLORS.onSurface}`, outlineOffset: "1px" } : null),
             }}
         >
             <ForeignText

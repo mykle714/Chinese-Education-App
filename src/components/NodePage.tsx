@@ -72,6 +72,9 @@ interface NodePageProps {
     // `titleColor`. Only for a node page whose ground the default ink cannot read on —
     // today acp at night (docs/SORT_CARDS_REQUIREMENTS.md § 4.9).
     headerTitleColor?: string;
+    // Left-side header node after the back arrow, outside its tap area — forwarded to
+    // MobileTabScreen → PageHeader `leadingContent`. Today: Sentence Tiles' scores.
+    headerLeadingContent?: ReactNode;
     surfaceColor?: string;
     // Decoration behind the header and content. See MobileTabScreen.backdrop.
     backdrop?: ReactNode;
@@ -122,6 +125,7 @@ const NodePage: React.FC<NodePageProps> = ({
     headerExtraActions,
     headerSize,
     headerTitleColor,
+    headerLeadingContent,
     surfaceColor,
     backdrop,
     contentSx,
@@ -160,6 +164,7 @@ const NodePage: React.FC<NodePageProps> = ({
                 headerExtraActions={headerExtraActions}
                 headerSize={headerSize}
                 headerTitleColor={headerTitleColor}
+                headerLeadingContent={headerLeadingContent}
                 surfaceColor={surfaceColor}
                 backdrop={backdrop}
                 contentSx={contentSx}

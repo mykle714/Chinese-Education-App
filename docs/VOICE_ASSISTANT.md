@@ -63,8 +63,8 @@ in § 4.5; open questions (Q22–Q25) in § 13.
 
 **Code — client:** `src/api/voice.ts`, `src/api/voiceSocket.ts`, `src/api/http.ts` → `apiPostBlob`;
 `src/features/voice/` → `VoicePage`, `VoiceReviewPage`, `VoiceSessionSheet`, `VoiceOrb`,
-`VoiceTranscriptLine`, `VoiceEndCard`, `useVoiceSession`, `useTranscriptEip`, `useTutorVoice`,
-`micCapture`, `voicePlayback`, `voiceStyles`, `voicePaths`; `src/routes/routeMeta.ts` + `registry.ts`
+`VoiceTranscriptLine`, `VoiceEndCard`, `useVoiceSession`, `useTutorVoice`,
+`micCapture`, `voicePlayback`, `voiceStyles`, `voicePaths`; `src/hooks/useWordEip.ts` (the transcript word → eip hook, shared with Sentence Tiles; was `features/voice/useTranscriptEip`); `src/routes/routeMeta.ts` + `registry.ts`
 (`/voice`, `/voice/:sessionId`); `src/components/menuPopover/menuDestinations.ts` (the Voice Tutor row).
 
 **Depends on / references (existing code):**

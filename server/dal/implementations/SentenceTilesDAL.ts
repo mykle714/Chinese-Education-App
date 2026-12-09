@@ -8,6 +8,7 @@ import type {
   SentenceTilesPlayerIdentity,
   SentenceTilesVerdictRow,
 } from '../interfaces/ISentenceTilesDAL.js';
+import type { SentenceTilesMoveKind } from '../../contracts/sentenceTiles.js';
 import { ValidationError } from '../../types/dal.js';
 
 /** Every column of a `sentence_tile_games` row, in SentenceTilesGameRow's shape. */
@@ -71,6 +72,21 @@ export class SentenceTilesDAL implements ISentenceTilesDAL {
          WHERE ("playerAId" = $1 OR "playerBId" = $1) AND status IN ${UNFINISHED}
            AND NOT (status = 'draft' AND "playerBId" = $1)`,
         [userId]
+      )
+    );
+    return rows[0]?.n ?? 0;
+  }
+
+  async countOpenGamesBetween(userA: string, userB: string, excludeGameId: string | null, client?: PoolClient): Promise<number> {
+    this.requireId(userA, 'userA');
+    this.requireId(userB, 'userB');
+    const rows = await this.run<{ n: number }>(client, (c) =>
+      c.query(
+        `SELECT count(*)::int AS n FROM sentence_tile_games
+         WHERE status IN ('pending', 'active')
+           AND (("playerAId" = $1 AND "playerBId" = $2) OR ("playerAId" = $2 AND "playerBId" = $1))
+           AND ($3::uuid IS NULL OR id <> $3::uuid)`,
+        [userA, userB, excludeGameId]
       )
     );
     return rows[0]?.n ?? 0;
@@ -214,17 +230,18 @@ export class SentenceTilesDAL implements ISentenceTilesDAL {
 
   async countCompletedTurns(gameId: string, client?: PoolClient): Promise<number> {
     const rows = await this.run<{ n: number }>(client, (c) =>
-      c.query(`SELECT count(*)::int AS n FROM sentence_tile_moves WHERE "gameId" = $1 AND kind <> 'rejected'`, [gameId])
+      // Mirrors SENTENCE_TILES_NON_TURN_KINDS: a rejected line and the free swap don't use a turn.
+      c.query(`SELECT count(*)::int AS n FROM sentence_tile_moves WHERE "gameId" = $1 AND kind NOT IN ('rejected', 'swap')`, [gameId])
     );
     return rows[0]?.n ?? 0;
   }
 
-  async countRejected(gameId: string, userId: string, turnNumber: number, client?: PoolClient): Promise<number> {
+  async countTurnMoves(gameId: string, userId: string, turnNumber: number, kind: SentenceTilesMoveKind, client?: PoolClient): Promise<number> {
     const rows = await this.run<{ n: number }>(client, (c) =>
       c.query(
         `SELECT count(*)::int AS n FROM sentence_tile_moves
-         WHERE "gameId" = $1 AND "userId" = $2 AND "turnNumber" = $3 AND kind = 'rejected'`,
-        [gameId, userId, turnNumber]
+         WHERE "gameId" = $1 AND "userId" = $2 AND "turnNumber" = $3 AND kind = $4`,
+        [gameId, userId, turnNumber, kind]
       )
     );
     return rows[0]?.n ?? 0;

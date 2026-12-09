@@ -43,8 +43,9 @@ describe('parseVerdictText', () => {
 
   it('drops a tip that is not about a free grammar word', () => {
     const tip = (t: object) => parseVerdictText(json({ legal: true, reason: 'x', natural: '', ...t }))?.grammarTip;
-    expect(tip({ tip: 'Add 很 before 有趣 — 他同意了的地方很有趣.', tipWord: '' })).toBeNull();
-    expect(tip({ tip: 'Add 很 before 有趣.', tipWord: '很' })).toBeNull();
+    // 非常 is a normal tile, never free (很 was the example until it became free, 2026-12-09).
+    expect(tip({ tip: 'Add 非常 before 有趣 — 他同意了的地方非常有趣.', tipWord: '' })).toBeNull();
+    expect(tip({ tip: 'Add 非常 before 有趣.', tipWord: '非常' })).toBeNull();
     expect(tip({ tip: 'Add 吗 at the end.', tipWord: '了' })).toBeNull(); // names a different word
     expect(tip({ tip: 'Add 吗 at the end.' })).toBeNull(); // pre-v5 answer: no tipWord
     expect(tip({ tip: 'Add 吗 at the end.', tipWord: '吗' })).toBe('Add 吗 at the end.');

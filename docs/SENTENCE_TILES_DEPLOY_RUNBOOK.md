@@ -22,7 +22,9 @@ diff does not make obvious:
    Without it the game still loads, but every new line answers "Judging is unavailable right now"
    (only already-cached lines can be played).
 3. **Spend limits** (approved 2026-11-22, `server/contracts/sentenceTiles.ts`): 40 judge calls per
-   player per streak-day, 3 rejected lines per turn, 1,000 calls per day across all players. The
+   player per streak-day, 3 rejected lines per turn, 1,000 calls per day across all players.
+   (Changed 2026-12-09: 10 calls per player per day, and no per-turn rejection cap —
+   SENTENCE_TILES_GAME.md § 6.) The
    model is Claude Sonnet 5.5 at low effort (`server/services/sentenceTiles/sentenceJudge.ts`).
 
 ## Step order
@@ -54,7 +56,7 @@ docker exec cow-backend sh -c '[ -n "$SENTENCE_TILES_AI_API_KEY" ] && echo set |
 ```
 
 **V4 (in the app): two accounts that are friends AND feature testers.** The Menu row shows only to
-an `isFeatureTester` account whose device has Settings → "Enable testing features" switched on
+an `isFeatureTester` account whose device has "Enable testing features" (td header flask) switched on
 (`src/hooks/useTestingFeatures.ts`), and a game can only be started against a friend. On PPE
 (checked 2026-11-23) the testers are michael, michael2, peter_ren and selena_ren; the only friend pair
 among them is **michael2 ↔ peter_ren**. To use michael ↔ michael2, add them as friends first (`/friends`

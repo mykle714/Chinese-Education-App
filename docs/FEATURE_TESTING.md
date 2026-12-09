@@ -2,7 +2,8 @@
 
 A `users."isFeatureTester"` account (migration 178) is a **grant**. It does not by itself
 change what the app shows. Tester surfaces appear only when the tester also turns on
-**Settings → Testing → Enable testing features** on that device. With the switch off, a
+**Enable testing features** on that device — the flask button in the Deck Tower's header,
+just left of the minute-points flame (§ 2). With the switch off, a
 tester account looks and behaves like a learner account, which is useful for demos and for
 checking the real learner experience without losing the grant.
 
@@ -32,18 +33,20 @@ testing features live  =  user.isFeatureTester  AND  localStorage["cow.testingFe
 
 **Rule for new code:** gate a client tester surface on `useTestingFeatures()`, never on
 `user.isFeatureTester` directly. The account flag is read directly in only two places:
-`SettingsBody` (whether to show the switch row at all) and `challengeAnytime.ts`
+`TesterFeaturesToggle` (whether to show the switch button at all) and `challengeAnytime.ts`
 (`useChallengeAnytime` clears a stored anytime request only when the ACCOUNT loses the
 grant, so switching testing off suspends the request without discarding it).
 
-## 2. The Settings row
+## 2. The td header button
 
-**Code:** `src/pages/settings/SettingsBody.tsx` → the `settings-page__testing-section`
-`SettingsSection`.
+**Code:** `src/features/deckTower/TesterFeaturesToggle.tsx` → `TesterFeaturesToggle`, passed
+by `src/features/deckTower/DeckTowerPage.tsx` through MobileTabScreen `headerExtraActions`.
 
-The row is the first section on the page, above Color Theme. It renders only for an
-`isFeatureTester` account. It is a single `SwitchRow` titled "Enable testing features",
-with a subtitle that says the setting is saved on this device only.
+A bare `science` (flask) glyph in the td header's right slot, directly left of the
+minute-points flame, in the header's title ink (`skyInk`). It renders only for an
+`isFeatureTester` account. Filled = on, outlined = off (`aria-pressed` carries the state).
+Moved here from a Settings → Testing switch row on 2026-12-08; Settings no longer has a
+Testing section.
 
 ## 3. What it gates
 

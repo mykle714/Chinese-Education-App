@@ -2076,7 +2076,7 @@ inspected.
 
 **The gate is `useTestingFeatures()`** (`src/hooks/useTestingFeatures.ts`,
 docs/FEATURE_TESTING.md): the `users.isFeatureTester` grant (migration 178) **and** the
-per-device Settings switch "Enable testing features". Until 2026-11-15 it read the account
+per-device "Enable testing features" switch (td header flask). Until 2026-11-15 it read the account
 flag alone, so a tester demoing the app as a learner still saw the button; until migration
 185 the gate was `users.isTemplateAuthor`. It is decided in `BeginnerKeyboardProvider` (the
 only layer in the feature holding auth) and passed down as `debug`. Like every other

@@ -9,11 +9,13 @@ import { ZH_FORCED_COUNTS, ZH_TILES, type TileDef } from './tileSet.zh.js';
  *
  * ── The bags (owner, 2026-12-02) ──
  * Every tile-set word belongs to exactly one bag, by its POS (`bagOf`):
- *   noun (noun, pronoun) · verb · describer (adjective, adverb) · misc (对, plus the hand-authored
+ *   noun (noun, pronoun) · verb · describer (adjective, adverb) · misc (the hand-authored
  *   conjunctions, prepositions, measure words, numbers and demonstratives — see MISC_EXTRA_TILES).
  * The free grammar words (SENTENCE_TILES_FREE_WORDS) are in no bag, and neither are the tile set's
  * interjections, onomatopoeia and particles (你好 再见 哈哈 等等 …; owner, 2026-12-02 — see
  * UNDEALT_POS): they rarely sit inside a sentence.
+ * Nor are UNDEALT_WORDS (owner, 2026-12-08): bolt-on replies (对 谢谢 没事 …) that make any line
+ * legal as an opener, and the clause-joining conjunctions, which make lines too long.
  * A bag is BOTTOMLESS: it is the whole tile set's slice for that POS, never depleted, and a word
  * can come up any number of times (twice in one rack included). Nothing about the bags is stored
  * per game.
@@ -34,8 +36,8 @@ import { ZH_FORCED_COUNTS, ZH_TILES, type TileDef } from './tileSet.zh.js';
  * ZH_POS_QUOTA in tileSet.zh.ts is no longer read.
  *
  * ── Racks ──
- * A rack is dealt in SENTENCE_TILES_RACK_SPLIT's slot order (3 each: noun, describer, verb,
- * misc). A slot keeps its bag for the game: a played or swapped tile is replaced, in its own
+ * A rack is dealt in SENTENCE_TILES_RACK_SPLIT's slot order (noun 4, misc 2, verb 3,
+ * describer 3). A slot keeps its bag for the game: a played or swapped tile is replaced, in its own
  * slot, by a draw from the bag of the word that left (`refillInPlace`). That also works for racks
  * dealt from the old finite bag (before 2026-12-02), which keep their own mix.
  *
@@ -53,8 +55,8 @@ const cryptoRandomInt: RandomInt = (max) => randomInt(max);
 /**
  * A hand-authored misc word: a tile like the generated ones, plus the reading and meaning its
  * tile shows (SentenceTilesService.wordInfo prefers these over det). det's FIRST sense and
- * default reading are often the wrong ones for these words (被 → "quilt", 跟 → "heel", 只 → zhǐ
- * instead of the measure word's zhī), which is why the free grammar words author theirs too.
+ * default reading are often the wrong ones for these words (被 → "quilt", 跟 → "heel"), which is
+ * why the free words author theirs too (the measure word 只 is zhī, det's default is zhǐ).
  */
 export interface AuthoredTile extends TileDef {
   pinyin: string;
@@ -66,7 +68,7 @@ export interface AuthoredTile extends TileDef {
  * generated tile set has none: the pilot's raters scored function words like these 1–2 on
  * connectivity (a conjunction needs a clause on each side, a measure word needs a number and a
  * noun — connectivity-rubric.md), under the tile set's ≥ 3 floor.
- * POINTS (owner, 2026-12-02): EASY = 4 (measure words, numbers, demonstratives, 和 跟 给 从 往 离 比
+ * POINTS (owner, 2026-12-02): EASY = 4 (numbers, demonstratives, 和 跟 给 从 往 离 比
  * 或者 还是), HARD = 8 (把 被 除了 为了 关于 and the clause-joining conjunctions).
  * Every POS here falls to `misc` in bagForPos. 1–2 characters only (SENTENCE_TILES_MAX_WORD_CHARS).
  * Left out: 而 / 如 (literary), 不管 (needs 都), 比如 (introduces examples, not a clause).
@@ -106,13 +108,9 @@ const MISC_EXTRA_TILES: readonly AuthoredTile[] = [
   extra('除了', 'preposition', HARD, 'chú le', 'except, besides'),
   extra('为了', 'preposition', HARD, 'wèi le', 'in order to'),
   extra('关于', 'preposition', HARD, 'guān yú', 'about, concerning'),
-  // Measure words
-  extra('个', 'measure word', EASY, 'gè', 'measure word (general)'),
-  extra('本', 'measure word', EASY, 'běn', 'measure word for books'),
-  extra('只', 'measure word', EASY, 'zhī', 'measure word for animals'),
-  extra('杯', 'measure word', EASY, 'bēi', 'cup of'),
-  extra('次', 'measure word', EASY, 'cì', 'time(s), occurrence'),
-  extra('些', 'measure word', EASY, 'xiē', 'some'),
+  // Measure words left the bag for the free tiles (owner, 2026-12-09: "too hard to use without
+  // the correct noun") — SENTENCE_TILES_FREE_WORDS, group 'measure'. A rack dealt earlier that
+  // still holds one refills that slot from misc (bagOf's fallback).
   // Numbers
   extra('一', 'numeral', EASY, 'yī', 'one'),
   extra('两', 'numeral', EASY, 'liǎng', 'two (before a measure word)'),
@@ -131,6 +129,23 @@ const MISC_EXTRA_BY_WORD: ReadonlyMap<string, AuthoredTile> = new Map(MISC_EXTRA
  * board dealt before still shows and scores them; a slot they leave refills from misc.
  */
 const UNDEALT_POS: ReadonlySet<string> = new Set(['interjection', 'onomatopoeia', 'particle']);
+
+/**
+ * Single words no bag deals, whatever their POS (owner, 2026-12-08). Like UNDEALT_POS they stay in
+ * ALL_TILES, so a rack or board dealt before still shows and scores them.
+ *  - BOLT-ONS: replies and exclamations the judge reads as a stand-alone opener before an imagined
+ *    comma (sentenceJudge.ts → the "opening greeting or interjection" rule), so "对，" or "谢谢，"
+ *    makes any line legal without doing work in it. 快点 and 早 are kept (owner).
+ *  - CLAUSE CONNECTORS: conjunctions that join two clauses and so push a line toward two
+ *    sentences' length. 和 / 或者 / 还是 stay: they mostly join nouns.
+ * 对 was a core word (ZH_FORCED_COUNTS); leaving the pool also drops its fixed misc share.
+ */
+const UNDEALT_WORDS: ReadonlySet<string> = new Set([
+  // Bolt-ons
+  '对', '谢谢', '没事', '不行', '加油', '行', '算了',
+  // Clause connectors
+  '但是', '可是', '不过', '因为', '所以', '然后', '如果', '虽然', '还有', '要是', '不然', '而且', '只要', '不但',
+]);
 
 /**
  * Every word a bag can deal or a rack can hold: the generated tile set plus the hand-authored misc
@@ -167,8 +182,8 @@ export function bagForPos(pos: string): SentenceTilesBagId {
   if (pos === 'noun' || pos === 'pronoun') return 'noun';
   if (pos === 'verb') return 'verb';
   if (pos === 'adjective' || pos === 'adverb') return 'describer';
-  // Everything else, including MISC_EXTRA_TILES' conjunction / preposition / measure word /
-  // numeral / demonstrative.
+  // Everything else, including MISC_EXTRA_TILES' conjunction / preposition / numeral /
+  // demonstrative.
   return 'misc';
 }
 
@@ -207,12 +222,12 @@ export function coreShare(word: string): number {
 }
 
 const POOLS: ReadonlyMap<SentenceTilesBagId, WeightedPool> = (() => {
-  // Group each bag's words (free words and UNDEALT_POS are in no bag). Words longer than
+  // Group each bag's words (free words, UNDEALT_POS and UNDEALT_WORDS are in no bag). Words longer than
   // SENTENCE_TILES_MAX_WORD_CHARS are never dealt: a tile shows its word as one cpcd row with
   // pinyin, which only fits 1–2 characters (owner, 2026-12-02). Every core word is 1–2 chars.
   const members = new Map<SentenceTilesBagId, TileDef[]>();
   for (const t of ALL_TILES) {
-    if (SENTENCE_TILES_FREE_WORD_SET.has(t.word) || UNDEALT_POS.has(t.pos)) continue;
+    if (SENTENCE_TILES_FREE_WORD_SET.has(t.word) || UNDEALT_POS.has(t.pos) || UNDEALT_WORDS.has(t.word)) continue;
     if ([...t.word].length > SENTENCE_TILES_MAX_WORD_CHARS) continue;
     const bag = bagForPos(t.pos);
     members.set(bag, [...(members.get(bag) ?? []), t]);

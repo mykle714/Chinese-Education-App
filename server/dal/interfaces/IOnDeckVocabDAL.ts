@@ -157,6 +157,9 @@ export interface IOnDeckVocabDAL {
   /** Mastered card counts on each of the three bars, in one scan. */
   countMasteredByWorld(userId: string, language: string): Promise<Record<MasteryWorldId, number>>;
 
+  /** Core-bar Mastered cards summed over every language (the home screen's tower). */
+  countCoreMasteredAllLanguages(userId: string): Promise<number>;
+
   /** Sorted card counts per band of `world`'s bar, for the requested bands only. */
   countByBand(
     userId: string, language: string, categories: string[], world: MasteryWorldId

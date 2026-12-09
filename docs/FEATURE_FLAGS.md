@@ -17,10 +17,11 @@ One registry file switches whole features, and individual games, on and off:
 | `cyoa` | Adventures — branching stories + the author editor ([CYOA_FEATURE.md](./CYOA_FEATURE.md)). Learner pages partly built (plain-text passages, no editor yet) | ON (since 2026-11-20; needs migration 196) |
 | `voiceAssistant` | Voice Tutor — the spoken Mandarin tutor ([VOICE_ASSISTANT.md](./VOICE_ASSISTANT.md)). Built end to end; needs migration 202 + `VOICE_AI_API_KEY` | OFF (default per VOICE_ASSISTANT.md § 10) |
 | `sentenceTiles` | Sentence Tiles — the two-player correspondence word-tile game judged by AI ([SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md)). Needs migration 204 + `SENTENCE_TILES_AI_API_KEY`; feature testers only while testing | ON (testers only) |
+| `imposter` | Imposter — the real-time social deduction word game ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md)). Design only; gates nothing yet. Planned feature testers only, like `sentenceTiles` | **OFF** (not built) |
 | `verificationCodes` | Every one-time code the app sends: emailed (Resend) and texted (Firebase) sign-in, sign-up, reset, step-up and channel-change codes ([LOGIN_REWORK.md](./LOGIN_REWORK.md) § "Verification codes flag"). A **swap**, not a hide: off, sign-in and sign-up run on passwords alone | **OFF** (since 2026-12-07, until the sender accounts exist: [DEFERRED_WORK.md](./DEFERRED_WORK.md) items 50–52) |
 | `GAME_FLAGS['<gameId>']` | One switch per game, eight of them ([GAMES_FEATURE.md](./GAMES_FEATURE.md)); `writing-grid` also gates the server's `/api/writingGrid/*` router (`server/server.ts`) | all ON |
 
-**`studyChallenge`, `standaloneGames` and `voiceAssistant` are the only things currently switched off.** Every other
+**`studyChallenge`, `standaloneGames`, `voiceAssistant`, `verificationCodes` and `imposter` (not built yet) are the only things currently switched off.** Every other
 flag exists so it *can* be switched off, and documents what would go away if it were.
 
 Before this, the app had no flag mechanism at all — CLAUDE.md records the previous house
@@ -315,3 +316,13 @@ Turning a flag **off** is non-destructive: no rows are read, written or deleted,
 table (`study_challenges`, `community_layout_votes`, `arenas`, the `author` column,
 game save state) is left exactly as it was. Turning it back on restores the feature as it
 stood.
+
+### 2m. `imposter` — OFF (not built)
+
+Imposter ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md)) is a design draft; the flag was registered
+first so the game is born gated. It has **no chokepoint yet**. The planned sites are in
+IMPOSTER_GAME.md § 6: the router + real-time channel mount in `server/server.ts`, the routes in
+`src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS`, and a Menu popover row in
+`src/components/menuPopover/menuDestinations.ts`. Like `sentenceTiles` (§ 2k) it is meant to
+ship ON with a second, per-user gate: the service refuses accounts without
+`users."isFeatureTester"`, and the row requires `useTestingFeatures()`.

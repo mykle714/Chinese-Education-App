@@ -25,9 +25,9 @@ import { towerKeyShadow, type TowerKeycapMetrics } from "../../../theme/towerKey
  * cut from (`COLORS.cardFace` on `COLORS.cardWall`), with the footer tab's `translate` glyph.
  *
  * The cast shadow is TRANSLUCENT ink (`KEY_CAST_SHADOW`; owner, 2026-12-07), not the sky's
- * opaque `--home-ground-shadow` the filter keys use: the key stands over the cloud bed AND the
- * sky, and a sky-toned shadow lying on white cloud read as a blue smear. Ink at low alpha
- * darkens whatever it falls on, cloud or sky, and the hour's wash already sits beneath it.
+ * opaque `--home-ground-shadow` the filter keys use: the key stands over the globe, land and
+ * sea, and a space-toned shadow would read as a smear on them. Ink at low alpha darkens
+ * whatever it falls on, and the hour's wash already sits beneath it.
  *
  * Layer: feature page view (src/features/deckTower/home). Rendered by HomeStage.
  */
@@ -36,7 +36,7 @@ import { towerKeyShadow, type TowerKeycapMetrics } from "../../../theme/towerKey
 const KEY_METRICS: TowerKeycapMetrics = { wallPx: 5, castReachPx: 4 };
 const CAST_PX = KEY_METRICS.wallPx + KEY_METRICS.castReachPx;
 /**
- * The key's cast shadow: translucent ink, so it darkens the cloud or sky under it alike.
+ * The key's cast shadow: translucent ink, so it darkens the land or sea under it alike.
  * `--line2` (`COLORS.border`, ink at 16%) — the framework's nearest translucent ink; it has
  * no shadow token of its own. ⚠️ A border token borrowed for a shadow.
  */
@@ -107,15 +107,13 @@ interface HomeButtonsProps {
     onDictionary: (at: ScreenPoint) => void;
     /** Starts the Enter shift (the hint's tap; the swipe is HomeStage's). */
     onEnter: () => void;
-    /** The hint's paint: ink under the hour's wash (HomeStage → `hintInk`). */
+    /** The hint's paint: white under the hour's wash (HomeStage → `skyWhite`). */
     hintPaint: string;
-    /** The hint's words + chevron, measured by HomeStage for the cloud bed's quiet zone. */
-    hintRef?: React.Ref<HTMLSpanElement>;
     /** Dead (the Enter shift has started). */
     disabled: boolean;
 }
 
-const HomeButtons: React.FC<HomeButtonsProps> = ({ onDictionary, onEnter, hintPaint, hintRef, disabled }) => (
+const HomeButtons: React.FC<HomeButtonsProps> = ({ onDictionary, onEnter, hintPaint, disabled }) => (
     <Box
         className="home-buttons"
         // The key at the row's left end, the hint in the rest. The gap clears the key's cast
@@ -131,7 +129,7 @@ const HomeButtons: React.FC<HomeButtonsProps> = ({ onDictionary, onEnter, hintPa
             disabled={disabled}
             onTap={onDictionary}
         />
-        <HomeEnterHint paint={hintPaint} floatRef={hintRef} disabled={disabled} onTap={onEnter} />
+        <HomeEnterHint paint={hintPaint} disabled={disabled} onTap={onEnter} />
     </Box>
 );
 

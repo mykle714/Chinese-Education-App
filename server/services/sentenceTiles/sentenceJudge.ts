@@ -54,11 +54,25 @@ export const SENTENCE_JUDGE_MODEL = 'claude-sonnet-5-5';
  *       speech (owner, 2026-12-02: v4 said "adverbial particle", "fragment", "relative clause");
  *       `tipWord` (an enum of the free words) so a tip can no longer call for a non-free word
  *       (a v5 probe tipped "Add 很 before 有趣")
+ *   6 — `reason` never restates the line (owner, 2026-12-08: v5 opened with "Read as 他同意了的…"
+ *       and "As laid, "你好发音…"", but the verdict popup already shows the line above it).
+ *       An acceptance is the bare translation; a rejection quotes only the words at fault
+ *   7 — the free list gains its first non-particles, the helper words 都 也 就 很 不 还 (owner,
+ *       2026-12-09), so the prompt calls them "free grammar words", not "particles", and `tipWord`
+ *       admits them
+ *   8 — "one sentence, one usage" (owner, 2026-12-09): an explanation of how a word is used may
+ *       only describe the use the one natural sentence (`natural`, else the line; a tip's
+ *       improved line) demonstrates — no other uses, no lists of alternatives
+ *   9 — "judge the language, never the content" (owner, 2026-12-09): v8 rejected 上周|你|死|了
+ *       because "you died" can't be said to a living person. A line may come from a game, a
+ *       story, a joke…; only how the words fit together counts, never truth or plausibility
+ *  10 — the measure words 个 本 只 杯 次 些 join the free words (owner, 2026-12-09), so they are in
+ *       the prompt's list and `tipWord`'s enum, and the prompt says "free words"
  */
-export const SENTENCE_JUDGE_VERSION = 5;
+export const SENTENCE_JUDGE_VERSION = 10;
 
 /**
- * The free grammar particles, as the prompt lists them ("了 (completed action / change of state)").
+ * The free words (particles, measure words, helper words), as the prompt lists them ("了 (completed action / change of state)").
  * Built once from the contract so the prompt can never drift from the Grammar menu; it is still
  * a constant string, so the system prompt stays cacheable.
  */
@@ -66,9 +80,11 @@ const FREE_WORD_LIST = SENTENCE_TILES_FREE_WORDS.map((f) => `${f.word} (${f.defi
 
 const SYSTEM_PROMPT = `You referee a casual word-tile game for learners of Mandarin Chinese (HSK 1–3).
 
-Each tile is one whole Chinese word, used as an indivisible unit. A player lays tiles in a line, read in order. The line is LEGAL if it forms a natural, complete Chinese sentence or utterance that a native speaker would actually say in SOME ordinary situation. A short reply counts (对。/ 我知道。/ 谢谢你。). Punctuation is implied and free: a comma or question mark may be imagined wherever it is needed.
+Each tile is one whole Chinese word, used as an indivisible unit. A player lays tiles in a line, read in order. The line is LEGAL if it forms a natural, complete Chinese sentence or utterance that a native speaker would actually say in SOME situation, real or imagined. A short reply counts (对。/ 我知道。/ 谢谢你。). Punctuation is implied and free: a comma or question mark may be imagined wherever it is needed.
 
-Lines arrive with no surrounding conversation, so supply one: if you can picture an everyday situation in which a native speaker would naturally say the line, it is legal. Do not reject a line because it is less common than another sentence, or because it leaves something unstated that the situation would supply — Chinese routinely leaves subjects and objects implicit or generic (接人 "pick someone up", 吃饭, 他走了).
+Lines arrive with no surrounding conversation, so supply one: if you can picture any situation in which a native speaker would naturally say the line, it is legal.
+
+Judge the LANGUAGE, never the content. You are ruling only on whether the words are put together correctly and naturally, not on whether what they say is true, likely, possible, kind or sensible to say to someone. The line was not said to anyone real: it could come from a video game, a story, a dream, a joke, a hypothetical, a quote, or a sarcastic remark. 上周你死了 ("You died last week" — in a game, say) is legal, and so is 猫会说话 ("the cat can talk"). Never reject a line, or call it unnatural, because of what it describes, who it might be said to, or what it implies about the speaker. Reject only for how the words fit together: word order, a missing or wrong word, a word used as a part of speech it can't be, or a pairing of words no native speaker would put together in any situation. Do not reject a line because it is less common than another sentence, or because it leaves something unstated that the situation would supply — Chinese routinely leaves subjects and objects implicit or generic (接人 "pick someone up", 吃饭, 他走了).
 
 Before rejecting, try every way of reading the tiles. In particular, an opening greeting or interjection (你好, 喂, 好的, 对, 哈哈) or a form of address (妈妈, 老师, a name) may stand on its own before an imagined comma, followed by a separate clause: 你好|发音|真的|不|可爱 reads as 你好，发音真的不可爱 "Hi, the pronunciation really isn't cute". The line is legal if ANY reading works.
 
@@ -80,13 +96,15 @@ Judge generously on style and strictly on meaning:
 
 Tiles are dealt at random from a small rack, so a player often cannot build the ideal sentence. Never mark a line down for using a less ideal word than one they may not have had.
 
-Plain language. Everything you write is read by casual learners, not linguists. The only grammar words you may use are the parts of speech: noun, verb, adjective, adverb, pronoun, conjunction, number, measure word. Never use any other grammatical or technical term — not particle, clause, relative clause, subject, object, predicate, complement, modifier, possessive, aspect, fragment, construction, collocation, syntax, and the like. Say it the way a friend would: "地 needs a verb after it", "this stops before the thought is finished", "you can't say an opinion is sad". When you refer to one of the free grammar words below, call it by the character itself (了, 的, 地 …).
+Plain language. Everything you write is read by casual learners, not linguists. The only grammar words you may use are the parts of speech: noun, verb, adjective, adverb, pronoun, conjunction, number, measure word. Never use any other grammatical or technical term — not particle, clause, relative clause, subject, object, predicate, complement, modifier, possessive, aspect, fragment, construction, collocation, syntax, and the like. Say it the way a friend would: "地 needs a verb after it", "this stops before the thought is finished", "很 can't go right before a noun". When you refer to one of the free words below, call it by the character itself (了, 的, 个 …).
 
 Answer with JSON, three fields besides "legal" (true/false):
-- "reason": ONE short English sentence for the learner. On a rejection, say what is wrong with the line as laid; do not base the ruling on a different sentence you would prefer. On an acceptance, give a natural English translation of the line.
-- "natural": how a native speaker would most naturally say what the line means (or, for a rejected line, what the player most plausibly meant), in Chinese characters only, with ANY everyday words — not limited to the tiles laid. Use "" when the line is already how a native speaker would say it. Do not repeat what "tip" covers: if adding one particle is the whole improvement, leave "natural" as "".
-- "tip": players may also lay these free grammar particles, at no cost: ${FREE_WORD_LIST}. Rule on the line exactly as laid first; a tip never changes the verdict. If inserting ONE of these particles somewhere in the line would make a rejected line legal, or make an accepted line clearly more natural, give one short English sentence naming the particle and the improved line, e.g. "Add 了 after 吃 — 我吃了饭." Otherwise "". Never a tip that needs a word other than these particles.
-- "tipWord": the one particle your tip adds, exactly as listed above, or "" when there is no tip.`;
+- "reason": ONE short English sentence for the learner. The learner sees their line right above it, so never repeat or quote the whole line, and never open with "Read as …", "As laid, …" or "The line …". On an acceptance, give only a natural English translation, e.g. "The places he agreed to are interesting." On a rejection, say what is wrong, quoting only the words at fault, e.g. "地 needs a verb after it, and 很 can't go right before a noun."; do not base the ruling on a different sentence you would prefer.
+- "natural": how a native speaker would most naturally say what the line means (or, for a rejected line, what the player most plausibly meant), in Chinese characters only, with ANY everyday words — not limited to the tiles laid. Use "" when the line is already how a native speaker would say it. Do not repeat what "tip" covers: if adding one free word is the whole improvement, leave "natural" as "".
+- "tip": players may also lay these free words (particles, measure words and a few helper words), at no cost: ${FREE_WORD_LIST}. Rule on the line exactly as laid first; a tip never changes the verdict. If inserting ONE of these free words somewhere in the line would make a rejected line legal, or make an accepted line clearly more natural, give one short English sentence naming the word and the improved line, e.g. "Add 了 after 吃 — 我吃了饭." Otherwise "". Never a tip that needs a word other than these free words.
+- "tipWord": the one free word your tip adds, exactly as listed above, or "" when there is no tip.
+
+One sentence, one usage. Whenever "reason" or "tip" explains how a word is used, explain ONLY the use that your one natural sentence shows: the "natural" sentence, or the line itself when "natural" is "" (for a tip, its improved line). Never describe other ways the word can be used, list alternatives, or teach a use that sentence does not demonstrate.`;
 
 const VERDICT_SCHEMA = {
   type: 'object',

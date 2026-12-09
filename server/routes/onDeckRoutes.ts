@@ -29,6 +29,7 @@ router.get('/api/onDeck/loopRefill', authenticateToken, handle(onDeckVocabContro
 router.get('/api/onDeck/categoryCounts', authenticateToken, handle(onDeckVocabController.getCategoryCounts, onDeckVocabController));
 // Mastered counts per mastery bar (migration 143).
 router.get('/api/onDeck/masteredCounts', authenticateToken, handle(onDeckVocabController.getMasteredCounts, onDeckVocabController));
+router.get('/api/onDeck/masteredCounts/allLanguages', authenticateToken, handle(onDeckVocabController.getCoreMasteredAllLanguages, onDeckVocabController));
 // Off-cooldown counts per band of one bar — the Deck Tower's Learning deck.
 router.get('/api/onDeck/flpReadyCounts', authenticateToken, handle(onDeckVocabController.getFlpReadyCounts, onDeckVocabController));
 

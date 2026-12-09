@@ -80,7 +80,22 @@ describe('landingTimeline', () => {
             prevSpeed = x - prev;
             prev = x;
         }
-        expect(landingTimeline(50000).durationMs).toBeLessThanOrEqual(3151);
+        expect(landingTimeline(50000).durationMs).toBeLessThanOrEqual(3551);
+    });
+
+    it('slows down gradually: the braking builds up from nothing after the cruise', () => {
+        const d = 3000;
+        const plan = landingTimeline(d);
+        // Speed (px/ms) at a time, sampled over 1 ms.
+        const speedAt = (t: number) => plan.at(t + 1) - plan.at(t);
+        const top = speedAt(plan.durationMs / 2);
+        // The settle is the last 60% of the distance; find its first millisecond.
+        let settleStart = 0;
+        while (plan.at(settleStart) < d * 0.4) settleStart += 1;
+        // 10% of the way into the settle the pan still runs at almost full speed (constant
+        // deceleration would already have shed ~10%).
+        const settleMs = plan.durationMs - settleStart;
+        expect(speedAt(settleStart + settleMs * 0.1)).toBeGreaterThan(top * 0.95);
     });
 });
 

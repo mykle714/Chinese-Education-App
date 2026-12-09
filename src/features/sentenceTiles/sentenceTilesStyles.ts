@@ -9,8 +9,9 @@ import { shadowInk } from "../../theme/shadows";
 /**
  * Shared styling for the Sentence Tiles pages (docs/SENTENCE_TILES_GAME.md § "Pages").
  *
- * One hue: `moss`, a leafy green outside the v2 ramp (theme/colors.ts → COLORS.moss), worn by
- * nothing else. Tiles are drawn in the add-cards page's CARD STOCK look (acp,
+ * The game's own hue is `moss`, a leafy green outside the v2 ramp (theme/colors.ts →
+ * COLORS.moss), worn by nothing else: buttons, drop targets, the centre dot. Tiles, scores and
+ * History rows instead wear the two PLAYER hues (`PLAYER_HUE`, below). Tiles are drawn in the add-cards page's CARD STOCK look (acp,
  * components/miniCardStock.ts): a cream face standing on a solid wall stepped down-right
  * along the iso (1, 1) vector, the hairline rounded edge on top, and — while a tile floats in
  * the rack — a near-solid cast shadow on the ground that reaches further and softens as the
@@ -25,10 +26,47 @@ import { shadowInk } from "../../theme/shadows";
  *
  * Depended on by: TileFace.tsx, DraggableRackTile.tsx, DraggableBoardTile.tsx,
  * GrammarTray.tsx, SentenceTilesBoard.tsx, SentenceTilesPage.tsx,
- * SentenceTilesGamePage.tsx.
+ * SentenceTilesGamePage.tsx, SentenceTilesMoveLog.tsx.
  */
 
 export const TILES_HUE = RAMP.moss;
+
+/**
+ * The two PLAYER hues (owner, 2026-12-08): everything that belongs to a player wears its ramp —
+ * the History rows, the header score pills and every tile, all at the one pale `tint` shade.
+ * No tile is drawn in a stronger shade (owner, 2026-12-09): not the most recent play (it hops
+ * instead — SentenceTilesGamePage § LAST PLAY WAVE) and not your unsent tiles.
+ * Left is always "you".
+ * PLACEHOLDER hues: the owner will pick the final two later — change them here only.
+ */
+export const PLAYER_HUE = { you: RAMP.blu, opponent: RAMP.org } as const;
+
+/** Your unsent tiles (rack, placed on the board, dragged out of the Free menu): your plain tint. */
+export const UNSENT_FACE = PLAYER_HUE.you.tint;
+/** A rack tile picked for a swap: the red ramp at the same pale strength. */
+export const SWAP_PICK_FACE = RAMP.red.tint;
+
+/**
+ * PLAY WAVE (owner, 2026-12-09): when a play is sent, its unsent tiles hop once, one after another
+ * in reading order (DraggableBoardTile § PLAY WAVE). The page waits for that pass to finish
+ * (SentenceTilesGamePage → onPlay), even when the verdict comes back from the cache at once.
+ */
+export const PLAY_WAVE = {
+    hopPx: 10,
+    /** The cast shadow at the top of a hop (0..1, the drag's `lift`). */
+    lift: 0.6,
+    /** Rise time before the drop starts. */
+    upMs: 140,
+    /** Delay between neighbouring tiles. */
+    stepMs: 110,
+    upSpring: { tension: 520, friction: 24 },
+    downSpring: { tension: 480, friction: 16 },
+} as const;
+/** One full pass of the wave over `n` tiles, including the last tile's landing. */
+export const playWavePassMs = (n: number) => PLAY_WAVE.stepMs * Math.max(0, n - 1) + PLAY_WAVE.upMs + 260;
+
+/** History rows are tinted by who made the move instead of naming them. Read by SentenceTilesMoveLog. */
+export const HISTORY_ROW_TINT = { you: PLAYER_HUE.you.tint, opponent: PLAYER_HUE.opponent.tint } as const;
 
 
 /** The face's outline ring width, px. */
@@ -49,11 +87,22 @@ export function tileWallFor(face: string): string {
     return face === COLORS.cardFace ? COLORS.cardWall : shadeHex(face, 0.12);
 }
 
+/** The SELECTED ring's width, px — the icon editor's design-tray pick ring (DesignUseTray RING_PX). */
+const TILE_SELECTED_RING_PX = 2;
+
 /**
  * A tile's whole box-shadow. `lift` null = grounded (on the board: no cast shadow);
  * 0…1 = floating over the rack, the shadow reaching further as it rises.
+ *
+ * `selected` adds the ink ring the icon editor's design tray puts round a picked design
+ * (components/miniCardStock.ts → cardStockSelectedShadow): a TILE_SELECTED_RING_PX band traced
+ * round the whole slab — face AND its stepped wall — so it hugs the thick tile instead of
+ * leaving empty corners the way a plain rectangle would. Drawn as the wall's (k, k) copies
+ * again with a spread, listed after the wall so the face and wall paint over all but the band,
+ * and before the cast shadow so the ring sits over it. Same recipe, re-built here because
+ * features/ are exclusive (see the header).
  */
-export function tileStockShadow(face: string, lift: number | null): string {
+export function tileStockShadow(face: string, lift: number | null, selected = false): string {
     const wall = tileWallFor(face);
     const parts = [
         // Outline ring first, so it covers the rim light's overlap.
@@ -61,6 +110,9 @@ export function tileStockShadow(face: string, lift: number | null): string {
         roundedEdgeRimLight(face, TILE_OUTLINE_PX),
         roundedEdgeFillet(face, wall),
         ...WALL_STEPS.map((k) => `${k}px ${k}px 0 ${wall}`),
+        ...(selected
+            ? [`0 0 0 ${TILE_SELECTED_RING_PX}px ${COLORS.onSurface}`, ...WALL_STEPS.map((k) => `${k}px ${k}px 0 ${TILE_SELECTED_RING_PX}px ${COLORS.onSurface}`)]
+            : []),
     ];
     if (lift !== null) {
         const mix = (a: number, b: number) => a + (b - a) * lift;
@@ -79,10 +131,13 @@ export function tileFaceSx(face: string = COLORS.cardFace): SxProps<Theme> {
 /** Space a tile needs right/below for its wall, so neighbours don't overlap it. */
 export const TILE_WALL_ALLOWANCE_PX = TILE_WALL_PX;
 
+/** A pill button's height, px — also what the game page reserves for its action row. */
+export const PILL_BUTTON_HEIGHT_PX = 38;
+
 /** A rounded pill button in the page's ink-on-pastel style. */
 export function pillButtonSx(fill: string): SxProps<Theme> {
     return {
-        height: 38,
+        height: PILL_BUTTON_HEIGHT_PX,
         px: 2,
         borderRadius: "19px",
         border: `1px solid ${COLORS.border}`,

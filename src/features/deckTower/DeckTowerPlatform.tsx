@@ -231,11 +231,6 @@ interface DeckTowerPlatformProps {
     /** Freeze the platform's bob (IsoPlatform `bobPaused`) — while the study camera is away from the fixed view. */
     bobPaused?: boolean;
     /**
-     * Draw no shadow on the ground (IsoPlatform `ground` omitted): the home screen's platform
-     * rests in a bed of clouds (home/HomeCloudBed.tsx), with no sky plane below to catch one.
-     */
-    noGroundShadow?: boolean;
-    /**
      * The whole platform's and everything on it's opacity, fading on the study camera's
      * dive and climb (useTowerStudy `platformOpacity`; docs/DECK_TOWER.md § "Studying the
      * tower" → "The platform fades"). Default 1.
@@ -437,7 +432,6 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     hailFall,
     snow,
     bobPaused = false,
-    noGroundShadow = false,
     fadeOpacity = 1,
     keepDeck = false,
 }) => {
@@ -1106,7 +1100,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
             <IsoPlatform
                 rect={layout.platform}
                 thickness={PLATFORM_THICKNESS}
-                ground={noGroundShadow ? undefined : world.ground}
+                ground={world.ground}
                 tone={world.platform}
                 floating
                 hingeAngle={hingeAngle}

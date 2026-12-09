@@ -3,7 +3,7 @@ import type {
 } from '../interfaces/IOnDeckVocabDAL.js';
 import { dbManager as defaultDbManager, DatabaseManager } from '../base/DatabaseManager.js';
 import type { VocabEntry, MarkType } from '../../types/index.js';
-import type { MasteryWorldId } from '../../contracts/wire.js';
+import { LANGUAGES, type MasteryWorldId } from '../../contracts/wire.js';
 import {
   vetTableForLanguage, vetReadFrom, CORE_CATEGORY_SELECT, barCategoryExpr, masteredBarClause,
   builtinCollectionClause, type BuiltinCollectionId, typeCategoryExpr, vetSortedClause,
@@ -225,6 +225,32 @@ export class OnDeckVocabDAL implements IOnDeckVocabDAL {
       AND ${vetSortedClause()}
     `, [userId, language]);
     return { core: row?.core ?? 0, reading: row?.reading ?? 0, writing: row?.writing ?? 0 };
+  }
+
+  /**
+   * Core-bar Mastered cards summed over EVERY language's vet table: the home screen's
+   * Mastered tower (docs/HOME_SCREEN.md § "The Mastered tower"; owner, 2026-12-08).
+   *
+   * Reads all of `LANGUAGES`, Spanish included even while Spanish work is paused: this is a
+   * read of the learner's own cards, and the sum is already right for the day it unpauses.
+   * Each table keeps its own `language` filter (a stray row in the wrong table must not count)
+   * and the SORTED rule of countMasteredByWorld (a lent provisional card is not the
+   * learner's). `vetTableForLanguage` whitelists the table names, so splicing them is safe.
+   */
+  async countCoreMasteredAllLanguages(userId: string): Promise<number> {
+    const perLanguage = LANGUAGES.map((language) => `
+      SELECT COUNT(*)::int AS n
+      FROM ${vetTableForLanguage(language)} ve
+      WHERE ve."userId" = $1
+      AND ve."language" = '${language}'
+      AND ${vetSortedClause()}
+      AND ${masteredBarClause('core')}
+    `).join(' UNION ALL ');
+    const [row] = await this.rows<{ total: number }>(
+      `SELECT COALESCE(SUM(n), 0)::int AS total FROM (${perLanguage}) per_language`,
+      [userId]
+    );
+    return row?.total ?? 0;
   }
 
   async countByBand(

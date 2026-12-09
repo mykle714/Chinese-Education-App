@@ -76,12 +76,13 @@ function DraggableRackTile({ tileId, word, sizePx, face = COLORS.cardFace, selec
                 position: "relative",
                 zIndex: 10,
                 borderRadius: TILE_RADIUS_PX,
-                boxShadow: lift.to((l) => tileStockShadow(face, l)),
+                // `selected` rings the whole slab (face + wall), the design tray's pick ring.
+                boxShadow: lift.to((l) => tileStockShadow(face, l, selected)),
                 touchAction: "none",
                 cursor: draggable ? "grab" : "pointer",
             }}
         >
-            <TileFace word={word} sizePx={sizePx} face={face} selected={selected} stock="none" />
+            <TileFace word={word} sizePx={sizePx} face={face} stock="none" />
         </animated.div>
     );
 }

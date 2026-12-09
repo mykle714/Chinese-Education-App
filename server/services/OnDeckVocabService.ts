@@ -598,6 +598,18 @@ export class OnDeckVocabService {
   }
 
   /**
+   * Core-bar Mastered cards in ALL languages: the home screen's Mastered tower
+   * (docs/HOME_SCREEN.md § "The Mastered tower"). Kept apart from getMasteredCountsByWorld,
+   * which stays per-language because td's own Mastered decks are.
+   */
+  async getCoreMasteredAllLanguages(userId: string): Promise<number> {
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+    return await this.onDeckVocabDAL.countCoreMasteredAllLanguages(userId);
+  }
+
+  /**
    * How many sorted cards an flp session could actually serve RIGHT NOW, per utcm band
    * of the session's bar — the Deck Tower's Learning-deck figures (docs/DECK_TOWER.md).
    * (Until 2026-11-04 it also returned `reviewNextReadyMs`, the Review study mode's

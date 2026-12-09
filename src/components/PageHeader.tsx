@@ -268,6 +268,11 @@ interface PageHeaderProps {
     // Render the title as a text field instead of static text (see
     // PageHeaderEditableTitle). `title` is ignored while this is set.
     editableTitle?: PageHeaderEditableTitle;
+    // A node drawn on the LEFT, right after the back arrow + title — and OUTSIDE the back
+    // group, so tapping it does not go back. For a page whose header names itself with
+    // something richer than a string. Today: Sentence Tiles' game page (the two scores,
+    // SentenceTilesGamePage → HeaderScores), whose `title` is empty.
+    leadingContent?: React.ReactNode;
 }
 
 const PageHeader: React.FC<PageHeaderProps> = ({
@@ -282,6 +287,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({
     trailingContent,
     titleColor,
     editableTitle,
+    leadingContent,
 }) => {
     const navigate = useNavigate();
     const resolvedSize: PageHeaderSize = size ?? (showBack ? (arrowDirection === "left" ? "node" : "leaf") : "hub");
@@ -379,6 +385,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({
             ) : (
                 titleNode
             )}
+            {leadingContent}
 
             {/* Right: the page's configurable content slot, then the minute-points
                 flame LAST. `marginLeft:auto` rather than `justify-content:space-between` on

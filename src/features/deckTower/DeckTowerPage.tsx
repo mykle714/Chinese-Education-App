@@ -27,7 +27,8 @@ import {
     NO_WASH,
 } from "./iso";
 import { useAuth } from "../../AuthContext";
-import { readSavedCoreMasteredCount } from "../../utils/savedMasteredCount";
+import { readSavedHomeMasteredCount } from "../../utils/savedMasteredCount";
+import { useHomeMasteredCount } from "./home/useHomeMasteredCount";
 import { useTestingFeatures } from "../../hooks/useTestingFeatures";
 import { useFlpReadyCounts } from "../../hooks/useFlpReadyCounts";
 import { useFocusLever, type FocusLever } from "./useFocusLever";
@@ -122,6 +123,10 @@ import { CARD_VIEW_EASING, CARD_VIEW_MOTION_MS } from "./cardView/cardViewTiming
 import { useTowerCardView } from "./cardView/useTowerCardView";
 import type { VocabEntry } from "../../types";
 import TowerMenuRow, { type TowerMenuItem } from "./TowerMenuRow";
+import { towerMenuTuckMs } from "./towerMenuShared";
+import TowerMenuToggle from "./TowerMenuToggle";
+import TesterFeaturesToggle from "./TesterFeaturesToggle";
+import { useTowerMenuShown } from "./useTowerMenuShown";
 import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 
 /**
@@ -573,6 +578,9 @@ const DeckTowerPage: React.FC = () => {
     // Bumped by the retry imprint's tap on a Mastered tower whose count failed (`retryCounts`).
     const [masteredRefreshKey, setMasteredRefreshKey] = useState(0);
     const mastered = useMasteredCounts(masteredRefreshKey);
+    // The home screen's tower: core Mastered cards in ALL languages (owner, 2026-12-08), not the
+    // selected language's `mastered.counts.core`. Re-read on the same retry key.
+    const liveHomeMastered = useHomeMasteredCount(masteredRefreshKey);
 
     // Each world's tower resizes (docs/DECK_TOWER.md § "Tower resizes"): the focus lever's
     // shrinks and grows.
@@ -608,7 +616,7 @@ const DeckTowerPage: React.FC = () => {
     // The light every world is drawn under right now: each world's sky at this hour,
     // and the wash over everything on it. Feature testers can pin a phase
     // (TimeOfDayToggle). `testingFeatures` = a `users.isFeatureTester` account AND the
-    // Settings "Enable testing features" switch (useTestingFeatures).
+    // "Enable testing features" switch — td's header button (TesterFeaturesToggle, useTestingFeatures).
     const testingFeatures = useTestingFeatures();
     const timeOfDay = useTimeOfDay(testingFeatures);
     const dayLight = timeOfDay.light;
@@ -994,6 +1002,8 @@ const DeckTowerPage: React.FC = () => {
         const dash = { lineColor: light.wash(ISO.wind) };
         slideNavigate(path, { dash: { ...dash, from }, state: { exitTo: towerExit(worldId), dash } });
     };
+    // Whether the menu row is out or tucked into the header's toggle (remembered per device).
+    const towerMenu = useTowerMenuShown();
     // The menu row's keys, left to right (docs/DECK_TOWER.md § "The menu row").
     const menuItems: TowerMenuItem[] = [
         {
@@ -1173,7 +1183,7 @@ const DeckTowerPage: React.FC = () => {
     // `launchDue` is whether this mount is the launch's td at all (spent either way).
     const [launchDue] = useState(homeDueOnLaunch);
     const [homeLaunchCount] = useState(() =>
-        launchDue && user ? readSavedCoreMasteredCount(user.id, user.selectedLanguage ?? "zh") : null,
+        launchDue && user ? readSavedHomeMasteredCount(user.id) : null,
     );
     const homeOnLaunch = launchDue && homeLaunchCount !== null && homeLaunchCount > 0;
     useHoldBootCover(!launchReady);
@@ -1272,9 +1282,9 @@ const DeckTowerPage: React.FC = () => {
     // the launch's home it stands at the SAVED count, even once the server's answer is in (owner,
     // 2026-12-07: the tower must not jump under the learner). From then on — td's own Mastered
     // tower, every return home — it is the live count, falling back to the saved one while the
-    // live count is unknown (still loading, or failed: useMasteredCounts does not re-fetch).
-    const liveCoreMastered = deckCountsFor("core").mastered;
-    const homeTowerCount = !homeLeftOnce.current ? homeLaunchCount ?? undefined : liveCoreMastered ?? homeLaunchCount ?? undefined;
+    // live count is unknown (still loading, or failed: useHomeMasteredCount does not re-fetch).
+    // Both counts are core-bar Mastered cards summed over ALL languages (useHomeMasteredCount).
+    const homeTowerCount = !homeLeftOnce.current ? homeLaunchCount ?? undefined : liveHomeMastered ?? homeLaunchCount ?? undefined;
     // NO MASTERED CARDS, NO HOME (owner, 2026-12-07): the home stands on the Mastered tower, so
     // with none the pull home is off. Only a count KNOWN to be 0 does this: an unknown count
     // keeps the pull (the home then stands empty). The launch's own home is decided above from
@@ -1910,6 +1920,12 @@ const DeckTowerPage: React.FC = () => {
     // during a study's dive and under the card view, when the layer is fading or hidden.
     const headerInteractive = !study.active && !cardViewUp;
 
+    // The header's menu toggle (TowerMenuToggle) tucks the menu row into itself and shoots it
+    // back out (TowerMenuRow § TUCKING). While the row is tucked, a hidden key's notification
+    // dot passes through to the toggle.
+    const menuToggleRef = useRef<HTMLButtonElement>(null);
+    const menuNotify = !towerMenu.shown && menuItems.some((item) => item.notify);
+
     return (
         // The banking run waits for the launch screen to go (it is stamped seen as it starts).
         // So does the home screen, until the learner first leaves it.
@@ -1922,6 +1938,26 @@ const DeckTowerPage: React.FC = () => {
                 title={world.title}
                 headerTitleColor={skyInk}
                 headerTrailingActions={<DeckTowerAvatar />}
+                // The menu row's toggle, at the screen's horizontal centre on the header's row
+                // (passed as PageHeader `rightContent`, then absolutely placed — TowerMenuToggle
+                // § PLACEMENT). Only when there is a row to tuck. Then, in flow (so directly
+                // left of the flame), the tester's "Enable testing features" switch — it
+                // renders nothing for a non-tester account (TesterFeaturesToggle).
+                headerExtraActions={
+                    <>
+                        {menuItems.length > 0 && (
+                            <TowerMenuToggle
+                                ref={menuToggleRef}
+                                shown={towerMenu.shown}
+                                onToggle={towerMenu.toggle}
+                                notify={menuNotify}
+                                catchMs={towerMenuTuckMs(menuItems.length)}
+                                color={skyInk}
+                            />
+                        )}
+                        <TesterFeaturesToggle color={skyInk} />
+                    </>
+                }
                 // Lift the header above the scroller (zIndex 1) so its flame and avatar are
                 // tappable — see the two-layer note below.
                 // While a session is up the session's own header stands here, so this one fades
@@ -1981,6 +2017,9 @@ const DeckTowerPage: React.FC = () => {
                                 items={menuItems}
                                 busy={swap.busy || pan.busy || resize.busy || study.active}
                                 interactive={headerInteractive}
+                                nightShare={light.nightShare}
+                                shown={towerMenu.shown}
+                                toggleRef={menuToggleRef}
                             />
                         </Box>
                     )
@@ -2387,7 +2426,7 @@ const DeckTowerPage: React.FC = () => {
                         <SpeedLines axis="y" direction={home.phase === "return" ? 1 : -1} strength={home.frame.speed} bottom={0} color={light.wash(ISO.wind)} />
                     )}
 
-                    {/* THE HOME STAGE (docs/HOME_SCREEN.md) — over everything td draws, on td's sky.
+                    {/* THE HOME STAGE (docs/HOME_SCREEN.md) — over everything td draws, on its own space backdrop.
                         Under the launch cover on a cold start: the cover's circle opens onto it. */}
                     {homeStageShown && (
                         <HomeStage
@@ -2396,13 +2435,11 @@ const DeckTowerPage: React.FC = () => {
                             frame={scene}
                             world={homeWorld}
                             wash={light.wash}
-                            rain={auroraUp ? undefined : rainFall}
-                            snowFall={auroraUp ? undefined : snowFall}
-                            fog={fogClouds && weatherFx ? { opacity: weatherFx.fog, clouds: fogClouds } : undefined}
-                            sky={pan.palette.sky}
+                            // Always space (owner, 2026-12-08): td's space colour, no weather.
+                            space={pan.palette.space}
                             shiftY={homeShifting ? home.frame.homeY : 0}
                             busy={home.phase !== "home" || launchUp}
-                            // The main world's Mastered deck stands on the home platform (HomeScene):
+                            // The core Mastered deck, all languages summed, stands on the home platform (HomeScene):
                             // the saved count until first left, then the live one (`homeTowerCount`).
                             masteredCount={homeTowerCount}
                             // The launch's landing pan: empty sky → down past the tower's top to the

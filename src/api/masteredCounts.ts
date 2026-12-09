@@ -72,3 +72,21 @@ export function takeMasteredCountsPrefetch(userId: string): Promise<MasteredCoun
     if (!entry || entry.userId !== userId || Date.now() - entry.at >= PREFETCH_MAX_AGE_MS) return null;
     return entry.promise;
 }
+
+/**
+ * The home screen's Mastered tower: core-bar Mastered cards summed over EVERY language
+ * (docs/HOME_SCREEN.md § "The Mastered tower"). Server counterpart:
+ * `GET /api/onDeck/masteredCounts/allLanguages` → { core } (OnDeckVocabController →
+ * `getCoreMasteredAllLanguages`). Throws on a malformed response, so the caller can tell
+ * "not loaded" from "0 mastered".
+ *
+ * Called by: src/features/deckTower/home/useHomeMasteredCount.ts.
+ */
+export async function fetchCoreMasteredAllLanguages(): Promise<number> {
+    const data = await withFallback(
+        apiGet<{ core?: unknown } | null>('/api/onDeck/masteredCounts/allLanguages'),
+        'Failed to load the all-languages mastered count'
+    );
+    if (!data || typeof data !== 'object') throw new Error('Malformed all-languages mastered count response');
+    return Number(data.core) || 0;
+}

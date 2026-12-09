@@ -122,6 +122,7 @@ like this a lot"). The aim is to show as few errors as possible, the way most ap
 | `src/features/reader/ReaderDocumentPage.tsx` | `reader-edit-save-error` | error, 4 s | inline edit failed to save |
 | `src/features/discover/useDeckFillNotices.ts` (acp) | `acp-deck-fill-goal` | info (`style`), sticky (15 s) | "Sort at least N…" goal, counting down |
 | `useDeckFillNotices.ts` (acp) | `acp-deck-fill-warning` | warning, sticky (15 s) | today's deck at/over 40 (on arrival or after a sort) |
+| `src/features/sentenceTiles/SentenceTilesGamePage.tsx` | `sentence-tiles-error` | error, 4 s | a move or verdict fetch the server refused (not a network failure, § 3a), or "The board is full." — the page has no banner area |
 
 ## 5. Tests
 

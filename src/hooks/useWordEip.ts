@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { lookupVocabEntry } from "../../api/dictionary";
-import { useTTS } from "../../hooks/useTTS";
-import { useLearningToggle } from "../../hooks/useLearningToggle";
-import { useNotificationFor } from "../../components/notifications/useNotify";
-import { useEipTabs } from "../flashcards/FlashcardsLearnPage/useEipTabs";
-import type { Language, VocabEntry } from "../../types";
+import { lookupVocabEntry } from "../api/dictionary";
+import { useTTS } from "./useTTS";
+import { useLearningToggle } from "./useLearningToggle";
+import { useNotificationFor } from "../components/notifications/useNotify";
+import { useEipTabs } from "../features/flashcards/FlashcardsLearnPage/useEipTabs";
+import type { Language, VocabEntry } from "../types";
 
 /**
- * Tap a transcript word → its eip (the deip) → Add (docs/VOICE_ASSISTANT.md § 9, "adding cards
- * is UI, not a tool").
+ * useWordEip — tap a word → its eip (the deip, the Dictionary page's configuration) → Add.
+ * Moved here from src/features/voice (was `useTranscriptEip`) on 2026-12-09 when Sentence Tiles'
+ * More Info key needed the same thing. Users: the Voice transcript (docs/VOICE_ASSISTANT.md § 9,
+ * "adding cards is UI, not a tool") and the Sentence Tiles info strip
+ * (docs/SENTENCE_TILES_GAME.md § "Pages" → the tapped word).
  *
  * `openWord(word)` looks the word up (the full det row, as the Dictionary page does) and opens
  * it as the root of an eip. The eip's Learning key for that ROOT word is this hook's own
@@ -21,9 +24,9 @@ import type { Language, VocabEntry } from "../../types";
  * The same reach into src/features/flashcards for the eip that src/reading/useReaderWordActions
  * makes (useEipTabs / EipSheet live there; tracked in docs/DEFERRED_WORK.md).
  *
- * Layer: feature hook (src/features/voice). Used by VoiceSessionSheet and VoiceReviewPage.
+ * Layer: shared hook (src/hooks). Used by VoiceSessionSheet, VoiceReviewPage and SentenceTilesGamePage.
  */
-export function useTranscriptEip(language: Language, onAdded?: (word: string) => void) {
+export function useWordEip(language: Language, onAdded?: (word: string) => void) {
     const tts = useTTS();
     const eip = useEipTabs({ language });
     const [open, setOpen] = useState(false);
@@ -57,7 +60,7 @@ export function useTranscriptEip(language: Language, onAdded?: (word: string) =>
             openForRoot(entry);
             setOpen(true);
         } catch (err) {
-            console.error(`Voice transcript: failed to look up "${word}"`, err);
+            console.error(`useWordEip: failed to look up "${word}"`, err);
         } finally {
             if (pendingRef.current === word) pendingRef.current = null;
         }

@@ -127,24 +127,35 @@ const SETTLE_PX = 300;
 const SETTLE_POWER = 2;
 
 /**
+ * How the settle sheds its speed:
+ *   - a number p: a power-p ease-out (2 = constant deceleration). The braking starts at full
+ *     strength the moment the cruise ends.
+ *   - "smooth": the speed falls along a smoothstep, v·(1 − (3u² − 2u³)). The braking starts
+ *     from zero and builds up, then eases off again into rest — no felt "brake tap" at the
+ *     seam. Covers the distance in the same time as power 2 (its mean speed is v/2), so
+ *     the position is settle·(2u − 2u³ + u⁴).
+ */
+type SettleShape = number | "smooth";
+
+/**
  * An eased move's profile: ease in from rest over `accel` px (power 2: constant
- * acceleration), cruise at `speed` px/ms, then settle over `settle` px (a power-`settlePower`
- * ease-out, which ends at rest). Each piece's time is fixed by its distance and the cruising
- * speed v — a power-p ease over D px that starts or ends at v lasts p·D / v — so there is no
- * speed jump at the seams. Shared by the Enter descent and the home's landing pan.
+ * acceleration), cruise at `speed` px/ms, then settle over `settle` px (`SettleShape`, which
+ * ends at rest). Each piece's time is fixed by its distance and the cruising speed v — a
+ * power-p ease over D px that starts or ends at v lasts p·D / v ("smooth" lasts 2·D / v) — so
+ * there is no speed jump at the seams. Shared by the Enter descent and the home's landing pan.
  */
 function easedTimeline(
     d: number,
     accel: number,
     settle: number,
-    settlePower: number,
+    settleShape: SettleShape,
     speed: number
 ): { durationMs: number; at: (ms: number) => number } {
     const cruise = Math.max(0, d - accel - settle);
     const v = speed;
     const tA = (2 * accel) / v;
     const tC = cruise / v;
-    const tS = (settlePower * settle) / v;
+    const tS = (settleTimeFactor(settleShape) * settle) / v;
     return {
         durationMs: tA + tC + tS,
         at: (ms) => {
@@ -152,9 +163,15 @@ function easedTimeline(
             if (ms < tA) return accel * (ms / tA) ** 2;
             if (ms < tA + tC) return accel + v * (ms - tA);
             const u = clamp01((ms - tA - tC) / (tS || 1));
-            return accel + cruise + settle * (1 - (1 - u) ** settlePower);
+            const eased = settleShape === "smooth" ? 2 * u - 2 * u ** 3 + u ** 4 : 1 - (1 - u) ** settleShape;
+            return accel + cruise + settle * eased;
         },
     };
+}
+
+/** A settle's duration over D px from speed v is this factor × D / v. */
+function settleTimeFactor(shape: SettleShape): number {
+    return shape === "smooth" ? 2 : shape;
 }
 
 /**
@@ -167,15 +184,15 @@ export function descentTimeline(distance: number): { durationMs: number; at: (ms
     const settle = Math.min(SETTLE_PX, d * 0.5);
     const cruise = d - accel - settle;
     // The speed that would fit the whole move into DESCENT_MAX_MS (ease pieces cost 2× and p× their distance).
-    const fit = (2 * accel + cruise + SETTLE_POWER * settle) / DESCENT_MAX_MS;
+    const fit = (2 * accel + cruise + settleTimeFactor(SETTLE_POWER) * settle) / DESCENT_MAX_MS;
     return easedTimeline(d, accel, settle, SETTLE_POWER, Math.max(DESCENT_SPEED, fit));
 }
 
 // ── The landing pan (docs/HOME_SCREEN.md § "The landing pan") ─────────────────────
 // Owner, 2026-12-07: the pan starts at NO velocity, speeds up to a top speed, and slows back
 // down to a stop on the platform. So unlike the descent's quick 140 px lurch-free start, its
-// speed-up and slow-down each take a large share of the move (a trapezoid of speed: constant
-// acceleration, cruise, constant deceleration).
+// speed-up and slow-down each take a large share of the move (constant acceleration, cruise,
+// then a smoothstep slow-down — `LANDING_SETTLE_SHAPE`).
 /**
  * How long the pan holds still at rest before it starts to speed up, ms (owner, 2026-12-07:
  * "delay the acceleration a little bit") — the circle gets a head start on opening first.
@@ -183,12 +200,21 @@ export function descentTimeline(distance: number): { durationMs: number; at: (ms
 const LANDING_HOLD_MS = 750;
 /** The share of the pan spent speeding up from rest. */
 const LANDING_ACCEL_SHARE = 0.3;
-/** The share spent slowing down to rest on the platform (power 2: constant deceleration, ends at 0). */
-const LANDING_SETTLE_SHARE = 0.35;
+/**
+ * The share spent slowing down to rest on the platform, and how (owner, 2026-12-08: the
+ * slow-down "needs to be more gradual" — was 35% at constant deceleration, which braked at
+ * full strength the instant the cruise ended; 2026-12-08 again: "more"). Now 60% of the
+ * distance, with the braking building up from nothing (`"smooth"`).
+ */
+const LANDING_SETTLE_SHARE = 0.6;
+const LANDING_SETTLE_SHAPE: SettleShape = "smooth";
 /** The top speed's floor, px/ms. A taller pan cruises faster (`LANDING_MAX_MS`). */
 const LANDING_SPEED = 1.5;
-/** Roughly the longest the pan's move may take, ms (the hold comes on top). */
-const LANDING_MAX_MS = 2400;
+/**
+ * Roughly the longest the pan's move may take, ms (the hold comes on top). Raised from 2400
+ * with the longer settle, so the top speed of a capped pan stays about where it was.
+ */
+const LANDING_MAX_MS = 2800;
 
 /**
  * The landing pan's profile over `distance` px: a hold at rest (`LANDING_HOLD_MS`), then up to
@@ -199,8 +225,8 @@ export function landingTimeline(distance: number): { durationMs: number; at: (ms
     const accel = d * LANDING_ACCEL_SHARE;
     const settle = d * LANDING_SETTLE_SHARE;
     const cruise = d - accel - settle;
-    const fit = (2 * accel + cruise + 2 * settle) / LANDING_MAX_MS;
-    const move = easedTimeline(d, accel, settle, 2, Math.max(LANDING_SPEED, fit));
+    const fit = (2 * accel + cruise + settleTimeFactor(LANDING_SETTLE_SHAPE) * settle) / LANDING_MAX_MS;
+    const move = easedTimeline(d, accel, settle, LANDING_SETTLE_SHAPE, Math.max(LANDING_SPEED, fit));
     return { durationMs: LANDING_HOLD_MS + move.durationMs, at: (ms) => move.at(ms - LANDING_HOLD_MS) };
 }
 

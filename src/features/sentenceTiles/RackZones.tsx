@@ -11,13 +11,13 @@ import { BAG_ZONE, BAND_PAD_BOTTOM, BAND_PAD_TOP, BAND_PAD_X, INNER_GAP_PX, ROW_
  * RackZones — the rack laid out in rows, each run of slots that draws from one POS bag sitting on
  * its own coloured band with a tiny caption (docs/SENTENCE_TILES_GAME.md § "Pages" → rack zones).
  *
- * The server deals the rack in SENTENCE_TILES_RACK_SPLIT order (noun 3, describer 3 | verb 3,
- * misc 3), so with two rows of 6 every bag's band sits inside one row:
+ * The server deals the rack in SENTENCE_TILES_RACK_SPLIT order (noun 4, misc 2 | verb 3,
+ * describer 3; since 2026-12-09), so with two rows of 6 every bag's band sits inside one row:
  *
- *     ╭ NOUN ───────╮ ╭ DESC ───────╮
- *     │ ▢  ▢  ▢     │ │ ▢  ▢  ▢     │
- *     ╰─────────────╯ ╰─────────────╯
- *     ╭ VERB ───────╮ ╭ MISC ───────╮
+ *     ╭ NOUN ─────────────╮ ╭ MISC ─╮
+ *     │ ▢  ▢  ▢  ▢        │ │ ▢  ▢  │
+ *     ╰───────────────────╯ ╰───────╯
+ *     ╭ VERB ───────╮ ╭ DESC ───────╮
  *     │ ▢  ▢  ▢     │ │ ▢  ▢  ▢     │
  *
  * A band is drawn per RUN of consecutive same-bag slots within a row, from each tile's `bag` (the

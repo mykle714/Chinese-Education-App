@@ -52,7 +52,7 @@ The exemption covers iso scenes only; it is not a precedent for UI chrome.
 | Layer | File | Role |
 |---|---|---|
 | Scene | `IsoScene.tsx` → `IsoScene`, `sceneContext.ts` → `useIsoProjector` | The `<svg>` root and the context that hands the projector to every component inside it |
-| Primitive | `IsoSolid.tsx` → `IsoSolid` | Paints one prism in three-tone shading. Takes ready-made geometry, so it needs no context. Optional `roundedEdge`, and `outline` (a silhouette stroke — the framework's one outline, used only by the home screen's cloud bed with `ISO.cloudOutline`; its optional `opacity` sets the stroke's own `stroke-opacity` — the bed's quiet zone; never a mask, which costs an off-screen pass per paint) |
+| Primitive | `IsoSolid.tsx` → `IsoSolid` | Paints one prism in three-tone shading. Takes ready-made geometry, so it needs no context. Optional `roundedEdge` (the hairline rounded edge). Draws no outline (the framework has none) |
 | Primitive | `IsoShadow.tsx` → `IsoShadow` | The only shadow drawer |
 | Primitive | `IsoSpacedText.tsx` → `IsoSpacedText` | Centred letter-spaced text that anchors the same in every engine (§ Objects → IsoSpacedText) |
 | Behaviour | `IsoLevitate.tsx` → `IsoLevitate` | Bobs an object up and down; its shadow breathes in sync |

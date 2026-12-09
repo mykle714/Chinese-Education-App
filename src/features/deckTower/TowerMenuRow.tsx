@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { Box } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
 import Icon from "../../components/Icon";
@@ -6,17 +6,29 @@ import { TILE_VARIANTS } from "../../components/bento";
 import { COLORS, RAMP, type RampHue } from "../../theme/colors";
 import { WEIGHT } from "../../theme/scale";
 import { shadowInk } from "../../theme/shadows";
+import { shadeHex } from "../../theme/shadeHex";
 import { CARD_SURFACE_RADIUS } from "../../theme/surfaces";
 import { keycapPressSx } from "../../theme/keycapPress";
 import { prefersReducedMotion } from "./iso";
 import { TOWER_TYPE_SX } from "./towerType";
-import { ROUND_CORNERS } from "../../theme/corners";
+import { NOTIFY_DOT_SX } from "./towerMenuShared";
+import {
+    FLIGHT_STAGGER_MS,
+    SHOOT_OUT_EASE,
+    SHOOT_OUT_FADE_TO,
+    SHOOT_OUT_MS,
+    TUCK_EASE,
+    TUCK_FADE_FROM,
+    TUCK_MS,
+    TUCK_SCALE,
+} from "../../theme/tuckFlight";
 
 /**
  * TowerMenuRow — td's menu: one row of equal keycaps across the top of the screen, just
- * under the header, one per destination (Sort Cards, Word Map, Arena). It replaced the
+ * under the header, one per destination (Sort Cards, Word Map, Community). It replaced the
  * floating menu tray (a column of square keys in the top-right corner with a pull tab that
- * slid it off screen, 2026-11-27 → 12-07). The row is always shown — no collapse.
+ * slid it off screen, 2026-11-27 → 12-07). Since 2026-12-08 the header's menu toggle
+ * (TowerMenuToggle) puts the row away and brings it back (§ TUCKING).
  * (docs/DECK_TOWER.md § "The menu row".)
  *
  * Layer: page-private component (feature module `src/features/deckTower`). Pure UI: the
@@ -28,18 +40,28 @@ import { ROUND_CORNERS } from "../../theme/corners";
  * bento row wide), so the two 3-up rows in the app read as the same shape. Glyph over
  * label, like the footer's tabs and the home screen's Dictionary key.
  *
- * KEYS — A FLAT KEYCAP ON ITS BASE SHADOW. A 2D key: face = the item hue's `mid` tier (a
- * pastel `surface` washes out on the sky), the app's 1px `COLORS.border` outline
- * (CLAUDE.md § Buttons & cards) drawn as an inset ring so it never changes the box. Under
- * it lies a HARD, unblurred ink shadow — the key's footprint, offset `BASE_PX` down AND
- * right along the tower's (1, 1) diagonal, where the 2-side keycap's wall stands
- * (towerKeycap.ts). So it reads as that keycap with NO SIDES: the base is a shadow on the
- * sky, not a wall in the key's colour. The press is the keycap's (theme/keycapPress.ts,
- * snap + the delegate's minimum held time): held, the key sinks `PRESS_SINK_PX` down the
- * same diagonal — only PART of the way (owner, 2026-12-07), so a sliver of base still
- * shows under a held key. No hairline rounded edge: the key has no side for it to round (an exception to
- * designGuidelines.md § "The rounded edge", owner's call 2026-12-07). The same day it was
- * briefly td's diagonal 2-side keycap, then a flat key on `SHADOW.float`.
+ * KEYS — THIN PLATES FLOATING OVER THE SKY. Face = the item hue's `mid` tier (a pastel
+ * `surface` washes out on the sky), the app's 1px `COLORS.border` outline (CLAUDE.md
+ * § Buttons & cards) drawn as an inset ring so it never changes the box. Under the face, a
+ * thin `WALL_PX` DIAGONAL wall down-right (the face's outline stepped 1px at a time along
+ * the tower's (1, 1), towerKeycap.ts's technique) in the face shaded down by `WALL_SHADE`
+ * (the darker wall of the tower's band plates, iso/palette.ts → `bandMaterial`). No hairline
+ * rounded edge (theme/roundedEdge.ts): its rim light read as a second outline on the face
+ * (owner, 2026-12-08 — an exception to designGuidelines.md § "The rounded edge"). Then, DETACHED, a hard unblurred ink shadow
+ * of the key's footprint `CAST_GAP_PX` past the wall, with sky showing between plate and
+ * shadow: the plate floats (owner, 2026-12-08 — before that day the key had no wall and a
+ * 4px shadow right under it, read as "a keycap with no sides").
+ *
+ * PRESS. The keycap's snap press (theme/keycapPress.ts, snap + the delegate's minimum held
+ * time): held, the whole plate — face AND wall, its thickness never squashes — travels
+ * `PRESS_TRAVEL_PX` down the diagonal toward its shadow, which stays put on the sky. Not all
+ * the way (owner, 2026-12-07/08): a sliver of shadow still shows past a held key's wall.
+ *
+ * AT NIGHT THE SHADOW DARKENS. Ink at the day alpha has no contrast on the near-navy night
+ * sky, so its alpha rises from `CAST_ALPHA_DAY` to `CAST_ALPHA_NIGHT` with `nightShare`
+ * (0 day → 1 night, blended through dusk and dawn — timeOfDay.ts → `TowerLight`). (A
+ * coloured `RAMP[hue].mark` base was tried the same day and read as keycaps on the night
+ * sky.)
  *
  * IN FLOW, NOT ABSOLUTE. The row is laid out inside td's lifted header layer
  * (`wrapHeader`), after the header and any tester rows, so it rides with the layer: the
@@ -55,7 +77,21 @@ import { ROUND_CORNERS } from "../../theme/corners";
  * NOTIFICATIONS. Any item can raise `notify`: its key wears a plain red dot
  * (`COLORS.notificationRed`, the app's badge red, ringed in white so it separates from the
  * face) on its top-right corner. No count — the dot only says "something is here". The dot
- * rides the key's face, so it sinks with the press.
+ * rides the key's face, so it sinks with the press. While the row is tucked away the
+ * header's toggle carries the dot for every hidden key (TowerMenuToggle § NOTIFICATIONS).
+ *
+ * TUCKING (owner, 2026-12-08). `shown` false puts the row away into the header's menu
+ * toggle (`toggleRef`): each key SHRINKS and SHOOTS into the toggle's centre — a small
+ * wind-up, then an accelerating flight, fading only at the end — and true shoots them back
+ * out of it, overshooting into place. The key nearest the toggle leaves first and every
+ * other follows `FLIGHT_STAGGER_MS` later, so they stream in one after another. The flight
+ * rides a `tower-menu-row__fly` wrapper inside each untransformed `__slot`: the slot keeps
+ * its place in the row (the row's box never collapses, so nothing below it moves), which
+ * also makes the slot the flight's fixed reference when it is measured. Every flight is
+ * measured when it STARTS (Web Animations API, not CSS transitions), so it always aims at
+ * where the toggle is now, and a re-tap mid-flight turns a key around from where it is.
+ * A tucked key takes no pointer and leaves the tab order. Under reduced motion the row
+ * just appears and disappears.
  *
  * Depended on by: DeckTowerPage.tsx. Docs: docs/DECK_TOWER.md § "The menu row".
  */
@@ -86,22 +122,35 @@ interface TowerMenuRowProps {
      * override the layer's pass-through.
      */
     interactive: boolean;
+    /**
+     * Night's share of the light, 0 (day) → 1 (night): the cast shadow's ink darkens by
+     * this much (header § AT NIGHT). DeckTowerPage → `light.nightShare`.
+     */
+    nightShare: number;
+    /** Out (true) or tucked into the header's toggle (false) — header § TUCKING. */
+    shown: boolean;
+    /** The header's menu toggle: where a tucking key flies to, and shoots back out from. */
+    toggleRef: React.RefObject<HTMLElement | null>;
 }
 
 /** Gap between a screen edge and the outer keys, px (the bento's page gutter, as on Friends). */
 const ROW_GUTTER_PX = 16;
 /** Gap between neighbouring keys, px — the Friends bento's gap, as the shape is its tiles'. */
 const KEY_GAP_PX = 10;
-/**
- * The base shadow's offset on BOTH axes, px — down and right along the tower's (1, 1)
- * diagonal, like the 2-side keycap's wall. 4 = the Dictionary keycap's lip
- * (DictionaryPageParts → `KEYCAP_LIP`). A held key sinks this far on each axis.
- */
-const BASE_PX = 4;
-/** How far a held key sinks down the diagonal, px: half its base, not bottomed out. */
-const PRESS_SINK_PX = 2;
-/** The base shadow's ink: the shadow hue at the recess shadows' alpha (theme/shadows.ts). */
-const BASE_SHADOW = shadowInk(0.22);
+/** The plate's thickness: its diagonal wall down-right of the face, px (owner, 2026-12-08: "a very small thickness"). */
+const WALL_PX = 1;
+/** The wall's colour: the face shaded down this much (HSL lightness, theme/shadeHex.ts → `shadeHex`) — `bandMaterial`'s darker wall. */
+const WALL_SHADE = 0.15;
+/** The sky between the plate's wall and its cast shadow, on both axes, px: how high it floats. */
+const CAST_GAP_PX = 5;
+/** The cast shadow's offset from an UP face, on both axes, px. */
+const CAST_PX = WALL_PX + CAST_GAP_PX;
+/** How far a held plate travels down the diagonal, px: toward its shadow, leaving a sliver. */
+const PRESS_TRAVEL_PX = 3;
+/** The cast shadow's ink alpha by day: the recess shadows' alpha (theme/shadows.ts → `shadowInk`). */
+const CAST_ALPHA_DAY = 0.22;
+/** …and at full night, so it still reads on the navy sky (header § AT NIGHT). */
+const CAST_ALPHA_NIGHT = 0.55;
 /** Gap between the header (or the tester rows) and the keys, px. */
 const TOP_GAP_PX = 6;
 /** A key's corner radius, px — the app's card radius. */
@@ -117,12 +166,6 @@ const ICON_PX = 22;
  */
 const REFERENCE_PHONE_PX = 390;
 const FRIENDS_TILE_ASPECT = (REFERENCE_PHONE_PX - 2 * 16 - 2 * 10) / 3 / TILE_VARIANTS.compact.minHeight;
-
-/** The notification dot's diameter and white ring, px (header § NOTIFICATIONS). */
-const NOTIFY_DOT_PX = 12;
-const NOTIFY_RING_PX = 2;
-/** How far a key's dot overhangs its top-right corner, px. */
-const NOTIFY_KEY_OVERHANG_PX = 4;
 
 /** One jump + rebounds every this often (the first half; the second half is rest). */
 const HOP_PERIOD_MS = 2000;
@@ -145,53 +188,111 @@ const hop = keyframes`
 `;
 
 /**
- * The notification dot's `sx` (header § NOTIFICATIONS): the badge red, ringed in white,
- * overhanging the key's top-right corner. Not tappable — it belongs to its key.
+ * The key's shadow with the plate `sunk` px down the diagonal: the outline ring, then the
+ * wall (one step per px — it travels with the face, so it never
+ * shrinks), then the cast shadow, whose offset shrinks by `sunk` so it stays put on the sky.
  */
-const NOTIFY_DOT_SX = {
-    position: "absolute",
-    top: -NOTIFY_KEY_OVERHANG_PX,
-    right: -NOTIFY_KEY_OVERHANG_PX,
-    width: NOTIFY_DOT_PX,
-    height: NOTIFY_DOT_PX,
-    boxSizing: "border-box",
-    borderRadius: "50%", ...ROUND_CORNERS,
-    backgroundColor: COLORS.notificationRed,
-    border: `${NOTIFY_RING_PX}px solid ${COLORS.white}`,
-    pointerEvents: "none",
-} as const;
-
-/**
- * The key's shadow with its face `sunk` px down the diagonal: the outline ring, then the
- * base — offset by what is left of `BASE_PX`, so the base itself never moves on the sky.
- */
-function baseShadow(ring: string, sunk: number): string {
-    const offset = BASE_PX - sunk;
-    return offset > 0 ? `${ring}, ${offset}px ${offset}px 0 ${BASE_SHADOW}` : ring;
+function plateShadow(wall: string, sunk: number, nightShare: number): string {
+    const steps = Array.from({ length: WALL_PX }, (_, i) => `${i + 1}px ${i + 1}px 0 ${wall}`);
+    const cast = CAST_PX - sunk;
+    const castInk = shadowInk(CAST_ALPHA_DAY + (CAST_ALPHA_NIGHT - CAST_ALPHA_DAY) * nightShare);
+    return [
+        `inset 0 0 0 1px ${COLORS.border}`,
+        ...steps,
+        `${cast}px ${cast}px 0 ${castInk}`,
+    ].join(", ");
 }
 
-/** A flat key's `sx` (header § KEYS): face, inset outline ring, hard base shadow and the keycap press. */
-function menuKeySx(face: string) {
-    const ring = `inset 0 0 0 1px ${COLORS.border}`;
+/** A plate's `sx` (header § KEYS): face, wall, detached cast shadow and the keycap press. */
+function menuKeySx(hue: RampHue, nightShare: number) {
+    const face = RAMP[hue].mid;
+    const wall = shadeHex(face, WALL_SHADE);
     return {
         border: "none",
         borderRadius: `${KEY_RADIUS_PX}px`,
         backgroundColor: face,
         color: COLORS.onSurface,
         ...keycapPressSx({
-            restShadow: baseShadow(ring, 0),
-            // Part-way down: the base shrinks by the sink, so it stays put on the sky.
-            pressedShadow: baseShadow(ring, PRESS_SINK_PX),
-            // Down the base's diagonal, as the 2-side keycap presses down its wall.
-            pressedX: PRESS_SINK_PX,
-            pressedY: PRESS_SINK_PX,
+            restShadow: plateShadow(wall, 0, nightShare),
+            pressedShadow: plateShadow(wall, PRESS_TRAVEL_PX, nightShare),
+            // Down the diagonal, toward the shadow.
+            pressedX: PRESS_TRAVEL_PX,
+            pressedY: PRESS_TRAVEL_PX,
         }),
     } as const;
 }
 
-const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive }) => {
-    if (items.length === 0) return null;
+const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive, nightShare, shown, toggleRef }) => {
     const reducedMotion = prefersReducedMotion();
+    // Per key, by index: the slot that holds its place in the row, and the wrapper that flies.
+    const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
+    const flyRefs = useRef<(HTMLDivElement | null)[]>([]);
+    // The first layout pass only settles the resting state (the React styles below); a
+    // flight plays only on a CHANGE of `shown`.
+    const settled = useRef(false);
+
+    // THE FLIGHTS (header § TUCKING). A layout effect, so a flight's first frame is painted
+    // in the same frame as the tap's re-render — never one frame of the new resting state.
+    useLayoutEffect(() => {
+        if (!settled.current) {
+            settled.current = true;
+            return;
+        }
+        const target = toggleRef.current?.getBoundingClientRect();
+        const toX = target ? target.left + target.width / 2 : 0;
+        const toY = target ? target.top + target.height / 2 : 0;
+
+        const flights = flyRefs.current.slice(0, items.length).map((fly, index) => {
+            const slot = slotRefs.current[index];
+            if (!fly || !slot) return null;
+            // Where the key is NOW, read before its running flight is cancelled: mid-flight
+            // after a quick re-tap, or the previous tuck's held landing. No running flight
+            // means it rests at its React style (in place, or tucked since the mount).
+            const inFlight = fly.getAnimations().length > 0;
+            const now = getComputedStyle(fly);
+            const from = { transform: now.transform, opacity: now.opacity };
+            fly.getAnimations().forEach((flight) => flight.cancel());
+            // The slot is never transformed, so its centre is the key's home.
+            const home = slot.getBoundingClientRect();
+            const dx = toX - (home.left + home.width / 2);
+            const dy = toY - (home.top + home.height / 2);
+            return { fly, inFlight, from, distance: Math.hypot(dx, dy), tucked: `translate(${dx}px, ${dy}px) scale(${TUCK_SCALE})` };
+        });
+        if (reducedMotion || !target) return;
+
+        // The key nearest the toggle flies first; the rest follow in order of distance.
+        const order = flights
+            .flatMap((flight) => (flight ? [flight] : []))
+            .sort((a, b) => a.distance - b.distance);
+        order.forEach(({ fly, inFlight, from, tucked }, rank) => {
+            const delay = rank * FLIGHT_STAGGER_MS;
+            if (shown) {
+                // Out of the toggle. `backwards` holds each key in the toggle through its stagger
+                // delay; once it lands the animation lets go and the React style (in place) holds.
+                const start = inFlight ? from : { transform: tucked, opacity: "0" };
+                fly.animate([{ transform: start.transform }, { transform: "none" }], {
+                    duration: SHOOT_OUT_MS, delay, easing: SHOOT_OUT_EASE, fill: "backwards",
+                });
+                fly.animate([{ opacity: start.opacity }, { opacity: 1, offset: SHOOT_OUT_FADE_TO }, { opacity: 1 }], {
+                    duration: SHOOT_OUT_MS, delay, fill: "backwards",
+                });
+            } else {
+                // Into the toggle. `both` holds the landing afterwards (shrunk, at the toggle,
+                // invisible) — the next flight out reads it as its start.
+                const start = inFlight ? from : { transform: "none", opacity: "1" };
+                fly.animate([{ transform: start.transform }, { transform: tucked }], {
+                    duration: TUCK_MS, delay, easing: TUCK_EASE, fill: "both",
+                });
+                fly.animate([{ opacity: start.opacity }, { opacity: start.opacity, offset: TUCK_FADE_FROM }, { opacity: 0 }], {
+                    duration: TUCK_MS, delay, fill: "both",
+                });
+            }
+        });
+        // Only a change of `shown` flies the keys; items/refs are read fresh at that moment.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [shown]);
+
+    if (items.length === 0) return null;
 
     return (
         <Box
@@ -199,23 +300,38 @@ const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive })
             sx={{
                 display: "flex",
                 gap: `${KEY_GAP_PX}px`,
-                // The bottom padding holds the keys' base shadow, which paints outside their box
-                // (it reaches BASE_PX right too; the 16px gutter holds that).
-                padding: `${TOP_GAP_PX}px ${ROW_GUTTER_PX}px ${BASE_PX}px`,
+                // The bottom padding holds the keys' cast shadow, which paints outside their box
+                // (it reaches CAST_PX right too, into the 16px gutter).
+                padding: `${TOP_GAP_PX}px ${ROW_GUTTER_PX}px ${CAST_PX}px`,
                 // The row passes drags through to the tower's scroller; only the keys catch taps.
                 pointerEvents: "none",
             }}
+            // Tucked, the keys are gone from the screen; keep them from screen readers too.
+            aria-hidden={!shown}
         >
-            {items.map((item) => {
+            {items.map((item, index) => {
                 return (
-                    // The hop rides a wrapper: the key's own transform is its press.
+                    // Slot → fly → hop → key: the slot holds the key's place and is the flight's
+                    // fixed reference (header § TUCKING); the flight and the hop each ride their
+                    // own wrapper, and the key's own transform is its press.
                     <Box
                         key={item.key}
+                        ref={(el: HTMLDivElement | null) => { slotRefs.current[index] = el; }}
+                        className="tower-menu-row__slot"
+                        sx={{ flex: 1, minWidth: 0, aspectRatio: `${FRIENDS_TILE_ASPECT}` }}
+                    >
+                    <Box
+                        ref={(el: HTMLDivElement | null) => { flyRefs.current[index] = el; }}
+                        className="tower-menu-row__fly"
+                        // Resting state; a flight overrides it while it plays.
+                        style={{ opacity: shown ? 1 : 0 }}
+                        sx={{ width: "100%", height: "100%" }}
+                    >
+                    <Box
                         className="tower-menu-row__hop"
                         sx={{
-                            flex: 1,
-                            minWidth: 0,
-                            aspectRatio: `${FRIENDS_TILE_ASPECT}`,
+                            width: "100%",
+                            height: "100%",
                             animation: item.hopping && !reducedMotion ? `${hop} ${HOP_PERIOD_MS}ms infinite` : "none",
                         }}
                     >
@@ -224,11 +340,12 @@ const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive })
                             type="button"
                             className={`tower-menu-row__key tower-menu-row__key--${item.key}`}
                             aria-label={item.label}
-                            onClick={() => !busy && item.onTap()}
+                            tabIndex={shown ? undefined : -1}
+                            onClick={() => shown && !busy && item.onTap()}
                             sx={{
-                                ...menuKeySx(RAMP[item.hue].mid),
+                                ...menuKeySx(item.hue, nightShare),
                                 position: "relative",
-                                pointerEvents: interactive ? "auto" : "none",
+                                pointerEvents: interactive && shown ? "auto" : "none",
                                 width: "100%",
                                 height: "100%",
                                 display: "flex",
@@ -262,6 +379,8 @@ const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive })
                             </Box>
                             {item.notify && <Box component="span" className="tower-menu-row__notify-dot" sx={NOTIFY_DOT_SX} />}
                         </Box>
+                    </Box>
+                    </Box>
                     </Box>
                 );
             })}

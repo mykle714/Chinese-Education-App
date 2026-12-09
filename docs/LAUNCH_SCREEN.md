@@ -240,8 +240,8 @@ the share at once, so the next caller retries. Later refreshes (every 30 min) ca
 
 Starts td's first Mastered count read (the Mastered tower on td's main world) while td's chunk
 is still downloading. The cover does **not** wait for this count: the launch's home stands on
-the device's saved count instead (HOME_SCREEN.md § The saved count). The read's answer also
-refreshes that saved count for the next launch.
+the device's saved count instead (HOME_SCREEN.md § The saved count), which is a different
+figure (all languages summed) refreshed by its own read, `useHomeMasteredCount`.
 
 - `useMasteredCountsPrefetch(launchedOnTd())` (in `AppPrefetch`) calls
   `prefetchMasteredCounts(userId)` as soon as `user?.id` is known, on a launch that landed on

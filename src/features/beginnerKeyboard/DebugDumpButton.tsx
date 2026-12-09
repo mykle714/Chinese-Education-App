@@ -10,8 +10,8 @@
  * ⚠️ GATED ON `useTestingFeatures()`, AND THE GATE IS NOT HERE
  *
  * The provider decides (it is the only layer in this feature holding auth) and
- * passes `debug` down: the `users.isFeatureTester` grant AND Settings' "Enable
- * testing features" switch (docs/FEATURE_TESTING.md). This is a tool for whoever is
+ * passes `debug` down: the `users.isFeatureTester` grant AND the "Enable
+ * testing features" switch (td's header flask) (docs/FEATURE_TESTING.md). This is a tool for whoever is
  * tuning the recognizer, not a user-facing feature. (It rode `users.isTemplateAuthor`
  * until migration 185.)
  *

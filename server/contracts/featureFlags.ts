@@ -197,6 +197,19 @@ export const FEATURE_FLAGS = {
   sentenceTiles: true,
 
   /**
+   * Imposter — the real-time social deduction word game (docs/IMPOSTER_GAME.md).
+   * DESIGN ONLY: nothing is built yet, so this flag gates nothing today. Once built it is to
+   * gate the game's router and real-time channel in server/server.ts, its routes in
+   * src/routes/routeMeta.ts (`FLAGGED_OFF_PATHS`) and its Menu popover row.
+   *
+   * Planned as ON + TESTING-ONLY, the Sentence Tiles pattern: the service refuses accounts
+   * without `users.isFeatureTester`, and the client entry requires `useTestingFeatures()`.
+   *
+   * ⚠️ CURRENTLY OFF (not built).
+   */
+  imposter: false,
+
+  /**
    * Verification codes — every one-time code the app SENDS: emailed codes (Resend) and texted
    * codes (Firebase Phone Auth) (docs/LOGIN_REWORK.md § "Verification codes flag"). Off until
    * the sender accounts exist (DEFERRED_WORK.md items 50–52). Unlike the route-gate flags it

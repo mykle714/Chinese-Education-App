@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Box } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import { COLORS } from "../../../theme/colors";
 import { FONTS } from "../../../theme/fonts";
 import { SIZE, WEIGHT } from "../../../theme/scale";
 import { prefersReducedMotion } from "../iso";
@@ -17,10 +18,11 @@ import { FLOAT_MS, floatPhaseDelay } from "../skyCueFloat";
  * it does not scroll with the Mastered tower (HomeStage § SCROLLING), so a tall tower never
  * stands in front of it.
  *
- * LOOK. A cue in td's sky-cue family (WorldIndicator's world labels): `FONTS.cjk`, bold,
- * but in INK (`COLORS.onSurface` under the hour's wash — `paint`), because it
- * stands on the home's cloud bed, where white could not be read (owner, 2026-12-07); the bed's
- * puff outlines fade behind it (HomeCloudBed § QUIET ZONE, measured off `floatRef`). The chevron is turned down
+ * LOOK. A cue in td's sky-cue family (WorldIndicator's world labels): `FONTS.cjk`, bold, WHITE
+ * under the hour's wash (`paint`) like the title (owner, 2026-12-08). It stands on the globe,
+ * whose green land is light, so words and chevron throw a hard cast shadow down the (1, 1)
+ * diagonal (`HINT_CAST_PX`, the title's own) in translucent ink (`HINT_CAST_SHADOW`), which
+ * darkens land and sea alike — the home key's translucent approach, stronger. The chevron is turned down
  * (`ExpandMore`), and it has the shared sky-cue float (skyCueFloat) — drifting DOWN, the way the swipe goes. One size
  * up from the world labels (`SIZE.title`, 22 px, chevron scaled with it to 44 px) so it reads
  * as the screen's call to action (owner, 2026-11-11; kept when it moved back to the corner).
@@ -36,6 +38,14 @@ import { FLOAT_MS, floatPhaseDelay } from "../skyCueFloat";
 
 /** The chevron, px — WorldIndicator's 32 px scaled with the words (16 → 22). */
 const CHEVRON_PX = 44;
+/** The words' and chevron's cast shadow down the (1, 1) diagonal, px (HomeTitle's `TITLE_CAST_PX`). */
+const HINT_CAST_PX = 2;
+/**
+ * The cast shadow's colour: `--modalScrim` (ink at 45%). ⚠️ A scrim token borrowed for a shadow
+ * (the framework has no shadow token): the key's 16% `--line2` was too faint under white words
+ * on the light green land.
+ */
+const HINT_CAST_SHADOW = COLORS.modalScrim;
 /** How far (px) the cue drifts down at the top of its float — WorldIndicator's `FLOAT_PX`. */
 const FLOAT_PX = 4;
 
@@ -45,17 +55,15 @@ const floatDown = keyframes`
 `;
 
 interface HomeEnterHintProps {
-    /** Ink under the hour's wash (HomeStage → `hintInk`): it stands on the white cloud bed. */
+    /** White under the hour's wash (HomeStage → `skyWhite`). */
     paint: string;
-    /** The words + chevron (the floating unit): HomeStage measures it for the cloud bed's quiet zone. */
-    floatRef?: React.Ref<HTMLSpanElement>;
     /** Dead (the Enter shift has started). */
     disabled: boolean;
     /** Starts the Enter shift (the tap; the swipe is HomeStage's). */
     onTap: () => void;
 }
 
-const HomeEnterHint: React.FC<HomeEnterHintProps> = ({ paint, floatRef, disabled, onTap }) => {
+const HomeEnterHint: React.FC<HomeEnterHintProps> = ({ paint, disabled, onTap }) => {
     // Read once per mount: the delay only aligns the cycle's start with td's other sky cues.
     const [phaseDelay] = useState(floatPhaseDelay);
     return (
@@ -85,7 +93,6 @@ const HomeEnterHint: React.FC<HomeEnterHintProps> = ({ paint, floatRef, disabled
         >
             {/* Words + chevron float as one unit; the button around them stays still. */}
             <Box
-                ref={floatRef}
                 component="span"
                 className="home-enter-hint__float"
                 sx={{
@@ -94,6 +101,8 @@ const HomeEnterHint: React.FC<HomeEnterHintProps> = ({ paint, floatRef, disabled
                     flexDirection: "column",
                     alignItems: "center",
                     animation: prefersReducedMotion() ? undefined : `${floatDown} ${FLOAT_MS}ms ease-in-out ${phaseDelay} infinite`,
+                    // One hard shadow for words and chevron alike (a zero-blur drop shadow).
+                    filter: `drop-shadow(${HINT_CAST_PX}px ${HINT_CAST_PX}px 0 ${HINT_CAST_SHADOW})`,
                 }}
             >
                 <Box

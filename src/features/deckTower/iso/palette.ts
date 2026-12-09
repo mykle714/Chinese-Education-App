@@ -4,8 +4,7 @@
  * The "Good Job!" look is a strict three-family palette — a saturated warm yellow
  * environment, a mid cerulean ground, and cream "stuff" — each drawn in exactly three
  * flat tones: TOP (lightest, it faces the upper-left light), LEFT wall (mid) and RIGHT
- * wall (darkest). No gradients, no outlines (one exception: `cloudOutline`, the home
- * screen's cloud bed — IsoSolid § "The outline").
+ * wall (darkest). No gradients, no outlines.
  *
  * Every BASE colour below is a `COLORS` token. ⚠️ The wall tones are NOT: the framework
  * has no darker tier for `gld` / `bluMk` / `cardBeige` (v2 retired the ink tier), so the
@@ -169,13 +168,20 @@ export const ISO = {
      */
     cloud: material(COLORS.white, 0.06, 0.14),
     /**
-     * The outline round each puff of the home screen's cloud bed (HomeCloudBed → IsoSolid
-     * `outline`), so puffs packed edge to edge still read one by one. ⚠️ Not a token: the
-     * cloud's right wall stepped down further with `shadeHex` (the opaque stand-in for a
-     * stronger `--line2`, which is an rgba the wash cannot take) — the same flagged
-     * divergence as the wall tones.
+     * The home screen's globe (home/HomeGlobe.tsx, docs/HOME_SCREEN.md § "The globe"; owner,
+     * 2026-12-08: "green land and blue ocean", picked in the globe colour lab — was `mossM`).
+     * LAND: every country's raised top in `grnSky`, its walls stepped down like the platform's
+     * (0.07 / 0.15) — the same flagged `shadeHex` divergence as every wall tone. One material
+     * for every country: the borders read by the HEIGHT steps between neighbours, not by hue.
      */
-    cloudOutline: shadeHex(COLORS.white, 0.1),
+    land: material(COLORS.grnSky, 0.07, 0.15),
+    /** The globe's sea: flat, the palette's sky blue (`bluMk`, the main world's day sky). */
+    ocean: COLORS.bluMk,
+    /**
+     * The light glowing off the globe's horizon (HomeGlobe → GLOW_PX, GLOW_OPACITY): the blue
+     * ramp's mid tier, fading out into space.
+     */
+    globeGlow: COLORS.bluM,
 
     /**
      * The rare red balloon (IsoBalloon) that sometimes drifts by in place of a cloud:

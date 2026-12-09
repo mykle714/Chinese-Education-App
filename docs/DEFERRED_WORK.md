@@ -260,7 +260,7 @@ need to decide. A 502/503 for an upstream failure would make the distinction che
 
 | | |
 |---|---|
-| **What** | Decide, item by item, whether to delete or keep five IW-era capabilities that now have no caller: (a) **`users.gender` / `users."birthDate"`** (migration 164) — still **asked at Register and in Settings**, with copy saying Immersive World characters use it, yet nothing reads it any more; (b) the TTS per-call `voice`, `prepare()` audio-as-clock duration and `stamp: false`; (c) the `english-first` dictionary search ranking; (d) the public sentence-segmentation helper on `DictionaryDAL`; (e) `formatDuration`'s Night-Market-badge option |
+| **What** | Decide, item by item, whether to delete or keep five IW-era capabilities that now have no caller: (a) **`users.gender` / `users."birthDate"`** (migration 164) — still **asked at Register and in Settings**, with copy saying Immersive World characters use it, yet nothing reads it any more; (b) the TTS per-call `voice`, `prepare()` audio-as-clock duration and `stamp: false`; (c) the `english-first` dictionary search ranking (**planned reader:** Imposter's quick dictionary, revived from IW's hint tray — [IMPOSTER_GAME.md](./IMPOSTER_GAME.md) § 5; keep it); (d) the public sentence-segmentation helper on `DictionaryDAL`; (e) `formatDuration`'s Night-Market-badge option |
 | **Why deferred** | The removal was scoped to code that only NM/IW could reach. These are generic enough that a revived IW (or another feature) might reuse them, and (a) is a product decision, not a cleanup |
 | **Cost of leaving it** | (a) is the costly one: the app collects a birth date and gender for a purpose that no longer exists, and the on-screen copy describes that defunct purpose. (b)–(e) are dead branches that readers must still understand |
 | **Trigger** | (a) now — before more sign-ups answer it. (b)–(e) the next time any of those files is reworked, or a decision that IW will not return |
@@ -806,7 +806,7 @@ Doc: [DICTIONARY_AI_FALLBACK_SEARCH.md](./DICTIONARY_AI_FALLBACK_SEARCH.md).
 
 | | |
 |---|---|
-| **What** | The shared reading engine (`src/reading/`, CYOA_FEATURE.md § 4) imports from two features: `src/features/flashcards/FlashcardsLearnPage/` (`EipSheet`, `EipAddKey`, `useEipTabs`, `eipAddKeySizes`, `useEipPalette`) in `useReadingKeycap.tsx`, `ReadingEipHost.tsx`, `useReaderWordActions.ts`, `ReaderMoreInfoKey.tsx`, `ReaderSentenceFace.tsx`; and `src/features/deckTower/iso/` in `ReaderKeycapPawn.tsx`. Shared code must not import features (docs/FRONTEND_LAYERING.md § Dependency direction). Move the eip kit to a shared home (e.g. `src/eip/`, it already serves the flp, the Dictionary, the Reader and Adventures) and the pawn figure + iso scene pieces it needs to `src/components/` or a shared iso folder |
+| **What** | The shared reading engine (`src/reading/`, CYOA_FEATURE.md § 4) imports from two features: `src/features/flashcards/FlashcardsLearnPage/` (`EipSheet`, `EipAddKey`, `useEipTabs`, `eipAddKeySizes`, `useEipPalette`) in `useReadingKeycap.tsx`, `ReadingEipHost.tsx`, `useReaderWordActions.ts`, `ReaderMoreInfoKey.tsx`, `ReaderSentenceFace.tsx`; and `src/features/deckTower/iso/` in `ReaderKeycapPawn.tsx`. `src/hooks/useWordEip.ts` (moved from features/voice 2026-12-09) reaches into the same eip kit (`useEipTabs`). Shared code must not import features (docs/FRONTEND_LAYERING.md § Dependency direction). Move the eip kit to a shared home (e.g. `src/eip/`, it already serves the flp, the Dictionary, the Reader and Adventures) and the pawn figure + iso scene pieces it needs to `src/components/` or a shared iso folder |
 | **Why deferred** | The eip kit is large and imported across the flp, Dictionary and card pages; moving it is its own refactor. The engine move (2026-11-21) carried the Reader's existing cross-feature imports over unchanged rather than widen that pass |
 | **Cost of leaving it** | The dependency direction is broken in a shared folder, so the layering rule cannot be checked mechanically, and an flp-only change to the eip can break Adventures without touching it |
 | **Trigger** | The next change to the eip kit's file layout, or any lint rule that enforces the dependency direction |
@@ -830,7 +830,7 @@ Doc: [DICTIONARY_AI_FALLBACK_SEARCH.md](./DICTIONARY_AI_FALLBACK_SEARCH.md).
 |---|---|
 | **What** | Issue a dedicated Anthropic key for `SENTENCE_TILES_AI_API_KEY` and replace the borrowed value in dev's `server/.env` + `server/.env.docker` and PPE's repo-root `.env` (then `docker restart cow-backend` on dev; `docker-compose -f docker-compose.ppe.yml up -d backend` on PPE — never `down -v`) |
 | **Why deferred** | Owner's call (2026-11-23): reuse the Voice key so Sentence Tiles can be tested on PPE now. The env var was set to `VOICE_AI_API_KEY`'s value on dev and copied to PPE (where Voice itself has no key yet) |
-| **Cost of leaving it** | The design gives the judge its own key so its spend is billed apart and can be revoked alone (`server/services/anthropicClient.ts` → `getSentenceTilesAiClient`; docs/SENTENCE_TILES_GAME.md § "Abuse protection"). While shared, judge spend and Voice spend are indistinguishable on the bill, and cutting one off cuts both. The game's own caps still apply (40 calls/player/day, 1,000/day overall) |
+| **Cost of leaving it** | The design gives the judge its own key so its spend is billed apart and can be revoked alone (`server/services/anthropicClient.ts` → `getSentenceTilesAiClient`; docs/SENTENCE_TILES_GAME.md § "Abuse protection"). While shared, judge spend and Voice spend are indistinguishable on the bill, and cutting one off cuts both. The game's own caps still apply (10 calls/player/day since 2026-12-09, 1,000/day overall) |
 | **Trigger** | Before Sentence Tiles reaches anyone outside the tester accounts, or before Voice's flag is turned on — whichever is first |
 
 ### 64. Callerless leftovers from the 2026-11-23 dead-code sweep
@@ -894,6 +894,18 @@ below lost its last caller in that pass, but was outside what the owner approved
 | **Cost of leaving it** | iOS users see the old circular corners on HTML boxes (SVG and iso shapes are G2 everywhere, and SVG that traces an HTML box follows the box). On Chromium, the four clip sites show circular corners |
 | **Trigger** | (a) WebKit ships `corner-shape` (re-check `CSS.supports("corner-shape", "squircle")` in Safari), or iOS users report the mismatch. (b) any work on those four components |
 | **References** | `src/theme/corners.ts` → `HTML_CORNERS_ARE_G2`, `HTML_CORNER_EXPONENT`; `src/index.css` (the `@supports (corner-shape …)` block) |
+
+### 69. Build the Imposter game (phase 1)
+
+*Added 2026-12-09, when the design was agreed and the word list was built. Design, rules and every owner decision: [IMPOSTER_GAME.md](./IMPOSTER_GAME.md).*
+
+| | |
+|---|---|
+| **What** | Everything but the word list, in this order (each step names its doc section): **1.** `server/contracts/imposter.ts` — phases, room view, socket messages (§ 7, § 8). **2.** The approved `imposter_queue_usage` table (migration + `IImposterQueueUsageDAL` read/upsert; § 3a). **3.** The service: the matchmaker (7 players, room level = rounded mean of `estimateLevel`, aim for 30 s with gap widening from usage history, no hard cap; § 3) and the in-memory room state machine (roles, target + hint draw from `ZH_OBJECTS`, levels 1 and 2 drawn as one pool, 2 rounds of 30 s turns, emitted-word rules, timeout / AFK auto-emit, discussion Ready count, live 30 s vote with runoffs, guess, results, open room; § 2, § 8). **4.** The WebSocket mount behind the flag and the tester gate (§ 6, precedent `attachVoiceSocket`), plus `[ImposterEvent]` log lines (§ 9). **5.** The client under `src/features/imposter/`: queue, board, discussion, vote, guess, results, both chats + the crew-only warning line, the revived quick dictionary (§ 2f, § 5). **6.** Gating: route in `ROUTE_META`, Menu popover row, the minute-points lists + `setMinutePointsPaused` outside an active game, flag ON for testers (§ 6). Tests for the state machine and the emitted-word rules |
+| **Why deferred** | The design was finished and the word list built first; the owner asked for the build as a separate work item |
+| **Cost of leaving it** | None to users (flag `imposter` is OFF). `server/services/imposter/objectList.zh.ts` and its pipeline sit in the repo without a reader, and the list goes stale as the backfill marks more words discoverable (re-run the pipeline before the build ships) |
+| **Trigger** | The owner says to start the build |
+| **References** | [IMPOSTER_GAME.md](./IMPOSTER_GAME.md) § 3–§ 11; `server/services/imposter/objectList.zh.ts` → `ZH_OBJECTS`; `server/scripts/analysis/imposterObjects/README.md`; `server/contracts/featureFlags.ts` → `FEATURE_FLAGS.imposter`; `server/routes/voiceRoutes.ts` → `attachVoiceSocket`; branch `archive/night-market-immersive-world` → `IWLookupResults.tsx`, `IWComposer.tsx` |
 
 ## Recently closed
 

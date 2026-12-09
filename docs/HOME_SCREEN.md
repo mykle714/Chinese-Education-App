@@ -3,11 +3,11 @@
 > ↑ Part of [DECK_TOWER.md](./DECK_TOWER.md) (a sub-document: the home screen is a stage of
 > the Deck Tower page, not a route of its own).
 
-The screen the app opens on. It stands on td's own sky (time of day, weather, stars, aurora)
-and shows the **home platform**: its own floating platform with the learner's Mastered tower
+The screen the app opens on. It stands in **space** (td's space colour and stars, no weather)
+over a spinning **globe** (§ The globe) and shows the **home platform**: its own floating platform with the learner's Mastered tower
 and a MASTERED plate on it (no pawn), and the unlocks that will spawn there as they progress. Over it, the app's title (a placeholder
 wordmark for now — § The title). Under the platform, in the footer row: the **Dictionary**
-key bottom left, and the words **"Swipe down to enter"** painted on the sky bottom right
+key bottom left, and the words **"Swipe down to enter"** painted over the globe bottom right
 (§ The enter hint).
 
 - **Dictionary** opens `/dictionary` with the circle transition. Its back arrow returns to
@@ -32,14 +32,18 @@ it up when the first real unlock arrives — § The platform). The pawn was remo
 | Layer | File | Role |
 |---|---|---|
 | Page logic | `src/features/deckTower/home/homeLaunch.ts` → `homeDueOnLaunch`, `markHomeTaken` | Whether this td mount opens on the home stage (§ When it shows) |
-| Shared utility | `src/utils/savedMasteredCount.ts` → `readSavedCoreMasteredCount`, `saveCoreMasteredCount` | The device's saved core Mastered count the home stands on (§ The saved count); written by `useMasteredCounts` |
+| Shared utility | `src/utils/savedMasteredCount.ts` → `readSavedHomeMasteredCount`, `saveHomeMasteredCount` | The device's saved all-languages core Mastered count the home stands on (§ The saved count); written by `useHomeMasteredCount` |
+| Page logic | `src/features/deckTower/home/useHomeMasteredCount.ts` → `useHomeMasteredCount` | The live all-languages core Mastered count (§ The Mastered tower), over `src/api/masteredCounts.ts` → `fetchCoreMasteredAllLanguages` |
+| Server (Controller → Service → DAL) | `GET /api/onDeck/masteredCounts/allLanguages` → `OnDeckVocabController.getCoreMasteredAllLanguages` → `OnDeckVocabService.getCoreMasteredAllLanguages` → `OnDeckVocabDAL.countCoreMasteredAllLanguages` | `{ core }`: core-bar Mastered cards summed over every vet table in `LANGUAGES` (§ The Mastered tower) |
 | Page logic | `src/features/deckTower/home/useHomeEntrance.ts` → `useHomeEntrance`, `HomePhase`, `HomeShiftDirection`, `ShiftCarry`, `shiftFrameAt`, `descentTimeline` | The phases, both shifts' frames and the descent's speed profile (§ Enter, § Back to home) |
 | Shared logic | `src/features/deckTower/useWorldPan.ts` → `carriedOutPlan`, `outDistanceAt`, `OutPlan` | A dash's out phase continuing a gesture: the world swipe's `PanCarry` and the pull home's stretch (§ Back to home → "The release carries on") |
 | Page logic | `src/features/deckTower/home/useHomePull.ts` → `useHomePull` | The pull past the deck's top that goes back home: touch and wheel, armed only by a gesture that starts at the top (§ Back to home) |
 | Page view | `src/features/deckTower/home/HomeStage.tsx` → `HomeStage` | The layer over td: the title, the scroller and scene (§ Scrolling), the landing pan (§ The landing pan), the footer row, the enter swipe (`useEnterSwipe`) and its own shift offset |
-| Page view | `src/features/deckTower/home/HomeScene.tsx` → `HomeScene` | The iso scene: td's own `DeckTowerPlatform` in td's frame, with the main-world Mastered tower (`masteredCount`) and a decorative MASTERED plate, no pawn (§ The platform) |
-| Page view | `src/features/deckTower/home/HomeCloudBed.tsx` → `HomeCloudBed`, `CloudBedBounds`, `cloudBedSkirt` | The bed of clouds the platform rests in, carved tight round the slab and drawn in two parts round it, puffs outlined (§ The cloud bed) |
-| Shared view | `src/features/deckTower/DeckTowerPlatform.tsx` → `DeckTowerPlatform` (`plate` optional, its `onTap` optional — decorative; `lever` optional; `noGroundShadow`) | The platform itself, shared with td |
+| Page view | `src/features/deckTower/home/HomeScene.tsx` → `HomeScene` | The iso scene: td's own `DeckTowerPlatform` in td's frame, with the all-languages core Mastered tower (`masteredCount`) and a decorative MASTERED plate, no pawn (§ The platform) |
+| Page view | `src/features/deckTower/home/HomeGlobe.tsx` → `HomeGlobe` (lazy) | The spinning globe under the platform: sea, flat land, outlines, the horizon's glow, the skirt's fade (§ The globe) |
+| Page logic | `src/features/deckTower/home/globeGeometry.ts` → `globeCamera`, `globeRotation`, `travelBasis`, `GLOBE_FLOW_SLOPE_DEG`, `d3RotateAngles`, `GLOBE_ORBIT`, `orbitFrame`, `globeLayout`, `GLOBE_ARC_DEG`, `HOME_EARTH_Z`, `boundingCap` | The globe's pure maths: td's camera basis, the orbit's rotation, the d3 angles, the layout (§ The globe) |
+| Page logic | `src/features/deckTower/home/globeData.ts` → `loadGlobeData`, `GlobePolygon`, `isCollapsed` | Natural Earth 50m countries (simplified to 25%), loaded on demand, collapsed rings dropped, and split into polygons with vertex buffers and caps (§ The globe → "The data") |
+| Shared view | `src/features/deckTower/DeckTowerPlatform.tsx` → `DeckTowerPlatform` (`plate` optional, its `onTap` optional — decorative; `lever` optional) | The platform itself, shared with td |
 | Page logic | `src/features/deckTower/home/useHomePull.ts` → `usePullGesture`, `PullRelease`, `useHomePull`, `useEnterSwipe` | The one release-committed vertical gesture, read both ways: td → home and home → td (§ Back to home, § Enter) |
 | Shared logic | `src/hooks/useScrollEdgeBand.ts` → `useScrollEdgeBand` (`top: "band"`, `bottom: "off"`) | The rubber band past the top of the home's scroll (§ Scrolling), td's own |
 | Page view | `src/features/deckTower/home/HomeButtons.tsx` → `HomeButtons` | The Dictionary keycap, at the footer row's left end (§ The buttons) |
@@ -67,7 +71,7 @@ the server's (§ The saved count). So the launch decides at td's mount, with not
 
 **The pull home** is off only while the home's count (`homeTowerCount`, below) is **known to be
 0** (`DeckTowerPage` → `homeReachable`, gating `useHomePull` `enabled`). An unknown count (a
-failed read, which `useMasteredCounts` does not retry) keeps the pull, the home then standing
+failed read, which `useHomeMasteredCount` does not retry) keeps the pull, the home then standing
 empty: reading a failure as none locked the home away until a reload (seen 2026-12-07, a dev
 backend restarting mid-load). The `homeSkip` → `useHomeEntrance` `skip` path remains for a
 home whose count turns out to be 0 while it is up; on the launch's home it cannot fire, since
@@ -75,14 +79,17 @@ the saved count (> 0) holds until the learner leaves.
 
 ### The saved count
 
-`src/utils/savedMasteredCount.ts` → `readSavedCoreMasteredCount`, `saveCoreMasteredCount`;
-written by `src/hooks/useMasteredCounts.ts`; read by `DeckTowerPage` (`homeLaunchCount`,
+`src/utils/savedMasteredCount.ts` → `readSavedHomeMasteredCount`, `saveHomeMasteredCount`;
+written by `src/features/deckTower/home/useHomeMasteredCount.ts`; read by `DeckTowerPage` (`homeLaunchCount`,
 `homeTowerCount`). Owner, 2026-12-07: the count does not have to be exact.
 
-- **Stored** in `localStorage` under `deckTower.savedMasteredCount.<userId>.<language>`: the
-  **core** (main-world) Mastered count only.
-- **Refreshed by every successful server read** of `useMasteredCounts` (td's own, the cards
-  page's, a retry), so it is at most one session behind.
+- **Stored** in `localStorage` under `deckTower.savedMasteredCountAllLanguages.<userId>`: the
+  **core**-bar Mastered count summed over **all languages** (owner, 2026-12-08), so keyed by
+  user only — a language switch does not change the home's tower. (The per-language key
+  `deckTower.savedMasteredCount.<userId>.<language>` it replaced is no longer read; a device
+  that only has the old key skips the home on its first launch after the change.)
+- **Refreshed by every successful server read** of `useHomeMasteredCount` (td's mount, the Mastered
+  retry), so it is at most one session behind.
 - **The home's tower** (`homeTowerCount`) is the **saved** count until the learner first leaves
   the launch's home (`homeLeftOnce`), even after the server's answer is in, so the tower never
   jumps under the learner. From then on (td's own Mastered tower, every return home) it is the
@@ -116,13 +123,13 @@ bottom**, sky above it, and the camera pans **down** the tower to the platform's
 (owner, 2026-12-07; until then it opened on a full screen of empty sky).
 
 - **Only over a tall tower** (owner, 2026-12-07): the pan plays only when the main-world
-  Mastered count is over `LANDING_MIN_CARDS` (150), the owner's rough estimate of where the
+  all-languages core Mastered count is over `LANDING_MIN_CARDS` (150), the owner's rough estimate of where the
   tower's top starts to leave a generic phone's screen at rest. At or under it (or with no
   count) the stage waits at rest under the cover and lands the moment the circle opens:
   no hold, no pan; the title and footer row fade in as usual. Read live (`panWanted`), since
   the count can arrive after the stage mounts.
-- **The first frame.** While landing, the stage's scroller holds one extra screen of sky
-  (`home-stage__landing-sky`) above the scene, so there is room for the first frame over a
+- **The first frame.** While landing, the stage's scroller holds one extra screen of space
+  (`home-stage__landing-space`) above the scene, so there is room for the first frame over a
   short tower. The scroller starts at `landingStartTop`: the scrollTop that puts the deck's top
   (`HomeScene` → `homeSceneHeadroom` below the scene's top edge; the bare slab's top with no
   cards) `LANDING_DECK_TOP_SHARE` (2/3) down the stage. It is re-placed on every resize until
@@ -132,10 +139,13 @@ bottom**, sky above it, and the camera pans **down** the tower to the platform's
   scroller from the first frame down to its bottom on its own speed profile (`landingTimeline`; owner, 2026-12-07:
   start at no velocity, accelerate to a top speed, slow back down at the platform). It first
   holds still for `LANDING_HOLD_MS` (750 ms; owner: "delay the acceleration a little bit"),
-  then runs a trapezoid of speed: constant acceleration from rest over the first `LANDING_ACCEL_SHARE` (30%) of the
+  then runs a speed profile: constant acceleration from rest over the first `LANDING_ACCEL_SHARE` (30%) of the
   distance, a cruise at `LANDING_SPEED` (1.5 px/ms, faster when needed to fit
-  `LANDING_MAX_MS`, ~2.4 s, hold not included), then constant deceleration to rest over the last
-  `LANDING_SETTLE_SHARE` (35%). Enter's descent keeps its own short ease-in (`descentTimeline`);
+  `LANDING_MAX_MS`, ~2.8 s, hold not included), then a slow-down to rest over the last
+  `LANDING_SETTLE_SHARE` (60%), shaped `LANDING_SETTLE_SHAPE` = `"smooth"`: the speed falls
+  along a smoothstep, so the braking builds up from nothing after the cruise and eases off
+  into rest (owner, 2026-12-08: the slow-down "needs to be more gradual", then "more"; it was 35% at
+  constant deceleration, which braked at full strength the instant the cruise ended). Enter's descent keeps its own short ease-in (`descentTimeline`);
   both are built on `easedTimeline`.
 - **On the compositor** (owner, 2026-12-07: the earlier `scrollTop`-per-`requestAnimationFrame`
   pan was laggy). The scroller is set to the first frame and stays there; the scene box
@@ -153,14 +163,14 @@ bottom**, sky above it, and the camera pans **down** the tower to the platform's
   Enter is dead.
 - **First time only.** It plays only the first time the stage is up. A return home (§ Back to
   home) arrives at rest. It is skipped under reduced motion.
-- **Not yet:** the sky's altitude does not follow the pan. It is td's daytime sky throughout,
-  with no space band at the top.
+- The backdrop does not move with the pan: it is the home's space throughout.
 
 ## It is a stage of td, not a route
 
 `HomeStage` is an absolutely-positioned layer over td's scroller and header (`z-index: 4`),
-with a transparent background, so td's `SpaceBackdrop` is its sky. The sky never remounts,
-which is what lets Enter read as one camera move across it. While the stage is up:
+with its own space backdrop (`home-stage__space`, § The globe), which fades out at its bottom
+onto td's `SpaceBackdrop`. td's sky never remounts, which is what lets Enter read as one camera
+move: the stage (space, globe and platform) slides up off it. While the stage is up:
 
 - **The tower is laid out but hidden** (`visibility: hidden` on the scroller), so it can be
   measured for the shift. The scroller is locked (`overflow: hidden`, `pointer-events: none`).
@@ -170,8 +180,8 @@ which is what lets Enter read as one camera move across it. While the stage is u
 - **No world swipe** (`panBlocked`), so the world arrows and the cards cue are hidden too, and
   the pager cannot move to the cards page (`useTowerPager` `enabled`; DECK_TOWER.md § Scrolling: two pages).
 - **The platform stands in the main world's colours** (`homeWorld` = `litWorld(core, light)`)
-  even when td opens on another world (a reload with `towerWorld` route state). The sky behind
-  it is the world on screen's (`pan.palette`).
+  even when td opens on another world (a reload with `towerWorld` route state). Its space
+  colour is the world on screen's (`pan.palette.space`).
 
 ### What waits
 
@@ -197,10 +207,16 @@ td's frame, so every style, size and behaviour is td's own.
   (`DeckTowerPage` passes td's `scene` as `frame`; those three are the same for every tower
   size); only its top is its own (`HEADROOM_Z` over the higher of the slab and the Mastered
   tower's top). So Enter lands td's platform exactly where the home's stood.
-- **The Mastered tower** (owner, 2026-12-07). The deck on the home platform is the learner's
-  **main-world Mastered** deck: `HomeScene` `masteredCount`, fed by `DeckTowerPage` →
-  `homeTowerCount` (the device's saved count until the launch's home is left, then the main
-  tower's live Mastered figure — § The saved count). Drawn
+- **The Mastered tower** (owner, 2026-12-07; all languages since 2026-12-08). The deck on the
+  home platform is the learner's **core-bar Mastered cards summed over every language**, not
+  just the selected one — unlike td's own Mastered decks, which stay per-language.
+  `HomeScene` `masteredCount`, fed by `DeckTowerPage` → `homeTowerCount` (the device's saved
+  count until the launch's home is left, then `useHomeMasteredCount`'s live figure — § The
+  saved count). Server: `GET /api/onDeck/masteredCounts/allLanguages` →
+  `OnDeckVocabDAL.countCoreMasteredAllLanguages`, one sorted-cards count per vet table in
+  `LANGUAGES`, Spanish included while Spanish work is paused (a read of the learner's own
+  cards, already right for the day it unpauses). One plain stack: no per-language bands, and
+  the plate still reads **MASTERED** (owner, 2026-12-08). Drawn
   with td's own stack (`TOWER_DECKS.mastered` label and band), every card, at full height,
   standing still (`progress: 1`, no resize or sky drop). **Decorative**: no `onTap`, so no
   pointer cursor and nothing happens on a tap. With no count known (a return home with no saved
@@ -213,70 +229,108 @@ td's frame, so every style, size and behaviour is td's own.
 - **What it leaves off**: no "0 cards" imprint and no focus lever, no corner fixture, no
   lightning, no cloud shadows.
 
-## The cloud bed
+## The globe
 
-`HomeCloudBed`; `HomeScene` `bed`; `HomeStage` → `viewport`, `bed`; `DeckTowerPlatform`
-`noGroundShadow`. Owner, 2026-12-07: the bottom half of the background is a bed of clouds that
-the platform rests in.
+`HomeGlobe` (the canvas), `globeGeometry.ts` (the maths), `globeData.ts` (the countries);
+`HomeStage` → `viewport`, `skirtPx`, `home-stage__space`; `HomeScene` → `earthWorld`. Owner,
+2026-12-08: the platform floats over a model of the Earth, in td's style, that spins under it;
+the background is always space. It replaced the cloud bed (2026-12-07 → 12-08).
 
-- **Look.** The sky's own toy clouds (IsoCloud's pill prisms in the palette's `cloud` material,
-  washed for the hour), packed on one level (`BED_Z`, a little under the floor) with lumpy tops
-  (`PUFF_RISE`). Every puff strokes its silhouette in `palette.cloudOutline` (IsoSolid
-  `outline`, 1px) so packed puffs read one by one (owner, 2026-12-07: they were "all blending
-  together"). ⚠️ `cloudOutline` is `shadeHex(white, 0.1)` (0.3 at 1.5px, then 0.22, then 0.15, were too strong), not a token — an opaque stand-in for
-  a stronger `--line2` (an rgba the wash cannot take), and the iso framework's only outline.
-  Under the puffs
-  a flat fill in the clouds' shaded wall tone, so gaps read as shade, never sky.
-- **Extent.** From the screen's middle **at rest** (scrolled to the platform) down to the
-  screen's bottom (`CloudBedBounds` `bottomY`, where the fill ends), edge to edge. `HomeStage`
-  measures the stage's height (the stage, not the scroller, which reaches past the screen), the
-  scene's width and the footer gap (the scene box's bottom margin, which carries the safe area)
-  and converts them to the svg's units. Part of the scene, so it scrolls and shifts with the
-  platform: the landing pan brings it up from below, climbing a tall tower leaves it behind.
-- **The near edge ends naturally, off screen** (owner, 2026-12-07: the bed was "cut off
-  abruptly by the original screen edge" as Enter's shift slid the stage up). Past `bottomY` the
-  bed runs on `EDGE_ROWS` (1) more row of puffs with no fill under them, the outer half-row
-  thinned at random (`EDGE_DROP`, 0.3), so it ends in the puffs' own ragged walls and then
-  sky. The scroller clips to its box, so `HomeStage` extends it `skirtPx` below the screen
-  (`cloudBedSkirt`: the edge rows plus the largest puff's reach and wall, in svg units, turned
-  to px) with a `home-stage__bed-skirt` spacer of that height under the scene box, which keeps
-  the platform on its line when pinned to the bottom. ScreenRoot's `overflow: hidden` hides the
-  skirt at rest. **The shift travels the screen plus the skirt** (`HomeStage`'s `transform`:
-  `shiftY × (100% + skirtPx)`), so Enter's `out` scrolls the pile's hidden end up into view and
-  on off the top, and a stage parked at −1 hides the skirt too (a plain −100% left it hanging
-  at the screen's top through the cruise and `in`). The return's `in` brings it down from above
-  the same way.
-- **The grid is screen-aligned** (u = x − y, v = x + y), so the far edge is level across the
-  screen. Each cell's jitter is a hash of its indices, so a resize keeps the puffs in place.
-- **Carved tight round the slab** (owner, 2026-12-07: "a space carved out for the bed, it just
-  needed to be tighter"). No puff reaches into the slab's footprint grown by `RING_GAP` (0.05).
-  A ring of puffs (`ringPuffs`) lines each of the slab's four edges, each placed so its inner
-  side sits `RING_GAP` off the wall; lattice puffs whose centre falls within `RING_KEEP_OUT` of
-  the footprint give way to it.
-- **Depth.** Puffs past the platform's high-x or high-y face are drawn after the platform
-  (`part="front"`, covering its lower walls, so it sits sunk in the bed), the rest before it
-  (`part="back"`). Drawing the whole bed under the slab was tried and read as the platform
-  floating over the clouds.
-- **Quiet zone behind the enter hint** (owner, 2026-12-07: make the words more readable).
-  `CloudBedBounds` `quiet` (`CloudBedQuietZone`): an ellipse round the hint's words + chevron,
-  measured by `HomeStage` off `HomeEnterHint`'s `floatRef` (the words' box relative to the scene
-  box and stage, in the same pass as the bed's bounds) and converted to svg units. Its core is
-  the words' box × √2 (the smallest ellipse holding the box's corners) and its rim
-  `QUIET_FADE_PX` (28) further out. Graded **puff by puff** (`quietOpacity`): an outline
-  whose puff's screen centre is inside the core strokes at `QUIET_REMAIN` (25%) opacity, one
-  at or past the rim at full, smoothstepped between (IsoSolid `outline.opacity`, a plain
-  `stroke-opacity`). ⚠️ Not an svg `<mask>`: a pixel-smooth mask version (2026-12-07) is the suspected cause of the
-  landing pan lagging in desktop Chrome, since every masked stroke can cost an off-screen pass per
-  paint. The zone is in scene units, so it sits under the words at rest (when Enter is armed); climbing the tower
-  carries it down with the bed.
-- **No ground shadow** (`noGroundShadow`): there is no sky plane under the bed to catch it.
+- **Size and framing** (`globeLayout`, `GLOBE_ARC_DEG`). The globe is so large that **26° of
+  arc** spans the screen's width (owner: "only about a 15 degree arc", then shrunk ~20% to 18°, then
+  another ~30% to 26°), about 35 world units of
+  radius in td's frame. The point under the platform is the platform's centre dropped to sea
+  level, `HOME_EARTH_Z` (td's own ground plane, `GROUND_Z`); the globe's centre is a radius
+  straight below it. Seen through td's fixed view, its **curved horizon** sits partway up the
+  screen (the limb's top at ≈ y 424 of an iPhone 16's 852, from `globeLayout`: `cy − radiusPx · squash`), with space above
+  (owner: "horizon in view").
+- **The camera** (`globeCamera`). td's fixed view is an orthographic projection with heights
+  foreshortened (`scaleY ≈ 0.88 · scaleX`), so a sphere draws as d3-geo's orthographic disc
+  squashed vertically. `HomeGlobe` draws d3's projection through a canvas transform that applies
+  the squash. td's world frame is mirror-handed on screen, so the globe's rotation maps geo
+  coordinates straight to the view (`globeRotation`, tested not to mirror the map:
+  `src/__tests__/globeGeometry.test.ts`).
+- **The spin** (`GLOBE_ORBIT`, `SPIN_PERIOD_MS`). The platform stays put and the globe turns under
+  it about one great circle's pole: **through Beijing, heading 95°** (a little west of north), a
+  near-polar circle: China → Mongolia → Siberia → Greenland → Canada → Guyana → Brazil → Bolivia →
+  Paraguay → Argentina → Antarctica → Australia → Indonesia. It is about 53% land, and its
+  longest open sea is about 38°. It was picked by scoring every heading through Beijing in 5° steps
+  against Natural Earth 50m land (owner: "tilted great circle"). The surface flows from the horizon
+  **down and to the left, `GLOBE_FLOW_SLOPE_DEG` (30°) below horizontal on screen** (owner: "one point
+  travels diagonally downwards and to the left across the screen … at a 30 degree slope from
+  horizontal"; measured as drawn, heights foreshortened). So the platform's heading draws up and to
+  the right at 30°: `travelBasis` turns the "into the screen" direction toward screen-right until
+  its image has that slope, and the orbit's pole goes to its left as seen. While the orbit heads
+  north, north points up-right; past a pole the map runs the other way (a polar orbit's nature).
+  One revolution every **4 minutes** (owner: "noticeable", then slowed a little from 3; 1.5°/s).
+  The spin's clock is shared by the session (`spinEpoch`): the first home starts over China, and
+  a return home finds the globe turned on, not reset. Held still under reduced motion.
+- **A flat map** (owner, 2026-12-09: "let's do away with the entire raised countries thing.
+  let's just draw a flat map"). Every country lies at sea level, filled with the land's top tone
+  in one fill. This replaced raised slabs at 3 popularity tiers (a hand-curated tourism/fame
+  table, `globeFame.ts`, with walls and a rim light above each step; before that, a DSatur
+  colouring of the border graph). Painter's order: glow, sea, land, outlines.
+- **Colours** (owner: "green land and blue ocean", picked in the globe colour lab; iso/palette.ts): `ISO.land` (`grnSky` top; its right
+  wall tone, `shadeHex` 0.15, is the outline — the same flagged divergence as every wall tone), `ISO.ocean`
+  (`bluMk`, flat), and `ISO.globeGlow` (`bluM`). All are washed for the hour, like the platform.
+  There is **no moving day/night line**: the hour reads through the wash, as on td.
+- **The glow** (`GLOW_PX` 80, `GLOW_OPACITY` 0.4; owner: "a fading light instead of something
+  that looks like an atmosphere", then "make the light fade lighter and extend out twice as far"). A radial gradient from `ISO.globeGlow` at the horizon to clear
+  `GLOW_PX` out, drawn in d3 space so the squash bends it round the limb. **A divergence**: the
+  iso framework has no gradients.
+- **Outlines** (`OUTLINE_PX` 2; owner: "a small outline too to help distinguish them", then
+  "even more pronounced", up from 1). Every country is stroked in the land's right-wall tone
+  after the fill, coasts and borders alike; a shared border is stroked by both countries, on the
+  same pixels. Outlines are built from the rings (`HomeGlobe` → `draw`) in **screen** px and
+  stroked without the squash, so a border keeps one width whichever way it runs. They are drawn
+  only between vertices in front of the horizon (the land's clipped edge along the limb carries
+  no outline).
+  **A divergence**: the iso framework draws no outlines (IsoSolid's outline option was removed).
+- **Colour combos** are explored in a separate artifact (the "Globe colour lab"), not in the app.
+- **The data** (`loadGlobeData`). Natural Earth 1:50m admin-0 countries from `world-atlas`,
+  **simplified to 25% of their vertices** (`src/features/deckTower/home/countries-50m-s25.json`,
+  ~97 KB gzipped; owner: "50m", then "I like s12" after comparing 50%/25%/12%; then, 2026-12-09,
+  "can we go to s25 now then", after s12 read as sharp and rounding it off at load (Chaikin
+  corner-cutting) read as "too smooth … unnatural"). A generated
+  file: `toposimplify -S 0.25` (topojson-simplify, spherical weights, no filter; the command is
+  in `globeData.ts`'s header). Not mapshaper, whose planar simplify flipped rings on the ±180°
+  line (Wrangel Island turned the whole sea green) and dropped Antarctica. Served as a **static asset** (Vite `?url`)
+  and fetched + `JSON.parse`d. `topojson-client` is a dynamic import, and `HomeGlobe` (with
+  `d3-geo`) is `React.lazy`, so none of it is in the main bundle. The data is loaded once per session; a
+  failed load leaves the sea alone and retries on the next mount. Countries are split into their
+  polygons, each with a bounding cap. **Collapsed rings are dropped** (`isCollapsed`, under
+  `COLLAPSED_SR` 1e-9 sr): the simplify squashes ~670 of the 1,616 polygons (small islands) to
+  zero area, and d3-geo cannot tell such a ring's inside from its outside, so it sometimes clips
+  one as covering the whole view, emitting the full clip rectangle that blanks out the rest of
+  the land under the nonzero fill (owner: "weird clipping … to a lot of ocean"). **942
+  polygons** remain. Only polygons whose cap can reach the canvas are drawn
+  (`mayShow`).
+- **Canvas, not svg**: ~900 moving polygons redrawn every frame would churn the DOM. The canvas is at most 2× DPR
+  (`MAX_DPR`). It sits in the scene box under the svg (z-index 0 vs the svg's 1), top on the
+  screen's top at rest and anchored to the box's bottom, so it **scrolls with the platform**
+  (climbing a tall tower leaves the globe below).
+- **Space** (`home-stage__space`): a stage-level layer behind the scroller (still while the
+  scene scrolls) in td's space colour (`space` = SpaceBackdrop's `palette.space`, the world's
+  night sky under the weather) with td's `StarField`. No weather, no aurora, no shooting stars
+  (owner: "drop weather").
+- **The skirt** (`SKIRT_SHARE` 0.25 of the screen's height). Space and the globe run on below the
+  screen and **fade out** there (a CSS mask on the space layer, `destination-out` on the canvas),
+  so Enter's shift, which slides the stage up over td's sky, shows them thin away (the camera
+  dropping out of space) rather than ending on a hard line. The scroller reaches `skirtPx` below
+  the screen, with a `home-stage__skirt` spacer under the scene box, so the platform stays on its
+  line when pinned to the bottom. The shift travels the screen plus the skirt (`HomeStage`'s
+  `transform`: `shiftY × (100% + skirtPx)`), so a stage parked at −1 hides the skirt too.
+  ⚠️ These two gradients are the home's only ones; the iso style otherwise has none.
+- **Its shadow**: the platform's own ground shadow (IsoPlatform `ground`, see-through) falls on
+  the globe. `HomeScene` passes the platform a world whose `ground` is `HOME_EARTH_Z` in the
+  washed land colour (`earthWorld`).
 
 ## Scrolling
 
 `HomeStage` → `home-stage__scroller`, since 2026-12-07 (owner: "allow the home screen to
 scroll" rather than cap or shrink a tall Mastered tower). Laid out as td's scroller is: a flex
 column whose scene box is pushed to the bottom (`marginTop: auto`) and stands on the footer
-slab's line (`mb: SLAB_FOOTER_TOTAL_HEIGHT`), so a short tower leaves sky above it and a tall
+slab's line (`mb: SLAB_FOOTER_TOTAL_HEIGHT`), so a short tower leaves space above it and a tall
 one overflows upward.
 
 - **It rests at the bottom** (the platform in place). `pinnedToBottom` holds it there while it
@@ -301,11 +355,9 @@ one overflows upward.
   home, which is armed only at td's top. A notched mouse wheel arms on reaching the bottom
   mid-stream (`notchesMidStream`), as the pull home does at the top.
 - Locked (`overflow: hidden`) while the stage is `busy` (under the launch cover, mid-shift).
-- The sky does **not** follow this scroll (SpaceBackdrop's `altitudeY` reads td's scroller
-  only), so climbing a very tall home tower never reaches td's space band. Open question.
-- Lit for the hour: the main world through `litWorld`, and the scene takes `light.wash`.
-- Weather: the sky's particles are SpaceBackdrop's. The platform also takes td's platform rain
-  (not under an aurora) and td's fog field (`fogClouds`, planned against td's identical frame).
+- The space backdrop stays still while this scrolls; the globe scrolls with the platform.
+- Lit for the hour: the main world through `litWorld`, and the scene and globe take `light.wash`.
+- **No weather** (owner, 2026-12-08): no rain, snow or fog on the platform, no particles in space.
 - **Unlocks (future).** Not built. When the first one lands, it needs a slot in
   `DeckTowerPlatform`'s obstacle layers (its `layers` / `roam.obstacles` pairing). The one existing minutes→unlocks curve,
   the Night Market's `unlocksForMinutes`, was removed with that feature on 2026-11-09 (archived —
@@ -313,11 +365,11 @@ one overflows upward.
 
 ## The title
 
-`HomeTitle`, centred `TITLE_TOP_PX` (56 px) under the top safe area (`HomeStage`), in the sky
+`HomeTitle`, centred `TITLE_TOP_PX` (56 px) under the top safe area (`HomeStage`), in the space
 the hidden header leaves. ⚠️ **Placeholder** until a real title asset exists: the app's name
 ("Cow", as `index.html` and `usePageTitle`'s `APP_NAME` spell it) in the face td paints on its
 sky (`FONTS.cjk`, bold, 64 px — "Tap to Start"'s), `COLORS.white` under the hour's wash, with a hard 4 px (1, 1) cast
-shadow in `--home-ground-shadow` (`shadowTone(sky)`, set by `HomeStage`). The asset replaces the component's body;
+shadow in `--home-ground-shadow` (`shadowTone(space)`, set by `HomeStage`). The asset replaces the component's body;
 `HomeStage` places the box.
 
 ## The enter hint
@@ -327,15 +379,14 @@ the **bottom-right corner**: the rest of the footer row, right of the Dictionary
 (`HomeButtons`, `flex: 1`, centred). Owner, 2026-12-07: back where it first stood
 (2026-11-09); from 2026-11-10 it stood mid-screen on td's "Tap to Start" line, which a tall
 Mastered tower would cover. It scrolls with the scene, so climbing the tower takes it off
-the bottom of the screen (§ Scrolling). Its quiet-zone box is measured against the scene box
-(the stage's bottom at rest = the box's bottom + its footer margin), so the reading does not
-depend on the scroll position.
+the bottom of the screen (§ Scrolling).
 
-- **Quiet zone.** The cloud bed's puff outlines fade behind the words (§ The cloud bed →
-  "Quiet zone"), so they sit on a calm patch of cloud.
-- **Look.** A cue in td's world-label family (`WorldIndicator`): `FONTS.cjk` bold, but in
-  **ink**, washed `COLORS.onSurface` (`HomeStage` → `hintInk`), because it stands on the white
-  cloud bed (owner, 2026-12-07; it was white on the sky before). The MUI chevron turned down (`ExpandMore`) and the shared sky-cue
+- **Look.** A cue in td's world-label family (`WorldIndicator`): `FONTS.cjk` bold, **white**
+  under the hour's wash like the title (`HomeStage` → `skyWhite`; owner, 2026-12-08). It stands
+  on the globe, whose green land is light, so words and chevron throw one hard 2 px (1, 1) cast
+  shadow (`HINT_CAST_PX`, a zero-blur `drop-shadow` filter on the float) in translucent ink
+  (`HINT_CAST_SHADOW` = `COLORS.modalScrim`, ink at 45% — ⚠️ a scrim token borrowed for a
+  shadow; the framework has no shadow token). The MUI chevron turned down (`ExpandMore`) and the shared sky-cue
   float (`skyCueFloat` → `FLOAT_MS`, `floatPhaseDelay`), drifting down 4 px (the way the swipe
   goes). One step up from the world labels: **`SIZE.title` (22 px)**, chevron 44 px (owner,
   2026-11-11; kept on the move back to the corner). Words + chevron are a little taller than
@@ -353,13 +404,12 @@ enter hint in the rest of the row (§ The enter hint).
 The keycap is 60 px tall, 15 px radius, in the hidden footer
 slab's footprint (`HomeStage`: its 16 px side insets, standing on `SLAB_FOOTER_BOTTOM`, its
 top on the slab's top line), cut exactly like td's cards-page filter keys: a diagonal 5 px wall, a hard cast
-shadow on the sky, the hairline rounded edge (`towerKeyShadow`) and the app's raised-key press
+shadow, the hairline rounded edge (`towerKeyShadow`) and the app's raised-key press
 (`keycapPressSx`, down the (1, 1) diagonal). Like the filter keys it carries **no outline**: on
 the sky a keycap's edge is its wall and cast shadow (the tower style's exception to CLAUDE.md's
 outline rule). The cast shadow is **translucent ink** (`HomeButtons` → `KEY_CAST_SHADOW`,
-owner 2026-12-07), not the sky's opaque `--home-ground-shadow` the filter keys use: the key
-stands over the cloud bed as well as the sky, and a sky-toned shadow on white cloud read as a
-blue smear. ⚠️ It borrows `COLORS.border` (`--line2`, ink at 16%): the framework has no
+owner 2026-12-07), not the opaque `--home-ground-shadow` the filter keys use: the key
+stands over the globe's land and sea, and a space-toned shadow would read as a smear on them. ⚠️ It borrows `COLORS.border` (`--line2`, ink at 16%): the framework has no
 translucent shadow token.
 
 | Key | Face / wall | Glyph |
@@ -427,7 +477,7 @@ top through the shift (`homeAtTop`) and leaves it to the descent after that
 
 From td, **a fresh pull up past the top of the deck** goes back up to the home
 (`useHomePull` → `useHomeEntrance` `returnHome`), as long as there is a home to go to (at least
-one main-world Mastered card — § When it shows). Owner rule (2026-11-09): **momentum stops at
+one core Mastered card in any language — § When it shows). Owner rule (2026-11-09): **momentum stops at
 the top of the deck, and another swipe triggers it.** A fling up the tower that coasts into the
 top stops there (the scroll's own edge; a coast into it does not bounce) however fast it was. So a pull
 counts only when the gesture **started** with the scroller already at the top

@@ -26,6 +26,8 @@ Mini-games that reinforce vocabulary and character learning.
 > **Not a game in this registry, but related:** Sentence Tiles, a two-player correspondence
 > word-tile game judged by AI, is its own flagged feature (`sentenceTiles`, testers only) with
 > pages under `/sentence-tiles` — [SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md).
+> Also outside the registry: **Imposter**, a real-time group social deduction word game
+> (design only, flag `imposter` OFF) — [IMPOSTER_GAME.md](./IMPOSTER_GAME.md).
 
 ## Status
 

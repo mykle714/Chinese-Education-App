@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { authoredReading, bagOf, bagWords, coreShare, dealRack, drawWeight, drawWord, refillInPlace, tilePoints } from '../services/sentenceTiles/bag.js';
+import { ALL_TILES, authoredReading, bagOf, bagWords, coreShare, dealRack, drawWeight, drawWord, refillInPlace, tilePoints } from '../services/sentenceTiles/bag.js';
 import { PlayRuleError, lineKey, resolvePlay, scoreLine } from '../services/sentenceTiles/rules.js';
 import { advanceTurn } from '../services/SentenceTilesService.js';
 import { ZH_TILES } from '../services/sentenceTiles/tileSet.zh.js';
@@ -57,11 +57,14 @@ describe('POS bags', () => {
     expect(bagWords('describer')).not.toContain('不可能');
   });
 
-  it('misc deals the hand-authored words and 对, never interjections or particles', () => {
+  it('misc deals the hand-authored words, never interjections or particles', () => {
     expect(bagOf('但是')).toBe('misc');
     expect(bagOf('跟')).toBe('misc');
     expect(bagOf('个')).toBe('misc');
-    expect(bagWords('misc')).toEqual(expect.arrayContaining(['对', '和', '但是', '跟', '把', '个', '一', '那个']));
+    expect(bagWords('misc')).toEqual(expect.arrayContaining(['和', '或者', '还是', '跟', '把', '一', '那个']));
+    // Measure words are free tiles since 2026-12-09: never dealt, worth 0.
+    for (const w of ['个', '本', '只', '杯', '次', '些']) expect(bagWords('misc')).not.toContain(w);
+    expect(tilePoints('个')).toBe(0);
     for (const w of ['你好', '再见', '对了', '有了', '哈哈', '等等']) expect(bagWords('misc')).not.toContain(w);
     // Still known, so a rack dealt before keeps showing and scoring them.
     expect(tilePoints('你好')).toBeGreaterThan(0);
@@ -69,15 +72,26 @@ describe('POS bags', () => {
     expect(tilePoints('所以')).toBe(8);
   });
 
+  it('deals no bolt-on reply or clause connector (UNDEALT_WORDS), but still scores them', () => {
+    const dealt = new Set((['noun', 'verb', 'describer', 'misc'] as const).flatMap((b) => [...bagWords(b)]));
+    for (const w of ['对', '谢谢', '没事', '不行', '加油', '行', '算了', '但是', '所以', '然后', '因为', '如果', '而且']) {
+      expect(dealt.has(w)).toBe(false);
+      expect(tilePoints(w)).toBeGreaterThan(0);
+    }
+    // Kept by the owner (2026-12-08).
+    expect(dealt.has('快点')).toBe(true);
+    expect(dealt.has('早')).toBe(true);
+  });
+
   it('authors the reading of hand-added misc words, where det\'s first sense is wrong', () => {
-    expect(authoredReading('只')).toEqual({ pinyin: 'zhī', definition: 'measure word for animals' });
+    expect(authoredReading('和')).toEqual({ pinyin: 'hé', definition: 'and (joins nouns)' });
     expect(authoredReading('被')?.definition).toBe('by (passive)');
     expect(authoredReading('是')).toBeNull();
   });
 
   it('writes authored pinyin one space-separated syllable per character (cpcd splits on spaces)', () => {
     // 'zhǐyào' (no space) once rendered as one blob coloured by the first tone, centred over 只要.
-    for (const word of bagWords('misc')) {
+    for (const { word } of ALL_TILES) {
       const pinyin = authoredReading(word)?.pinyin;
       if (pinyin) expect({ word, syllables: pinyin.split(' ').length }).toEqual({ word, syllables: [...word].length });
     }
@@ -89,7 +103,8 @@ describe('POS bags', () => {
     let nextId = 0;
     const last = (max: number) => (max > 100_000_000 ? nextId++ : max - 1);
     const r = dealRack(new Set(), last);
-    expect(r.filter((t) => bagOf(t.word) === 'misc').map((t) => t.word)).toEqual(['这个', '这个', '这个']);
+    const miscSlots = SENTENCE_TILES_RACK_SPLIT.find((s) => s.bag === 'misc')?.count ?? 0;
+    expect(r.filter((t) => bagOf(t.word) === 'misc').map((t) => t.word)).toEqual(Array(miscSlots).fill('这个'));
   });
 
   it('weights easy words above hard ones', () => {
@@ -101,7 +116,7 @@ describe('POS bags', () => {
 
   it('gives core words the share the old 100-tile bag dealt them per rack', () => {
     expect(coreShare('是')).toBeCloseTo((2 * 12) / 100 / 3); // 8% of verb draws
-    expect(coreShare('我')).toBeCloseTo((3 * 12) / 100 / 3); // 12% of noun draws
+    expect(coreShare('我')).toBeCloseTo((3 * 12) / 100 / 4); // 9% of noun draws (4 noun slots)
     expect(coreShare('书')).toBe(0); // not core
     expect(coreShare('了')).toBe(0); // free grammar word: in no bag
     // Measured: 是 is ~8% of verb draws.

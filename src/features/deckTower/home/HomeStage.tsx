@@ -1,11 +1,12 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box } from "@mui/material";
-import { shadowTone, type FogCloud, type IsoRainFall, type IsoSnowFall, type IsoWash, type Projector } from "../iso";
+import { shadowTone, type IsoWash, type Projector } from "../iso";
 import type { TowerWorld } from "../towerWorlds";
 import type { ScreenPoint } from "../../../utils/pageTransition";
 import { SLAB_FOOTER_BOTTOM, SLAB_FOOTER_TOTAL_HEIGHT } from "../../../components/MobileFooter";
 import HomeScene, { homeSceneHeadroom, type HomeSceneFrame } from "./HomeScene";
-import { cloudBedSkirt, type CloudBedBounds } from "./HomeCloudBed";
+import StarField from "../StarField";
+import type { GlobeViewport } from "./globeGeometry";
 import HomeButtons from "./HomeButtons";
 import HomeTitle from "./HomeTitle";
 import { useEnterSwipe } from "./useHomePull";
@@ -13,6 +14,9 @@ import { COLORS } from "../../../theme/colors";
 import { prefersReducedMotion } from "../../../utils/pageTransition";
 import { landingTimeline } from "./useHomeEntrance";
 import { useScrollEdgeBand } from "../../../hooks/useScrollEdgeBand";
+
+// The globe and d3-geo load only with the home stage (HomeGlobe § "How it is drawn").
+const HomeGlobe = lazy(() => import("./HomeGlobe"));
 
 /**
  * HomeStage — the home screen the app opens on (docs/HOME_SCREEN.md): the app's title at the
@@ -22,13 +26,17 @@ import { useScrollEdgeBand } from "../../../hooks/useScrollEdgeBand";
  * down toward the tower, once the stage is at its bottom, enters (`useEnterSwipe`); so does
  * a tap on the hint.
  *
- * It is a STAGE OF THE DECK TOWER PAGE, not a route: a layer over td's scroller, transparent
- * so td's own sky (SpaceBackdrop — the hour, the weather, the stars, the aurora) is its
- * backdrop. That is what lets Enter and the pull back home read as camera moves: the sky
- * never remounts, only the two scenes move across it (useHomeEntrance).
+ * It is a STAGE OF THE DECK TOWER PAGE, not a route: a layer over td's scroller. Its backdrop
+ * is SPACE (owner, 2026-12-08: "the background should always be space"): its own layer
+ * (`home-stage__space`) in td's space colour (`space`: the world's night sky under the weather,
+ * SpaceBackdrop's `palette.space`) with td's StarField, no weather and no aurora. Under the
+ * platform, the globe (HomeGlobe). The space layer and the globe both run on past the screen's
+ * bottom (§ THE SKIRT) and fade out there, so Enter's shift, which slides the stage up, shows
+ * them thin into td's own sky below — the camera dropping out of space — and the pull back home
+ * brings them down the same way.
  *
- * No header and no footer while it is up (DeckTowerPage hides both): the screen is the sky,
- * the title, the platform, the Dictionary key and the enter hint.
+ * No header and no footer while it is up (DeckTowerPage hides both): the screen is space,
+ * the title, the globe, the platform, the Dictionary key and the enter hint.
  *
  * LAYOUT — td's, exactly. The scene is laid out the way td's scroller lays out its own: full
  * width, its bottom edge on the footer slab's top (`SLAB_FOOTER_TOTAL_HEIGHT` up from the
@@ -40,11 +48,11 @@ import { useScrollEdgeBand } from "../../../hooks/useScrollEdgeBand";
  * area, tops on the slab's top line) and it SCROLLS with the scene: climbing the tower carries
  * it down off the screen.
  * The title (HomeTitle — a placeholder wordmark) sits `TITLE_TOP_PX` under the safe area's
- * top, centred, in the sky the missing header leaves.
+ * top, centred, in the space the missing header leaves.
  *
  * THE LANDING PAN (docs/HOME_SCREEN.md § "The landing pan"). On the launch, one screen of
- * extra sky (`home-stage__landing-sky`) stands over the scene, and the scroller starts with the
- * deck's top a third up from the screen's bottom (`LANDING_DECK_TOP_SHARE`, sky above it; owner,
+ * extra space (`home-stage__landing-space`) stands over the scene, and the scroller starts with the
+ * deck's top a third up from the screen's bottom (`LANDING_DECK_TOP_SHARE`, space above it; owner,
  * 2026-12-07). Once `landingGo` (the launch circle has started to open), the camera pans DOWN
  * the Mastered tower to the platform's
  * resting line: from rest, up to a top speed, and back down to rest (`landingTimeline`). The title and the
@@ -53,10 +61,9 @@ import { useScrollEdgeBand } from "../../../hooks/useScrollEdgeBand";
  * more than LANDING_MIN_CARDS (150) Mastered cards pans; a shorter one opens at rest.
  *
  * `shiftY` is the shift's offset for this layer, in stage heights (0 at rest, −1 parked above
- * the screen). One "stage height" here is the screen PLUS the cloud bed's skirt (§ THE SKIRT),
- * so the slide up scrolls the bed's hidden end into view and on off the top, and −1 parks the
- * whole stage, skirt included, above the screen.
- * the screen — the home stands above the tower).
+ * the screen — the home stands above the tower). One "stage height" here is the screen PLUS the
+ * skirt (§ THE SKIRT), so the slide up scrolls the fade into view and on off the top, and −1
+ * parks the whole stage, skirt included, above the screen.
  *
  * Layer: feature page view (src/features/deckTower/home). Rendered by DeckTowerPage.
  */
@@ -66,23 +73,19 @@ const TITLE_TOP_PX = 56;
 
 interface HomeStageProps {
     proj: Projector;
-    /** td's scene frame (left edge, width, bottom edge, rain ceiling), so the platform is drawn where td draws it. */
+    /** td's scene frame (left edge, width, bottom edge), so the platform is drawn where td draws it. */
     frame: HomeSceneFrame;
     /** The main world, lit for the hour. */
     world: TowerWorld;
     wash: IsoWash;
-    rain?: IsoRainFall;
-    /** The weather's platform snow, when it is snowing (DeckTowerPage → `snowFall`). */
-    snowFall?: IsoSnowFall;
-    fog?: { opacity: number; clouds: FogCloud[] };
-    /** The sky colour (the key's and the title's cast shadow is a shade of it). */
-    sky: string;
+    /** Space's colour (SpaceBackdrop's `palette.space`): the backdrop, and the title's cast shadow is a shade of it. */
+    space: string;
     shiftY: number;
     /** Keys dead (the shift has started). */
     busy: boolean;
     /** The main world's Mastered count, drawn as the home's tower (HomeScene `masteredCount`). */
     masteredCount?: number;
-    /** Open on empty sky and pan down to the platform (the launch's landing; read at mount). */
+    /** Open on empty space and pan down to the platform (the launch's landing; read at mount). */
     landing?: boolean;
     /** The landing pan may start (the launch circle has begun to open). */
     landingGo?: boolean;
@@ -93,11 +96,10 @@ interface HomeStageProps {
 /** Within this many px of the scroller's bottom is "at the platform" (a fractional scroll, or a bounce). */
 const BOTTOM_EPS_PX = 2;
 /**
- * The cloud bed's quiet zone round the enter hint (HomeCloudBed § QUIET ZONE): how far its
- * outlines' fade runs past the words, px. The core (full quiet) is the words' box scaled by √2,
- * the smallest ellipse that holds a rectangle's corners.
+ * The skirt under the screen (§ THE SKIRT), as a share of the screen's height: how far space
+ * and the globe run on below it while they fade out.
  */
-const QUIET_FADE_PX = 28;
+const SKIRT_SHARE = 0.25;
 /**
  * The landing pan's first frame (docs/HOME_SCREEN.md § "The landing pan"): the deck's top
  * stands this far down the screen, as a share of its height — a third up from the bottom
@@ -116,7 +118,7 @@ const LANDING_KEYFRAME_MS = 16;
 /** The title and footer row's fade-in once the landing pan has landed, ms. */
 const LANDED_FADE_MS = 320;
 
-const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, rain, snowFall, fog, sky, shiftY, busy, masteredCount, landing = false, landingGo = true, onDictionary, onEnter }) => {
+const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, shiftY, busy, masteredCount, landing = false, landingGo = true, onDictionary, onEnter }) => {
     const stageRef = useRef<HTMLDivElement>(null);
     // The landing pan: "pending" (its first frame, waiting for the circle) → "panning" → "landed".
     // Under reduced motion the stage opens at rest.
@@ -135,15 +137,11 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, rain, s
     const contentRef = useRef<HTMLDivElement>(null);
     // Not pinned while the landing pan holds its first frame.
     const pinnedToBottom = useRef(landingState === "landed");
-    // THE CLOUD BED's screen rectangle (HomeCloudBed), in the scene svg's units: from the
-    // screen's middle at rest (scrolled to the bottom) down to its bottom. Measured with the
-    // pin, since it moves with the stage's size and the footer gap (which carries the safe area).
-    // The screen's height is the STAGE's (the scroller reaches past the screen — § THE SKIRT).
-    // `hint`: the enter hint's words + chevron (HomeEnterHint's float), for the bed's quiet zone —
-    // centre x from the scene box's left, centre y up from the stage's bottom, and its size.
-    const hintRef = useRef<HTMLSpanElement>(null);
-    type HintBox = { cxPx: number; cyUpPx: number; wPx: number; hPx: number };
-    const [viewport, setViewport] = useState<{ heightPx: number; widthPx: number; footerPx: number; hint: HintBox | null } | null>(null);
+    // THE SCREEN the globe is laid out for (HomeGlobe, globeGeometry → `globeLayout`): the
+    // stage's height (the screen — the scroller reaches past it, § THE SKIRT), the scene's width
+    // and the footer gap (the scene box's bottom margin, which carries the safe area). Measured
+    // with the pin, since all three move with the stage's size.
+    const [viewport, setViewport] = useState<GlobeViewport | null>(null);
     // Where the landing pan starts: the scrollTop that puts the deck's top
     // LANDING_DECK_TOP_SHARE down the screen (the stage's height — the scroller reaches past
     // it by the skirt). Read through a ref, since the mount-only layout effect below calls it.
@@ -172,34 +170,15 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, rain, s
             // Until the pan starts, hold its first frame (the tower may still grow in under the cover).
             // A short tower that will not pan waits at rest instead.
             else if (landingPendingRef.current) el.scrollTop = panWantedRef.current ? landingStartTop.current(el, content, stage) : el.scrollHeight;
-            // The hint scrolls with the scene (it hangs off the scene box's bottom — § the footer
-            // row, below), so its offset is measured against the scene box, not the screen: the
-            // stage's bottom AT REST is the scene box's bottom plus its footer margin. That makes
-            // the reading the same at any scroll position. Its float moves it ≤ FLOAT_PX (4 px) —
-            // well inside the zone's fade.
             const footerPx = parseFloat(getComputedStyle(content).marginBottom) || 0;
-            const hintEl = hintRef.current;
-            let hint: HintBox | null = null;
-            if (hintEl) {
-                const h = hintEl.getBoundingClientRect();
-                const c = content.getBoundingClientRect();
-                const restBottom = c.bottom + footerPx;
-                hint = { cxPx: Math.round(h.left + h.width / 2 - c.left), cyUpPx: Math.round(restBottom - (h.top + h.height / 2)), wPx: Math.round(h.width), hPx: Math.round(h.height) };
-            }
-            const next = { heightPx: stage.clientHeight, widthPx: content.clientWidth, footerPx, hint };
-            const sameHint = (a: HintBox | null, b: HintBox | null) =>
-                a === b || (a !== null && b !== null && a.cxPx === b.cxPx && a.cyUpPx === b.cyUpPx && a.wPx === b.wPx && a.hPx === b.hPx);
-            setViewport((v) =>
-                v && v.heightPx === next.heightPx && v.widthPx === next.widthPx && v.footerPx === next.footerPx && sameHint(v.hint, next.hint) ? v : next
-            );
+            const next: GlobeViewport = { heightPx: stage.clientHeight, widthPx: content.clientWidth, footerPx };
+            setViewport((v) => (v && v.heightPx === next.heightPx && v.widthPx === next.widthPx && v.footerPx === next.footerPx ? v : next));
         };
         pin();
         const ro = new ResizeObserver(pin);
         ro.observe(content);
         ro.observe(el);
         ro.observe(stage);
-        // The words' size settles when the font loads.
-        if (hintRef.current) ro.observe(hintRef.current);
         return () => ro.disconnect();
     }, []);
     const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -260,7 +239,7 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, rain, s
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- starts once, when the circle opens
     }, [landingGo]);
-    // Removing the extra sky on landing shortens the content from the top; keep the platform on its line.
+    // Removing the extra space on landing shortens the content from the top; keep the platform on its line.
     useLayoutEffect(() => {
         const el = scrollerRef.current;
         if (landed && el && pinnedToBottom.current) el.scrollTop = el.scrollHeight;
@@ -281,52 +260,18 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, rain, s
         },
         onEnter,
     });
-    const bed = useMemo<CloudBedBounds | undefined>(() => {
-        if (!viewport || viewport.widthPx <= 0) return undefined;
-        const k = frame.width / viewport.widthPx; // svg units per px
-        const screenBottomY = frame.maxY + viewport.footerPx * k; // the svg's bottom sits footerPx above the screen's
-        // The quiet zone (HomeCloudBed § QUIET ZONE): an ellipse whose core holds the words' box
-        // (half-size × √2) and whose rim is QUIET_FADE_PX further out. One gradient fades both
-        // axes in the same fraction, so the core stop is the tighter axis's — its fade runs the
-        // full QUIET_FADE_PX, the other axis's a little longer.
-        const h = viewport.hint;
-        let quiet: CloudBedBounds["quiet"];
-        if (h && h.wPx > 0 && h.hPx > 0) {
-            const coreX = (h.wPx / 2) * Math.SQRT2;
-            const coreY = (h.hPx / 2) * Math.SQRT2;
-            const rxPx = coreX + QUIET_FADE_PX;
-            const ryPx = coreY + QUIET_FADE_PX;
-            quiet = {
-                cx: frame.minX + h.cxPx * k,
-                cy: screenBottomY - h.cyUpPx * k,
-                rx: rxPx * k,
-                ry: ryPx * k,
-                core: Math.min(coreX / rxPx, coreY / ryPx),
-            };
-        }
-        return {
-            quiet,
-            topY: screenBottomY - (viewport.heightPx / 2) * k,
-            bottomY: screenBottomY,
-            minX: frame.minX,
-            maxX: frame.minX + frame.width,
-        };
-    }, [viewport, frame.width, frame.maxY, frame.minX]);
-    // ── THE SKIRT (docs/HOME_SCREEN.md § "The cloud bed" → "The near edge") ──────────
-    // The bed runs on past the screen's bottom to a natural, ragged edge (HomeCloudBed), which
-    // Enter's shift shows as it slides the stage up. The scroller clips its content to its own
-    // box, so it reaches `skirtPx` below the screen, and a spacer of that height under the scene
-    // box keeps the platform on its line when pinned to the bottom. Off screen at rest. The
-    // shift's travel counts it (the stage's `transform`): Enter's slide up scrolls the bed's
-    // end into view and past, and the parked stage hides it.
-    const skirtPx = useMemo(() => {
-        if (!viewport || viewport.widthPx <= 0) return 0;
-        return Math.ceil(cloudBedSkirt(proj) * (viewport.widthPx / frame.width));
-    }, [proj, viewport, frame.width]);
-    // White painted on the sky, dimmed with the hour like everything else on it (TapToStartHint's paint).
+    // ── THE SKIRT (docs/HOME_SCREEN.md § "The globe" → "The skirt") ──────────────────
+    // Space and the globe run on SKIRT_SHARE of a screen past its bottom, fading out, so Enter's
+    // shift — sliding the stage up over td's sky — shows them thin away instead of ending on a
+    // hard line. The scroller clips its content to its own box, so it reaches `skirtPx` below
+    // the screen, and a spacer of that height under the scene box keeps the platform on its line
+    // when pinned to the bottom. Off screen at rest. The shift's travel counts it (the stage's
+    // `transform`): Enter's slide up scrolls the fade into view and past, and the parked stage
+    // hides it.
+    const skirtPx = viewport ? Math.round(viewport.heightPx * SKIRT_SHARE) : 0;
+    // White painted on space, dimmed with the hour like everything else on it (TapToStartHint's
+    // paint): the title, and the enter hint over the globe (HomeEnterHint casts a shadow under it).
     const skyWhite = wash(COLORS.white);
-    // The enter hint sits on the cloud bed (white), so it is painted in ink, under the same wash.
-    const hintInk = wash(COLORS.onSurface);
     return (
         <Box
             ref={stageRef}
@@ -341,12 +286,30 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, rain, s
                 pointerEvents: stageBusy ? "none" : undefined,
                 // The title and keys take no gesture; the scroller below opts in to pan-y.
                 touchAction: "none",
-                ["--home-ground-shadow" as string]: shadowTone(sky),
+                ["--home-ground-shadow" as string]: shadowTone(space),
             }}
         >
-            {/* The scroll surface: the scene and its footer row, under the fixed title.
+            {/* SPACE: the backdrop, still while the scene scrolls (it is far away). It runs on into
+                the skirt and fades out there, onto td's sky (§ THE SKIRT). */}
+            <Box
+                className="home-stage__space"
+                sx={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: -skirtPx,
+                    backgroundColor: space,
+                    pointerEvents: "none",
+                    maskImage: skirtPx > 0 ? `linear-gradient(to bottom, #000 calc(100% - ${skirtPx}px), transparent)` : undefined,
+                    WebkitMaskImage: skirtPx > 0 ? `linear-gradient(to bottom, #000 calc(100% - ${skirtPx}px), transparent)` : undefined,
+                }}
+            >
+                <StarField opacity={1} />
+            </Box>
+            {/* The scroll surface: the globe, the scene and its footer row, under the fixed title.
                 A flex column whose scene is pushed to the bottom (`marginTop: auto`, td's own
-                layout), so a short tower leaves sky above and a tall one overflows upward. */}
+                layout), so a short tower leaves space above and a tall one overflows upward. */}
             <Box
                 ref={scrollerRef}
                 className="home-stage__scroller"
@@ -369,8 +332,8 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, rain, s
                     flexDirection: "column",
                 }}
             >
-                {/* The landing pan's extra sky: one screen over the scene (room for its first frame over a short tower), gone once it lands. */}
-                {!landed && <Box className="home-stage__landing-sky" sx={{ flexShrink: 0, height: `calc(100% - ${skirtPx}px)` }} />}
+                {/* The landing pan's extra space: one screen over the scene (room for its first frame over a short tower), gone once it lands. */}
+                {!landed && <Box className="home-stage__landing-space" sx={{ flexShrink: 0, height: `calc(100% - ${skirtPx}px)` }} />}
                 {/* Full width, bottom on the footer slab's top: td's scroller's placement of its scene. */}
                 <Box
                     ref={contentRef}
@@ -385,7 +348,15 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, rain, s
                         willChange: landed ? undefined : "transform",
                     }}
                 >
-                    <HomeScene proj={proj} frame={frame} world={world} wash={wash} rain={rain} snowFall={snowFall} fog={fog} masteredCount={masteredCount} bed={bed} />
+                    {/* THE GLOBE under the platform (HomeGlobe): a canvas from the screen's top at
+                        rest down through the skirt, anchored to this box's bottom so it scrolls with
+                        the platform. Under the scene's svg (z-index 0 vs 1). */}
+                    {viewport && viewport.widthPx > 0 && (
+                        <Suspense fallback={null}>
+                            <HomeGlobe proj={proj} frame={frame} viewport={viewport} skirtPx={skirtPx} wash={wash} />
+                        </Suspense>
+                    )}
+                    <HomeScene proj={proj} frame={frame} world={world} wash={wash} masteredCount={masteredCount} />
                     {/* THE FOOTER ROW: hung off the scene box's bottom, in the footer margin it
                         stands on, so it scrolls WITH the scene (owner, 2026-12-07): at rest it is in
                         the footer slab's footprint (its side insets, its bottom gap, tops on its
@@ -394,11 +365,11 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, rain, s
                         className="home-stage__keys"
                         sx={{ position: "absolute", left: "16px", right: "16px", top: "100%", height: `calc(${SLAB_FOOTER_TOTAL_HEIGHT} - ${SLAB_FOOTER_BOTTOM})`, opacity: landed ? 1 : 0, transition: `opacity ${LANDED_FADE_MS}ms ease-out` }}
                     >
-                        <HomeButtons onDictionary={onDictionary} onEnter={onEnter} hintPaint={hintInk} hintRef={hintRef} disabled={stageBusy} />
+                        <HomeButtons onDictionary={onDictionary} onEnter={onEnter} hintPaint={skyWhite} disabled={stageBusy} />
                     </Box>
                 </Box>
-                {/* Under the screen's bottom: room for the cloud bed's near edge (§ THE SKIRT). */}
-                <Box className="home-stage__bed-skirt" sx={{ flexShrink: 0, height: skirtPx }} />
+                {/* Under the screen's bottom: room for the globe's fade (§ THE SKIRT). */}
+                <Box className="home-stage__skirt" sx={{ flexShrink: 0, height: skirtPx }} />
             </Box>
             <Box
                 className="home-stage__title-box"

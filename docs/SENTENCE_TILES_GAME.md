@@ -44,7 +44,16 @@ That is what the testing phase is for.
 | 2026-12-02 | **Misc bag reworked** (§ 2): interjections, 哈哈 and 等等 leave the bags; 41 hand-authored words (conjunctions, prepositions, measure words, numbers, demonstratives) at 4 or 8 points, with authored readings. The conjunction share, the one-conjunction-per-rack cap and the interjection down-weight are gone |
 | 2026-12-02 | **Verdict popup** (§ 9): the judge's ruling opens as a popup (MinimizablePopup, **not** minimizable) with inline cpcd instead of a banner, and any judged move can be reopened from the move log (your plays and rejections, and the opponent's plays). Judge v4 (§ 4) returns a **more natural phrasing** with any words, framed as a note because the rack may not have held them, plus the particle tip as its own field. Migration 209: `naturalPhrasing`, `grammarTip`, `sentence_tile_moves."verdictId"` |
 | 2026-12-02 | **Plain language** (judge v5, § 4): everything the judge writes is for laypeople and names no grammar term beyond the parts of speech |
+| 2026-12-08 | **Bolt-ons and clause connectors leave the bags** (§ 2, `UNDEALT_WORDS`): 对 谢谢 没事 不行 加油 行 算了 (a reply the judge reads as an opener before an imagined comma makes any line legal), and the 14 clause-joining conjunctions (they push lines toward two sentences). 快点 and 早 stay; 和 或者 还是 stay |
+| 2026-12-08 | Judge v6 (§ 4): `reason` never restates the line (no "Read as …" / "As laid, …"); the verdict popup already shows it |
 | 2026-12-02 | **Only 1–2-character words are dealt** (`SENTENCE_TILES_MAX_WORD_CHARS`), and a tile shows its word as a cpcd **row** with pinyin inside the tile (§ 9 → Tiles) |
+| 2026-12-09 | **Rack split 4 noun / 2 misc / 3 verb / 3 describer** (was 3 each; § 2). Rows: noun + misc on top, verb + describer below. Games already dealt keep their split |
+| 2026-12-09 | **Helper words become free grammar words** (§ 2a): 都 也 就 很 不 还, the first non-particles — free words now include everyday helper words a line needs to sound natural. Out of the Desc bag, worth 0. Judge v7 (§ 4): the prompt says "free grammar words", and `tipWord` admits them |
+| 2026-12-09 | **One free swap per turn** (§ 3): a swap no longer uses the turn; once per turn, then Swap is disabled. New move kind `swap` (migration 212). **The 3-rejections-per-turn cap is removed**, and the daily AI checks drop from **40 to 10** (§ 6) |
+| 2026-12-09 | **One sentence, one usage** (§ 4, judge v8): when the judge explains how a word is used, it explains only the use its one natural sentence demonstrates |
+| 2026-12-09 | **Judge the language, never the content** (§ 4, judge v9): no ruling on truth, plausibility or who the line is said to; only how the words fit together |
+| 2026-12-09 | **Measure words become free tiles** (§ 2a, judge v10): 个 本 只 杯 次 些 leave the misc bag (too hard to use without the right noun); the Free menu gets three tabs — Particles, Measure words, Misc |
+| 2026-12-09 | **One open game per pair** (§ 3): at most one pending / active game between two players |
 
 No marks, no minute points, no Study Challenge eligibility. It is not a `GAME_REGISTRY` game (not an
 flp break), so it has a feature flag rather than a `GAME_FLAGS` entry.
@@ -70,14 +79,25 @@ bag from the pilot's recipe):
 | Bag | POS | Words dealt (of the tile set's) | Rack slots |
 |---|---|---|---|
 | `noun` | noun, pronoun (你 我 他 …; moved here from the old `function` bag, owner 2026-12-02) | 535 (633) | 3 |
-| `verb` | verb | 271 (319) | 3 |
+| `verb` | verb | 265 (319) | 3 |
 | `describer` | adjective, adverb | 129 (151) | 3 |
-| `misc` (was `function`) | 对, plus 41 hand-authored words: 17 conjunctions, 11 prepositions, 6 measure words, 4 numbers, 3 demonstratives (no interjections, 哈哈 or 等等 since 2026-12-02) | 42 (1 + 41) | 3 |
+| `misc` (was `function`) | hand-authored words: 3 conjunctions, 11 prepositions, 4 numbers, 3 demonstratives (no measure words since 2026-12-09: free tiles, § 2a) (no interjections, 哈哈 or 等等 since 2026-12-02; no 对 or clause connectors since 2026-12-08) | 21 (of 1 + 35) | 3 |
 
 The free grammar words (§ 2a) are in no bag. Neither are the tile set's interjections, onomatopoeia
 and particles (你好 再见 对了 有了 哈哈 等等; owner, 2026-12-02 — `bag.ts` → `UNDEALT_POS`): they rarely
 sit inside a sentence. They stay in `ALL_TILES`, so racks and boards dealt earlier still show and
 score them, and a slot one of them leaves refills from misc.
+
+**Undealt single words** (owner, 2026-12-08 — `bag.ts` → `UNDEALT_WORDS`), kept in `ALL_TILES`
+the same way:
+- **Bolt-ons** — 对 谢谢 没事 不行 加油 行 算了. The judge accepts a greeting, interjection or reply
+  standing before an imagined comma (§ 4, `sentenceJudge.ts`), so "对，" + any sentence is legal and
+  the tile does no work in the line. 对 was a core word, so its fixed misc share went with it.
+  快点 and 早 are kept (owner). Forms of address (妈妈, 老师 …) bolt on the same way but stay:
+  they are real nouns.
+- **Clause connectors** — 但是 可是 不过 因为 所以 然后 如果 虽然 还有 要是 不然 而且 只要 不但.
+  Each joins two clauses, which pushes a line toward two sentences' length. 和 或者 还是 stay:
+  they mostly join nouns.
 
 **Word-length cap** (owner, 2026-12-02): a bag deals only words of at most
 `SENTENCE_TILES_MAX_WORD_CHARS` (2) characters, because a tile shows its word as one cpcd row
@@ -88,31 +108,31 @@ hit `misc` hardest: most of its interjections were 3–4 characters (对不起, 
 keep any longer words.
 
 **Hand-authored misc words** (owner, 2026-12-02; `bag.ts` → `MISC_EXTRA_TILES`, `ALL_TILES`,
-`authoredReading`). The generated tile set has no conjunctions, prepositions, measure words or
-numbers: the pilot's raters scored such words 1–2 on connectivity (a conjunction needs a clause on
+`authoredReading`). The generated tile set has no conjunctions, prepositions or
+numbers (nor measure words, which were misc tiles until 2026-12-09 and are now free tiles, § 2a): the pilot's raters scored such words 1–2 on connectivity (a conjunction needs a clause on
 each side, a measure word a number and a noun), under the ≥ 3 floor. So they are hand-authored in
 `bag.ts`, not added to `tileSet.zh.ts`, and `ALL_TILES` (tile set + these) is the list
 `SentenceTilesService.wordInfo` loads display facts for.
 
 | Group | Easy (4 points) | Hard (8 points) |
 |---|---|---|
-| Conjunctions | 和 或者 还是 | 但是 可是 不过 因为 所以 然后 如果 虽然 还有 要是 不然 而且 只要 不但 |
+| Conjunctions | 和 或者 还是 | 但是 可是 不过 因为 所以 然后 如果 虽然 还有 要是 不然 而且 只要 不但 (**not dealt** since 2026-12-08, `UNDEALT_WORDS`) |
 | Prepositions | 跟 给 从 往 离 比 | 把 被 除了 为了 关于 |
-| Measure words | 个 本 只 杯 次 些 | |
 | Numbers | 一 两 三 几 | |
 | Demonstratives | 那 那个 这个 (这 is a pronoun, in the noun bag) | |
 
 - Each carries an **authored reading and meaning**, which `wordInfo` uses instead of det's (as
   the free grammar words do). det's first sense and default reading are often the wrong ones
-  here: 被 → "quilt", 跟 → "heel", 本 → "root", 只 → zhǐ instead of the measure word's zhī.
+  here: 被 → "quilt", 跟 → "heel" (and, for the measure words now in § 2a, 本 → "root", 只 → zhǐ
+  instead of zhī).
 - They are drawn by playability like every other non-core word (`drawWeight`, so 7 for an easy
   word, 3 for a hard one). **No rule within a bag** shapes the draw beyond core shares and
   playability (owner, 2026-12-02): the old fixed 25% conjunction share, the one-conjunction-per-
   rack cap and the interjection ×0.25 down-weight were all removed.
 - Left out: 而 / 如 (literary), 不管 (needs 都), 比如 (introduces examples, not a clause).
 
-Measured misc draws: 对 ≈ 3.9% (its core share), each easy word ≈ 3.2%, each hard word ≈ 1.4%.
-Fresh racks by conjunction count: none 37%, one 43%, two 18%, three 2%.
+Misc draws (computed from the weights, 2026-12-08): each easy word ≈ 4.1%, each hard word
+(把 被 除了 为了 关于) ≈ 1.8%. The three conjunctions together ≈ 12% of misc draws.
 
 - **Bottomless, repeats allowed.** A bag is that POS's whole slice of the tile set and never runs
   out. A word can be drawn any number of times, twice in one rack included. Nothing about the
@@ -122,14 +142,14 @@ Fresh racks by conjunction count: none 37%, one 43%, two 18%, three 2%.
      share, set so a rack holds each one as often as the old 100-tile bag dealt it:
      `copies × 12 / 100 / (that bag's rack slots)`. Measured: 是 / 有 ≈ 8% of verb draws; 不 / 好 /
      很 ≈ 8% of describer draws; 你 / 我 ≈ 12% of noun draws. Core words fill about 48% of the
-     noun bag (the pronouns), 28% of verb, 40% of describer and 4% of misc (对).
+     noun bag (the pronouns), 28% of verb and 40% of describer; misc has none since 对 left (2026-12-08).
   2. **Every other word** splits the rest of its bag by playability: weight `11 − points`
      (`drawWeight`), 10 for a 1-point word down to 1 for a 10-pointer. (Interjections were
      weighted ×0.25 until 2026-12-02, when they left the bags.)
   Without (1), the ~1,000 words that share one of three point values drowned out the core:
   是 fell to 0.4% of verbs and racks lost their subjects and copulas.
-- **Racks** are dealt in `SENTENCE_TILES_RACK_SPLIT` slot order: 3 noun, 3 describer | 3 verb,
-  3 misc (3 each since 2026-12-02; briefly 4 / 2 / 4 / 2), so each bag's band sits within one of the rack's two rows (§ 9 → rack zones). A slot keeps its bag for the whole game: a played or swapped tile is replaced in
+- **Racks** are dealt in `SENTENCE_TILES_RACK_SPLIT` slot order: 4 noun, 2 misc | 3 verb,
+  3 describer (since 2026-12-09; 3 each from 2026-12-02; briefly 4 / 2 / 4 / 2 before that), so each bag's band sits within one of the rack's two rows (§ 9 → rack zones). A slot keeps its bag for the whole game: a played or swapped tile is replaced in
   its own slot from the bag of the word that left. That also works for racks dealt from an old
   finite bag, which keep their own mix (and 11 slots, if they had 11).
 - **Tile ids** are random integers (`newTileId`, ≥ 1,000), unique among the game's live tiles
@@ -144,17 +164,26 @@ every tile word once per process via `IDictionaryDAL.findMultipleByWord1`. It re
 the server twins `resolveDisplayDefinition` / `resolveDisplayPronunciation`
 (`server/utils/definitions.ts`). No learner sense pick applies, since tiles are not cards.
 
-### 2a. Free grammar tiles
+### 2a. Free tiles (particles, measure words, misc)
 
 | Piece | Where |
 |---|---|
-| The list, with each word's particle pinyin, menu caption and info-strip definition | `server/contracts/sentenceTiles.ts` → `SENTENCE_TILES_FREE_WORDS`, `SENTENCE_TILES_FREE_WORD_SET` |
+| The list, with each word's tab (`group`), grammar-reading pinyin, menu caption and info-strip definition | `server/contracts/sentenceTiles.ts` → `SENTENCE_TILES_FREE_WORDS`, `SENTENCE_TILES_FREE_WORD_SET` |
+| The Free menu's tabs | `sentenceTiles.ts` → `SENTENCE_TILES_FREE_GROUPS`; `src/features/sentenceTiles/GrammarTray.tsx` |
 | Placement rule | `server/services/sentenceTiles/rules.ts` → `resolvePlay` |
 | Worth 0 | `server/services/sentenceTiles/bag.ts` → `tilePoints` |
 | Kept out of every bag | `bag.ts` → `POOLS` (built once from the tile set) |
 | Display facts | `SentenceTilesService.wordInfo` (the authored entry overrides det) |
 
-Ten particles: **了 的 吗 吧 呢 得 地 着 过 啊**. Any player may place any number of copies, on any
+Twenty-two words on three tabs of the Free menu (owner, 2026-12-09): **Particles** — 了 的 吗 吧 呢
+得 地 着 过 啊; **Measure words** — **个** gè, **本** běn, **只** zhī, **杯** bēi, **次** cì, **些** xiē,
+moved out of the misc bag because each needs the right noun (and usually a number) around it, which
+made them too hard to use as dealt tiles; and **Misc**, six **helper words** —
+**都** dōu "all", **也** yě "also", **就** jiù "then", **很** hěn "very", **不** bù "not", **还** hái
+"still": not particles, but words a line often needs to sound natural (owner, 2026-12-09: free
+words should include "words that are needed to make sentences sound more natural"). They were
+Desc-bag adverbs until then (都 也 就 很 不 core words with a fixed share; 还 was never in the tile
+set); joining the list takes them out of the bag and zeroes them, including copies already in racks. Any player may place any number of copies, on any
 turn, alongside rack tiles. They come from no rack and no bag. On the board their `tileId` is
 `null`; in a play body they go as `{ freeWord, row, col }`.
 
@@ -167,7 +196,7 @@ turn, alongside rack tiles. They come from no rack and no bag. On the board thei
   list.
 - **Authored readings, not det's.** det's default sense for 得 / 过 / 地 is the content word
   (dé "to get", guò "to cross", dì "ground"), and 啊 is not yet discoverable, so the list carries
-  each particle's neutral-tone reading and a short grammar gloss.
+  each word's grammar reading (the particles' neutral tone; 都 dōu not dū "capital", 还 hái not huán "return") and a short gloss.
 - A play may hold up to 24 placements (a rack's worth plus free words between them).
 
 ---
@@ -180,17 +209,18 @@ Code: `server/services/sentenceTiles/rules.ts` → `resolvePlay`, `scoreLine`; t
 | Rule | Value |
 |---|---|
 | Board | 13 × 13, one tile per square (multi-character words included) |
-| Rack | 12 tiles (`SENTENCE_TILES_RACK_SIZE`; the pilot measured 11 — raised 2026-11-22 for two even rows of 6. Games dealt earlier keep 11), split 3 noun / 3 describer / 3 verb / 3 misc, in that slot order (§ 2) |
+| Rack | 12 tiles (`SENTENCE_TILES_RACK_SIZE`; the pilot measured 11 — raised 2026-11-22 for two even rows of 6. Games dealt earlier keep 11), split 4 noun / 2 misc / 3 verb / 3 describer, in that slot order (§ 2; 3 each before 2026-12-09 — a game keeps the split it was dealt) |
 | Opening | The first line on an empty board covers the centre square (row 6, col 6) and holds ≥ 2 tiles |
 | Every later line | Includes ≥ 1 tile already on the board |
 | Every play | Places ≥ 1 tile from your rack (free tiles alone are refused) |
 | A play | Tiles from your rack, plus any free grammar tiles (§ 2a), in one row (across, read left→right) or one column (down, read top→bottom), no gaps. The **line** is that run extended through adjacent board tiles in both directions. Only the line is judged |
 | Score | Sum of every tile's points in the line (board tiles too), plus **10** for a line of **6+** tiles |
-| Rejected line | Tiles go back; the turn does **not** pass. After **3** rejections in a turn you must swap or pass |
-| Swap | Trade any tiles for fresh draws from the same bags (always possible; the bags are bottomless). Scores 0 and uses the turn |
+| Rejected line | Tiles go back; the turn does **not** pass. No limit per turn (the 3-per-turn cap was removed 2026-12-09); only the daily AI checks (§ 6 guard 6) bound retries |
+| Swap | **One free swap per turn** (owner, 2026-12-09): trade any tiles for fresh draws from the same bags (the bags are bottomless). It does **not** use the turn — you still play or pass — and Swap is greyed out (`freeSwapUsed`) until your next turn. The button reads **1/1 Swap** (the count micro-sized, grey and tightly tracked, 2px left of the label; the pill keeps 12px side padding instead of 16px), then **0/1 Swap** once used (`SentenceTilesGamePage.tsx`, `.sentence-tiles-actions__swap-count`). Logged as kind `swap` (migration 212), which, like `rejected`, is not a turn (`SENTENCE_TILES_NON_TURN_KINDS`; `SentenceTilesService.exchange`). A swap alone never sends a draft or accepts a challenge. Before 2026-12-09 a swap was the turn-ending `exchange` (still in older games' history, and still counted as a turn there) |
 | Pass | Scores 0 |
-| Ending | After **10 turns each** (`SENTENCE_TILES_TURNS_PER_PLAYER`; turn 20 = the 20th play, swap or pass, rejected lines not counted; `SentenceTilesService.ts` → `advanceTurn`). Higher score wins; equal is a draw. Nothing is added or taken for tiles left in a rack. A game dealt earlier that is already past turn 20 ends on its next completed move. (Until 2026-12-02: going out with the bag empty, or 4 scoreless turns in a row) |
+| Ending | After **10 turns each** (`SENTENCE_TILES_TURNS_PER_PLAYER`; turn 20 = the 20th play, pass or (pre-2026-12-09) exchange; rejected lines and free swaps not counted; `SentenceTilesService.ts` → `advanceTurn`). Higher score wins; equal is a draw. Nothing is added or taken for tiles left in a rack. A game dealt earlier that is already past turn 20 ends on its next completed move. (Until 2026-12-02: going out with the bag empty, or 4 scoreless turns in a row) |
 | Resign | Active games only; the opponent wins |
+| One game per pair | **Two players may have only one pending or active game between them**, whoever started it (owner, 2026-12-09). Checked under the pair's advisory lock when a game is created and when a draft's opening (play or pass) sends it, so two crossing drafts can't both go out; a draft itself doesn't count. Error: "You already have a game going with this friend. Finish it first." (`SentenceTilesService.ts` → `assertNoOpenGameBetween`, `openDraftOrThrow`; `ISentenceTilesDAL` → `countOpenGamesBetween`). The friend picker shows **Open game** for such a friend and goes to that game (`SentenceTilesPage.tsx` → `openGameByFriend`) |
 
 There are no premium squares.
 
@@ -241,6 +271,8 @@ Code: `server/services/sentenceTiles/sentenceJudge.ts` → `judgeLine`; client
   `parseVerdictText` (empty → null, length caps, a `natural` that only repeats the line or holds
   no Han is dropped). All three are shown in the verdict popup (§ 9):
   - `reason`: one English sentence. What is wrong on a rejection, a translation on an acceptance.
+    It never restates the line (v6, owner 2026-12-08: the verdict popup already shows the line
+    above it): an acceptance is the bare translation, a rejection quotes only the words at fault.
   - `natural` → `naturalPhrasing`: how a native speaker would most naturally say it (for a
     rejection, what the player most plausibly meant), in Chinese, with **any** words. The prompt
     tells the judge that tiles are dealt at random from a small rack, so it must not mark a line
@@ -259,9 +291,15 @@ Code: `server/services/sentenceTiles/sentenceJudge.ts` → `judgeLine`; client
   thought is finished"). A free grammar word is named by its character.
 - The system prompt is frozen and cacheable. It started from the pilot's `judge-rules.md`: a natural,
   complete sentence or utterance; bizarre lines and fragments are illegal; order is as given.
+- **Judge the language, never the content** (v9, owner 2026-12-09): the line was said to no one
+  real and may come from a game, a story, a joke or a hypothetical, so the judge rules only on how
+  the words fit together (word order, a missing or wrong word, a word used as a part of speech it
+  can't be, a pairing no native speaker would make in any situation), never on whether what it says
+  is true, likely, possible or kind. Trigger: 上周|你|死|了 was rejected in v8 because "you died"
+  can't be said to a living person.
 - **The "some ordinary situation" rule** (added 2026-12-02): a line arrives with no conversation
   around it, so the judge must imagine one. A line is legal if a native speaker would say it in
-  *some* everyday situation. Leaving a subject or object implicit or generic (接人, 吃饭, 他走了)
+  *some* situation, real or imagined (widened from "everyday" in v9 — see the next rule). Leaving a subject or object implicit or generic (接人, 吃饭, 他走了)
   is not grounds for rejection, nor is a more common sentence existing. A rejection must say what
   is wrong with the line *as laid*, not rule on a sentence the judge would prefer. Trigger:
   家人在接人 was rejected and the judge offered 家人在接我, assuming who was being picked up. In an
@@ -299,7 +337,7 @@ version. **Bump it whenever anything that can change a ruling changes**: the pro
 effort, or the user-message format. Each line is then judged once more on its next play; older
 rows stay as training data. Version 1 = the original prompt; 2 = the "some ordinary situation" rule;
 3 = `medium` effort + the "try every reading" rule + the grammar tip; 4 = structured `natural` +
-`tip` fields and the rack-limit framing; 5 = the plain-language rule + `tipWord`. Verdicts from versions 1–3 have no `naturalPhrasing` (a
+`tip` fields and the rack-limit framing; 5 = the plain-language rule + `tipWord`; 6 = `reason` never restates the line; 7 = the helper words 都 也 就 很 不 还 join the free words ("free grammar words", not "particles"); 8 = "one sentence, one usage": when `reason` or `tip` explains how a word is used, it may describe only the use its one natural sentence demonstrates (`natural`, else the line itself; for a tip, its improved line), never other uses or a list of alternatives (owner, 2026-12-09). 9 = "judge the language, never the content": a line may come from a game, a story, a joke or a hypothetical, so it is ruled only on how the words fit together, never on whether what it says is true, plausible or kind to say (owner, 2026-12-09; v8 rejected 上周|你|死|了 as "can't be said to a living person"). The plain-language examples no longer include "an opinion can't be sad", a content ruling. 10 = the measure words join the free words (the prompt's list and `tipWord`), and the prompt says "free words". Verdicts from versions 1–3 have no `naturalPhrasing` (a
 v3 tip is still inside their `reason`).
 
 ---
@@ -331,10 +369,10 @@ Constants: `server/contracts/sentenceTiles.ts`. Order of checks in `SentenceTile
 | 0 | Feature testers only, both players, and they must be accepted friends | `assertTester` on every endpoint; `createGame` checks the friendship and the opponent's flag |
 | 1 | **No client text reaches the model** | The client sends tile ids + cells (and free words, checked against `SENTENCE_TILES_FREE_WORD_SET`); the server builds the line from its own rack/board state (all words from the fixed tile set or the free list) |
 | 2 | Cached lines are free | `findVerdict` before any call |
-| 3 | **3 rejected lines per turn** | counted from `sentence_tile_moves` (`kind = 'rejected'`) |
+| 3 | ~~3 rejected lines per turn~~ — **removed 2026-12-09** (owner), when guard 6 dropped to 10; a player may retry a turn until their daily checks run out | — |
 | 4 | **1,000 judge calls per rolling 24 h across all players** | `countVerdictsLastDay` |
 | 5 | **One judge call in flight per game** | `claimJudge`: one `UPDATE … WHERE version = $v AND judgeStartedAt is null/stale(60 s)` |
-| 6 | **40 judge calls per player per local day** | `reserveJudgeCall`: one conditional upsert-increment on `sentence_tile_judge_usage`; refunded if the request never reached Anthropic |
+| 6 | **10 judge calls per player per local day** (`SENTENCE_TILES_DAILY_JUDGE_LIMIT`; 40 until 2026-12-09) | `reserveJudgeCall`: one conditional upsert-increment on `sentence_tile_judge_usage`; refunded if the request never reached Anthropic |
 | 7 | **8 unfinished games per player** (both sides checked at creation) | count under advisory locks |
 | 8 | Raw request volume | the global `writeLimiter` (600 writes / 5 min / user) |
 | 9 | Kill switch | revoke `SENTENCE_TILES_AI_API_KEY`: judging stops, the rest of the game keeps working |
@@ -351,7 +389,7 @@ Worst case at the global ceiling is about $10/day (owner's estimate, Sonnet pric
 | Table | Purpose |
 |---|---|
 | `sentence_tile_games` | One game: the two players (`playerAId` = challenger), `status`, `turnUserId`, `board`, `rackA`, `rackB`, `bag` (jsonb; **vestigial** since the bottomless bags: new games write `[]`, nothing reads it — [DEFERRED_WORK.md § 67](./DEFERRED_WORK.md)), scores, `scorelessTurns` (still counted, no longer ends anything), `version` (the poll compares it), `judgeStartedAt` (in-flight marker), `winnerId`, timestamps. **Racks are server-only**: a read returns only the caller's rack |
-| `sentence_tile_moves` | Move log: `play`, `exchange`, `pass`, `resign`, `rejected`, with `turnNumber`, `placements`, `lineWords`, `points`, and `verdictId` (play / rejected: the verdict the move got, migration 209; NULL for older moves, which fall back to the newest verdict for their line, `ISentenceTilesDAL.findLatestVerdict`). The opponent's rejected attempts are never sent to a client |
+| `sentence_tile_moves` | Move log: `play`, `exchange` (old turn-ending swap), `swap` (the free swap, migration 212; not a turn), `pass`, `resign`, `rejected` (not a turn), with `turnNumber`, `placements`, `lineWords`, `points`, and `verdictId` (play / rejected: the verdict the move got, migration 209; NULL for older moves, which fall back to the newest verdict for their line, `ISentenceTilesDAL.findLatestVerdict`). The opponent's rejected attempts are never sent to a client |
 | `sentence_tile_verdicts` | Verdict per `(language, line, "judgeVersion")` (migration 208): `legal`, `reason`, `naturalPhrasing`, `grammarTip` (judge v4+, migration 209), `model`, `requestedBy`. Cache + training log |
 | `sentence_tile_judge_usage` | `(userId, usageDate)` → count: the per-player daily cap. `usageDate` is the 04:00-bounded local day (`utils/streakDate.ts` → `streakDateOf`), the dictionary AI cap's convention |
 
@@ -386,33 +424,91 @@ violations (player-facing message), 409 game moved / judge busy, 429 daily or gl
 
 | Route | Page | Notes |
 |---|---|---|
-| `/sentence-tiles` | `src/features/sentenceTiles/SentenceTilesPage.tsx` | Node page with the footer (Menu tab); Back arrow (`navigateBackOr` → `/`). Groups: Your move / Their move / Finished. **New game** → inline friend picker → creates the draft and opens it |
-| `/sentence-tiles/:gameId` | `src/features/sentenceTiles/SentenceTilesGamePage.tsx` | Footerless node page (`NodePage footerless hideScrollbar`): Back arrow (`navigateBackOr` → `/sentence-tiles`); header Pass + forfeit flag; scores; state line + move banner; board; tapped-word info strip; rack; Play / Recall / Swap / Grammar; move log (`SentenceTilesMoveLog.tsx`); quota line at the bottom; the verdict popup (`SentenceTilesVerdictPopup.tsx`, below) |
+| `/sentence-tiles` | `src/features/sentenceTiles/SentenceTilesPage.tsx` | Node page with the footer (Menu tab); Back arrow (`navigateBackOr` → `/`). Groups: Your move / Their move — **live games only** (owner, 2026-12-09). The header's **Past games** button (`history` icon) raises `SentenceTilesPastGamesSheet.tsx`, a SheetPanel listing finished and declined games; **withdrawn challenges (`cancelled`) are shown nowhere**. Rows are shared through `SentenceTilesGameRows.tsx` (`GameGroup`). **New game** → inline friend picker → creates the draft and opens it (a friend you already have a pending / active game with shows **Open game** instead, which opens that game) |
+| `/sentence-tiles/:gameId` | `src/features/sentenceTiles/SentenceTilesGamePage.tsx` | Footerless, **non-scrolling** node page (`NodePage footerless scrollable={false}`; the board fills the free height so the rack and buttons stay pinned to the bottom edge, and only the board pans): Back arrow (`navigateBackOr` → `/sentence-tiles`), no title; header scores (left) + History button + judge counter + Pass + forfeit flag (right); board with the turn fraction over its top-right corner; tapped-word info strip (word, short definition, and at its right edge the Reader's **More Info** key — `src/reading/ReaderMoreInfoKey.tsx`, compact — which opens the word's eip in the Dictionary page's configuration via `src/hooks/useWordEip.ts` + `EipSheet`; owner, 2026-12-09); rack; Play / Recall / Swap / Free, or the waiting line in the same always-reserved row; the History sheet (`SentenceTilesHistorySheet.tsx`, the move log, below); the verdict popup (`SentenceTilesVerdictPopup.tsx`, below); the game-over popup (`SentenceTilesGameOverPopup.tsx`, below); the forfeit confirmation (`SentenceTilesForfeitPopup.tsx`, below); the judge-limit popup (`SentenceTilesJudgeLimitPopup.tsx`, below) |
 
 Entry point: the Menu popover row **Sentence Tiles** (`menuDestinations.ts`), shown only when the
 flag is on **and** testing features are on (`useTestingFeatures`). It wears the `moss` hue
 (`COLORS.moss*` / `RAMP.moss`, a leafy green added for this game, outside the v2 ramp), which no
 other Menu row uses. `sentenceTilesStyles.ts` → `TILES_HUE`.
 
-- **Header** (`headerExtraActions`): **Pass** (`skip_next`, your turn, not in a draft) and the
+- **No title** (owner, 2026-12-08): the header draws the Back arrow, the scores, and its right slot
+  (NodePage `title=""`, also while loading or on a load error).
+  The browser tab still reads "Sentence Tiles" (`usePageTitle`).
+- **Header right slot** (`headerExtraActions`): **History** (the History sheet, below), the **judge counter** (below, in every game state), then
+  **Pass** (`skip_next`, your turn, not in a draft) and the
   **forfeit flag** (`flag`): Resign in an active game, Decline a challenge you received, Withdraw
-  your own draft/pending challenge (`forfeitMove`; on a draft, Withdraw just leaves the page, which discards it — § 3 "Challenge lifecycle"). The first tap arms it (the flag fills and a
-  banner says "Tap the flag again to …"); the second tap sends it.
-- **Scores**: two equal fixed-width columns (name over total, each centred) either side of a hairline
-  divider, no boxes, no turn marker (`SentenceTilesGamePage.tsx` → `Score`).
-- **State line**: only when there is a state to name — "Waiting for X to accept.", "X challenged
-  you.", declined / withdrawn / game over. No how-to text; a draft or active game shows none.
+  your own draft/pending challenge (`forfeitMove`; on a draft, Withdraw just leaves the page, which discards it — § 3 "Challenge lifecycle"). A tap opens the **forfeit confirmation**
+  (`SentenceTilesForfeitPopup.tsx`, owner 2026-12-09; it replaced a tap-twice "armed flag"): the
+  verdict / game-over card with a question headline ("Resign this game?", "Decline the
+  challenge?", "Withdraw the challenge?", or "Discard this challenge?" for an unsent draft), a
+  one-line consequence, and **Cancel** beside the action in the red ramp (`RAMP.red.mid`). Only
+  that red button sends the move.
+- **Scores, in the header** (owner, 2026-12-08): right of the Back arrow, two numbers split by
+  a vertical hairline — yours left, the opponent's right, **no names**; each sits on a pill in its
+  player hue's tint (`PLAYER_HUE`, below), ink on top (`SentenceTilesGamePage.tsx`
+  → `HeaderScores` / `ScorePill`, through NodePage `headerLeadingContent` → PageHeader `leadingContent`, a slot
+  drawn outside the back arrow's tap area). They used to be a labelled row on the page above the board.
+- **No state line or banners** (owner, 2026-12-08): nothing sits between the header and the board, to give
+  the board the space. The state line ("Waiting for X to accept.", "X challenged you.") and the
+  move-outcome banners ("Your turn.", "Swapped N tiles.", "You passed.") are gone. What
+  replaced the parts that mattered:
+  - **The waiting line** (owner, 2026-12-09): the action row (Play / Recall / Swap / Free) is
+    **always reserved** at one pill's height (`PILL_BUTTON_HEIGHT_PX`), in every state, so the
+    rack and board never move when the turn passes. When it isn't your turn to play, the row holds
+    a muted status line instead: "Waiting for X to play…", "Waiting for X to accept…" (your own
+    pending challenge), or "Game over" (`SentenceTilesGamePage.tsx` → `waitingMessage`). A
+    challenge you received is your turn (your first move accepts it), so it shows the buttons.
+  - **Errors** (a refused move, a failed verdict fetch, "The board is full.") raise an error toast
+    through the app notification system (`useNotify`, id `sentence-tiles-error`, so a retry replaces
+    it in place; docs/NOTIFICATIONS.md). A network failure raises nothing of its own (the app-wide connection notice covers it). `SentenceTilesGamePage.tsx` → `notifyError`, `notifyCallError`.
+  - **An ended game** opens the game-over popup (below).
 - **Board** (`SentenceTilesBoard.tsx`): 48 px cells in their own scroller panning both ways
   (`touch-action: pan-x pan-y`; the page sets `horizontalPan`), centred on the middle square at
-  mount. On desktop a mouse click-and-drag pans it on both axes (`src/hooks/useDragScroll.ts` →
+  mount. The scroller has no fixed height (it was capped at `min(58vh, 640px)` until 2026-12-08,
+  which let the page itself scroll): it fills `.sentence-tiles-play-area`, a `flex: 1` box, so
+  the window is whatever height the header and the bottom group (info strip, rack, buttons) leave. On desktop a mouse click-and-drag pans it on both axes (`src/hooks/useDragScroll.ts` →
   `useDragScroll` with `axis: "both"`; grab / grabbing cursor, which the cells inherit); a press that
   moves under 4 px stays a click, and the click ending a drag is swallowed. No visible scrollbars,
   and all four edges of the visible window fade out (two intersected
-  `mask-image` gradients). The most recent play is tinted moss TINT; unsent tiles keep the rack's cream. Moss MID on a tile means only one thing: the **selected** rack tile (the fill alone, no ink ring; exchange picks keep red tint + ink ring).
+  `mask-image` gradients).
+- **Pinch zoom** (owner, 2026-12-09; `SentenceTilesBoard.tsx` § Pinch zoom): two fingers zoom the
+  grid from 0.6× to 2× (`ZOOM_MIN`, `ZOOM_MAX`) around the point between them, and moving both
+  fingers pans; a desktop trackpad pinch (ctrl + wheel) does the same. The grid is scaled with a
+  CSS transform inside a sizer box sized to the scaled board, so tile text scales with the tiles and
+  the scroll area follows the zoom. Mid-pinch it writes to the DOM directly; the zoom goes to
+  state on release, where `cellAt` (from the grid's live rect) and dragged unsent tiles
+  (`DraggableBoardTile` `zoom`, finger travel ÷ zoom) use it. The browser's own page pinch is
+  blocked on the board. The zoom is not remembered between visits.
+- **Player colours** (owner, 2026-12-08; `sentenceTilesStyles.ts` → `PLAYER_HUE`, `RAMP.blu` yours,
+  `RAMP.org` the opponent's — **placeholders**, changed in that one constant). Everything a player
+  owns wears their hue: the History rows and score pills (`tint`), and every tile — a committed
+  board tile in the hue of whoever played it (its `turn` matched to that turn's play in the move
+  log, `SentenceTilesGamePage.tsx` → `committedFace`), and your unsent tiles (the rack and the
+  tiles placed this turn, `UNSENT_FACE`), **all at the same pale `tint`**: no tile is ever drawn in
+  a stronger shade (owner, 2026-12-09). A swap pick turns red at the same strength
+  (`SWAP_PICK_FACE`, `RAMP.red.tint`). The most recent play is told apart by motion (below), not
+  colour; it was a stronger `mid` until 2026-12-09.
+- **The last play hops** (owner, 2026-12-09; replaced a stronger shade for it): the most recent
+  play's tiles run the play wave **once** — hop one after another in reading order — when the
+  page opens, when a new play lands (except your own just-accepted play, which has just waved
+  while being judged), and every 30 s after (`SentenceTilesGamePage.tsx` § LAST PLAY WAVE,
+  `LAST_PLAY_WAVE_MS`; `SentenceTilesBoard.tsx` → `SeatedTile`; the shared hop is
+  `usePlayWave.ts`). Not under `prefers-reduced-motion`.
+- **Selection is an outline only** (owner, 2026-12-08): a selected tile (a rack tile, an exchange
+  pick, or a tapped **board** tile, committed or unsent) keeps its fill and gains the icon editor's **design-tray pick ring** — a 2px ink band traced round
+  the whole slab, face and stepped wall (`tileStockShadow(face, lift, selected)`, the same recipe as
+  `components/miniCardStock.ts` → `cardStockSelectedShadow`, rebuilt because features/ are
+  exclusive). It replaced the moss-MID fill. Board selection is `selectedCell` on the game page
+  (`SentenceTilesBoard` → `SeatedTile` / `DraggableBoardTile` `selected`, which also lift the
+  tile above its neighbours so they don't paint over the ring). One selection at a time: tapping
+  a board tile clears the rack's and vice versa; tapping it again, or an empty square, deselects;
+  a selected unsent tile stays selected when dragged to another square, and the selection is
+  dropped once its square empties (recalled, returned to the rack).
 - **Tiles** (`TileFace.tsx`): the add-cards page's **card stock** (acp,
   `src/components/miniCardStock.ts`) rebuilt in `sentenceTilesStyles.ts` → `tileStockShadow`:
-  a cream face on a 3 px iso wall stepped down-right, the rounded edge, and the app's 1px outline (`COLORS.border`) as an inset ring on the face with the rim light just inside it (`roundedEdgeRimLight(face, 1)`) — added because the cream face lacked contrast on the light page. Rack tiles
-  sit straight on the page (no tray), sized from the rack's measured width so a full rack (12) always fits two rows of 6 (`SentenceTilesGamePage.tsx` → `rackTilePx`, max 50px), and float with a translucent ink cast shadow (theme/shadows.ts → `shadowInk`; `SHADOW.raised` at rest, spreading toward `SHADOW.float` while held — not acp's solid ground-tone blot); board tiles are grounded (wall only). A board tile is **seated**: drawn shifted up-left by the wall thickness so its footprint (the wall's bottom edge), not its top face, fills the square (`SentenceTilesBoard.tsx` → `SeatedTile`). The squares are 5 px apart (`GAP_PX`), 2 px more than the wall, so a seated tile still leaves a sliver of white before an empty neighbour.
+  a face (cream by default; in play, the owner's player hue — see Player colours) on a 3 px iso wall stepped down-right, the rounded edge, and the app's 1px outline (`COLORS.border`) as an inset ring on the face with the rim light just inside it (`roundedEdgeRimLight(face, 1)`) — added because the cream face lacked contrast on the light page. Rack tiles
+  sit straight on the page (no tray), sized from the rack's measured width so a full rack (12) always fits two rows of 6 (`SentenceTilesGamePage.tsx` → `rackTilePx`, max 50px), and float with a translucent ink cast shadow (theme/shadows.ts → `shadowInk`; `SHADOW.raised` at rest, spreading toward `SHADOW.float` while held — not acp's solid ground-tone blot); board tiles are grounded (wall only). A board tile is **seated** halfway into its square: drawn shifted up-left by half the wall thickness, so the empty squares' plane bisects the tile's depth — the face overhangs the square up-left by 1.5 px and the footprint (the wall's bottom edge) overhangs it down-right by the same (`SentenceTilesBoard.tsx` → `SEAT_SHIFT_PX`, `SeatedTile`). The squares are 5 px apart (`GAP_PX`), so a seated tile still leaves white before an empty neighbour.
   **Rack zones** (`RackZones.tsx`, layout in `rackZoneLayout.ts`): the rack shows two rows of 6.
   Each run of slots that draws from one POS bag sits on a coloured band with a micro-caps caption:
   NOUN (`blu`) and DESC (`pur`) on the top row, VERB (`org`) and MISC (`yel`) on the bottom. Colours
@@ -435,19 +531,41 @@ other Menu row uses. `sentenceTilesStyles.ts` → `TILES_HUE`.
   are printed** — scoring is provisional while the AI judges lines.
 - **Placing — drag and drop** (`DraggableRackTile.tsx`, acp's gesture from `AddCardsPage.tsx` →
   `DraggableCard`): pick up a rack tile and it scales to 1.12× while its shadow eases out; it
-  tracks the finger 1:1; the board lights the free square under it (moss MID + ink ring) through
+  tracks the finger 1:1; the board lights the free square under it (the ink ring alone; the moss fill was dropped 2026-12-09) through
   its imperative handle (`cellAt`, `setHover` — hover state lives in the board so a drag never
   re-renders the page or the tile). Released on a free square it lands as an unsent tile; anywhere
   else it springs home. Taps still work as a fallback: tap a rack tile to select it, then an empty
   square. Tap a committed tile to see its pinyin + dd. **Play** sends tile ids and free words; the
   direction is inferred (`inferDirection`). **Swap** switches the rack into select-to-return mode
   (drag is off while swapping).
-- **Grammar** (the fourth action button, `GrammarTray.tsx`): raises a card-stock tray just above
-  the button, listing the ten free grammar tiles (§ 2a), each with its pinyin inside the tile and a
+- **Free** (the fourth action button, labelled "Grammar" until 2026-12-09; `GrammarTray.tsx`, still called the Grammar menu in code and below): raises a card-stock tray just above
+  the button, listing the free tiles (§ 2a) on three **tabs** — Particles, Measure words, Misc —
+  each two rows of five so switching never resizes the card; the selected tab wears the footer
+  selector's look (flat `cardBeige`, hairline outline) and the menu reopens on the last tab used, each with its pinyin inside the tile and a
   one-word caption under it. It is not a dim: a transparent catcher closes it on an outside tap. Tapping a word
   closes the tray and drops the tile on the free square nearest the middle of the visible board
   window (`SentenceTilesGamePage.tsx` → `spawnFreeTile`; the board reports the square via its
   handle's `visibleCentre`). From there the player drags it into place.
+  **Or drag it straight out** (owner, 2026-12-09): moving a tray tile more than 6 px lifts a
+  board-size ghost in your hue that follows the finger, and the panel fades **at once** (kept
+  mounted so the gesture lives; until 2026-12-09 it waited for the finger to leave the panel).
+  The board lights the free square under the ghost. Releasing places the tile there (off the
+  board: nothing) and closes the tray either way; there is no cancel. (`GrammarTray.tsx` § DRAG OUT;
+  `SentenceTilesGamePage.tsx` → `onFreeDragHover`, `onFreeDragDrop`.)
+- **Play while judging** (owner, 2026-12-09): the Play button keeps its "Play" width and shows a
+  small spinner over the hidden label, instead of switching to "Judging…", which widened the
+  button and wrapped the action row. When Play is tapped the **play wave** runs **once**: the
+  placed tiles hop (rise with a small cast shadow, drop back) one after another in reading order,
+  and the result waits for that pass to finish so even a cached verdict shows which tiles went
+  (it looped until the verdict landed until owner, 2026-12-09) (`sentenceTilesStyles.ts` → `PLAY_WAVE`, `playWavePassMs`;
+  `DraggableBoardTile.tsx` § PLAY WAVE, via `usePlayWave.ts`; `SentenceTilesGamePage.tsx` → `onPlay`, `playing`).
+- **Swap motion** (owner, 2026-12-09; `SentenceTilesGamePage.tsx` § SWAP_ANIM): switching the action
+  row into or out of swap mode remounts its button group, which rises in button by button.
+  Confirming a swap sinks and shrinks the picked tiles out of their slots, staggered, while the
+  call runs; the new rack waits until that has played out, then every tile new to the rack pops
+  up into its slot (`rackSlotMotionSx`). The pop-in also plays for the refill after a play, and
+  for the picked tiles if the swap fails. None of this, nor the play wave, plays under
+  `prefers-reduced-motion`.
 - **Moving unsent tiles** (`DraggableBoardTile.tsx`): every tile placed this turn, rack or free,
   can be picked up with the same pickup look and dropped on another free square. It sets
   `touch-action: none` so a finger drags the tile, not the board, and `data-drag-scroll="off"` so a
@@ -463,7 +581,7 @@ other Menu row uses. `sentenceTilesStyles.ts` → `TILES_HUE`.
 - **Taking a tile back — drag it onto the rack** (`SentenceTilesGamePage.tsx` → `overRack`,
   `setRackSlotHover`, `onPendingDrop`): the whole rack box is one drop target, but only the spot
   the tile would land in is outlined: while a rack tile is held over the rack, its own empty slot
-  lights in the board's drop-target look (moss MID + ink ring). A free grammar tile has no slot,
+  lights in the board's drop-target look (the ink ring alone). A free grammar tile has no slot,
   so nothing lights for it. The outline is a `data-drop-target` attribute set on the slot's DOM
   node (found by `data-slot-id`) rather than state, so the page never re-renders mid-gesture. Released there, a rack tile reappears in its own slot and a
   free grammar tile is gone. Released anywhere else that isn't a free square (its own square
@@ -488,13 +606,53 @@ other Menu row uses. `sentenceTilesStyles.ts` → `TILES_HUE`.
   path) into `LongDefinitionPart[]`, rendered by `LongDefinitionDisplay` (prose) or the popup's
   `CpcdParts` (standalone lines). If segmentation fails the popup shows the plain strings.
   Composed by `SentenceTilesService.ts` → `buildVerdictView`.
-- **Move log** (`SentenceTilesMoveLog.tsx`): every judged row (a play by either player, or your own
+- **The game-over popup** (`SentenceTilesGameOverPopup.tsx`; owner, 2026-12-08). The verdict
+  popup's card (`MinimizablePopup`, no minimize, Close only) for a game whose status is
+  `finished`, `declined` or `cancelled` (`sentenceTilesStatus.ts` → `SENTENCE_TILES_ENDED_STATUSES`). Headline: **You won!**
+  (`successInk`) / **X won** (`dangerInk`) / **A draw** / **X declined** / **Challenge withdrawn**;
+  byline: who resigned (when the last move is a resign), or who withdrew; a finished game also
+  shows both final scores (`describeEnding`). It opens once per visit (`gameOverClosed`):
+  on opening an already-ended game, or when a move or the heartbeat ends it. It never covers an
+  open verdict popup: the final play's ruling shows first, and this follows when it closes.
+- **The History sheet** (`SentenceTilesHistorySheet.tsx`; owner, 2026-12-08). The header's first
+  action, the `history` glyph, raises a modal `SheetPanel` titled **History** holding the move log
+  (`SentenceTilesMoveLog.tsx`, newest first; "No moves yet." when empty). The log used to sit on
+  the page under the action buttons; it moved into the sheet to give the board and rack the
+  height. The sheet is mounted only while open and reads the live game, so a heartbeat update
+  shows in place. The verdict popup's `zIndex` (1210) clears SheetPanel's layers (1200/1201), so
+  a verdict opened from the sheet stacks over it and Close lands back on the list.
+- **Move log** (`SentenceTilesMoveLog.tsx`, inside the History sheet): every judged row (a play by either player, or your own
   rejection) is a button with a chevron that **reopens that move's verdict popup**. This is the
   only way back to a verdict after Close. The page fetches it once per move
   (`GET …/moves/:moveId/verdict`) and keeps it in `verdictCache`, seeded by each play's own
   response. Exchanges, passes and resignations are plain rows.
-- **Quota line**, the last element, at the screen's bottom edge: "Turn N of 20", today's
-  judge usage, and this turn's rejection count.
+  Rows **don't name the player** (owner, 2026-12-08): each row is tinted by who made the move
+  (`sentenceTilesStyles.ts` → `HISTORY_ROW_TINT`, the `tint` of each `PLAYER_HUE` — see Player
+  colours above). A play shows just its line,
+  a rejection "<line> — rejected", the rest "Swapped N tiles" / "Passed" / "Resigned". The
+  player's name stays in each row's aria-label.
+- **The judge counter** (`SentenceTilesJudgeCounter.tsx`; owner, 2026-12-08). The second item in
+  the header's right slot (after History): an outlined 36px pill with the filled `auto_awesome` glyph in
+  `COLORS.aiGenerated` and today's checks as used/limit (`judgeUsedToday` /
+  `SENTENCE_TILES_DAILY_JUDGE_LIMIT`); both turn `dangerInk` at the cap. A tap toggles the
+  **judge-limit popup** (`SentenceTilesJudgeLimitPopup.tsx`): "N AI checks left today", "U of L
+  used", and the rules in plain words — every new line is judged; L checks a day across all
+  games, reset at 4 am (the 04:00 local day of `sentence_tile_judge_usage`); a line judged before
+  is free (§ 6 guard 2); a rejected line doesn't end your turn, so fix it and retry while checks
+  last (the per-turn rejection rule and its "this turn: N of 3" count left with the cap,
+  2026-12-09). Close or a scrim tap closes it.
+  **Motion = td's menu** (`src/theme/tuckFlight.ts`, shared with DECK_TOWER.md § "The menu
+  row"): the card shoots out of the counter overshooting into place, and tucks back into it
+  (wind-up, dive, fade at the end), each flight measured at its start so a re-tap mid-flight
+  turns it around; none under reduced motion. Its card copies MinimizablePopup's sheet
+  (`flashCard`, 20px, `SHADOW.popover`, 340px) but is its own component, because
+  MinimizablePopup has no origin-anchored flight and unmounts with its caller.
+- **Turn counter** (owner, 2026-12-08): a small "N/20" fraction (caption, semibold, `textSecondary`)
+  floating over the board's top-right corner (`.sentence-tiles-play-area` →
+  `.sentence-tiles-turn-counter`, `pointer-events: none`, so it never blocks a tap or drop). The
+  board's edge fade keeps it off any tile. It replaced the "Turn N of 20" line at the screen's
+  bottom edge; a bare spacer (`.sentence-tiles-bottom-inset`) still clears the home indicator.
+  (Today's judge usage and this turn's rejection count live in the judge counter and its popup.)
 - Leaf rules: `useBlockEdgeSwipe(true)`; load effects key on `user?.id`, never `token`.
 
 ### Updates: a heartbeat, not a socket

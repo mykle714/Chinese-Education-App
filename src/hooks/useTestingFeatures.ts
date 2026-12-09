@@ -6,13 +6,14 @@ import { useAuth } from "../AuthContext";
  * feature-tester surface (docs/FEATURE_TESTING.md).
  *
  * An `isFeatureTester` account (migration 178) normally looks like a learner account.
- * Tester-only controls appear only after the tester turns this switch on in Settings.
+ * Tester-only controls appear only after the tester turns this switch on (the flask
+ * button in td's header, TesterFeaturesToggle — a Settings row until 2026-12-08).
  * That lets a tester show or use the app as a learner would without losing the grant.
  *
  * The effective value is `user.isFeatureTester AND the stored switch`. Every client gate
  * that used to read `user.isFeatureTester` directly reads `useTestingFeatures()` instead.
  * The account flag is still read directly in exactly two places:
- *   - SettingsBody, which decides whether to SHOW the switch;
+ *   - TesterFeaturesToggle (td header), which decides whether to SHOW the switch;
  *   - challengeAnytime's revoke-cleanup, which keys on the account and not the switch,
  *     so turning testing off does not discard the tester's "anytime" choice.
  *
@@ -65,7 +66,7 @@ function subscribe(listener: () => void): () => void {
     };
 }
 
-/** React binding for the raw switch (for the Settings row itself). */
+/** React binding for the raw switch (for the td header button itself). */
 export function useTestingFeaturesSwitch(): [boolean, (on: boolean) => void] {
     const on = useSyncExternalStore(subscribe, readTestingFeaturesSwitch, () => false);
     return [on, writeTestingFeaturesSwitch];

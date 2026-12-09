@@ -14,7 +14,7 @@ import { useTTS } from '../../hooks/useTTS';
 import { useFlashcardLearnSettings } from '../../hooks/useFlashcardLearnSettings';
 import { useWeatherEffectsSetting, type WeatherEnableError } from '../../hooks/useWeatherEffectsSetting';
 import { setHintPawnEnabled, useHintPawnEnabled } from '../../hooks/useHintPawnSetting';
-import { useTestingFeaturesSwitch } from '../../hooks/useTestingFeatures';
+import { useTestingFeatures } from '../../hooks/useTestingFeatures';
 import { useSoftIntroOverride } from '../../softIntro/useSoftIntro';
 import type { SoftIntroOverride } from '../../softIntro/softIntroStorage';
 import { COLORS } from '../../theme/colors';
@@ -160,11 +160,10 @@ function SettingsBody() {
     // that renders a reading); this page is simply where it is now EDITED.
     const { settings: learnSettings, update: updateLearnSettings } = useFlashcardLearnSettings();
 
-    // "Enable testing features" (docs/FEATURE_TESTING.md). The row shows only for a
-    // `users.isFeatureTester` account. The switch itself is device-local and off by
-    // default, and every tester surface reads it through `useTestingFeatures()`.
-    const [testingFeaturesOn, setTestingFeaturesOn] = useTestingFeaturesSwitch();
-    const isFeatureTester = user?.isFeatureTester === true;
+    // "Enable testing features" (docs/FEATURE_TESTING.md) — flipped from td's header
+    // (TesterFeaturesToggle) since 2026-12-08; read here only to show the Soft
+    // introductions card while testing features are live.
+    const testingFeaturesOn = useTestingFeatures();
     // The soft-introduction override (docs/SOFT_INTRODUCTION.md § 5) — app-wide, device-local.
     const [softIntroOverride, setSoftIntroOverride] = useSoftIntroOverride();
 
@@ -250,38 +249,13 @@ function SettingsBody() {
 
     return (
         <>
-                {/* ── Testing features (feature-tester accounts only) ────────────────
-                    At the TOP so a tester can find it quickly: it changes what most of
-                    the app shows, unlike the display preferences below. Device-local, so
-                    the subtitle says so (a second phone needs it set too). */}
-                {isFeatureTester && (
-                    <SettingsSection
-                        className="settings-page__testing-section"
-                        icon="science"
-                        title="Testing"
-                    >
-                        <SwitchRow
-                            className="settings-page__testing-features-row"
-                            title="Enable testing features"
-                            subtitle="Shows tester-only controls such as the Deck Tower chips, the Tester Dashboard, Allow anytime for challenges, the handwriting keyboard's debug dump and the Soft introductions setting. Saved on this device only."
-                            control={
-                                <Switch
-                                    checked={testingFeaturesOn}
-                                    onChange={(e) => setTestingFeaturesOn(e.target.checked)}
-                                    inputProps={{ 'aria-label': 'Enable testing features' }}
-                                />
-                            }
-                        />
-                    </SettingsSection>
-                )}
-
                 {/* ── Soft introductions (testers, while testing features are on) ────
                     Its own card rather than a radio group inside Testing: the page's
-                    one-control-per-card rule (see Voice below). Shown only while the
-                    switch above is on, because `useSoftIntro` ignores the override
+                    one-control-per-card rule (see Voice below). Shown only while
+                    testing features are on (td's header toggle), because `useSoftIntro` ignores the override
                     otherwise — a visible-but-inert control would mislead. Replaced the
                     tester-only header toggles on td and acp (2026-11-05). */}
-                {isFeatureTester && testingFeaturesOn && (
+                {testingFeaturesOn && (
                     <SettingsSection
                         className="settings-page__soft-intro-section"
                         icon="school"

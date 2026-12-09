@@ -318,6 +318,25 @@ export class OnDeckVocabController {
   };
 
   /**
+   * Core-bar Mastered cards summed over every language: the home screen's tower.
+   * GET /api/onDeck/masteredCounts/allLanguages → { core }
+   *
+   * Not a field on /masteredCounts: that response is one language's three bars, keyed by
+   * bar; this one ignores the selected language entirely.
+   */
+  getCoreMasteredAllLanguages = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+
+      const core = await this.onDeckVocabService.getCoreMasteredAllLanguages(userId);
+      res.json({ core });
+    } catch (error: any) {
+      handleControllerError(error, res, 'OnDeckVocabController.getCoreMasteredAllLanguages');
+    }
+  };
+
+  /**
    * Cooldown-aware ready counts per utcm band of the session bar — the Deck Tower's
    * Learning-deck figures (docs/DECK_TOWER.md), one call per bar.
    * GET /api/onDeck/flpReadyCounts[?world=core|reading|writing][&ignoreFocus=1]

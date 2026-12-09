@@ -3,7 +3,7 @@ import {
   SENTENCE_TILES_FREE_WORDS,
   SENTENCE_TILES_GLOBAL_DAILY_JUDGE_LIMIT,
   SENTENCE_TILES_MAX_ACTIVE_GAMES,
-  SENTENCE_TILES_MAX_REJECTED_PER_TURN,
+  SENTENCE_TILES_NON_TURN_KINDS,
   SENTENCE_TILES_TURNS_PER_PLAYER,
 } from '../contracts/sentenceTiles.js';
 import type {
@@ -60,6 +60,14 @@ import { judgeLine, SENTENCE_JUDGE_VERSION } from './sentenceTiles/sentenceJudge
  * sweeps the caller's leftover drafts (deleteDrafts). No list ever shows a draft, and a
  * withdraw on a draft is a discard, not a 'cancelled' row.
  *
+ * ── One open game per pair (owner, 2026-12-09) ──
+ * Two players may have only ONE game between them that is pending or active, whoever started
+ * it. Checked under the pair's advisory lock (lockUsers) at both points a game becomes open:
+ * creating it (createGame), and the draft's opening move turning it 'pending' (playTiles /
+ * pass on a draft) — the second catches two friends who each drafted a challenge to the other
+ * at the same time. A draft itself doesn't count (invisible to the opponent, scrapped on leave).
+ * assertNoOpenGameBetween; ISentenceTilesDAL → countOpenGamesBetween.
+ *
  * ── Who may play (testing phase) ──
  * Feature testers only (`users.isFeatureTester`), checked on every endpoint. Both players must
  * be testers and accepted friends.
@@ -68,10 +76,11 @@ import { judgeLine, SENTENCE_JUDGE_VERSION } from './sentenceTiles/sentenceJudge
  * Only a line never judged before costs a model call; every verdict is cached by line. Before a
  * call, in order:
  *   1. the line is built server-side from rack + board tiles (no client text reaches the model);
- *   2. the player has fewer than MAX_REJECTED_PER_TURN rejections this turn;
- *   3. the rolling 24 h global ceiling has room;
- *   4. the game has no judge call in flight (claimJudge — one atomic UPDATE with a version check);
- *   5. the player's daily budget has room (reserveJudgeCall — one atomic conditional upsert).
+ *   2. the rolling 24 h global ceiling has room;
+ *   3. the game has no judge call in flight (claimJudge — one atomic UPDATE with a version check);
+ *   4. the player's daily budget has room (reserveJudgeCall — one atomic conditional upsert).
+ * There is no per-turn rejection cap (removed by the owner 2026-12-09, when the daily budget
+ * dropped to 10): a player may retry a turn's line until their daily checks run out.
  * A call that never reached Anthropic is refunded. The global write limiter
  * (middleware/rateLimits.ts → writeLimiter) bounds raw request volume behind all of this.
  *
@@ -170,6 +179,7 @@ export class SentenceTilesService {
       await this.dal.lockUsers([userId, opponentId], client);
       // At most one draft per challenger: starting a new game scraps any one left behind.
       await this.dal.deleteDrafts(userId, null, JUDGE_STALE_SECONDS, client);
+      await this.assertNoOpenGameBetween(userId, opponentId, null, client);
       if ((await this.dal.countUnfinishedGames(userId, client)) >= SENTENCE_TILES_MAX_ACTIVE_GAMES) {
         throw new ValidationError(`You already have ${SENTENCE_TILES_MAX_ACTIVE_GAMES} games going. Finish one first.`);
       }
@@ -259,11 +269,9 @@ export class SentenceTilesService {
     // ── Phase 1: validate against a snapshot (no lock; phase 3 re-checks the version) ──
     const snapshot = await this.loadParticipantGame(userId, gameId);
     assertYourMove(snapshot, userId);
+    // An opening that couldn't be sent anyway shouldn't spend a judge call (re-checked under lock below).
+    if (snapshot.status === 'draft') await this.assertNoOpenGameBetween(snapshot.playerAId, snapshot.playerBId, snapshot.id);
     const turnNumber = (await this.dal.countCompletedTurns(snapshot.id)) + 1;
-    const rejected = await this.dal.countRejected(snapshot.id, userId, turnNumber);
-    if (rejected >= SENTENCE_TILES_MAX_REJECTED_PER_TURN) {
-      throw new ValidationError(`That's ${SENTENCE_TILES_MAX_REJECTED_PER_TURN} rejected lines this turn. Exchange tiles or pass.`);
-    }
     const { lineWords } = this.resolveOrThrow(snapshot, userId, placements, direction, turnNumber);
     const key = lineKey(lineWords);
 
@@ -283,6 +291,8 @@ export class SentenceTilesService {
         throw new ConflictError('The game changed while your line was being judged. Reload and try again.');
       }
       const resolved = this.resolveOrThrow(g, userId, placements, direction, turnNumber);
+      // The opening turns a draft 'pending': one open game per pair (header).
+      if (g.status === 'draft' && verdict.legal) await this.openDraftOrThrow(g, client);
 
       if (!verdict.legal) {
         moveId = await this.dal.insertMove(
@@ -351,7 +361,14 @@ export class SentenceTilesService {
     return this.buildVerdictView({ ...move, lineWords: move.lineWords }, verdict);
   }
 
-  /** Swap rack tiles for fresh draws from the same POS bags. Scores nothing; uses up the turn. */
+  /**
+   * The FREE swap (owner, 2026-12-09): trade any rack tiles for fresh draws from the same POS
+   * bags, once per turn, WITHOUT using the turn — the player then plays or passes. Logged as kind
+   * 'swap' (migration 212), which SENTENCE_TILES_NON_TURN_KINDS keeps out of the turn count. A
+   * second swap on the same turn is refused. (Before 2026-12-09 a swap was the turn-ending
+   * 'exchange'; those rows stay in history.) It never changes the game's status, so a swap
+   * alone neither sends a draft challenge nor accepts a pending one.
+   */
   async exchange(userId: string, gameId: string, tileIds: number[], usageDate: string): Promise<SentenceTilesMoveResponse> {
     await this.assertTester(userId);
     if (!Array.isArray(tileIds) || tileIds.length === 0 || !tileIds.every(Number.isInteger)) {
@@ -367,25 +384,31 @@ export class SentenceTilesService {
       const rack = isA ? g.rackA : g.rackB;
       const returning = tileIds.map((id) => rack.find((t) => t.id === id));
       if (returning.some((t) => !t)) throw new ValidationError('That tile is not in your rack');
+      const turnNumber = (await this.dal.countCompletedTurns(g.id, client)) + 1;
+      // One free swap per turn (owner, 2026-12-09); Swap is disabled after it until the next turn.
+      if ((await this.dal.countTurnMoves(g.id, userId, turnNumber, 'swap', client)) > 0) {
+        throw new ValidationError('You already used your free swap this turn. Play or pass.');
+      }
       // The bags are bottomless, so a swap always succeeds; the returned tiles simply leave the game.
       const newRack = refillInPlace(rack, new Set(tileIds), liveTileIds(g));
 
-      const turnNumber = (await this.dal.countCompletedTurns(g.id, client)) + 1;
       await this.dal.insertMove(
         {
-          gameId: g.id, userId, turnNumber, kind: 'exchange',
+          gameId: g.id, userId, turnNumber, kind: 'swap',
           placements: (returning as SentenceTilesRackTile[]).map((t) => ({ tileId: t.id, word: t.word })),
           lineWords: null, points: 0,
         },
         client
       );
+      // The FREE swap does not use the turn: the turn stays with this player (no advanceTurn) and
+      // it is not a scoreless turn. saveState still bumps `version`, so the opponent's heartbeat
+      // picks up the new move-log row.
       const state: SentenceTilesGameState = {
         ...stateOf(g),
         rackA: isA ? newRack : g.rackA,
         rackB: isA ? g.rackB : newRack,
-        scorelessTurns: g.scorelessTurns + 1,
       };
-      return this.dal.saveState(g.id, advanceTurn(g, userId, state, turnNumber), client);
+      return this.dal.saveState(g.id, state, client);
     });
     return { outcome: 'accepted', game: await this.buildView(userId, game, usageDate) };
   }
@@ -397,6 +420,8 @@ export class SentenceTilesService {
       const client = tx.getClient();
       const g = await this.requireGameForUpdate(userId, gameId, client);
       assertYourMove(g, userId);
+      // A pass as the opening also sends the draft: one open game per pair (header).
+      if (g.status === 'draft') await this.openDraftOrThrow(g, client);
       const turnNumber = (await this.dal.countCompletedTurns(g.id, client)) + 1;
       await this.dal.insertMove(
         { gameId: g.id, userId, turnNumber, kind: 'pass', placements: null, lineWords: null, points: 0 },
@@ -490,6 +515,23 @@ export class SentenceTilesService {
   }
 
   /** Testing phase: every endpoint is feature-tester only. */
+  /**
+   * One open game per pair (header): refuse when the two players already have a pending or
+   * active game. `excludeGameId` is the draft being opened. Callers that are about to make a game
+   * open hold the pair's advisory lock (lockUsers) so two requests can't both pass.
+   */
+  private async assertNoOpenGameBetween(userA: string, userB: string, excludeGameId: string | null, client?: any): Promise<void> {
+    if ((await this.dal.countOpenGamesBetween(userA, userB, excludeGameId, client)) > 0) {
+      throw new ValidationError('You already have a game going with this friend. Finish it first.');
+    }
+  }
+
+  /** A draft's opening move is about to send it: take the pair's lock, then check the pair rule. */
+  private async openDraftOrThrow(g: SentenceTilesGameRow, client: any): Promise<void> {
+    await this.dal.lockUsers([g.playerAId, g.playerBId], client);
+    await this.assertNoOpenGameBetween(g.playerAId, g.playerBId, g.id, client);
+  }
+
   private async assertTester(userId: string): Promise<void> {
     const user = await this.userDAL.findById(userId);
     if (!user?.isFeatureTester) throw new ForbiddenError('Sentence Tiles is only open to feature testers right now');
@@ -604,7 +646,7 @@ export class SentenceTilesService {
     ]);
     const identity = (id: string) => identities.find((p) => p.userId === id) ?? { userId: id, name: null, username: '' };
     const rack = isA ? game.rackA : game.rackB;
-    const completedTurns = moves.filter((m) => m.kind !== 'rejected').length;
+    const completedTurns = moves.filter((m) => !SENTENCE_TILES_NON_TURN_KINDS.has(m.kind)).length;
     const finished = game.turnUserId === null;
     const turnNumber = finished ? Math.max(1, completedTurns) : completedTurns + 1;
 
@@ -623,7 +665,7 @@ export class SentenceTilesService {
         kind: m.kind,
         lineWords: m.lineWords,
         points: m.points,
-        tileCount: m.kind === 'exchange' ? (m.placements?.length ?? 0) : 0,
+        tileCount: m.kind === 'exchange' || m.kind === 'swap' ? (m.placements?.length ?? 0) : 0,
         createdAt: new Date(m.createdAt).toISOString(),
       }));
 
@@ -641,7 +683,7 @@ export class SentenceTilesService {
       rack: rack.map((t) => ({ ...t, bag: bagOf(t.word) })),
       board: game.board,
       turnLimit: SENTENCE_TILES_TURNS_PER_PLAYER * 2,
-      rejectedThisTurn: moves.filter((m) => m.kind === 'rejected' && m.userId === userId && m.turnNumber === completedTurns + 1).length,
+      freeSwapUsed: moves.some((m) => m.kind === 'swap' && m.userId === userId && m.turnNumber === completedTurns + 1),
       judgeUsedToday,
       moves: moveViews,
       winnerId: game.winnerId,

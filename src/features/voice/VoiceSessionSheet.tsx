@@ -16,7 +16,7 @@ import VoiceTranscriptLine from "./VoiceTranscriptLine";
 import VoiceEndCard from "./VoiceEndCard";
 import { useVoiceSession } from "./useVoiceSession";
 import { useTutorVoice } from "./useTutorVoice";
-import { useTranscriptEip } from "./useTranscriptEip";
+import { useWordEip } from "../../hooks/useWordEip";
 import { formatDuration, voiceCardSx, voiceLineTextSx, voiceMutedTextSx, voicePillButtonSx, VOICE_HUE } from "./voiceStyles";
 
 /**
@@ -63,7 +63,7 @@ function VoiceSessionSheet({ open, look, onClose, onReview }: VoiceSessionSheetP
     const [voice, setVoice] = useTutorVoice();
     const session = useVoiceSession(voice);
     const { phase, orb, lines, summary, error, micDenied, muted, secondsRemaining, start, end, toggleMute, notifyCardAdded } = session;
-    const words = useTranscriptEip("zh", notifyCardAdded);
+    const words = useWordEip("zh", notifyCardAdded);
     const [explained, setExplained] = useState(readExplained);
 
     // Opening the sheet starts the session once the explainer has been seen. A ref, not the

@@ -12,7 +12,7 @@ import { fetchVoiceLineAudio, fetchVoiceTranscript } from "../../api/voice";
 import type { VoiceSessionTranscript } from "../../../server/contracts/voice";
 import VoiceTranscriptLine from "./VoiceTranscriptLine";
 import { useTutorVoice } from "./useTutorVoice";
-import { useTranscriptEip } from "./useTranscriptEip";
+import { useWordEip } from "../../hooks/useWordEip";
 import { formatDuration, voiceMutedTextSx } from "./voiceStyles";
 
 /**
@@ -35,7 +35,7 @@ function VoiceReviewPage() {
     const { user } = useAuth();
     const { sessionId = "" } = useParams<{ sessionId: string }>();
     const [voice] = useTutorVoice();
-    const words = useTranscriptEip("zh");
+    const words = useWordEip("zh");
 
     const [transcript, setTranscript] = useState<VoiceSessionTranscript | null>(null);
     const [error, setError] = useState<string | null>(null);

@@ -7,7 +7,7 @@ import { useTesterInline } from "./TesterSharedRow";
  * ShootingStarChip — the FEATURE-TESTER action chip "☄️ Meteor" (docs/DECK_TOWER.md
  * § "Feature-tester rows"; the meteors: § "Time of day" → "Shooting stars"). By chance a
  * burst fires on only 1 roll in 100 (one roll every 5 s, at night); the chip fires one
- * burst of 1–3 meteors now, whatever the time of day. Pair it with the time-of-day row's
+ * burst of 1–3 meteors now, whatever the time of day. Pair it with the Sky chip's
  * Night to see the streaks against the dark sky they are drawn for.
  *
  * Layer: page-private component (feature module `src/features/deckTower`). It reports the

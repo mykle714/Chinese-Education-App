@@ -11,24 +11,28 @@
 import { apiGet, apiPost } from "../../api/http";
 import type {
   CommunityDesign,
+  CommunityFeedScope,
   VotedDesignKey,
   VoteResult,
   Language,
 } from "../../types";
 
 /**
- * A page of designs. Already-shown designs are excluded via the parallel author/key arrays —
- * keyed on the design's AUTHOR so other users' copies of a shown design are suppressed too.
+ * A page of a word-scoped feed (Top / New). Already-shown designs are excluded via the parallel
+ * author/key arrays — keyed on the design's AUTHOR so other users' copies of a shown design are
+ * suppressed too. `scope` is the page's All / My words toggle (CommunityFeedScope).
  */
-async function fetchFeed(
+async function fetchScopedFeed(
   path: string,
   language: Language,
+  scope: CommunityFeedScope,
   excludeAuthors: string[],
   excludeKeys: string[],
   limit: number,
 ): Promise<CommunityDesign[]> {
   const data = await apiPost<{ designs?: CommunityDesign[] }>(path, {
     language,
+    scope,
     excludeAuthors,
     excludeKeys,
     limit,
@@ -36,27 +40,29 @@ async function fetchFeed(
   return data.designs ?? [];
 }
 
-/** Feed 1 — random page of other users' advanced layouts for words the viewer is learning. */
-export function fetchLearningFeed(
-  language: Language,
-  excludeAuthors: string[],
-  excludeKeys: string[],
-  limit: number,
-): Promise<CommunityDesign[]> {
-  return fetchFeed("/api/community/learningFeed", language, excludeAuthors, excludeKeys, limit);
-}
-
-/** Feed 2 — page of advanced layouts ranked by votes this week. */
+/** The Top feed — a page of advanced layouts ranked by votes this week. */
 export function fetchTopFeed(
   language: Language,
+  scope: CommunityFeedScope,
   excludeAuthors: string[],
   excludeKeys: string[],
   limit: number,
 ): Promise<CommunityDesign[]> {
-  return fetchFeed("/api/community/topFeed", language, excludeAuthors, excludeKeys, limit);
+  return fetchScopedFeed("/api/community/topFeed", language, scope, excludeAuthors, excludeKeys, limit);
 }
 
-/** Feed 3 — page of advanced layouts for one specific word, ranked by votes this week. */
+/** The New feed — a page of layouts designed this week (vet "designedAt", migration 214), newest first. */
+export function fetchNewFeed(
+  language: Language,
+  scope: CommunityFeedScope,
+  excludeAuthors: string[],
+  excludeKeys: string[],
+  limit: number,
+): Promise<CommunityDesign[]> {
+  return fetchScopedFeed("/api/community/newFeed", language, scope, excludeAuthors, excludeKeys, limit);
+}
+
+/** The word feed — page of advanced layouts for one specific word, ranked by votes this week. */
 export async function fetchEntryFeed(
   language: Language,
   entryKey: string,

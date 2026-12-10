@@ -9,6 +9,8 @@ import { FONTS } from "../theme/fonts";
 import { LEADING } from "../theme/scale";
 import { SAFE_BOTTOM } from "../theme/safeArea";
 import Icon from "./Icon";
+import ComingSoonBubble from "./comingSoon/ComingSoonBubble";
+import { useComingSoonBubble } from "./comingSoon/useComingSoonBubble";
 import { SLAB_CAST_SHADOW_VAR } from "./footerCastShadow";
 import { footerVar } from "../theme/footerChrome";
 import { CARD_SURFACE_RADIUS } from "../theme/surfaces";
@@ -217,7 +219,9 @@ const SlabFooterItem = styled(Box)(() => ({
 // The four tabs, left to right: Flashcards · Lessons · Dictionary · Menu (2026-11-10; the
 // first tab was labelled "Deck" until 2026-11-08). Flashcards is the Deck Tower, which
 // renders at `/` (it replaced the old Home tab, the fdp, on 2026-11-04). Lessons
-// (`/lessons`) took Arena's slot on 2026-11-10 and is a "coming soon" placeholder for now;
+// took Arena's slot on 2026-11-10 and is not built yet: since 2026-12-10 a tap does not
+// navigate (its `/lessons` placeholder page has no entry point) but raises a "Coming soon!"
+// bubble over the tab (src/components/comingSoon/ComingSoonBubble.tsx);
 // Arena went back to being a Menu row (src/components/menuPopover/menuDestinations.ts).
 //
 // Menu is the one tab that is NOT a destination: it does not navigate. A tap raises
@@ -233,6 +237,11 @@ interface FooterTabRow {
     label: string;
     icon: string;
     onClick: () => void;
+    /**
+     * Not built yet: a tap raises the "Coming soon!" bubble over the tab instead of
+     * `onClick`, and the selector stays where it is (the tab is never a destination).
+     */
+    comingSoon?: boolean;
 }
 
 interface MobileFooterProps {
@@ -260,8 +269,8 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ activePage = "deck", style 
     // `icon` is a Material Symbols name, drawn above the label.
     const baseTabs: FooterTabRow[] = [
         { tab: "deck", label: "Flashcards", icon: "stacks", onClick: () => navigate("/") },
-        // Placeholder page for now (src/features/lessons/LessonsPage.tsx) — not flagged.
-        { tab: "lessons", label: "Lessons", icon: "school", onClick: () => navigate("/lessons") },
+        // Not built yet: a "Coming soon!" bubble, no navigation (`comingSoon`).
+        { tab: "lessons", label: "Lessons", icon: "school", onClick: () => {}, comingSoon: true },
         {
             tab: "dictionary", label: "Dictionary", icon: "translate",
             // Single tap navigates only; a double tap also focuses the search field
@@ -287,6 +296,8 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ activePage = "deck", style 
     // Menu never records one (it opens the popover; it does not navigate).
     const { key: locationKey } = useLocation();
     const [pendingTab, setPendingTab] = useState<{ tab: FooterTab; fromKey: string } | null>(null);
+    // The "Coming soon!" bubble over a `comingSoon` tab (keyed by the tab).
+    const comingSoon = useComingSoonBubble();
     const displayedTab = pendingTab && pendingTab.fromKey === locationKey ? pendingTab.tab : activePage;
 
     const TABS: FooterTabRow[] = baseTabs.map((t) => ({
@@ -294,6 +305,10 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ activePage = "deck", style 
         // The page on screen may take over a tab's tap (footerTabOverride.ts — acp opened
         // from the Deck Tower plays its circle Back on the Flashcards tab); otherwise navigate.
         onClick: () => {
+            if (t.comingSoon) {
+                comingSoon.show(t.tab);
+                return;
+            }
             if (t.tab !== "menu") setPendingTab({ tab: t.tab, fromKey: locationKey });
             if (!runFooterTabOverride(t.tab)) t.onClick();
         },
@@ -344,6 +359,14 @@ const MobileFooter: React.FC<MobileFooterProps> = ({ activePage = "deck", style 
                                 >
                                     {label}
                                 </Typography>
+                                {comingSoon.bubble?.key === tab && (
+                                    <ComingSoonBubble
+                                        key={comingSoon.bubble.id}
+                                        phase={comingSoon.bubble.phase}
+                                        placement="above"
+                                        classBlock="mobile-footer"
+                                    />
+                                )}
                             </SlabFooterItem>
                         );
                     })}

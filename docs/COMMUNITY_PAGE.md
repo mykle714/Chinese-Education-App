@@ -2,7 +2,8 @@
 
 > Status: **implemented and switched ON** (again since 2026-12-07; off 2026-10-30 → 12-07), behind a
 > feature flag (2026-09-19). Backed by migration 86 (`community_layout_votes`), migration 210
-> (`design_library` + the vet `usingDesignOwnerId` link — § Design library & use mode), the
+> (`design_library` + the vet `usingDesignOwnerId` link — § Design library & use mode), migration
+> 214 (the vet `designedAt` stamp — the New row), the
 > `/api/community/*` endpoints, and the `src/features/community/` UI. Reached from the
 > **Community** key of the Deck Tower's menu row (`src/features/deckTower/DeckTowerPage.tsx` →
 > `menuItems`; it took Arena's slot there 2026-12-07) → `/community`. Until then it was a row of the
@@ -38,28 +39,38 @@ and the vote/apply flow verbatim. It differs from the three feeds below in three
 does not exclude the viewer's own rows, does not collapse duplicates, and pages by keyset
 cursor rather than the exclude-arrays — all for reasons documented there.
 
-1. **"For words you're learning"** — other users' advanced layouts for words in the viewer's
-   **non-mastered library** (`starterPackBucket = 'library'` and the **core** mastery bar
-   ≠ `Mastered` — `coreCategoryExpr('lib')` in `CommunityLayoutDAL.ts`).
-   Returned in random order, a page at a time (the client asks for 10 —
-   `CommunityFeedRow` → `PAGE_SIZE`; the server's default is 10, its cap 30 —
-   `CommunityLayoutController` → `parsePaging`).
-
-   **Core only, deliberately.** Since migration 143 a card carries up to three bars
-   ([MASTERY_REWORK.md § Three bars](./MASTERY_REWORK.md)), and this feed drops a word
-   when the **core** bar is mastered — i.e. when the learner knows the word, regardless
-   of whether they have also finished reading or writing it. The feed is about which
-   words are still worth decorating, which is a whole-card question, and gating on all
-   active bars would keep known words in the feed for months purely because a writing
-   goal was switched on. The query takes **no users join**: core is goal-independent.
-2. **"Top designs this week"** — advanced layouts across all other users, ranked by this-week
+1. **"Top designs this week"** — advanced layouts across all other users, ranked by this-week
    vote count (descending, stable `(ownerUserId, entryKey)` tiebreak). Designs with zero votes
    this week are still included; they sort to the bottom of the feed.
+   (`CommunityLayoutDAL` → `getTopFeed`.)
+2. **"New designs this week"** (owner 2026-12-10) — layouts **designed** since the viewer's
+   week boundary (`WEEK_BOUNDARY`), newest first. "Designed" = the vet row's `designedAt`
+   (migration 214, § Data model), which the editor's Save stamps when it writes a changed
+   `iconLayout`. A design last saved before 2026-12-10 has no date and never appears here; a
+   re-edited old design re-appears as new. (`CommunityLayoutDAL` → `getNewFeed`.)
 
-All three (the two feed rows and search's per-word rows) share the same tap→zoom→vote/save
+Both are a page at a time (the client asks for 10 — `CommunityFeedRow` → `PAGE_SIZE`; the
+server's default is 10, its cap 30 — `CommunityLayoutController` → `parsePaging`), and share
+one query body (`CommunityLayoutDAL` → `getScopedFeed`).
+
+**Word scope** — a toggle beside the search field (`CommunityWordScopeToggle` +
+`useCommunityWordScope`, remembered per device under `community.wordScope`) sends
+`scope: 'all' | 'mine'` (`CommunityFeedScope`, `server/contracts/wire.ts`) to both feeds. `mine`
+keeps only words in the viewer's own deck: SORTED vet rows (`vetSortedClause` — never a lent
+provisional card) in **any** utcm band, Mastered included (`CommunityLayoutDAL` →
+`scopeClause`). The rows are keyed on the scope, so a flip reloads them from the first page.
+The search's per-word rows ignore it — the learner named the word.
+
+Until 2026-12-10 the first row was **"For words you're learning"**: a random page of designs
+for the viewer's non-mastered words (core bar ≠ Mastered), with its own
+`/api/community/learningFeed`. The owner replaced it with the New row and the scope toggle;
+the endpoint was deleted with it.
+
+All three kinds of row (Top, New, and search's per-word rows) share the same tap→zoom→vote/save
 flow. (For part of 2026-12-07 the page was laid out like td's cards page — filter keys picking
 one feed into a vertical grid, a card-size toggle — and was put back to these rows the same
-day; only the mini preview card was kept.)
+day; only the mini preview card was kept. The card-size toggle came back on 2026-12-10, for the
+rows — § Look.)
 
 ### Entry and Back (the dash, since 2026-12-07)
 
@@ -67,7 +78,7 @@ Code: `src/features/deckTower/DeckTowerPage.tsx` → `dashTo`, `towerExit`;
 `src/features/community/CommunityPage.tsx` → `leave`; `src/components/NodePage.tsx`
 `exitDash`, `backOnFooterTab`; [LEAF_NODE_PAGES.md](./LEAF_NODE_PAGES.md) § "The dash transition".
 
-td's menu-row Community key opens the page with **the same dash as Sort Cards → acp**: the
+td's menu-row Community key opens the page with **the same dash as Add Cards → acp**: the
 camera travels right in the world's washed speed lines. The launch carries `state.exitTo`
 (`towerExit(world)`: `/` with `towerWorld`) and `state.dash` (the streak colour), so Back —
 and a tap on the footer's Flashcards tab (`backOnFooterTab: "deck"`) — dashes back left onto
@@ -99,61 +110,117 @@ header comes a sliding `CommunityFeedRow` of that word's designs (`entryKey = wo
 votes the same way as the Top feed), paged on sideways scroll like the feeds. An entry with no
 shared designs still renders, with the row's empty hint.
 
-## Look (Tier 2, since 2026-12-07)
+## Look (on the sky, since 2026-12-10)
 
-Code: `src/features/community/communityStyles.ts` (`communityKeySx`, `communityMutedTextSx`,
-`communityMessageSx` — re-exports of `src/reading/readerStyles.ts`; `communitySectionTitleSx`,
-`communityCaptionSx`, `communityPlateSx`, `communityCellHeight`, `VOTED_HUE`, `ADD_DESIGN_HUE`,
-`USE_DESIGN_HUE`);
-`src/timeOfDay/useTier2Look.ts`; `src/components/dictionarySearch/dictionarySearchField.ts` →
-`dictionarySearchFieldSx`; `src/components/MiniVocabCard.tsx`; `src/hooks/useScrollStretch.ts`,
-`src/hooks/useDragScroll.ts`; `src/theme/halfKeycap.ts`.
+Code: `src/features/community/communityStyles.ts` (`CommunityLook`, `COMMUNITY_PAPER`,
+`communitySectionTitleSx`, `communitySkyTextSx`, `communityCreditSx`, `communityCaptionSx`,
+`communityPlateSx`, `communityCellHeight`, `VOTED_HUE`, `ADD_DESIGN_HUE`, `USE_DESIGN_HUE`);
+`src/features/community/CommunityPlateKey.tsx`; `src/theme/floatingPlate.ts` →
+`floatingPlateSx`; `src/features/discover/useSkyGroundLook.tsx`;
+`src/features/discover/sortTimeOfDay.ts` → `sortLookAt`; `src/features/discover/skyLabelType.ts`
+→ `SKY_LABEL_TYPE_SX`; `src/features/deckTower/towerType.ts` → `TOWER_TYPE_SX`;
+`src/components/GridCardSizeToggle.tsx`; `src/hooks/useGridCardSize.ts`;
+`src/components/MiniVocabCard.tsx`; `src/hooks/useScrollStretch.ts`, `src/hooks/useDragScroll.ts`.
 
-Community wears the Reader's **Tier 2** ground ([SHELF_REDESIGN.md](./SHELF_REDESIGN.md) § 7b,
-[USER_DOCUMENT_FEATURE_SUMMARY.md](./USER_DOCUMENT_FEATURE_SUMMARY.md) § Look) with **td's
-mini preview cards** ([DECK_TOWER.md](./DECK_TOWER.md) § "The cards page"; owner's calls
-2026-12-07). `CommunityPage` calls `useTier2Look()` once and passes `look`
-to every component that paints a surface or text. (Standing Community on td's sky — weather,
-stars and all — was tried and reverted the same day: the owner kept the Tier 2 ground.)
+Community stands on **td's sky**, exactly as the Add Cards page does (owner 2026-12-10;
+[SORT_CARDS_REQUIREMENTS.md](./SORT_CARDS_REQUIREMENTS.md) § 4.9): `CommunityPage` calls
+`useSkyGroundLook()` once — the main world's weather sky by day, that sky turned to night with
+the tower's stars and shooting stars after dark, blended through twilight like the tower (not
+snapped like a Tier 2 page). Because the ground IS td's sky, the dash in from td's menu row
+cruises through one colour, the same transition acp gets (§ Entry and Back). (2026-12-07 →
+12-10 it was a Tier 2 page — `useTier2Look`, the Reader's pale sky tint / slate night; a first
+try at the sky on 2026-12-07 was reverted the same day.)
 
-- **Ground + header** — `NodePage` `surfaceColor={look.ground}`, `headerTitleColor={look.ink}`:
-  the pale sky tint by day, slate at night. Back arrow kept. `FooterSpacer` closes the page.
-- **Search bar** — `SearchField` (medium) in the Dictionary's field style
-  (`dictionarySearchFieldSx(look)`: 50px well, ink focus ring, the look's surface), on 16px sides.
-- **Rows** — `CommunityFeedRow`: a section title (`communitySectionTitleSx`) over a strip that
-  scrolls sideways (`touchAction: pan-x`, mouse drag via `useDragScroll`, the scroll stretch
-  via `useScrollStretch`), 10 designs a page, the next page loaded by a trailing sentinel.
-- **Cards** — each tile (`CommunityDesignCard`, `size="regular"`) is td's mini preview card,
-  `MiniVocabCard`, printed on td's **card stock** — the two-sided slab (owner 2026-12-07;
+The look (`CommunityLook`) has two halves, because the page paints on two grounds:
+- **`sky`** (`SortLook`) — whatever sits straight on the sky: the ground, the feed titles, the
+  designer names, the plain text lines, the card stock's cast shadow, the plates' shadows.
+- **`paper`** (`COMMUNITY_PAPER`, the Tier 2 **day** look, pinned) — the surfaces that hold
+  text: each search hit's dictionary slab and the zoom's toolbar panel. Paper at every hour
+  (owner 2026-12-10), as the cards page's search field is.
+
+- **Ground + header** — acp's ground chrome (`AddCardsPage` → `groundChrome`) minus
+  `scrollable: false`: `surfaceColor={sky.ground}`, `backdrop` (the night sky),
+  `headerTitleColor={sky.ink}`, the header in the tower's type (`wrapHeader` +
+  `TOWER_TYPE_SX`). `useSkyGroundLook` also claims the status-bar strip and the slab footer's
+  cast shadow for the sky. Back arrow kept. `FooterSpacer` closes the page.
+- **Search row** — the **cards page's** search row ([DECK_TOWER.md](./DECK_TOWER.md) § "The
+  cards page"): the small `SearchField` with a paper fill (`COLORS.background`) and 8px corners
+  on its input root, and beside it the **word-scope toggle** (`CommunityWordScopeToggle`, the
+  outlined button in `sky.ink`: a globe while all words show, `collections_bookmark` while only
+  the viewer's deck does — § What it is → Word scope), then the **card-size toggle**
+  (`GridCardSizeToggle`, the same skin) at the far right. On the page's 16px gutter (not the cards page's 28px column),
+  so the field lines up with the rows.
+- **Card size** — the toggle switches every row on the page between `regular` tiles and the
+  cards page's `large` ones (`useGridCardSize("community.cardSize")`, remembered per device).
+  `CommunityPage` owns it and hands `cardSize` to both feeds and to every search row.
+- **Rows** — `CommunityFeedRow`: a section title (`communitySectionTitleSx`, `sky.ink`) over a
+  strip that scrolls sideways (`touchAction: pan-x`, mouse drag via `useDragScroll`, the scroll
+  stretch via `useScrollStretch`), 10 designs a page, the next page loaded by a trailing sentinel.
+- **Cards** — each tile (`CommunityDesignCard`, at the page's card size) is td's mini preview
+  card, `MiniVocabCard`, printed on td's **card stock** — the two-sided slab (owner 2026-12-07;
   `components/miniCardStock.ts` → `TOWER_CARD_STOCKS[size]`): cream rim, inset panel (a
-  design's own `cardColor` fills the panel on an advanced layout), a 4px wall down and to the
-  right, a cast shadow in `shadowTone(look.ground)` (set on each tile as
-  `--tower-cards-ground-shadow`, so it follows the time of day), and the pushed-back press.
-  No mastery strip. `CARD_TO_CREDIT_PX` (10px) leaves room for the wall and shadow, and the
-  row's 12px gap clears them sideways. Under the card: the designer's name in `look.muted`, the small vote key and,
-  6px under it, the small **Add key** (§ Interactions). The tile height is fixed
-  (`communityCellHeight`).
-- **Loading / empty** — the Reader's plain muted lines: "Loading…" for a row's first page, a
-  muted "…" at the row's end while the next loads, the row's empty hint, "Searching…" and
-  "No results" — no spinners.
-- **Vote key** — a Reader half keycap. Not voted: neutral (the look's surface on its
-  `surfaceEdge` lip). Voted: **latched** on a `blu` mid face with ink text (owner's choice
-  2026-12-07, like the Reader's Pinyin / Phrase keys). Small (26px) under a card, 36px in
-  the zoom. It stays at full strength while its request is in flight.
-- **Add key** (`DesignLibraryCycleKey`) — the vote key's small half keycap (26px), in the zoom's
-  library-key colours: **Add** neutral and raised (`bookmark_add`), **Added** latched on the
-  `ADD_DESIGN_HUE` green face (`check`), **Using** latched on the `USE_DESIGN_HUE` purple face
-  (`style`).
-- **Zoom** — the dark scrim and enlarged card are unchanged; the toolbar is a flat **plate** in
-  the look (`communityPlateSx`: surface, `line` hairline, 18px radius) holding the designer's
-  name above three keys, in this order and wrapping when the phone is narrow: **Add to Designs**
-  (`ADD_DESIGN_HUE` green, latched "In Designs"), **Add to Design and use** (`USE_DESIGN_HUE`
-  purple, latched "Using"; faded and inert until the viewer has the card, with a muted line
-  under the keys saying so), then the vote key. (Until migration 210: one green apply key plus
-  an "Overwrite" confirm dialog — both gone, since linking never overwrites anything.)
+  design's own `cardColor` fills the panel on an advanced layout), a wall down and to the
+  right (4px; 6px at two per row — `STOCK_DEPTH`), a cast shadow in `sky.groundShadow` (set on each tile as `--tower-cards-ground-shadow`,
+  so it follows the time of day), and the pushed-back press. No mastery strip.
+  The name sits `cardToCreditPx(size)` under the face: the stock's whole overhang (wall + shadow
+  reach + blur, `cardStockOverhangPx` — 10px regular, 15px large) plus a breath of 4px / 6px
+  (`SHADOW_TO_CREDIT_PX`, ×1.5 like the stock), so 14px / 21px. (A flat 10px until 2026-12-10,
+  which jammed the name against the regular shadow and into the large one.) The row's 20px gap
+  (`CommunityFeedRow` → `FEED_TILE_GAP_PX`; 12px until 2026-12-10) spaces the tiles and clears
+  the shadows sideways.
+- **Designer name** — under the card, in acp's **"Used all the time"** tier-label type
+  (`communityCreditSx` → `SKY_LABEL_TYPE_SX`: body size, semibold, sentence case, centred) in
+  `sky.ink` — acp's "Rate each card 1–4" prompt colour (white by day; `sky.inkSoft` until 2026-12-10), one line with an ellipsis. No person glyph (owner 2026-12-10).
+  Then the small vote plate and, under its shadow, the small **Add plate** (§ Interactions). The
+  tile height is fixed (`communityCellHeight`, which counts each plate's shadow).
+- **Loading / empty** — plain lines on the sky (`communitySkyTextSx`, `sky.inkSoft`):
+  "Loading…" for a row's first page, a "…" at the row's end while the next loads, the row's
+  empty hint, "Searching…" and "No results" — no spinners. Search-group dividers are a faint
+  line of `sky.inkSoft`.
+- **Keys = td's menu plates** — every key is a `CommunityPlateKey`: the floating plate of td's
+  menu row (`theme/floatingPlate.ts`, shared with `TowerMenuRow` — thin face, 1px diagonal
+  wall, a cast shadow detached below; the shadow's ink darkens with `sky.nightShare` on the night sky, and stays day-ink on the zoom's
+  paper). Laid out inline (glyph, then label in the tower's type). Each key is a toggle, and the
+  plate carries the state (owner 2026-12-10): **off = cream card stock** (`COLORS.cardFace`),
+  floating; **on = the key's hue `mid` face**. No key latches: only the face carries the state
+  (owner 2026-12-10; for a day an on key rested sunk).
+  **The tap is a SQUISH, not a press** (owner 2026-12-10: "a single squish towards the middle
+  and release", no change of depth): nothing moves while the finger is down; the tap squeezes
+  the WHOLE key — face and cast shadow together, so it never moves toward its shadow — from its
+  ends: **narrower and taller** at once (width ×0.6, height ×1.4 — `SQUISH_SCALE_X` /
+  `SQUISH_SCALE_Y`, the first 35% of 300 ms; an even shrink was tried first) and releases it on
+  the tower's pop curve, with a hint of overshoot (`floatingPlate.ts` →
+  `playFloatingPlateSquish`; Web Animations on the button's `transform`; skipped under reduced
+  motion). The key is drawn in two parts — a face span and a cast-shadow span behind it
+  (`floatingPlateSquishParts`) — and does not use the snap press (`keycapPressSx`) or its
+  delegate. td's menu row keeps the snap press. (Earlier on 2026-12-10: a "boing" that dipped
+  toward the shadow — still read as a press — then a multi-swing jelly jiggle.)
+  Small (26px, a lower float) under a card, large (36px, td's float) in the zoom. Under a
+  **regular** tile the vote and Add keys are stacked; under a **large** tile (146px) they sit
+  **side by side** on one line, vote left, Add right, 6px apart (`VOTE_BESIDE_ADD_PX`), in the
+  `smallSnug` cut (8px sides instead of 10px) so "Added" beside a 3-digit vote count still fits
+  (~139px with shadows) — `communityStyles` → `keysSideBySide`, which `communityCellHeight` also
+  reads, so a large tile is one key row shorter (owner 2026-12-10). A key keeps its
+  face while its request is in flight: it is LOCKED, not `disabled` — an enabled button marked
+  `aria-disabled` that swallows its clicks and does not squish (`CommunityPlateKey` → `locked`).
+  Disabling it on the tap left the browser's `:active` on it, which returned when the request
+  ended, so the plate sprang up and then sank again (fixed 2026-12-10).
+  - **Vote** — off = not voted; on = voted, `VOTED_HUE` (`blu`), the thumb filled.
+  - **Add** (`DesignLibraryCycleKey`) — **Add** off (`bookmark_add`), **Added** on in
+    `ADD_DESIGN_HUE` green (`check`), **Using** on in `USE_DESIGN_HUE` purple (`style`). One
+    width in every state: all three labels share one grid cell, the idle two hidden, so the key
+    is always as wide as its widest label (`CYCLE_LABELS`, owner 2026-12-10).
+- **Zoom** — the dark scrim is unchanged; the enlarged card is the flp answer face (§ Interactions → Zoom); the toolbar is a flat **paper
+  panel** (`communityPlateSx(paper)`: surface, `line` hairline, 18px radius) holding the
+  designer's name (with its person glyph, in `paper.muted`) above three plates, in this order and
+  wrapping when the phone is narrow: **Add to Designs** (green when on, "In Designs"),
+  **Add to Design and use** (purple when on, "Using"; faded and inert until the viewer
+  has the card, with a muted line under the keys saying so), then the vote plate. (Until
+  migration 210: one green apply key plus an "Overwrite" confirm dialog — both gone, since
+  linking never overwrites anything.)
 
-Every colour comes from the look or RAMP. The look's night values are outside the colour
-framework by design (`tier2Look.ts` header).
+Every colour comes from the sky look, the paper look, RAMP or COLORS. The sky's night values
+are outside the colour framework by design (`sortTimeOfDay.ts` header).
 
 ## Key concepts
 
@@ -206,13 +273,16 @@ framework by design (`tier2Look.ts` header).
 - **Zoom** (`CommunityDesignZoom.tsx`) — tapping a thumbnail opens a floating enlarged card over
   a dark backdrop scrim (transparent MUI `Dialog`, mirroring the writing-practice popup chrome),
   with no explicit close control — a tap on the greyed background dismisses. The enlarged card
-  (`CommunityCardView.tsx`) lays out its information **exactly like the flp flashcard's back
-  (second) face** — reusing `ChineseBlock`/`EnglishBlock` from `FlashCardSection.tsx` in the same
-  lower-third geometry, with the icon arrangement behind. It paints the design's **card fill**
-  (`cardColor`, by the mini card's rule: an advanced layout's `resolveCardColor`, else the
-  theme's face) and its **text colours** (through the entry, into the blocks), but ⚠️ not its
-  **text placement** (`textLayout`) — the blocks always sit at the default spot, unlike the
-  rows' mini cards and a linked card.
+  (`CommunityCardView.tsx`) is **the flp answer face, drawn exactly as td's card-view hero draws
+  it** (owner 2026-12-10; `deckTower/cardView/TowerCardView` → `tower-card-view__hero-card`):
+  `CardFaceSide` with `ChineseBlock` / `EnglishBlock` (`features/flashcards/card/CardFace`) on the
+  Deck Tower card stock (`cardStockVars`), `CARD_SURFACE`'s radius and shadow, at the flp card's
+  aspect (`CARD_BASE_WIDTH` × `CARD_BASE_HEIGHT`), 280px wide. It shows the design's whole look:
+  icon arrangement, **text placement** (`textLayout`), text colours, and the card fill on an
+  advanced layout. Pinyin is always shown, tone-coloured per the learner's flp setting
+  (`useFlashcardLearnSettings` → `showPinyinColor`), as on the hero. No speaker or sense picker.
+  (Until 2026-12-10 it copied the back face's geometry onto a plain box and ignored
+  `textLayout`.)
   A toolbar PLATE below (§ Look) holds the designer's name over the two library keys + the vote key.
 - **Thumbnail attribution + inline vote** — each feed thumbnail (`CommunityDesignCard.tsx`) shows
   the **author's name** (`authorName`, falling back to `ownerName` when the author's account is
@@ -220,8 +290,8 @@ framework by design (`tier2Look.ts` header).
   the zoom. The zoom credits the same name.
 - **Upvote toggle** — the shared `VoteButton.tsx` (used by both the thumbnail and the zoom
   toolbar) is a **toggle**: tap to vote (`POST /vote`), tap again to unvote (`POST /unvote`), once
-  per design per week. **The key's position encodes state — raised neutral = not voted, latched
-  (pressed flush) on a blue pastel face = voted** (§ Look). Design
+  per design per week. **The plate encodes state — cream = not voted, a blue pastel face =
+  voted**; it springs back up after either tap (§ Look). Design
   previews always render in full color (the vote state lives on the button, not by dimming the
   card). The client learns its voted set from `GET /api/community/myVotes` on load; `votedKeys`
   is lifted to `CommunityPage` so a toggle in any row reflects on the button everywhere.
@@ -235,12 +305,12 @@ framework by design (`tier2Look.ts` header).
   instance updates every duplicate at once. Only a transient `pending` double-tap guard stays local.
   (Before `voteDeltas`, the count lived in each `VoteButton`'s local state, so a vote left duplicate
   cards in other grids coloured-but-stale.)
-- **Tile Add key** (`DesignLibraryCycleKey.tsx`, owner 2026-12-07) — under each tile's vote key,
+- **Tile Add key** (`DesignLibraryCycleKey.tsx`, owner 2026-12-07) — under each tile's vote key (beside it on a large tile),
   one key that **cycles** on each tap: **Add → Added** (`designs/add`, `use: false`), **Added →
   Using** (`designs/add`, `use: true`), **Using → Add** (`designs/remove`, which also unlinks the
   card). With no card for the word (`design.inLibrary` false) there is nothing to use, so
   **Added → Add**. Each step waits for the server (a library change can be refused, so no
-  optimistic latch); a failure raises the `community-design-library` error banner. The state is
+  optimistic turn-on); a failure raises the `community-design-library` error banner. The state is
   the page's session store (`designLibraryState.ts`), so the tile, its duplicates and the zoom
   agree.
 - **Adding upvotes** (owner 2026-12-07) — the Add step (the tile's key, or the zoom's first
@@ -306,8 +376,8 @@ the author edits it, every card using it changes too.
   viewer row `u` in `feedSelect`, plus the look fields `textLayout` / `textColors` /
   `cardColor`. The page keeps this session's changes in `designLibraryState.ts`, lifted like
   `votedKeys` (`savedByKey`: saved or removed; `usingByEntry`: the owner in use, or null once
-  removed), so a reopened zoom is current and using one design for a word un-latches the
-  others.
+  removed), so a reopened zoom is current and using one design for a word turns the
+  others' Using key off.
 
 ## Data model
 
@@ -329,6 +399,13 @@ Indexes: `(ownerUserId, entryKey, language, votedAt)` for the per-design tally;
 constraint** — the once-per-week rule is time-windowed (a UNIQUE would block legitimate
 next-week votes), so it is enforced in the DAL's `recordVote` (insert-iff-not-exists-since-the
 -boundary).
+
+### `designedAt` column (migration 214)
+`designedAt timestamptz` on **both** vet tables, NULL by default, no backfill. Written only by
+`VocabEntryDAL.updateIconLayout`: `now()` when the saved `iconLayout` differs from the stored one
+(`IS DISTINCT FROM`, the same change test as `author`'s self-attribution), unchanged on a re-save,
+NULL when the layout is cleared. Read only by the New feed (`getNewFeed`), and stripped in
+`normalize` — not part of `CommunityDesign`. The es column exists for schema parity only.
 
 ### `author` column (migration 119)
 
@@ -371,20 +448,21 @@ NULL = basic/adv as before. The es column exists for schema parity only (Spanish
 | Migration | `database/migrations/86-*.sql` | the votes table |
 | Migration | `database/migrations/119-*.sql` | `author` on both vet tables (design attribution + dedupe key) |
 | Migration | `database/migrations/210-*.sql` | `design_library` + `usingDesignOwnerId` on both vet tables |
+| Migration | `database/migrations/214-*.sql` | `designedAt` on both vet tables (the New feed) |
 | Shared SQL | `server/dal/shared/weekBoundary.ts`, `advancedLayout.ts`, `usingDesign.ts` | `WEEK_BOUNDARY`, `IS_ADVANCED_LAYOUT` / `isAdvancedLayoutExpr(alias)` + JS `isAdvancedLayout`, `usingDesignSelect` (the live link in every card read) |
-| DAL | `server/dal/implementations/CommunityLayoutDAL.ts` (`ICommunityLayoutDAL`) | feed reads (via `vetReadFrom` + `DICT_JOIN`), duplicate suppression (`AUTHOR_OF_VE`, `AUTHOR_JOIN`, `dupRank`, `excludeClause`), vote log, `getDesignLayout` (returns layout **+ author**), `getDesignsForEntry`, the design library (`addToDesignLibrary`, `removeFromDesignLibrary`, `setUsingDesign`, `getDesignLibraryForEntry`) |
-| DAL (write) | `server/dal/implementations/VocabEntryDAL.ts` `updateIconLayout` | the `author` tri-state: id = force (no caller since 210), `null` = clear, omitted = self-attribute iff the layout changed; always clears `usingDesignOwnerId` |
+| DAL | `server/dal/implementations/CommunityLayoutDAL.ts` (`ICommunityLayoutDAL`) | feed reads (`getTopFeed` / `getNewFeed` over `getScopedFeed` + `scopeClause`, via `vetReadFrom` + `DICT_JOIN`), duplicate suppression (`AUTHOR_OF_VE`, `AUTHOR_JOIN`, `dupRank`, `excludeClause`), vote log, `getDesignLayout` (returns layout **+ author**), `getDesignsForEntry`, the design library (`addToDesignLibrary`, `removeFromDesignLibrary`, `setUsingDesign`, `getDesignLibraryForEntry`) |
+| DAL (write) | `server/dal/implementations/VocabEntryDAL.ts` `updateIconLayout` | the `author` tri-state: id = force (no caller since 210), `null` = clear, omitted = self-attribute iff the layout changed; stamps `designedAt` iff the layout changed (NULL with it); always clears `usingDesignOwnerId` |
 | Service | `server/services/CommunityLayoutService.ts` | once-a-week vote guard delegation; `addDesign` / `removeDesign` / `getDesignLibraryForEntry` |
-| Controller | `server/controllers/CommunityLayoutController.ts` | request parsing (exclude arrays, page clamp, language resolution) |
+| Controller | `server/controllers/CommunityLayoutController.ts` | request parsing (exclude arrays, page clamp, language resolution, `parseScope`) |
 | Routes | `server/routes/communityRoutes.ts` (`/api/community/*`); wired in `server/dal/setup.ts` | |
-| Types | `server/contracts/wire.ts` (`CommunityDesign`, `VotedDesignKey`, `VoteResult`, `UsingDesignLook`, `AddDesignResult`, `RemoveDesignResult`), re-exported by `server/types/community.ts` (it used to hold a drifted second copy) and client `src/types.ts` (+ `designKey`) | |
-| Client | `src/features/community/` — `CommunityPage`, `CommunitySearchBar`, `CommunityFeedRow`, `CommunityDesignCard`, `CommunityDesignZoom`, `DesignLibraryKeys`, `DesignLibraryCycleKey`, `designLibraryState.ts`, `designVote.ts`, `VoteButton`, `CommunityCardView`, `communityApi.ts`, `communityStyles.ts` (§ Look) | |
+| Types | `server/contracts/wire.ts` (`CommunityDesign`, `CommunityFeedScope`, `VotedDesignKey`, `VoteResult`, `UsingDesignLook`, `AddDesignResult`, `RemoveDesignResult`), re-exported by `server/types/community.ts` (it used to hold a drifted second copy) and client `src/types.ts` (+ `designKey`) | |
+| Client | `src/features/community/` — `CommunityPage`, `CommunitySearchBar`, `CommunityWordScopeToggle` + `useCommunityWordScope`, `CommunityFeedRow`, `CommunityDesignCard`, `CommunityDesignZoom`, `CommunityPlateKey`, `DesignLibraryKeys`, `DesignLibraryCycleKey`, `designLibraryState.ts`, `designVote.ts`, `VoteButton`, `CommunityCardView`, `communityApi.ts`, `communityStyles.ts` (§ Look) | |
 | Client (shared) | `src/cardIcons/designLibraryApi.ts` (the `/designs/*` calls, also used by the editor), `src/cardIcons/cardLook.ts` (`resolveCardLook`, `designPreviewEntry`, `designLook`) | |
-| Shared UI | `src/components/` — `MiniVocabCard`, `miniCardStock.ts`, `SearchField`, `DictionaryEntryRow`, `dictionarySearch/dictionarySearchField.ts`, `dictionarySearch/DictionaryResultParts.tsx` (`DictionaryResultSlab`); `features/flashcards/FlashcardsLearnPage/EipSheet` + `useEipTabs` (the header's eip); `src/hooks/useDictionarySearch.ts`, `useScrollStretch.ts`, `useDragScroll.ts` | the mini preview card, the search and the sliding rows (§ Look) |
+| Shared UI | `src/components/` — `MiniVocabCard`, `miniCardStock.ts`, `SearchField`, `GridCardSizeToggle`, `DictionaryEntryRow`, `dictionarySearch/DictionaryResultParts.tsx` (`DictionaryResultSlab`); `features/flashcards/FlashcardsLearnPage/EipSheet` + `useEipTabs` (the header's eip); `src/hooks/useDictionarySearch.ts`, `useScrollStretch.ts`, `useDragScroll.ts` | the mini preview card, the search and the sliding rows (§ Look) |
 | Entry/route | `src/features/deckTower/DeckTowerPage.tsx` → `menuItems`, `dashTo`, `towerExit` (the `community` key of td's menu row, opened with the dash), `src/routes/registry.ts` + `src/routes/routeMeta.ts` (`/community`, `footerTab: "deck"`) | |
 
-The read-only design render (`CommunityCardView.tsx`) reuses the same `CardIconLayer` + cpcd
-(`ForeignText`) plumbing as `MiniVocabCard`, sized small for the thumbnail and large for the zoom.
+The zoom's design render (`CommunityCardView.tsx`) is the flp answer face (`CardFaceSide`, as td's
+card-view hero); the thumbnails are `MiniVocabCard` (§ Look).
 
 ## API (server)
 
@@ -398,8 +476,8 @@ language.
 
 | Method & path | Body | Returns |
 |---|---|---|
-| `POST /api/community/learningFeed` | `{ language?, excludeAuthors[], excludeKeys[], limit? }` | `{ designs: CommunityDesign[] }` |
-| `POST /api/community/topFeed` | `{ language?, excludeAuthors[], excludeKeys[], limit? }` | `{ designs: CommunityDesign[] }` |
+| `POST /api/community/topFeed` | `{ language?, scope?, excludeAuthors[], excludeKeys[], limit? }` | `{ designs: CommunityDesign[] }` — `scope` `'mine'` = only the viewer's deck, anything else = all |
+| `POST /api/community/newFeed` | `{ language?, scope?, excludeAuthors[], excludeKeys[], limit? }` | `{ designs: CommunityDesign[] }` — designed this week, newest first |
 | `POST /api/community/entryFeed` | `{ entryKey, language?, excludeAuthors[], excludeKeys[], limit? }` | `{ designs: CommunityDesign[] }` |
 | `GET  /api/community/myVotes` | — | `{ votes: VotedDesignKey[] }` |
 | `POST /api/community/vote` | `{ ownerUserId, entryKey, language? }` | `{ result: 'recorded' \| 'already-voted' }` |
@@ -421,7 +499,7 @@ to survive would make a vote un-removable once its owner deleted the layout. See
 `limit` is clamped to `[1, 30]` (default 10). Feeds exclude the viewer's own rows
 (`ve."userId" <> viewer`) **and** anything the viewer authored
 (`COALESCE(ve.author, ve."userId") <> viewer`). Each `CommunityDesign` carries `authorUserId` +
-`authorName` alongside `ownerUserId`/`ownerName`; the internal `dupRank` window value is stripped
+`authorName` alongside `ownerUserId`/`ownerName`; the internal `dupRank` window value (and the New feed's `designedAt`) is stripped
 in `normalize` and is never part of the API shape.
 
 ## Dependencies / cross-references

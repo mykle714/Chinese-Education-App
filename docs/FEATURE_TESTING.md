@@ -54,7 +54,7 @@ Every surface below reads `useTestingFeatures()`:
 
 | Surface | Code |
 |---|---|
-| Deck Tower tester chip rows: time of day, weather, lightning, forced break, banking always-play | `src/features/deckTower/DeckTowerPage.tsx` → `testingFeatures` |
+| Deck Tower tester chip rows: time of day, aurora, weather, lightning, forced break, banking always-play, header flame bracket pin | `src/features/deckTower/DeckTowerPage.tsx` → `testingFeatures` |
 | Time-of-day pin honoured app-wide | `src/timeOfDay/useTier2Look.ts`, `src/features/flashcards/FlashcardsLearnPage/useEipPalette.ts`, `src/features/discover/AddCardsPage.tsx` |
 | Weather override on scp | `src/features/discover/AddCardsPage.tsx` |
 | Forced game break in the flp | `src/features/flashcards/FlashcardsLearnPage/FlashcardsLearnPage.tsx` → `forcedBreakKey` |

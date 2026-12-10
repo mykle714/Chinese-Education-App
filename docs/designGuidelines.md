@@ -85,7 +85,7 @@ Rules:
   (`ReaderMoreInfoKey.tsx`), 2026-11-17 (since 2026-11-27 a half keycap, which draws no rounded edge at all).
 - **Exceptions:** the half keycap (§ "The half keycap" — its rim light read as a side on a
   2px lip, owner 2026-11-27); td's menu row keys (`TowerMenuRow` — flat 2D keys with no side,
-  standing on a hard ink base shadow, owner 2026-12-07); an object whose edge is already a bevel (`IsoPlatform`'s light rim) and a solid whose top is hidden under another (a card stack's body, a bin's
+  standing on a hard ink base shadow, owner 2026-12-07); the MonthlyCalendar board (`MonthlyCalendar` → `BOARD_SHADOW` — a heavy ink outline traced round the whole silhouette, where a rim light would read as a second outline, user 2026-12-10); an object whose edge is already a bevel (`IsoPlatform`'s light rim) and a solid whose top is hidden under another (a card stack's body, a bin's
   under-layers). Clouds are not rectangular.
 - Colours come from the caller's face + wall pair, so nothing leaves the colour framework;
   the HTML forms use CSS `color-mix`, so CSS variables (the Tier 2 night slate) work.

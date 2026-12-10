@@ -8,7 +8,7 @@ import HomeScene, { homeSceneHeadroom, type HomeSceneFrame } from "./HomeScene";
 import StarField from "../StarField";
 import type { GlobeViewport } from "./globeGeometry";
 import HomeButtons from "./HomeButtons";
-import HomeTitle from "./HomeTitle";
+import HomeTitle, { TITLE_CAST_PX, TITLE_FONT_PX } from "./HomeTitle";
 import { useEnterSwipe } from "./useHomePull";
 import { COLORS } from "../../../theme/colors";
 import { prefersReducedMotion } from "../../../utils/pageTransition";
@@ -48,7 +48,9 @@ const HomeGlobe = lazy(() => import("./HomeGlobe"));
  * area, tops on the slab's top line) and it SCROLLS with the scene: climbing the tower carries
  * it down off the screen.
  * The title (HomeTitle — a placeholder wordmark) sits `TITLE_TOP_PX` under the safe area's
- * top, centred, in the space the missing header leaves.
+ * top, centred, in the space the missing header leaves. It is PINNED there (outside the
+ * scroller, so climbing the tower never moves it) and drawn IN FRONT of the deck
+ * (`TITLE_Z_INDEX`): a tall Mastered tower passes behind it.
  *
  * THE LANDING PAN (docs/HOME_SCREEN.md § "The landing pan"). On the launch, one screen of
  * extra space (`home-stage__landing-space`) stands over the scene, and the scroller starts with the
@@ -70,6 +72,21 @@ const HomeGlobe = lazy(() => import("./HomeGlobe"));
 
 /** The title's gap under the top safe area, px. */
 const TITLE_TOP_PX = 56;
+/**
+ * The title's stacking order inside the stage. Above the scene's svg (HomeScene, zIndex 1)
+ * and the globe (HomeGlobe, zIndex 0), which stack in the stage's context because the
+ * scroller makes none — so without this the tower is painted over the title.
+ */
+const TITLE_Z_INDEX = 2;
+/** Clear space between the title's bottom (its cast shadow included) and the scene's top, px. */
+const TITLE_CLEARANCE_GAP_PX = 16;
+/**
+ * The scroller's top room (`home-stage__title-clearance`): from the screen's top to just under
+ * the pinned title. The title is drawn over the deck, so without it a tall tower scrolled to
+ * its top ends with its count hidden behind the title; with it, the scroll runs that much
+ * farther past the top and the count comes to rest below the title.
+ */
+const TITLE_CLEARANCE = `calc(env(safe-area-inset-top, 0px) + ${TITLE_TOP_PX + TITLE_FONT_PX + TITLE_CAST_PX + TITLE_CLEARANCE_GAP_PX}px)`;
 
 interface HomeStageProps {
     proj: Projector;
@@ -332,6 +349,10 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, 
                     flexDirection: "column",
                 }}
             >
+                {/* Room for the pinned title (TITLE_CLEARANCE): the top of the scroll stops with the
+                    tower's count under the title, not behind it. Only felt when the tower overflows
+                    (the scene's `marginTop: auto` swallows it otherwise). */}
+                <Box className="home-stage__title-clearance" sx={{ flexShrink: 0, height: TITLE_CLEARANCE }} />
                 {/* The landing pan's extra space: one screen over the scene (room for its first frame over a short tower), gone once it lands. */}
                 {!landed && <Box className="home-stage__landing-space" sx={{ flexShrink: 0, height: `calc(100% - ${skirtPx}px)` }} />}
                 {/* Full width, bottom on the footer slab's top: td's scroller's placement of its scene. */}
@@ -373,7 +394,7 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, 
             </Box>
             <Box
                 className="home-stage__title-box"
-                sx={{ position: "absolute", left: 0, right: 0, top: `calc(env(safe-area-inset-top, 0px) + ${TITLE_TOP_PX}px)`, pointerEvents: "none", opacity: landed ? 1 : 0, transition: `opacity ${LANDED_FADE_MS}ms ease-out` }}
+                sx={{ position: "absolute", left: 0, right: 0, top: `calc(env(safe-area-inset-top, 0px) + ${TITLE_TOP_PX}px)`, zIndex: TITLE_Z_INDEX, pointerEvents: "none", opacity: landed ? 1 : 0, transition: `opacity ${LANDED_FADE_MS}ms ease-out` }}
             >
                 <HomeTitle paint={skyWhite} />
             </Box>

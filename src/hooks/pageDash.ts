@@ -1,5 +1,5 @@
 import { armSkipNextEnter, freezeClone } from "./usePageSlide";
-import { DASH_MOTION, prefersReducedMotion } from "../utils/pageTransition";
+import { PAGE_DASH_MOTION, prefersReducedMotion } from "../utils/pageTransition";
 import { speedLineField } from "../utils/speedLineField";
 import { COLORS } from "../theme/colors";
 
@@ -11,7 +11,8 @@ import { COLORS } from "../theme/colors";
  * DOM, no React: like usePageSlide's exit, it works on a CLONE of the leaving page, so the
  * destination can mount underneath at once.
  *
- * One dash, on DASH_MOTION's clock (src/utils/pageTransition.ts):
+ * One dash, on PAGE_DASH_MOTION's clock (src/utils/pageTransition.ts — the world pan's
+ * easings, shortened for routes):
  *
  *   0 ──── outMs ────── +cruiseMs ────── +inMs
  *   leaving clone       empty sky; it      the arriving page (LIVE, not a
@@ -44,7 +45,8 @@ import { COLORS } from "../theme/colors";
  * Fallback: reduced motion, no Web Animations, or no phone frame → a plain navigation.
  *
  * Used by: src/hooks/useSlideNavigate.ts (`dash`, the enter) and src/components/NodePage.tsx
- * (`exitDash`, the way back). Today the Deck Tower's menu row ↔ Add Cards and the Community page.
+ * (`exitDash`, the way back). Today the Deck Tower's menu row ↔ Add Cards and the Community page
+ * — both stand on td's sky (features/discover/useSkyGroundLook.tsx), so the cruise is one colour.
  * Docs: docs/LEAF_NODE_PAGES.md § "The dash transition", docs/DECK_TOWER.md § "The sort platform".
  */
 
@@ -117,7 +119,7 @@ export function runPageDash({ leaving, direction, lineColor, navigate }: PageDas
         navigate();
         return;
     }
-    const { outMs, cruiseMs, inMs, outEasing, inEasing, colourEasing } = DASH_MOTION;
+    const { outMs, cruiseMs, inMs, outEasing, inEasing, colourEasing } = PAGE_DASH_MOTION;
     const totalMs = outMs + cruiseMs + inMs;
     const frameWidth = frame.getBoundingClientRect().width;
     const fromGround = claimedGround();

@@ -15,7 +15,7 @@ is not a `FooterTab` key (`src/components/MobileFooter.tsx` → `FooterTab`). On
 `?set=provisional` sort offers) keep working.
 
 ```
-Deck Tower (/) — menu row's Sort Cards key (any world)
+Deck Tower (/) — menu row's Add Cards key (any world)
   (DeckTowerPage → menuItems, state.exitTo = towerExit(world))
                                │
                                ▼
@@ -37,7 +37,7 @@ Deck Tower (/) — menu row's Sort Cards key (any world)
   the horizontal slide. Its `ROUTE_META` row (`src/routes/routeMeta.ts`) sets
   `footerTab: "deck"` — acp is a Deck Tower drill-in.
   - **Back arrow:** in normal mode `onBack` (`AddCardsPage` → `leave`) follows the
-    launch's `state.exitTo`: the Deck Tower's menu row Sort Cards key opens acp with the
+    launch's `state.exitTo`: the Deck Tower's menu row Add Cards key opens acp with the
     dash transition (the world pan's camera dash) and `exitTo` = the td world it was tapped on
     (`towerExit(world)`), and Back dashes back onto the tower and returns there ([DECK_TOWER.md](./DECK_TOWER.md)
     § "The menu row"). Without `exitTo` (a deep link) Back goes to `/` with
@@ -112,7 +112,7 @@ route + default language. It returns only `sortPath`:
 
 | Member          | Value                          | Used by                              |
 | --------------- | ------------------------------ | ------------------------------------ |
-| `sortPath`      | `/discover/sort/{language}`    | the Deck Tower's menu row Sort Cards key (`DeckTowerPage` → `menuItems`) |
+| `sortPath`      | `/discover/sort/{language}`    | the Deck Tower's menu row Add Cards key (`DeckTowerPage` → `menuItems`) |
 
 `language` resolves from `user.selectedLanguage`, defaulting to `zh`. The hub members
 `discoverPath` / `goToDiscover` were removed with the hub (2026-10-17).

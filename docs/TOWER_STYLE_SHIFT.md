@@ -78,7 +78,15 @@ tray (`DesignUseTray`, `compact`) and the challenge word cards (`ChallengeWordCa
 `towerCardStockSx`). The cast shadow reads `--tower-cards-ground-shadow`
 (`GROUND_SHADOW_VAR_NAME`); the element holding the cards must set it from its ground, or the
 browser drops the whole box-shadow (wall included). A scroll container pads right/below by
-`CARD_STOCK_OVERHANG_PX` so the slab is not clipped.
+`CARD_STOCK_OVERHANG_PX` (regular/compact) or `cardStockOverhangPx(size)` so the slab is not clipped.
+
+**Depth scales with the face** (`miniCardStock.ts` → `STOCK_DEPTH`, user report 2026-12-10).
+The `large` face is the regular card enlarged (its radius and strip scale by
+`LARGE_FACE_SCALE` ≈ 1.59), so its slab is deeper too: wall 6px, shadow reach 6px, blur 3px,
+press sink 3px, against regular's 4 / 4 / 2 / 2. At a flat 4px the big preview read as a
+thinner card. `compact` keeps the regular depth. Every stock builder (`cardStockShadow`,
+`cardStockPressSx`, `cardStockSelectedShadow`, `sortCardStockSx`, `towerCardStockSx`) takes
+the size.
 
 Every vet card face is on this stock: `CardFaceSide` always prints it, and each card
 FRAME supplies the rim's geometry through `cardStockVars(widthCss)` — the flp's card stack
@@ -108,11 +116,12 @@ lag at night.
 | td's card view: its Compare / Customize rail, More Info plate and mastery panel (`TowerMasteryPanel`: a raised straight-walled bar + latch keys) on the flp session's white plates (`STUDY_PLATE_TONES`); replaced the routed cdp, whose body below the hero card was bento | `src/features/deckTower/cardView/` | DECK_TOWER.md § "The card view" |
 | flp game break's card (card stock, plates, glyph token) | `gameBreak/GameBreakCard.tsx`, `BreakCardLayer.tsx` | FLP_GAME_BREAKS.md § 5 |
 | flp study header + audio chip | `TowerStudyHeader.tsx` (`tone="bare"`) | DECK_TOWER.md § "Studying the tower" → "The audio chip" |
-| acp's on-deck cards, its skipped-cards sheet and td's cards page (rim + panel, drawn as one thick panel: a 4px wall with a hairline rounded edge (`src/theme/roundedEdge.ts`) and a near-solid cast shadow on the ground, no outline) | `src/components/miniCardStock.ts` → `sortCardStockSx` (re-exported by `src/features/discover/sortCardStock.ts`) | SORT_CARDS_REQUIREMENTS.md § 4.5, § 5.1a |
+| acp's on-deck cards, its skipped-cards sheet and td's cards page (rim + panel, drawn as one thick panel: a wall — 4px, 6px on the `large` face (`STOCK_DEPTH`) — with a hairline rounded edge (`src/theme/roundedEdge.ts`) and a near-solid cast shadow on the ground, no outline) | `src/components/miniCardStock.ts` → `sortCardStockSx` (re-exported by `src/features/discover/sortCardStock.ts`) | SORT_CARDS_REQUIREMENTS.md § 4.5, § 5.1a |
 | td's cards page under the platform (the same stock on `MiniVocabCard` `stock`, with the mastery strip, no levitation; an own-colour card fills the panel via `--mini-card-panel`) | `src/components/miniCardStock.ts` → `TOWER_CARD_STOCKS` (one per face size; used by `TowerCardsPage`, the card view's zoom ghost and the Community page's design grid) | DECK_TOWER.md § "The cards page" |
 | Reader keys (`/reader`, `/reader/:id`, and cyoa's story toolbar, which shares them): every button is a raised **half keycap** (2px lip, snap press), replacing flat bento pills; on `/reader` the Documents / Journal Bento tiles and the flat document cards / rows became hued half keycaps too. Keeps the bento outline (as an inset ring) — it drops the flatness and, for the selector, the Bento tile | `src/theme/halfKeycap.ts`; `src/reading/readerStyles.ts` → `readerKeySx`; `src/features/reader/readerDocumentKey.ts` | designGuidelines.md § "The half keycap"; USER_DOCUMENT_FEATURE_SUMMARY.md § Look |
 | Slab footer (every footer route since 2026-11-16) | `src/components/MobileFooter.tsx` | DECK_TOWER.md § Footer |
 | Tier 2 time-of-day ground (the page ground tints with the hour; the slab follows): `/dictionary` (the cdp wore it until its 2026-11-23 removal; td's card view sits on td's sky instead) | `src/timeOfDay/useTier2Look.ts` → `useTier2Look` | DECK_TOWER.md § Time of day |
+| The monthly calendar (AccountSheet's Account tab, tdp): a **board** — cream card-stock face and beige title strip on a 6px diagonal `cardWall` wall, one 2.5px ink outline traced round the whole silhouette (face + wall, `cardStockSelectedShadow`'s recipe), no cast shadow. Drops the bento hairline frame; no rounded edge (an ink outline exception) | `src/components/MonthlyCalendar.tsx` → `BOARD_SHADOW` | MINUTE_POINTS_SYSTEM.md (UI surfaces) |
 
 ## Still bento
 

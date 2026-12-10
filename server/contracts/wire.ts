@@ -1649,16 +1649,21 @@ export const CHINESE_FONT_IDS: readonly string[] = [
  */
 export const DEFAULT_CHINESE_FONT_ID = '975-maru';
 
+/**
+ * The server's allow-list for vet."cardColor" — the "ink & paper" card fills (2026-12-10,
+ * migration 213 remapped the old palette onto these). Must equal the explicit values of
+ * CARD_COLOR_OPTIONS (src/utils/cardColor.ts); src/__tests__/cardColor.test.ts enforces it.
+ */
 export const CARD_COLOR_VALUES: readonly string[] = [
-  '#E7E7EA',
-  '#F5EBE0',
-  '#FFFFFF',
-  '#000000',
-  '#FFF2F2',
-  '#F0FAF0',
-  '#EEF8FF',
-  '#FFF5EA',
-  '#F8F4FF',
+  '#F9F7F1', // paper
+  '#F3E6D2', // wheat
+  '#DFDAD4', // stone
+  '#21242A', // ink
+  '#FED7CF', // cinnabar
+  '#CCEEDF', // celadon
+  '#CBE1F8', // indigo
+  '#F9EBBE', // gamboge
+  '#F3D6E8', // lotus
 ];
 
 /** A related library word surfaced on the card detail page. */
@@ -2014,6 +2019,14 @@ export interface SentenceExplanationResult {
 // ─────────────────────────────────────────────────────────────────────────────
 // Community (docs/COMMUNITY_PAGE.md)
 // ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Which words a Community feed covers — the toggle beside the page's search bar (owner
+ * 2026-12-10): `all` = designs for any word; `mine` = only words in the viewer's own deck, in
+ * any utcm band (Mastered included; provisional cards excluded). Applies to the Top and New
+ * feeds, never to a searched word's row (the learner named that word).
+ */
+export type CommunityFeedScope = 'all' | 'mine';
 
 /**
  * A community-shared advanced card-icon design. Identity = (ownerUserId, entryKey,
@@ -2667,3 +2680,49 @@ export type WeatherResponse =
   | { status: 'ok'; weather: WeatherNow }
   | { status: 'no-location' }
   | { status: 'unavailable' };
+
+// ── Bracketed progress (a day's minutes, per language) ──────────────────────────
+/**
+ * Bracketed progress — which band a day's minutes fall in, per (user, language, local
+ * streak day). Bands, lowest first:
+ *
+ *   penalty  0–2 min   below the streak threshold; the inactivity cron penalizes the day
+ *   lit      3–9 min   streak kept — orange flame
+ *   bright   10–19 min light-blue flame
+ *   blazing  20+ min   purple flame
+ *
+ * PURELY VISUAL. The only band with a consequence is `penalty`, and that consequence is
+ * the pre-existing streak threshold: `STREAK_RETENTION_MINUTES` below IS the `lit` floor,
+ * and both `STREAK_CONFIG.RETENTION_MINUTES` copies (server/constants.ts,
+ * src/constants.ts) read it. `database/cron/expire-stale-streaks.sql` hard-codes the same
+ * 3 — keep it in sync by hand.
+ *
+ * The band's COLOURS are client-only (src/minutePoints/progressBracket.ts); this file
+ * owns just the ids and the floors so both halves agree on where a band starts.
+ *
+ * Read by: src/minutePoints/progressBracket.ts (every bracket-coloured flame),
+ * server/constants.ts + src/constants.ts (`RETENTION_MINUTES`).
+ * Docs: docs/MINUTE_POINTS_SYSTEM.md § "Bracketed progress".
+ */
+export type ProgressBracketId = 'penalty' | 'lit' | 'bright' | 'blazing';
+
+/** The daily streak threshold: a day under this many minutes is penalized. Also the `lit` floor. */
+export const STREAK_RETENTION_MINUTES = 3;
+
+/** Each band's inclusive floor in minutes, ascending. The first floor must be 0. */
+export const PROGRESS_BRACKETS: readonly { id: ProgressBracketId; minMinutes: number }[] = [
+  { id: 'penalty', minMinutes: 0 },
+  { id: 'lit', minMinutes: STREAK_RETENTION_MINUTES },
+  { id: 'bright', minMinutes: 10 },
+  { id: 'blazing', minMinutes: 20 },
+];
+
+/** The band a day of `minutes` falls in. Non-finite or negative input counts as 0. */
+export function progressBracketFor(minutes: number): ProgressBracketId {
+  const m = Number.isFinite(minutes) ? minutes : 0;
+  let id: ProgressBracketId = 'penalty';
+  for (const bracket of PROGRESS_BRACKETS) {
+    if (m >= bracket.minMinutes) id = bracket.id;
+  }
+  return id;
+}

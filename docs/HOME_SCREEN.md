@@ -366,8 +366,14 @@ one overflows upward.
 ## The title
 
 `HomeTitle`, centred `TITLE_TOP_PX` (56 px) under the top safe area (`HomeStage`), in the space
-the hidden header leaves. ⚠️ **Placeholder** until a real title asset exists: the app's name
-("Cow", as `index.html` and `usePageTitle`'s `APP_NAME` spell it) in the face td paints on its
+the hidden header leaves. It is **pinned** there (a sibling of the scroller, not inside it, so
+scrolling up the tower never moves it) and drawn **in front of the deck** (`TITLE_Z_INDEX` = 2,
+over HomeScene's svg at 1 and HomeGlobe at 0; owner, 2026-12-10): a tall Mastered tower passes
+behind the title. So that the tower's top (its count) can still be read, the scroller opens
+with a `home-stage__title-clearance` spacer (`TITLE_CLEARANCE`: the safe area + `TITLE_TOP_PX`
++ the wordmark's height + its cast + a 16 px gap): scrolled to the top, the tower stops with
+its count under the title. A tower short enough not to overflow does not feel it. ⚠️ **Placeholder** until a real title asset exists: the app's name
+("Globetrotter": `usePageTitle`'s `APP_NAME`, which `HomeTitle` renders and `index.html`'s `<title>` also spells) in the face td paints on its
 sky (`FONTS.cjk`, bold, 64 px — "Tap to Start"'s), `COLORS.white` under the hour's wash, with a hard 4 px (1, 1) cast
 shadow in `--home-ground-shadow` (`shadowTone(space)`, set by `HomeStage`). The asset replaces the component's body;
 `HomeStage` places the box.

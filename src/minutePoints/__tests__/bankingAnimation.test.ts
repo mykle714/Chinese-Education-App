@@ -111,3 +111,23 @@ describe('sampleBankingRun', () => {
     expect(f.embers).toHaveLength(0);
   });
 });
+
+// Bracketed progress (docs/MINUTE_POINTS_SYSTEM.md § "Bracketed progress"): each ember
+// carries the minute it drains, which picks its colour; the halo follows the last landing.
+describe('sampleBankingRun — ember minutes', () => {
+  const plan = planBankingRun(20, 0);
+
+  it('gives every ember a distinct minute, 20 down to 1, in launch order', () => {
+    const seen = new Map<number, number>();
+    for (let t = 0; t <= plan.totalMs; t += 4) {
+      for (const e of sampleBankingRun(plan, t).embers) seen.set(e.id, e.minute);
+    }
+    expect([...seen.keys()].sort((a, b) => a - b)).toEqual([...Array(20).keys()]);
+    for (const [id, minute] of seen) expect(minute).toBe(20 - id);
+  });
+
+  it('has no halo minute before the first landing, and ends on minute 1', () => {
+    expect(sampleBankingRun(plan, 0).glowMinute).toBeNull();
+    expect(sampleBankingRun(plan, plan.totalMs).glowMinute).toBe(1);
+  });
+});

@@ -1,20 +1,15 @@
 import { memo, useCallback, useMemo } from "react";
 import { Box, Typography } from "@mui/material";
-import Icon from "../../components/Icon";
 import MiniVocabCard from "../../components/MiniVocabCard";
 import type { GridCardSize } from "../../components/MiniVocabCardGrid";
 import { MINI_CARD_DIMENSIONS } from "../../components/miniCardFace";
 import { GROUND_SHADOW_VAR_NAME, TOWER_CARD_STOCKS } from "../../components/miniCardStock";
-import { shadowTone } from "../../theme/shadeHex";
 import VoteButton from "./VoteButton";
 import type { VoteChange } from "./designVote";
 import DesignLibraryCycleKey from "./DesignLibraryCycleKey";
 import type { DesignLibraryState, DesignLibraryStatus } from "./designLibraryState";
-import { CARD_TO_CREDIT_PX, CREDIT_LINE_PX, CREDIT_TO_VOTE_PX, VOTE_TO_ADD_PX, communityCellHeight } from "./communityStyles";
+import { CREDIT_LINE_PX, CREDIT_TO_VOTE_PX, SMALL_KEY_CAST_PX, VOTE_BESIDE_ADD_PX, VOTE_TO_ADD_PX, cardToCreditPx, communityCellHeight, keysSideBySide, communityCreditSx, type CommunityLook } from "./communityStyles";
 import type { CommunityDesign, Language } from "../../types";
-import { FONTS } from "../../theme/fonts";
-import { SIZE, WEIGHT } from "../../theme/scale";
-import type { Tier2Look } from "../../timeOfDay/tier2Look";
 import { designPreviewEntry } from "../../cardIcons/cardLook";
 
 /**
@@ -22,17 +17,21 @@ import { designPreviewEntry } from "../../cardIcons/cardLook";
  * mini preview card td's cards page draws — `MiniVocabCard` on td's CARD STOCK, the two-sided
  * slab (components/miniCardStock.ts → `TOWER_CARD_STOCKS`: cream rim, inset panel, 4px wall
  * down-right, cast shadow; pushed back on press; owner 2026-12-07) — at the host's face size
- * (the rows use `regular`), fed a VocabEntry built from the design, with no mastery strip (the
- * designer's progress is not the viewer's). The cast shadow is cut from the look's ground
- * (`shadowTone(look.ground)` on the tile's `--tower-cards-ground-shadow`), so it follows the
- * time of day; `CARD_TO_CREDIT_PX` leaves room for the wall and shadow under the card.
- * Tapping the card opens the zoom. Under it, in the page's time-of-day `look`: the designer's
- * name, the inline vote key (`VoteButton` small) and, below that, the Add key that cycles
- * Add → Added → Using (`DesignLibraryCycleKey`; adding also upvotes).
+ * (the rows use the page's card-size toggle: `regular`, or `large` like the cards page's big
+ * cards), fed a VocabEntry built from the design, with no mastery strip (the designer's
+ * progress is not the viewer's). The cast shadow is cut from the sky (`look.sky.groundShadow`
+ * on the tile's `--tower-cards-ground-shadow`), so it follows the time of day;
+ * `cardToCreditPx(size)` clears the wall and shadow under the card, then leaves a breath.
+ * Tapping the card opens the zoom. Under it, on the sky: the designer's name in acp's "Used
+ * all the time" label type (`communityCreditSx`, owner 2026-12-10 — no person glyph), the
+ * vote plate (`VoteButton` small) and, below that, the Add plate that cycles
+ * Add → Added → Using (`DesignLibraryCycleKey`; adding also upvotes). On a LARGE tile the two
+ * keys sit side by side instead, vote left, Add right, in their snug 8px-sided cut
+ * (communityStyles → `keysSideBySide`, owner 2026-12-10).
  */
 const CommunityDesignCard: React.FC<{
-    /** The host's time-of-day look (CommunityPage → useTier2Look). */
-    look: Tier2Look;
+    /** The host's look: the sky the tile stands on (CommunityPage → useSkyGroundLook). */
+    look: CommunityLook;
     design: CommunityDesign;
     size: GridCardSize;
     voted: boolean;
@@ -58,9 +57,12 @@ const CommunityDesignCard: React.FC<{
     // The stock's cast shadow reads this var; unset, the browser drops the whole box-shadow
     // (wall included). Set per tile so every host (the rows, the profile grid) gets it.
     const groundShadowStyle = useMemo(
-        () => ({ [GROUND_SHADOW_VAR_NAME]: shadowTone(look.ground) }) as React.CSSProperties,
-        [look.ground]
+        () => ({ [GROUND_SHADOW_VAR_NAME]: look.sky.groundShadow }) as React.CSSProperties,
+        [look.sky.groundShadow]
     );
+    const nightShare = look.sky.nightShare;
+    const sideBySide = keysSideBySide(size);
+    const keySize = sideBySide ? "smallSnug" : "small";
 
     return (
         <Box
@@ -77,42 +79,47 @@ const CommunityDesignCard: React.FC<{
                 animationDelayMs={animationDelayMs}
             />
 
-            <Box
-                className="community-design-card__owner"
+            {/* Credit the designer, not whoever holds the copy that survived dedupe. */}
+            <Typography
+                className="community-design-card__owner-name"
+                noWrap
                 sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 0.25,
-                    maxWidth: "100%",
+                    ...communityCreditSx(look.sky),
+                    width: "100%",
                     height: CREDIT_LINE_PX,
-                    mt: `${CARD_TO_CREDIT_PX}px`,
+                    mt: `${cardToCreditPx(size)}px`,
                     mb: `${CREDIT_TO_VOTE_PX}px`,
-                    color: look.muted,
                 }}
             >
-                <Icon name="person" size={13} color={look.muted} className="community-design-card__owner-icon" />
-                <Typography
-                    className="community-design-card__owner-name"
-                    noWrap
-                    sx={{ fontFamily: FONTS.sans, fontSize: SIZE.micro, fontWeight: WEIGHT.medium, lineHeight: 1.2 }}
-                >
-                    {/* Credit the designer, not whoever holds the copy that survived dedupe. */}
-                    {design.authorName || design.ownerName || "A learner"}
-                </Typography>
-            </Box>
+                {design.authorName || design.ownerName || "A learner"}
+            </Typography>
 
-            <VoteButton look={look} design={design} voted={voted} voteDeltas={voteDeltas} language={language} onVoteChange={onVoteChange} size="small" />
-
-            <Box className="community-design-card__library-key" sx={{ mt: `${VOTE_TO_ADD_PX}px` }}>
-                <DesignLibraryCycleKey
-                    look={look}
-                    design={design}
-                    language={language}
-                    voted={voted}
-                    onVoteChange={onVoteChange}
-                    library={library}
-                    onLibraryChange={onLibraryChange}
-                />
+            {/* Stacked: vote, then Add below the vote plate's detached shadow and the gap.
+                Side by side (large): one centred line, the keys `VOTE_BESIDE_ADD_PX` apart.
+                Either way communityCellHeight reserves exactly this. */}
+            <Box
+                className={`community-design-card__keys community-design-card__keys--${sideBySide ? "side-by-side" : "stacked"}`}
+                sx={{
+                    display: "flex",
+                    flexDirection: sideBySide ? "row" : "column",
+                    alignItems: sideBySide ? "flex-start" : "center",
+                    justifyContent: "center",
+                    gap: `${sideBySide ? VOTE_BESIDE_ADD_PX : SMALL_KEY_CAST_PX + VOTE_TO_ADD_PX}px`,
+                }}
+            >
+                <VoteButton design={design} voted={voted} voteDeltas={voteDeltas} language={language} onVoteChange={onVoteChange} nightShare={nightShare} size={keySize} />
+                <Box className="community-design-card__library-key" sx={{ display: "flex" }}>
+                    <DesignLibraryCycleKey
+                        design={design}
+                        language={language}
+                        voted={voted}
+                        onVoteChange={onVoteChange}
+                        library={library}
+                        onLibraryChange={onLibraryChange}
+                        nightShare={nightShare}
+                        size={keySize}
+                    />
+                </Box>
             </Box>
         </Box>
     );

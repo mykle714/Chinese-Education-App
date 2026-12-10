@@ -229,23 +229,25 @@ English line — a known inconsistency with the dd surfaces above).
 palette key), or `NULL` = the **auto** option = follow the active theme's default face
 color. Persists the editor's **card** menu background swatch per saved word (the "card"
 tool — internal key `contrast` — see "Edit-mode UX"). The offered chips (laid out in TWO
-rows of five) are — row 1 (neutrals): `auto` (`NULL`, shown as the red no-fill glyph), grey
-`#E7E7EA`, beige `#F5EBE0`, white `#FFFFFF`, black `#000000`; row 2 (pastel hues): red
-`#FFF2F2`, green `#F0FAF0`, blue `#EEF8FF`, yellow `#FFF5EA`, purple `#F8F4FF`. (These hexes
-were repainted onto the shelf ramp — the pre-redesign set this doc used to list, grey
-`#D8D8DC` / red `#F2BAC9` / green `#BAF2D8` / blue `#BAD7F2` / yellow `#F2E2BA` / purple
-`#D8BAF2`, is gone; migration 153 remapped the stored ones.) `grey` pins the light-theme
-GREY regardless of theme; `auto` merely follows the theme — **and since 2026-08-24 those two
-are visibly different**, because the light theme's default face is now the design's warm cream
-`COLORS.cardFace` (`#FBF7EC`) rather than that same grey. See docs/SHELF_REDESIGN.md § D12.
+rows of five) are the **"ink & paper" palette** (2026-12-10) — the materials of a Chinese
+writing desk. Row 1 (papers + ink): `auto` (`NULL`, shown as the red no-fill glyph), paper
+`#F9F7F1`, wheat `#F3E6D2`, stone `#DFDAD4`, ink `#21242A`; row 2 (pigments): cinnabar
+`#FED7CF`, celadon `#CCEEDF`, indigo `#CBE1F8`, gamboge `#F9EBBE`, lotus `#F3D6E8`. All are
+muted and in sRGB; `ink` is the one dark fill and pairs with a "light" text-colour pick. They
+sit **outside** the v2 ramp on purpose: a ramp hue on a card would read as a utcm band.
+Every repaint of this set needs a remap migration, because stored fills not in the set render
+as `auto`: migration 153 moved the pre-redesign set onto the shelf tints, and migration 213
+(`database/migrations/213-repaint-card-color-fills-ink-and-paper.sql`) moved those
+(white/beige/grey/black/red/green/blue/yellow/purple) onto ink & paper, position for
+position. Every explicit fill pins its colour regardless of theme; `auto` merely follows the
+theme (the light theme's default face is the warm cream `COLORS.cardFace` `#FBF7EC`, which
+none of the fills equals). See docs/SHELF_REDESIGN.md § D12.
 It tints any flashcard face that is
 **rendering the advanced layout** (always the back/answer side; the front only when it is the English
 side) and the mini card thumbnails (`MiniVocabCard`) — see the gating note below. The single source
 of truth
-for the palette is `CARD_COLOR_OPTIONS` in `src/utils/cardColor.ts` (explicit fills built from
-`COLORS` design tokens —
-`card`/`cardBeige`/`redAccent`/`greenAccent`/`blueAccent`/`yellowAccent`/`purpleAccent` — plus
-white/black literals); the resolver
+for the palette is `CARD_COLOR_OPTIONS` in `src/utils/cardColor.ts` (every explicit fill is a
+pinned hex literal, because the values are stored data); the resolver
 `resolveCardColor` there returns the hex for a vetted value or `undefined` (→ theme default).
 **The fill only paints on a face that is rendering the ADVANCED layout**, expressed as the
 `isUsingAdvancedLayout` gate. The entry-level predicate is `isAdvancedLayout(iconLayout, textLayout)`
@@ -662,13 +664,12 @@ All in `src/features/flashcards/FlashcardsLearnPage/`.
      - a **background** swatch grid — the chips from `CARD_COLOR_OPTIONS`
        (`src/utils/cardColor.ts`), laid out in **two rows** (a 5-column grid): **auto**
        (`value: null`) first — drawn as the **red circle-with-slash `Block` glyph** (not a
-       color) to signal "no override / use the theme color". Row 1 is the neutrals (auto /
-       grey / beige / white / black); row 2 the pastel hues (red / green / blue / yellow /
-       purple). Tapping a chip tints the **whole
+       color) to signal "no override / use the theme color". Row 1 is the papers and ink
+       (auto / paper / wheat / stone / ink); row 2 the pigments (cinnabar / celadon /
+       indigo / gamboge / lotus). Tapping a chip tints the **whole
        card face (both sides)** via `vet.cardColor` (migration 94); the active chip shows an
        accent ring. `auto`/`null` = follow the theme, so an auto card stores `NULL`; the
-       explicit `grey` chip pins the ramp grey (`COLORS.card`) regardless of theme — which
-       the light theme's own face no longer is, so the two chips finally differ (§ D12 of
+       every explicit chip pins its own hex regardless of theme (§ D12 of
        docs/SHELF_REDESIGN.md). The fill is
        applied in `FlashCardSection.tsx` `CardFaceSide`
        (`resolveCardColor(cardColor) ?? fc.flashCard`).
@@ -1114,8 +1115,8 @@ new nullable **`textLayout` jsonb** column on both vet tables
 - **Resize floor.** Font scale is clamped to `[TEXT_SCALE_MIN=0.5, TEXT_SCALE_MAX=3]` so text
   can't shrink to unreadable.
 - **flp only.** The **mini card thumbnails** (`MiniVocabCard`) do **not** honor `textLayout`
-  (the column is simply ignored there), and neither does the Community zoom's enlarged card.
-  A card in **use** mode does: the linked design's `textLayout` travels with its look.
+  (the column only feeds their advanced-layout gate). The Community zoom's enlarged card does
+  (since 2026-12-10 it is `CardFaceSide`, as td's card-view hero). A card in **use** mode does: the linked design's `textLayout` travels with its look.
 
 **Data model** — `textLayout` shape (NULL ⇒ both blocks at their default grid-aligned centers;
 each block optional, an absent block renders at its default spot):
@@ -1361,7 +1362,8 @@ SnapConfig | null`, and `TextColors` (`{foreign,english}` of `TextColorMode =
 `ddTextColor` live in
 `src/utils/cardTextColor.ts`; the card-fill palette + resolver (`CARD_COLOR_OPTIONS` /
 `resolveCardColor`) live in `src/utils/cardColor.ts`, with the server's allow-list
-`CARD_COLOR_VALUES` in `server/types/index.ts` (kept in sync by hand).
+`CARD_COLOR_VALUES` in `server/contracts/wire.ts` (re-exported by `server/types/index.ts`;
+`src/__tests__/cardColor.test.ts` fails the build if the two sets differ).
 
 ## Dependencies / cross-references
 

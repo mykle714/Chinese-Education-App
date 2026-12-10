@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { CommunityLayoutService } from '../services/CommunityLayoutService.js';
 import { requireUserId, getUserLanguage, handleControllerError } from '../utils/controllerUtils.js';
 import { Language } from '../types/index.js';
+import type { CommunityFeedScope } from '../types/community.js';
 
 // A page never returns more than this many designs (guards against a client asking for a huge
 // page). The UI requests 10 (the "set of 10" in the spec).
@@ -11,8 +12,8 @@ const DEFAULT_PAGE = 10;
 /**
  * HTTP layer for the Community page (docs/COMMUNITY_PAGE.md).
  *
- * POST /api/community/learningFeed { language?, excludeAuthors[], excludeKeys[], limit? }
- * POST /api/community/topFeed      { language?, excludeAuthors[], excludeKeys[], limit? }
+ * POST /api/community/topFeed      { language?, scope?, excludeAuthors[], excludeKeys[], limit? }
+ * POST /api/community/newFeed      { language?, scope?, excludeAuthors[], excludeKeys[], limit? }
  * POST /api/community/entryFeed    { entryKey, language?, excludeAuthors[], excludeKeys[], limit? }
  * GET  /api/community/myVotes
  * POST /api/community/vote          { ownerUserId, entryKey, language? }
@@ -48,31 +49,36 @@ export class CommunityLayoutController {
     return { excludeAuthors: authors.slice(0, n), excludeKeys: keys.slice(0, n), limit };
   }
 
-  /** POST /api/community/learningFeed */
-  async learningFeed(req: Request, res: Response): Promise<void> {
-    try {
-      const userId = requireUserId(req, res);
-      if (!userId) return;
-      const language = await this.resolveLanguage(req, userId);
-      const { excludeAuthors, excludeKeys, limit } = this.parsePaging(req);
-      const designs = await this.service.getLearningFeed(userId, language, excludeAuthors, excludeKeys, limit);
-      res.json({ designs });
-    } catch (error) {
-      handleControllerError(error, res, 'CommunityLayoutController.learningFeed');
-    }
+  // The feed's word scope (CommunityFeedScope): 'mine' only when asked for; anything else is 'all'.
+  private parseScope(req: Request): CommunityFeedScope {
+    return req.body?.scope === 'mine' ? 'mine' : 'all';
   }
 
-  /** POST /api/community/topFeed */
+  /** POST /api/community/topFeed — ranked by votes this week. */
   async topFeed(req: Request, res: Response): Promise<void> {
     try {
       const userId = requireUserId(req, res);
       if (!userId) return;
       const language = await this.resolveLanguage(req, userId);
       const { excludeAuthors, excludeKeys, limit } = this.parsePaging(req);
-      const designs = await this.service.getTopFeed(userId, language, excludeAuthors, excludeKeys, limit);
+      const designs = await this.service.getTopFeed(userId, language, this.parseScope(req), excludeAuthors, excludeKeys, limit);
       res.json({ designs });
     } catch (error) {
       handleControllerError(error, res, 'CommunityLayoutController.topFeed');
+    }
+  }
+
+  /** POST /api/community/newFeed — designed this week, newest first. */
+  async newFeed(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      const language = await this.resolveLanguage(req, userId);
+      const { excludeAuthors, excludeKeys, limit } = this.parsePaging(req);
+      const designs = await this.service.getNewFeed(userId, language, this.parseScope(req), excludeAuthors, excludeKeys, limit);
+      res.json({ designs });
+    } catch (error) {
+      handleControllerError(error, res, 'CommunityLayoutController.newFeed');
     }
   }
 

@@ -1,4 +1,4 @@
-import { CommunityDesign, VotedDesignKey, VoteResult } from '../../types/community.js';
+import { CommunityDesign, CommunityFeedScope, VotedDesignKey, VoteResult } from '../../types/community.js';
 
 /**
  * Data-access contract for community-shared advanced card-icon layouts and their upvotes
@@ -14,32 +14,35 @@ import { CommunityDesign, VotedDesignKey, VoteResult } from '../../types/communi
  */
 export interface ICommunityLayoutDAL {
   /**
-   * Feed 1 — a random page of other users' advanced layouts for words in the viewer's
-   * non-mastered library. Excludes already-shown designs. `inLibrary` is always true here.
-   */
-  getLearningFeed(
-    viewerUserId: string,
-    language: string,
-    excludeAuthors: string[],
-    excludeKeys: string[],
-    limit: number,
-  ): Promise<CommunityDesign[]>;
-
-  /**
-   * Feed 2 — a page of other users' advanced layouts ranked by votes this week (descending,
-   * stable tiebreak), excluding already-shown designs. `inLibrary` reflects whether the viewer
+   * The Top feed — a page of other users' advanced layouts ranked by votes this week
+   * (descending, stable tiebreak), excluding already-shown designs. `scope` 'mine' keeps only
+   * words in the viewer's deck (CommunityFeedScope). `inLibrary` reflects whether the viewer
    * already owns each word.
    */
   getTopFeed(
     viewerUserId: string,
     language: string,
+    scope: CommunityFeedScope,
     excludeAuthors: string[],
     excludeKeys: string[],
     limit: number,
   ): Promise<CommunityDesign[]>;
 
   /**
-   * Feed 3 — a page of other users' advanced layouts for ONE specific word (`entryKey`), ranked
+   * The New feed — other users' layouts DESIGNED this week (vet "designedAt", migration 214),
+   * newest first, same scope / dedupe / exclude rules as the Top feed.
+   */
+  getNewFeed(
+    viewerUserId: string,
+    language: string,
+    scope: CommunityFeedScope,
+    excludeAuthors: string[],
+    excludeKeys: string[],
+    limit: number,
+  ): Promise<CommunityDesign[]>;
+
+  /**
+   * The word feed — a page of other users' advanced layouts for ONE specific word (`entryKey`), ranked
    * by votes this week (descending, stable tiebreak), excluding already-shown designs. Backs the
    * Community page's search bar: "highest rated designs for this entry." `inLibrary` reflects
    * whether the viewer already owns the word.

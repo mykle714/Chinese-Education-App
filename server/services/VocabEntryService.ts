@@ -228,7 +228,7 @@ export class VocabEntryService {
 
   /**
    * Validate the per-card background fill (migration 94): null (follow theme) or one of the
-   * six offered hex swatches (CARD_COLOR_VALUES). Any other value — including a well-formed
+   * nine offered hex swatches (CARD_COLOR_VALUES). Any other value — including a well-formed
    * but off-palette hex — normalizes to null, so only vetted fills reach the DB. See
    * docs/CARD_ICON_LAYOUT.md.
    */

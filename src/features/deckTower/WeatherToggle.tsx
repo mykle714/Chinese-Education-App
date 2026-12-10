@@ -10,7 +10,7 @@ import {
 } from "./towerWeather";
 
 /**
- * WeatherToggle — the FEATURE-TESTER rows of chips under the Deck Tower's time-of-day row
+ * WeatherToggle — the FEATURE-TESTER rows of chips under the Deck Tower's tester settings row
  * that pin the sky's weather to one WMO look (docs/DECK_TOWER.md § "Weather" → "Tester toggle").
  *
  *   - FAMILY row: Auto · Clear · Cloudy · Fog · Drizzle · Rain · Hail · Snow · Storm. Tapping a

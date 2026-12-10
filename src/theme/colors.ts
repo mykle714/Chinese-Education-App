@@ -316,6 +316,23 @@ export const COLORS = {
     // `.hd .fire` specifies this exact value. The streak flame is the one place the
     // app is allowed a hue the palette does not own.
     fireActive: "#E65100",
+    // The progress brackets' higher flames (user, 2026-12-10 — docs/MINUTE_POINTS_SYSTEM.md
+    // § "Bracketed progress"): a day of 10–19 minutes burns light blue, 20+ purple. Outside
+    // the ramp for the same reason as fireActive: the ramp's mark tones (bluMk 82% L,
+    // purMk 83% L) are far paler than this orange (63% L), so a ramp flame would read as a
+    // WEAKER day than the orange one it outranks. Both are matched to fireActive's weight
+    // in OKLCH instead. Read only through src/minutePoints/progressBracket.ts.
+    fireBlue: "#16A4E2",     // oklch(68% 0.14 235)
+    firePurple: "#8C5EE8",   // oklch(60% 0.20 295)
+    // The higher flames' extra tones (user, 2026-12-10: "upgrading just feels like a
+    // colour palette swap"). Each bracket above orange gains a layer: blue is TWO-tone (a
+    // pale hot core inside the body, with yellow welding arcs flashing off it), purple is
+    // THREE-tone (a hot-pink core with a yellow heart inside it, yellow sparks arcing off
+    // it, and it burns). fireSpark is the one yellow: purple's heart and sparks, blue's weld arcs. Cores are lighter than their bodies because a flame's
+    // heart is its hottest part. Drawn by src/minutePoints/BracketFlame.tsx only.
+    fireBlueCore: "#8FE7FD",   // oklch(88% 0.09 215)
+    firePurpleCore: "#F674D0", // oklch(74% 0.19 340)
+    fireSpark: "#FFD12E",      // oklch(88% 0.17  90)
 
     // ── Provenance: AI-generated content ──────────────────────────
     // ALSO deliberately outside the ramp, and its OWN token rather than an alias.

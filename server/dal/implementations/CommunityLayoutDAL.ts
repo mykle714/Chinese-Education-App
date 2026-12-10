@@ -1,8 +1,8 @@
 import { ICommunityLayoutDAL } from '../interfaces/ICommunityLayoutDAL.js';
 import { dbManager as defaultDbManager, DatabaseManager } from '../base/DatabaseManager.js';
 import { ValidationError } from '../../types/dal.js';
-import { CommunityDesign, VotedDesignKey, VoteResult } from '../../types/community.js';
-import { vetReadFrom, vetTableForLanguage, vetSortedClause, coreCategoryExpr } from '../shared/vetTable.js';
+import { CommunityDesign, CommunityFeedScope, VotedDesignKey, VoteResult } from '../../types/community.js';
+import { vetReadFrom, vetTableForLanguage, vetSortedClause } from '../shared/vetTable.js';
 import { DICT_JOIN } from '../shared/dictJoin.js';
 import { resolveDisplayDefinition, resolveDisplayPronunciation } from '../../utils/definitions.js';
 import { WEEK_BOUNDARY } from '../shared/weekBoundary.js';
@@ -26,7 +26,7 @@ const AUTHOR_JOIN = `LEFT JOIN users author_u ON author_u.id = ${AUTHOR_OF_VE}`;
  * Reads of OTHER users' advanced card-icon layouts for the Community feeds, plus the upvote
  * log (community_layout_votes, migration 86). See docs/COMMUNITY_PAGE.md.
  *
- * Both feeds join the VIEWER's `users` row (aliased `u`) so the per-design vote tally and the
+ * The feeds join the VIEWER's `users` row (aliased `u`) so the per-design vote tally and the
  * once-a-week window use the viewer's timezone-based week boundary (${WEEK_BOUNDARY}). They
  * read through `vetReadFrom`/`DICT_JOIN` (the same vet→det plumbing as normal card reads) and
  * gate on `IS_ADVANCED_LAYOUT` so only genuinely-decorated designs surface.
@@ -119,62 +119,33 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
       ORDER BY (ve."userId" = ${AUTHOR_OF_VE}) DESC, ve."userId"
     ) AS "dupRank"`;
 
-  async getLearningFeed(
-    viewerUserId: string,
-    language: string,
-    excludeAuthors: string[],
-    excludeKeys: string[],
-    limit: number,
-  ): Promise<CommunityDesign[]> {
-    if (!viewerUserId) throw new ValidationError('viewerUserId is required');
-    const libTable = vetTableForLanguage(language);
-
-    const result = await this.dbManager.executeQuery<CommunityDesign>(async (client) => {
-      return await client.query(`
-        SELECT * FROM (
-        SELECT
-          ${this.feedSelect(language)},
-          TRUE AS "inLibrary",         -- feed 1 is, by definition, words the viewer is learning
-          ${this.dupRank}
-        FROM ${vetReadFrom(language)}
-        JOIN users u ON u.id = $1       -- viewer row → week boundary timezone
-        JOIN users owner ON owner.id = ve."userId"  -- row owner → display name
-        ${AUTHOR_JOIN}
-        ${DICT_JOIN}
-        WHERE ve.language = $2
-          AND ve."userId" <> $1        -- other users' rows only
-          AND ${AUTHOR_OF_VE} <> $1    -- ...and never the viewer's own design via someone's copy
-          AND ${IS_ADVANCED_LAYOUT}
+  /**
+   * The `scope` filter (CommunityFeedScope): `mine` keeps only words in the viewer's own deck —
+   * SORTED rows in any utcm band (vetSortedClause: never a provisional card a game lent them),
+   * Mastered included. `all` adds nothing. `$1` = viewer, `$2` = language in every feed.
+   */
+  private scopeClause(language: string, scope: CommunityFeedScope): string {
+    if (scope !== 'mine') return '';
+    return `
           AND ve."entryKey" IN (
-            SELECT lib."entryKey" FROM ${libTable} lib
-            WHERE lib."userId" = $1 AND lib.language = $2
-              -- SORTED: the community feed shows cards people deliberately keep,
-              -- never a provisional card a game handed them.
-              AND ${vetSortedClause('lib')}
-              -- CORE BAR (migration 143): a word leaves the Learning feed once the
-              -- viewer knows it by sight, which is what "learning" means here. Their
-              -- reading/writing bars are a separate pursuit and must not keep a word
-              -- they have finished circulating in a feed about words they are on.
-              -- Goal-independent, so no users join is needed for it.
-              AND ${coreCategoryExpr('lib')} <> 'Mastered'
-          )
-          ${this.excludeClause}
-        ) d
-        WHERE d."dupRank" = 1          -- one tile per distinct design (see dupRank)
-        ORDER BY random()              -- "randomly selected set" per page
-        LIMIT $5
-      `, [viewerUserId, language, excludeAuthors, excludeKeys, limit]);
-    });
-
-    return result.recordset.map(this.normalize);
+            SELECT lib."entryKey" FROM ${vetTableForLanguage(language)} lib
+            WHERE lib."userId" = $1 AND lib.language = $2 AND ${vetSortedClause('lib')}
+          )`;
   }
 
-  async getTopFeed(
+  /**
+   * The body shared by the Top and New feeds: other users' advanced layouts, deduped, scoped,
+   * minus what was already shown. `extraWhere` narrows it; `orderBy` ranks the deduped rows `d`.
+   */
+  private async getScopedFeed(
     viewerUserId: string,
     language: string,
+    scope: CommunityFeedScope,
     excludeAuthors: string[],
     excludeKeys: string[],
     limit: number,
+    extraWhere: string,
+    orderBy: string,
   ): Promise<CommunityDesign[]> {
     if (!viewerUserId) throw new ValidationError('viewerUserId is required');
     const libTable = vetTableForLanguage(language);
@@ -188,9 +159,10 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
             SELECT 1 FROM ${libTable} mine
             WHERE mine."userId" = $1 AND mine.language = $2 AND mine."entryKey" = ve."entryKey"
           ) AS "inLibrary",
+          ve."designedAt" AS "designedAt",  -- ranks the New feed; stripped in normalize()
           ${this.dupRank}
         FROM ${vetReadFrom(language)}
-        JOIN users u ON u.id = $1
+        JOIN users u ON u.id = $1       -- viewer row → week boundary timezone
         JOIN users owner ON owner.id = ve."userId"  -- row owner → display name
         ${AUTHOR_JOIN}
         ${DICT_JOIN}
@@ -198,17 +170,45 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
           AND ve."userId" <> $1
           AND ${AUTHOR_OF_VE} <> $1    -- never the viewer's own design via someone else's copy
           AND ${IS_ADVANCED_LAYOUT}
-          -- Every advanced layout is eligible for the Top feed; designs with no vote this
-          -- week still appear, sorted to the bottom by the vote-count ORDER BY below.
+          ${extraWhere}
+          ${this.scopeClause(language, scope)}
           ${this.excludeClause}
         ) d
         WHERE d."dupRank" = 1          -- one tile per distinct design (see dupRank)
-        ORDER BY d."voteCountThisWeek" DESC, d."ownerUserId", d."entryKey"  -- top this week, stable tiebreak
+        ORDER BY ${orderBy}
         LIMIT $5
       `, [viewerUserId, language, excludeAuthors, excludeKeys, limit]);
     });
 
     return result.recordset.map(this.normalize);
+  }
+
+  async getTopFeed(
+    viewerUserId: string,
+    language: string,
+    scope: CommunityFeedScope,
+    excludeAuthors: string[],
+    excludeKeys: string[],
+    limit: number,
+  ): Promise<CommunityDesign[]> {
+    // Every advanced layout is eligible; designs with no vote this week still appear, sorted
+    // to the bottom. Stable tiebreak so pages never shuffle.
+    return this.getScopedFeed(viewerUserId, language, scope, excludeAuthors, excludeKeys, limit,
+      '', 'd."voteCountThisWeek" DESC, d."ownerUserId", d."entryKey"');
+  }
+
+  async getNewFeed(
+    viewerUserId: string,
+    language: string,
+    scope: CommunityFeedScope,
+    excludeAuthors: string[],
+    excludeKeys: string[],
+    limit: number,
+  ): Promise<CommunityDesign[]> {
+    // Designed since the viewer's week boundary (migration 214 → "designedAt", stamped by the
+    // editor's Save). Newest first; a design from before 2026-12-10 has no date and never shows.
+    return this.getScopedFeed(viewerUserId, language, scope, excludeAuthors, excludeKeys, limit,
+      `AND ve."designedAt" >= ${WEEK_BOUNDARY}`, 'd."designedAt" DESC, d."ownerUserId", d."entryKey"');
   }
 
   async getDesignsByOwner(
@@ -539,10 +539,11 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
   // pg returns jsonb already parsed and the COUNT cast as a JS number; coerce defensively so
   // the API contract (numeric voteCountThisWeek, boolean inLibrary) holds regardless of driver.
   private normalize(row: any): CommunityDesign {
-    // dupRank is an internal window value from the dedupe subquery — never part of the API shape.
+    // dupRank is an internal window value from the dedupe subquery — never part of the API shape;
+    // designedAt (the scoped feeds) only orders the New feed.
     // definitionClusters / selectedSense are likewise internal: they exist only to feed the
     // display resolvers below, and dropping them here keeps `CommunityDesign` unchanged.
-    const { dupRank, definitionClusters, selectedSense, ...rest } = row;
+    const { dupRank, definitionClusters, selectedSense, designedAt, ...rest } = row;
     return {
       ...rest,
       // Sense-resolved rather than read straight off det. The `pronunciation` column is the

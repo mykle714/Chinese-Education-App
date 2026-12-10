@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../AuthContext';
 import { API_BASE_URL } from '../constants';
 import { authHeader } from '../utils/authHeader';
+import { streakDayLabel } from '../minutePoints/streakDay';
 
 // Calendar data types
 export interface CalendarDayData {
@@ -49,10 +50,9 @@ export const useCalendarMinutePoints = (initialYearMonth?: string): UseCalendarM
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const getCurrentYearMonth = useCallback(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}`;
-  }, []);
+  // The current month of the 04:00-bounded STREAK DAY (minutePoints/streakDay.ts), not the
+  // midnight calendar: at 01:00 on the 1st it is still last month's last day.
+  const getCurrentYearMonth = useCallback(() => streakDayLabel(new Date()).slice(0, 7), []);
 
   const fetchCalendarData = useCallback(async (yearMonth: string) => {
     if (!user?.id) {
@@ -80,9 +80,10 @@ export const useCalendarMinutePoints = (initialYearMonth?: string): UseCalendarM
 
       const data: ServerCalendarResponse = await response.json();
 
-      // Compute "today" / "isFuture" / "hasData" client-side using browser tz.
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}-${now.getDate().toString().padStart(2, '0')}`;
+      // Compute "today" / "isFuture" / "hasData" client-side in the browser's zone, on the
+      // app's 04:00-bounded streak day — the day the server files minutes under — so between
+      // midnight and 04:00 the new date is still in the future (no data, no penalty).
+      const todayStr = streakDayLabel(new Date());
       const firstActivity = data.userFirstActivityDate;
 
       const updatedDays: CalendarDayData[] = data.days.map(day => {

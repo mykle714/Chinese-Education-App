@@ -244,13 +244,14 @@ one transition.
 
 ### The dash transition (the world pan, between routes)
 
-`src/hooks/pageDash.ts` → `runPageDash`; `src/utils/pageTransition.ts` → `DASH_MOTION`,
+`src/hooks/pageDash.ts` → `runPageDash`; `src/utils/pageTransition.ts` → `PAGE_DASH_MOTION`,
 `DashLaunch`, `readDashLaunch`; `src/utils/speedLineField.ts` → `speedLineField`;
 `useSlideNavigate` (`dash`); `NodePage` `exitDash`; `usePageSlide` → `freezeClone`.
 
 The Deck Tower's camera dash between worlds (DECK_TOWER.md § Worlds → The pan) played from
-one route to another, on the pan's own numbers (`DASH_MOTION`: 260 ms out, ease-in → 260 ms
-of empty sky → 300 ms in, ease-out) and its own streak field (`speedLineField`, which
+one route to another, on the pan's easings but a shorter clock (`PAGE_DASH_MOTION`: 180 ms
+out, ease-in → 120 ms of empty sky → 220 ms in, ease-out; the pan's own `DASH_MOTION` is
+260 → 260 → 300) and its own streak field (`speedLineField`, which
 `SpeedLines` also draws):
 
 1. **Out.** A frozen clone of the leaving page (the same `freezeClone` the exit slide uses,
@@ -285,7 +286,7 @@ of empty sky → 300 ms in, ease-out) and its own streak field (`speedLineField`
   navigation until the arriving page has settled; store in `src/hooks/pageDash.ts` →
   `isPageDashRunning`, `subscribePageDash`). td holds its recount grows and cooldown releases
   on it, so the cards gained in acp drop once td is in view (DECK_TOWER.md § Back from Add Cards).
-- **Used by:** the Deck Tower's menu row (`DeckTowerPage` → `dashTo`): Sort Cards ↔ Add
+- **Used by:** the Deck Tower's menu row (`DeckTowerPage` → `dashTo`): Add Cards key ↔ Add
   Cards and, since 2026-12-07, Community ↔ the Community page (both node pages;
   [DECK_TOWER.md](./DECK_TOWER.md) § "The menu row", [COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md)).
 

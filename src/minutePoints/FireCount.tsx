@@ -1,13 +1,15 @@
 import { Box, Typography } from "@mui/material";
-import Icon from "../components/Icon";
+import BracketFlame from "./BracketFlame";
 import { COLORS } from "../theme/colors";
 import { DATA_TYPE } from "../theme/fonts";
 import { SIZE, WEIGHT } from "../theme/scale";
 
 /**
  * `FireCount` — the app's flame-and-number readout, as a PURE presentational
- * component: a Material Symbols Rounded `local_fire_department` glyph beside a mono
- * tabular count, 4px apart, both in one tone.
+ * component: the `local_fire_department` flame (drawn by `BracketFlame` — the Material
+ * Symbols Rounded glyph as an SVG) beside a mono tabular count, 4px apart. Without
+ * `flameMinutes` both are in one tone; with it the flame wears that figure's progress
+ * bracket (one, two or three tones, the top one burning) and the count stays in `tone`.
  *
  * This is the design's `.hd .fire` treatment (docs/SHELF_REDESIGN.md) extracted out of
  * `MinutePointsFireBadge` so that a SECOND caller can show a minutes figure without
@@ -62,7 +64,9 @@ export const FIRE_COUNT_INK = {
 
 /**
  * Where the flame's INK sits inside its em box, as a percentage of that box measured
- * from the bottom. A Material Symbols glyph does not touch the edges of its em square,
+ * from the bottom — read off BracketFlame's paths (base at y −80, tip at about y −816 of
+ * the 960-unit box; it was 94 while the flame was a font ligature, which left the top
+ * ~9% of every fill stalled above the tip). A Material Symbols glyph does not touch the edges of its em square,
  * so a raw 0–100% clip would spend its first and last ~8% moving through empty space —
  * the fill would look stalled at both ends. Clipping between these two marks makes the
  * orange line track the visible flame instead of the invisible box.
@@ -71,13 +75,20 @@ export const FIRE_COUNT_INK = {
  * progress onto this band, and a second copy of these numbers would drift.
  */
 export const INK_BOTTOM_PCT = 8;
-export const INK_TOP_PCT = 94;
+export const INK_TOP_PCT = 85;
 
 export interface FireCountProps {
     /** The figure beside the flame. A node so a caller can suffix a unit. */
     value: React.ReactNode;
     /** Ink for both glyph and numeral. Defaults to the design's `COLORS.fireActive`. */
     tone?: string;
+    /**
+     * Draw the flame in the progress bracket of this many minutes (its tones and, at 20+,
+     * its burn) instead of flat `tone`. The numeral still takes `tone`, so the caller
+     * passes the bracket's flame colour there too. Omit for a one-tone flame — the idle
+     * grey, or a static figure that is not a day's progress.
+     */
+    flameMinutes?: number;
     /** Glyph size in px. The numeral scales with `countFontSize`, not with this. */
     glyphSize?: number;
     /**
@@ -110,6 +121,7 @@ export interface FireCountProps {
 const FireCount: React.FC<FireCountProps> = ({
     value,
     tone = COLORS.fireActive,
+    flameMinutes,
     glyphSize = FIRE_GLYPH_SIZE_PX,
     countFontSize = FIRE_COUNT_FONT_SIZE,
     fillPct,
@@ -163,12 +175,14 @@ const FireCount: React.FC<FireCountProps> = ({
                     glyph's job is to be recognised at a glance. Faint ONLY as a gauge's
                     ground — a flat flame is drawn at full strength and is the whole
                     readout. */}
-                <Icon
+                <BracketFlame
                     className="fire-count__icon"
-                    name="local_fire_department"
+                    minutes={flameMinutes ?? 0}
                     size={glyphSize}
-                    color={tone}
-                    fill={1}
+                    // No bracket asked for → the one-tone glyph in `tone`.
+                    color={flameMinutes === undefined ? tone : undefined}
+                    // A gauge draws the sparks once, unclipped and at full strength, below.
+                    layers={isGauge ? "flame" : "all"}
                     sx={{
                         position: "absolute",
                         left: 0,
@@ -205,17 +219,33 @@ const FireCount: React.FC<FireCountProps> = ({
                         // distinct sx value mints a new emotion CSS class.
                         style={{ height: `${fillPct}%` }}
                     >
-                        <Icon
-                            name="local_fire_department"
+                        {/* The same flame as the vessel, so a burning purple level sways
+                            in step with its ghost (BracketFlame keys its phase off the
+                            wall clock). Idle passes no `flameMinutes`, so the level goes
+                            one-tone `tone` — desaturated, never discarded. Grey-on-grey
+                            then makes the whole glyph read flat, which is the idle
+                            state's point. */}
+                        <BracketFlame
+                            minutes={flameMinutes ?? 0}
                             size={glyphSize}
-                            // `tone`, not a hard-coded orange: going idle must desaturate
-                            // the level, never discard it. Grey-on-grey then makes the
-                            // whole glyph read flat, which is the idle state's point.
-                            color={tone}
-                            fill={1}
-                            sx={{ position: "absolute", left: 0, bottom: 0, transition: "color 0.3s ease-out" }}
+                            color={flameMinutes === undefined ? tone : undefined}
+                            layers="flame"
+                            sx={{ position: "absolute", left: 0, bottom: 0 }}
                         />
                     </Box>
+                )}
+                {/* The purple flame's sparks and the blue one's weld arcs fly outside the glyph's box, so they cannot
+                    live in the clipped fill window (they would be cut off) or on the faint
+                    ghost (they would be dim). One sparks-only layer on top, at full strength;
+                    BracketFlame draws nothing here for a flame without sparks. */}
+                {isGauge && flameMinutes !== undefined && (
+                    <BracketFlame
+                        className="fire-count__sparks"
+                        minutes={flameMinutes}
+                        size={glyphSize}
+                        layers="sparks"
+                        sx={{ position: "absolute", left: 0, bottom: 0, pointerEvents: "none" }}
+                    />
                 )}
             </Box>
             <Typography

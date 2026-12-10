@@ -6,6 +6,7 @@
 export type {
   CommunityDesign,
   VotedDesignKey,
+  CommunityFeedScope,
   VoteResult,
   UsingDesignLook,
   AddDesignResult,

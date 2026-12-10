@@ -79,6 +79,13 @@ export interface EmberSample {
     /** Stable index, for React keys. */
     id: number;
     progress: number;
+    /**
+     * Which of yesterday's minutes this ember IS, 1-based: ember `i` leaves as the count
+     * ticks from `fromCount − i` down, so it carries minute `fromCount − i`. Read for its
+     * progress-bracket colour (minute 10 is the first blue ember, minute 20 the first
+     * purple one — src/minutePoints/progressBracket.ts → `flameToneFor`).
+     */
+    minute: number;
 }
 
 /** Everything the three views need at one instant. */
@@ -89,6 +96,12 @@ export interface BankingFrame {
     fillLevel: number;
     /** Avatar halo blur, px. 0 = no glow. */
     glowPx: number;
+    /**
+     * The minute carried by the most recent ember to LAND, or null before the first one
+     * lands. The avatar's halo takes that minute's bracket colour, so it shifts from
+     * purple through blue to orange as the stream arrives (the drain runs high → low).
+     */
+    glowMinute: number | null;
     /** Embers currently in the air (landed and not-yet-launched ones are omitted). */
     embers: EmberSample[];
     /** True once the timeline has run out; the views drop back to their live state. */
@@ -190,7 +203,7 @@ export function sampleBankingRun(plan: BankingPlan, elapsedMs: number): BankingF
     for (let i = 0; i < plan.emberCount; i++) {
         const progress = (t - emberLaunchMs(plan, i)) / cfg.emberFlightMs;
         if (progress >= 1) landed++;
-        else if (progress >= 0) embers.push({ id: i, progress });
+        else if (progress >= 0) embers.push({ id: i, progress, minute: plan.fromCount - i });
     }
     // Charge only grows as embers LAND. The settle phase opens with one flight's time for
     // the last ember to arrive, then the glow holds a beat and decays to none — it is
@@ -208,6 +221,9 @@ export function sampleBankingRun(plan: BankingPlan, elapsedMs: number): BankingF
         displayCount,
         fillLevel,
         glowPx: charge * plan.peakGlowPx,
+        // Embers launch (and so land) in index order, so the last one landed is index
+        // `landed − 1`.
+        glowMinute: landed > 0 ? plan.fromCount - (landed - 1) : null,
         embers,
         done: t >= plan.totalMs,
     };

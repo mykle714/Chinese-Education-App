@@ -14,7 +14,7 @@ import { useTesterInline } from "./TesterSharedRow";
  * DeckTowerPage → `strikePlatform` does the strike. Mounted only for `users.isFeatureTester`.
  * Buttons, not a radio group: nothing stays selected.
  *
- * Shares a TesterSharedRow with BankingAlwaysPlayToggle (inline group via `useTesterInline`).
+ * Sits on the "actions" TesterSharedRow with the other action chips (inline group via `useTesterInline`).
  *
  * Depends on: testerChipStyle.ts (`testerChipSx`, `TESTER_ROW_SX`, `TESTER_GROUP_SX`), TesterSharedRow.tsx.
  * Depended on by: DeckTowerPage.tsx.

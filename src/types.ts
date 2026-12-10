@@ -81,6 +81,7 @@ export type {
   ValidationField,
   VoteResult,
   VotedDesignKey,
+  CommunityFeedScope,
   WordComparisonResult,
 } from "../server/contracts/wire";
 

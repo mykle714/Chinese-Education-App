@@ -1,10 +1,12 @@
 import HeaderAvatarButton from "../../components/HeaderAvatarButton";
 import { useBankingAnchorRef, useBankingFrame } from "./DailyBankingContext";
+import { flameToneFor } from "../progressBracket";
 
 /**
  * The td header's profile picture, wired into the daily banking run
  * (docs/DAILY_MINUTE_BANKING.md § 3): it is the embers' destination (registered as the
- * `avatar` anchor) and it wears the run's charge as a flame-orange halo, appended to
+ * `avatar` anchor) and it wears the run's charge as a halo in the last-landed ember's
+ * progress-bracket colour (`BankingFrame.glowMinute` → `flameToneFor`), appended to
  * HeaderAvatarButton's `SHADOW.float` rest shadow.
  *
  * A separate leaf rather than the host passing `glowPx` itself, so the run's 60fps frames
@@ -26,6 +28,9 @@ function BankingAvatarButton({ onClick, className }: BankingAvatarButtonProps) {
             className={className}
             onClick={onClick}
             glowPx={frame?.glowPx ?? 0}
+            // The halo holds the colour of the last ember to land; before the first lands
+            // there is no glow to colour, so the default orange never shows.
+            glowColor={frame?.glowMinute != null ? flameToneFor(frame.glowMinute) : undefined}
             buttonRef={anchorRef}
         />
     );

@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Box } from "@mui/material";
 import { useAuth } from "../../AuthContext";
 import { passwordSignIn, resetPassword, sendEmailCode, startUnverifiedSignUp, verifyEmailCode, type CodeSent, type SignUpNext } from "../../api/auth";
-import { ACCORDION_SECTION_GAP, Accordion, CodeLinksRow, Field, FormMessage, IdentifierLine, OrDivider, PlateButton, StepHeading, SwapText } from "./loginUi";
+import { ACCORDION_SECTION_GAP, Accordion, CodeLinksRow, CodeReveal, Field, FormMessage, IdentifierLine, OrDivider, PlateButton, StepHeading, SwapText } from "./loginUi";
 import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 import { errorMessage } from "./identifier";
 import { useResendCountdown } from "./useResendCountdown";
@@ -32,8 +32,9 @@ import {
  *                      password; success signs this device in and every other device out
  *                      (SignInService.resetPassword).
  *
- * The code field is always laid out (disabled until a code is sent) and the primary button's
- * label swaps "Send code" → "Continue", so sending moves nothing on the card.
+ * Before a send the code section is just the "Send code" button: the code field is folded away
+ * and grows into place once a code is sent, growing the card with it (loginUi.tsx → CodeReveal;
+ * owner, 2026-12-10). The button's label then swaps "Send code" → "Continue".
  *
  * verificationCodes flag OFF (server/contracts/featureFlags.ts; owner, 2026-12-07): no code can be
  * sent, so the sign-in window is password-only: "Sign in with password" (no "Forgot password?"),
@@ -61,6 +62,9 @@ export default function CodeStep({ email, purpose, initialSent, onSignUp, onRese
     const { establishSession } = useAuth();
     const [sent, setSent] = useState(initialSent !== null);
     const [sending, setSending] = useState(false);
+    // The code field + resend row open the moment the learner taps send, not when the send
+    // returns (owner, 2026-12-10: no spinner-then-animate). A failed first send folds them back.
+    const revealed = sent || sending;
     const [code, setCode] = useState("");
     const [newPassword, setNewPassword] = useState("");
     const [busy, setBusy] = useState(false);
@@ -79,15 +83,18 @@ export default function CodeStep({ email, purpose, initialSent, onSignUp, onRese
     /** Send (or re-send) a code for this window's purpose. */
     const send = async () => {
         setSending(true);
+        // The field opens (and enables) with this tap: hand it the caret now, so the learner can
+        // type or paste the code the moment it arrives.
+        window.setTimeout(() => codeRef.current?.focus(), 0);
         setError(null);
         try {
             const result = isTest ? (await testDelay(), TEST_CODE_SENT) : await sendEmailCode(email, purpose);
             restart(result.resendAfterSeconds);
-            setCode("");
+            // Only a RESEND clears the box: on the first send the field opened with the tap, and
+            // anything typed while the send was in flight must survive it.
+            if (sent) setCode("");
             if (sent) setNotice("A new code is on its way. Only the newest code works.");
             setSent(true);
-            // The field was disabled until now: hand it the caret once it is enabled.
-            window.setTimeout(() => codeRef.current?.focus(), 0);
         } catch (err) {
             setError(errorMessage(err));
         } finally {
@@ -172,40 +179,44 @@ export default function CodeStep({ email, purpose, initialSent, onSignUp, onRese
     const codeFlow = (
         // Spaced exactly like PasswordSignInForm (ACCORDION_SECTION_GAP) and built from the same
         // pieces (field + reserved note line, button, links row), so the two accordion sections
-        // are the same height. The status ("We'll email…" / "We emailed…" / "New code sent…")
-        // rides in the code field's note line, where the password field keeps its error line.
+        // are the same height once a code is sent (before, the field is folded: CodeReveal). The
+        // status ("We emailed…" / "New code sent…") rides in the code field's note line, where the
+        // password field keeps its error line.
         <Box className="login-code-step__code-flow" sx={{ display: "flex", flexDirection: "column", gap: ACCORDION_SECTION_GAP }}>
             <Box component="form" className="login-code-step__form" onSubmit={submit} noValidate sx={{ display: "flex", flexDirection: "column", gap: ACCORDION_SECTION_GAP }}>
-                <Field
-                    ref={codeRef}
-                    className="login-code-step__code"
-                    label="Code"
-                    value={code}
-                    onChange={(e) => {
-                        setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
-                        setError(null);
-                    }}
-                    autoFocus={sent}
-                    disabled={!sent}
-                    autoComplete="one-time-code"
-                    placeholder="123456"
-                    inputProps={{ inputMode: "numeric", pattern: "[0-9]*", maxLength: 6 }}
-                    sx={{ letterSpacing: "0.3em", fontWeight: 600 }}
-                    // On sign-in the error and the status share the field's reserved note line
-                    // (it never grows the section). Reset keeps the form message: its errors may be
-                    // about the new password, not the code.
-                    error={isReset ? undefined : error}
-                    hint={
-                        isReset ? undefined : (
-                            // All wordings share one box (SwapText): a send cannot re-wrap the line.
-                            <SwapText
-                                className="login-code-step__status"
-                                texts={["We'll email you a 6-digit code.", "We emailed you a 6-digit code.", "New code sent. Only the newest works."]}
-                                active={notice ? 2 : sent ? 1 : 0}
-                            />
-                        )
-                    }
-                />
+                {/* Folded until the learner taps send, then grown into place at once (CodeReveal). */}
+                <CodeReveal shown={revealed} gap={ACCORDION_SECTION_GAP} className="login-code-step__code-reveal">
+                    <Field
+                        ref={codeRef}
+                        className="login-code-step__code"
+                        label="Code"
+                        value={code}
+                        onChange={(e) => {
+                            setCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                            setError(null);
+                        }}
+                        autoFocus={revealed}
+                        disabled={!revealed}
+                        autoComplete="one-time-code"
+                        placeholder="123456"
+                        inputProps={{ inputMode: "numeric", pattern: "[0-9]*", maxLength: 6 }}
+                        sx={{ letterSpacing: "0.3em", fontWeight: 600 }}
+                        // On sign-in the error and the status share the field's reserved note line
+                        // (it never grows the section). Reset keeps the form message: its errors may be
+                        // about the new password, not the code.
+                        error={isReset ? undefined : error}
+                        hint={
+                            isReset ? undefined : (
+                                // All wordings share one box (SwapText): a send cannot re-wrap the line.
+                                <SwapText
+                                    className="login-code-step__status"
+                                    texts={["Sending your code…", "We emailed you a 6-digit code.", "New code sent. Only the newest works."]}
+                                    active={notice ? 2 : sent ? 1 : 0}
+                                />
+                            )
+                        }
+                    />
+                </CodeReveal>
                 {isReset && (
                     <Field
                         className="login-code-step__new-password"
@@ -226,18 +237,23 @@ export default function CodeStep({ email, purpose, initialSent, onSignUp, onRese
                         {notice}
                     </FormMessage>
                 )}
-                <PlateButton className="login-code-step__submit" type="submit" busy={busy || (sending && !sent)}>
-                    {!sent ? "Send code" : isReset ? "Set password" : "Continue"}
+                <PlateButton className="login-code-step__submit" type="submit" busy={busy}>
+                    {!revealed ? "Send code" : isReset ? "Set password" : "Continue"}
                 </PlateButton>
+                {/* A failed first send: the code field (and its error line) is still folded. */}
+                {!isReset && !sent && error && <FormMessage className="login-code-step__send-error">{error}</FormMessage>}
             </Box>
-            <CodeLinksRow
-                className="login-code-step__links"
-                secondsLeft={secondsLeft}
-                resendDisabled={!sent || secondsLeft > 0 || sending || busy}
-                onResend={send}
-                // On sign-in the way back lives in the heading ("Change"), reachable from both sections.
-                {...(isReset ? { backLabel: "Back", onBack, backDisabled: busy } : {})}
-            />
+            {/* The resend row means nothing before a send: it grows in with the field. */}
+            <CodeReveal shown={revealed} gap={ACCORDION_SECTION_GAP} className="login-code-step__links-reveal">
+                <CodeLinksRow
+                    className="login-code-step__links"
+                    secondsLeft={secondsLeft}
+                    resendDisabled={!sent || secondsLeft > 0 || sending || busy}
+                    onResend={send}
+                    // On sign-in the way back lives in the heading ("Change"), reachable from both sections.
+                    {...(isReset ? { backLabel: "Back", onBack, backDisabled: busy } : {})}
+                />
+            </CodeReveal>
         </Box>
     );
 

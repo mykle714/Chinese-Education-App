@@ -5,13 +5,15 @@ import type { VoteChange } from "./designVote";
 import CommunityDesignZoom from "./CommunityDesignZoom";
 import { designKey } from "../../types";
 import type { CommunityDesign, Language } from "../../types";
-import type { Tier2Look } from "../../timeOfDay/tier2Look";
-import { communityMutedTextSx, communitySectionTitleSx } from "./communityStyles";
+import type { GridCardSize } from "../../components/MiniVocabCardGrid";
+import { communitySectionTitleSx, communitySkyTextSx, type CommunityLook } from "./communityStyles";
 import type { DesignLibraryState, DesignLibraryStatus } from "./designLibraryState";
 import { useDragScroll } from "../../hooks/useDragScroll";
 import { useScrollStretch } from "../../hooks/useScrollStretch";
 
 const PAGE_SIZE = 10;
+/** The space between neighbouring tiles in a row, px (docs/COMMUNITY_PAGE.md § Look). */
+const FEED_TILE_GAP_PX = 20;
 
 /**
  * A titled, horizontally-scrolling, infinitely-paginated feed of community designs
@@ -19,15 +21,18 @@ const PAGE_SIZE = 10;
  * server's exclude lists so pages never repeat. A trailing sentinel + IntersectionObserver loads
  * the next page as it scrolls into view. Owns the zoom for a tapped design.
  *
- * Each tile is `CommunityDesignCard`: td's mini preview card (`MiniVocabCard`, regular size),
- * on td's two-sided card stock (`TOWER_CARD_STOCKS`) — with the designer's name, the vote key and the Add key under it.
+ * Each tile is `CommunityDesignCard`: td's mini preview card (`MiniVocabCard`, at the page's
+ * card size — regular, or large from the search bar's size toggle), on td's two-sided card
+ * stock (`TOWER_CARD_STOCKS`) — with the designer's name, the vote plate and the Add plate under it.
  *
- * Tier 2 look (CommunityPage → `look`): the title in the look's ink, the empty hint and the
- * "Loading…" line as the Reader's plain muted text (no spinners, as on the Reader list).
+ * On the sky (CommunityPage → `look.sky`): the title in the sky's ink, the empty hint and the
+ * "Loading…" line as plain soft-ink text (no spinners, as on the Reader list).
  */
 const CommunityFeedRow: React.FC<{
-  /** The page's time-of-day look (CommunityPage → useTier2Look). */
-  look: Tier2Look;
+  /** The page's look (CommunityPage); the row paints on its `sky` half. */
+  look: CommunityLook;
+  /** The tiles' face size: the page's card-size toggle (useGridCardSize). */
+  cardSize: GridCardSize;
   title: string;
   fetchPage: (excludeAuthors: string[], excludeKeys: string[], limit: number) => Promise<CommunityDesign[]>;
   votedKeys: Set<string>;
@@ -38,7 +43,7 @@ const CommunityFeedRow: React.FC<{
   onLibraryChange: (design: CommunityDesign, status: DesignLibraryStatus) => void;
   language: Language;
   emptyHint: string;
-}> = ({ look, title, fetchPage, votedKeys, voteDeltas, onVoteChange, library, onLibraryChange, language, emptyHint }) => {
+}> = ({ look, cardSize, title, fetchPage, votedKeys, voteDeltas, onVoteChange, library, onLibraryChange, language, emptyHint }) => {
   const [designs, setDesigns] = useState<CommunityDesign[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);
@@ -114,7 +119,7 @@ const CommunityFeedRow: React.FC<{
       {title && (
         <Typography
           className="community-feed-row__title"
-          sx={{ ...communitySectionTitleSx(look), px: 2, mb: 1 }}
+          sx={{ ...communitySectionTitleSx(look.sky), px: 2, mb: 1 }}
         >
           {title}
         </Typography>
@@ -122,13 +127,13 @@ const CommunityFeedRow: React.FC<{
 
       {!loadedOnce ? (
         // First page in flight: the Reader list's plain "Loading…" line, not a spinner.
-        <Typography className="community-feed-row__loading" sx={{ ...communityMutedTextSx(look), py: 2 }}>
+        <Typography className="community-feed-row__loading" sx={{ ...communitySkyTextSx(look.sky), py: 2 }}>
           Loading…
         </Typography>
       ) : designs.length === 0 ? (
         <Typography
           className="community-feed-row__empty"
-          sx={{ ...communityMutedTextSx(look), textAlign: "left", px: 2, py: 1 }}
+          sx={{ ...communitySkyTextSx(look.sky), textAlign: "left", px: 2, py: 1 }}
         >
           {emptyHint}
         </Typography>
@@ -138,7 +143,8 @@ const CommunityFeedRow: React.FC<{
           className="community-feed-row__scroll"
           sx={{
             display: "flex",
-            gap: 1.5,
+            // Between tiles (owner 2026-12-10: 12px → 20px); also clears each card's wall and shadow.
+            gap: `${FEED_TILE_GAP_PX}px`,
             px: 2,
             py: 1,
             overflowX: "auto",
@@ -153,7 +159,7 @@ const CommunityFeedRow: React.FC<{
               key={designKey(d)}
               look={look}
               design={d}
-              size="regular"
+              size={cardSize}
               voted={votedKeys.has(designKey(d))}
               voteDeltas={voteDeltas}
               language={language}
@@ -171,7 +177,7 @@ const CommunityFeedRow: React.FC<{
             sx={{ flexShrink: 0, width: 40, display: "flex", alignItems: "center", justifyContent: "center" }}
           >
             {loading && hasMore && (
-              <Typography className="community-feed-row__loading-more" sx={{ ...communityMutedTextSx(look), py: 0 }}>
+              <Typography className="community-feed-row__loading-more" sx={{ ...communitySkyTextSx(look.sky), py: 0 }}>
                 …
               </Typography>
             )}

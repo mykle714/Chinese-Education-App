@@ -22,6 +22,7 @@ import PhoneStep from './login/PhoneStep';
 import DetailsStep from './login/DetailsStep';
 import { useCardSlideIn } from './login/useCardSlideIn';
 import WindowSlide from './login/WindowSlide';
+import { useEnterToContinue } from './login/useEnterToContinue';
 
 // ── The fixed title spot (see the header, "Layout") ──
 /** The title's spot: this share of the way down the sky region, but never closer to the top than TITLE_MIN_TOP. */
@@ -143,6 +144,8 @@ function LoginPage() {
     const pageRef = useRef<HTMLDivElement>(null);
     const platformCentreRef = useRef<HTMLDivElement>(null);
     const formShown = useRef(false);
+    // Enter presses the window's Continue even when no field has focus (login/useEnterToContinue.ts).
+    useEnterToContinue(pageRef);
     useEffect(() => {
         if (!isLoading && !isAuthenticated) formShown.current = true;
     }, [isLoading, isAuthenticated]);

@@ -1,12 +1,10 @@
+import { Box } from "@mui/material";
 import { useState } from "react";
-import { Button } from "@mui/material";
-import Icon from "../../components/Icon";
 import { useNotify } from "../../components/notifications/useNotify";
 import { addDesign, removeDesign } from "../../cardIcons/designLibraryApi";
 import type { CommunityDesign, Language } from "../../types";
-import { COLORS, RAMP } from "../../theme/colors";
-import type { Tier2Look } from "../../timeOfDay/tier2Look";
-import { ADD_DESIGN_HUE, USE_DESIGN_HUE, communityKeySx } from "./communityStyles";
+import CommunityPlateKey from "./CommunityPlateKey";
+import { ADD_DESIGN_HUE, USE_DESIGN_HUE } from "./communityStyles";
 import { libraryStatus, type DesignLibraryState, type DesignLibraryStatus } from "./designLibraryState";
 import { designKey } from "../../types";
 import { setDesignVote, type VoteChange } from "./designVote";
@@ -33,10 +31,12 @@ const stateOf = (status: DesignLibraryStatus): CycleState =>
  *                    cast, or un-voted and re-cast, by hand stays (designLibraryState.ts →
  *                    `autoVotedKeys`; owner 2026-12-07).
  *
- * LOOK: a small Reader half keycap, the vote key's size. Add = neutral, raised on its lip (the
- * look's surface); Added = latched on the green "Add to Designs" face (`ADD_DESIGN_HUE`);
- * Using = latched on the purple "…and use" face (`USE_DESIGN_HUE`) — the zoom's two
- * library keys' colours (DesignLibraryKeys), so the tile and the zoom agree.
+ * LOOK (since 2026-12-10): a small floating plate (CommunityPlateKey), the vote key's size.
+ * Add = cream, floating; Added = the green "Add to Designs" face (`ADD_DESIGN_HUE`);
+ * Using = the purple "…and use" face (`USE_DESIGN_HUE`); every state floats, springing back up
+ * after a tap — the zoom's two
+ * library keys' colours (DesignLibraryKeys), so the tile and the zoom agree. (A Reader half
+ * keycap 2026-12-07 → 12-10.)
  *
  * STATE: the page's session store (designLibraryState.ts) when the host keeps one, so the
  * tile, its duplicates in other rows and the zoom stay in step; a local mirror otherwise (the
@@ -44,8 +44,10 @@ const stateOf = (status: DesignLibraryStatus): CycleState =>
  * vote, a library change can be refused (no card, flag off), and an optimistic "Using" that
  * snaps back would be the wrong promise.
  */
+/** Every label the key cycles through: all are laid out (two hidden) to fix its width. */
+const CYCLE_LABELS = ["Add", "Added", "Using"] as const;
+
 const DesignLibraryCycleKey: React.FC<{
-    look: Tier2Look;
     design: CommunityDesign;
     language: Language;
     /** Whether the viewer has voted this design this week — Add upvotes only when not. */
@@ -53,7 +55,11 @@ const DesignLibraryCycleKey: React.FC<{
     onVoteChange: VoteChange;
     library?: DesignLibraryState;
     onLibraryChange?: (design: CommunityDesign, status: DesignLibraryStatus) => void;
-}> = ({ look, design, language, voted, onVoteChange, library, onLibraryChange }) => {
+    /** Night's share (0 → 1) of the sky the key floats over (CommunityPlateKey). */
+    nightShare: number;
+    /** `smallSnug` on a large tile, where it sits beside the vote key (communityStyles → `keysSideBySide`). */
+    size?: "small" | "smallSnug";
+}> = ({ design, language, voted, onVoteChange, library, onLibraryChange, nightShare, size = "small" }) => {
     const [localStatus, setLocalStatus] = useState<DesignLibraryStatus | null>(null);
     const [pending, setPending] = useState(false);
     // Without a page store, remember the add's own vote locally (cleared on undo). The page
@@ -99,10 +105,6 @@ const DesignLibraryCycleKey: React.FC<{
         }
     };
 
-    const hue = state === "using" ? USE_DESIGN_HUE : state === "added" ? ADD_DESIGN_HUE : undefined;
-    // A latched key is a pastel (ink text by day and night); the neutral one takes the look's ink.
-    const ink = hue ? COLORS.onSurface : look.ink;
-    const face = hue ? RAMP[hue].mid : look.surface;
     const label = state === "using" ? "Using" : state === "added" ? "Added" : "Add";
     const icon = state === "using" ? "style" : state === "added" ? "check" : "bookmark_add";
     const ariaLabel =
@@ -111,25 +113,36 @@ const DesignLibraryCycleKey: React.FC<{
         : "Add this design to your Designs";
 
     return (
-        <Button
+        <CommunityPlateKey
             className={`design-library-cycle-key design-library-cycle-key--${state}`}
+            // Off at Add (cream); on at Added (green) and Using (purple).
+            hue={state === "using" ? USE_DESIGN_HUE : ADD_DESIGN_HUE}
+            on={state !== "add"}
+            icon={icon}
+            // The vote key's size, so the two read as a pair (stacked, or snug side by side).
+            size={size}
+            nightShare={nightShare}
+            // `pending` only blocks double-taps: the key keeps its face meanwhile.
+            locked={pending}
+            ariaLabel={ariaLabel}
             onClick={cycle}
-            disabled={pending}
-            aria-label={ariaLabel}
-            startIcon={<Icon name={icon} size={14} color={ink} />}
-            sx={{
-                ...communityKeySx(look, { hue, latched: hue !== undefined }),
-                // The vote key's small size (VoteButton `small`), so the two stack as a pair.
-                height: 26,
-                px: 1.25,
-                whiteSpace: "nowrap",
-                "& .MuiButton-startIcon": { mr: 0.5, ml: 0 },
-                // `pending` only blocks double-taps: keep the face at full strength meanwhile.
-                "&.Mui-disabled": { color: ink, backgroundColor: face, opacity: 1 },
-            }}
         >
-            {label}
-        </Button>
+            {/* All three labels share one grid cell, the idle two hidden, so the key is always
+                as wide as its widest label: it keeps one width as it cycles (owner 2026-12-10).
+                Measured by the font itself, so no hand-tuned min-width to drift. */}
+            <Box className="design-library-cycle-key__label" component="span" sx={{ display: "inline-grid" }}>
+                {CYCLE_LABELS.map((text) => (
+                    <Box
+                        key={text}
+                        component="span"
+                        aria-hidden={text !== label}
+                        sx={{ gridArea: "1 / 1", textAlign: "center", visibility: text === label ? "visible" : "hidden" }}
+                    >
+                        {text}
+                    </Box>
+                ))}
+            </Box>
+        </CommunityPlateKey>
     );
 };
 

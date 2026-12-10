@@ -169,10 +169,13 @@ is global except the two rollups listed above.
 - `authSync.notifyLogin` — fired from `AuthContext` after login and session restore; POSTs `{ tz }` to `/api/auth/onLogin` so `users.timezone` stays fresh even for users who don't earn points. Failures are logged via `authDebug.authError` rather than swallowed — the symptom they hide (a deadline rendered at the wrong hour) is untraceable otherwise.
 - `authSync.syncTimezoneIfChanged` — same POST, but only when the browser's zone differs from what this tab last sent. Wired to `visibilitychange` in `AuthContext` for the long-lived-tab case.
 - `utils/tokenRefresh.doRefresh` — sends `{ tz }` on `POST /api/auth/refresh`, piggybacking the ~15-minute rotation.
-- `MonthlyCalendar` / `StreakCounter` / `LeaderboardPlaceholder` — UI surfaces.
+- `MonthlyCalendar` (`src/components/MonthlyCalendar.tsx`) — this month's study days drawn as a BOARD in the Deck Tower's object style (user, 2026-12-10): a cream card-stock face (`cardFace`, beige `cardBeige` title strip) with an 18px radius, standing on a 6px diagonal `cardWall` wall, with ONE 2.5px ink outline traced round face and wall as a single silhouette (the selected card stock's ring), and no cast shadow. The board stays neutral because the cells carry the colour; it is not interactive yet. Inside, a gridline calendar runs edge to edge (no inner padding): each cell shows the day number top-left and a flame + minutes figure (goal met = the day's bracket flame (`BracketFlame`, one/two/three tone) on a tint in the day's progress bracket: `fireActive` on `orgTint` for 3–9m, `fireBlue` on `bluTint` for 10–19m, `firePurple` on `purTint` for 20m+, see § "Bracketed progress"; outlined grey flame = under goal; `−N` on `redTint` = penalty); today's number in an ink pill. "Today" and the month shown are the 04:00-bounded streak day (`streakDayLabel`, in both the component and `useCalendarMinutePoints`), so between midnight and 04:00 the new date is still a future day: no pill, no data. Hosted on the AccountSheet's Account tab (`AccountPane`, between the library panel and Goals) and on the tdp.
+- `StreakCounter` / `LeaderboardPlaceholder` — tdp UI surfaces.
 - `FireCount` (`src/minutePoints/FireCount.tsx`) — the flame-and-number VISUAL, pure
-  and presentational: the `local_fire_department` glyph beside a mono tabular count, in
-  one tone, optionally with a bottom-anchored fill window over the glyph. It takes the
+  and presentational: the `local_fire_department` flame (`BracketFlame`) beside a mono
+  tabular count, in one tone or — given `flameMinutes` — in that figure's layered bracket
+  flame, optionally with a bottom-anchored fill window over the glyph (ink band 8%–85% of
+  the em box, `INK_BOTTOM_PCT` / `INK_TOP_PCT`). It takes the
   number as a prop and reads no hooks, which is what lets a screen show a minutes figure
   that is **not** the signed-in viewer's — a friend's expanded leaderboard row
   (`FriendExpandedDetail`) shows somebody else's banked balance with it.
@@ -181,13 +184,14 @@ is global except the two rollups listed above.
   out. It draws in one of two **modes**, keyed on `isEligiblePage` (not on `isActive`):
   - **Off-study** (any page that cannot accrue — the hubs, the deck/collection browsers,
     the mastery centers; **not** the cdps or the dictionary, which earn since 2026-09-04): one
-    flat, solid `fireActive` flame beside the count. No ghost layer, no fill, no pulse —
+    flat, solid flame beside the count, in today's progress-bracket colour (§ "Bracketed progress"). No ghost layer, no fill, no pulse —
     a gauge on a page that cannot move it only invites the learner to watch a frozen
     level.
   - **Study** (`MINUTE_POINTS_ELIGIBLE_PAGES`): the ghost + fill treatment. Orange while
     earning, grey when idle, struck-through count when paused. On a game's accent
     surface (every `GameLeafPage`) `gameSurfaceSx`
-    overrides all of this: glyph AND count are ink. Progress toward the next
+    overrides all of this: glyph AND count are ink. "Orange" in both modes means today's
+    progress-bracket flame colour: orange under 10 minutes, then light blue, then purple. Progress toward the next
     point (`progressToNextPoint`) is drawn as a rising fill inside the flame glyph rather
     than as a seconds number — see [SHELF_REDESIGN.md](./SHELF_REDESIGN.md) § the
     `.hd .fire` decisions. `liveSeconds` is
@@ -304,6 +308,94 @@ came back named explicitly (`/flashcards/card`), which was the difference that
 mattered — the Decks & Cards tab did not come back with it. (That route was deleted
 2026-11-23; its successor, td's card view, earns by claim.)
 
+## Bracketed progress
+
+A day's minutes (per user, language and local streak day) fall in one of four **progress
+brackets**. The brackets are **purely visual**: they colour and layer the flame and change nothing
+about streaks, penalties or minute points. The only bracket with a consequence is
+`penalty`, and that consequence is the existing streak threshold.
+
+| Bracket id | Minutes | Flame | Ground (tint / pill surface) |
+|---|---|---|---|
+| `penalty` | 0–2 | orange (`fireActive`)\*, one tone | — |
+| `lit` | 3–9 | orange (`fireActive` #E65100), one tone | `orgTint` / `org` |
+| `bright` | 10–19 | **two tone**: light blue body (`fireBlue` #16A4E2) + pale core (`fireBlueCore` #8FE7FD); about once a second a yellow welding streak (`fireSpark`) shoots up and slightly out from somewhere along the core's upper edge (eight start points spread from flank to flank, each leaning toward its own side) and fades before its path turns over (`flameWeld`); the flame **simmers** (`flameMotion: "simmering"`): purple's sway, core flicker and swell on the same periods at about half the amplitude, with no pop | `bluTint` / `blu` |
+| `blazing` | 20+ | **three tone, burning**: purple body (`firePurple` #8C5EE8) + hot-pink core (`firePurpleCore` #F674D0) + a yellow heart inside the core (`flameHeart` = `fireSpark` #FFD12E), plus yellow sparks (`fireSpark`); the body sways and keeps swelling and popping as if about to burst, the core flickers, and sparks shoot off the flame's upper edge on arcs, fall well below where they started (the lowest to the flame's base), twinkle and burn out | `purTint` / `pur` |
+
+**Depth, not just colour (user, 2026-12-10).** A plain hue swap made an upgrade feel like a
+palette change, so each higher bracket gains a layer. The flame is therefore an inline SVG,
+`src/minutePoints/BracketFlame.tsx` → `BracketFlame`, not the Material Symbols ligature: it
+draws Google's Material Symbols Rounded paths in the font's own 960-unit em box, so the
+one-tone flame is the same shape as the glyph. The multi-tone flames fill the outer
+silhouette (no bite at the base) and lay the teardrop core over it; purple draws its core 24% larger and nests a 70%-size copy of the teardrop (its heart) inside it. Every moving (burning or simmering) flame
+keys its animation phase off the wall clock, so the header badge's ghost and fill layers
+sway together; calendar days offset theirs by day of month. All motion stops under
+`prefers-reduced-motion` and on `still` flames (banking embers), which keep all three
+tones in a rest pose (sparks drawn at the top of their arcs). The blue flame's welding arcs are
+a flash rather than a tone, so a still blue flame has none. Sparks and weld arcs fly up to ~25%
+of the glyph's size outside its box (`overflow: visible`), so `BracketFlame` → `layers` can draw
+the flame and its sparks (arcs included) separately: FireCount's gauge draws the sparks once as their own
+unclipped layer, since its fill window clips. A flame forced to a single ink (`color`, e.g. the badge's idle grey)
+drops its extra layers.
+
+\* `penalty` minutes are drawn **orange, not grey**: grey flames read badly, so the live
+badge before the third minute and the first three embers of a banking run are simply the
+start of the orange run. The calendar is the one exception: an already-finished day under
+the goal keeps its outlined grey flame (`MonthlyCalendar` → `dayTone`).
+
+**Where the definition lives (by layer):**
+- **Contract** — `server/contracts/wire.ts` → `ProgressBracketId`, `PROGRESS_BRACKETS`
+  (ids + inclusive floors), `progressBracketFor`, `STREAK_RETENTION_MINUTES`. The `lit`
+  floor IS the streak threshold: both `STREAK_CONFIG.RETENTION_MINUTES` copies
+  (`server/constants.ts`, `src/constants.ts`) read `STREAK_RETENTION_MINUTES`, so client and
+  server cannot disagree. `database/cron/expire-stale-streaks.sql` still hard-codes 3.
+- **Client view-model** — `src/minutePoints/progressBracket.ts` → `bracketPaintFor`,
+  `flameToneFor`: the one place a bracket becomes colours (`flame`, `flameCore`,
+  `flameHeart`, `flameSpark`, `flameWeld`, `flameMotion`, `tint`, `surface`).
+- **Client view** — `src/minutePoints/BracketFlame.tsx` → `BracketFlame`: draws the layers.
+  Read by `FireCount` (its `flameMinutes` prop), `BankingEmbers`, `BankBanner` and
+  `MonthlyCalendar`. Tests:
+  `src/minutePoints/__tests__/progressBracket.test.ts`.
+- **Theme** — `COLORS.fireBlue` / `COLORS.firePurple`, and the layer tones `fireBlueCore`,
+  `firePurpleCore`, `fireSpark` (`src/theme/colors.ts`), outside the
+  ramp beside `fireActive`. They are matched to its OKLCH weight (63% L, 0.20 C) rather than
+  taken from the ramp's mark tones (bluMk / purMk, ~83% L), which would make a higher bracket
+  look like a weaker day.
+
+**Surfaces that show it:**
+- `MinutePointsFireBadge`: the flame takes **today's** bracket (`currentPoints`, today's
+  minutes) whenever it is lit (earning, or off-study), so it turns blue as today crosses 10
+  and purple at 20. Idle and paused stay grey (except under the tester override below).
+- Daily banking run (td): each ember is one of yesterday's minutes and takes **that minute's**
+  bracket (`EmberSample.minute`), so a 20-minute day sends 1 purple (the 20th), 10 blue
+  (10th–19th) and 9 orange (1st–9th). The header flame takes the bracket of the count it is
+  showing, so it steps down from purple through blue to orange while draining and climbs
+  back through today's brackets during the count-up. The avatar halo takes the colour of
+  the last ember to land (`BankingFrame.glowMinute`). See
+  [DAILY_MINUTE_BANKING.md](./DAILY_MINUTE_BANKING.md).
+- `BankBanner`: the today column's ground, pill and ink follow today's bracket.
+- `MonthlyCalendar`: a met day's flame and cell tint follow that day's bracket. The legend
+  lists one entry per lit bracket ("3m+", "10m+", "20m+"), built from `PROGRESS_BRACKETS`.
+
+**Tester override.** Feature testers (`useTestingFeatures`) can pin the header badge's flame
+to one bracket, or to the empty (unlit) flame, from the Deck Tower's "Flame:" cycle chip —
+Live → Empty → Orange → Blue → Purple
+(`src/features/deckTower/FlameBracketToggle.tsx`; DECK_TOWER.md § "Feature-tester rows").
+The pin lives in `src/minutePoints/flameBracketOverride.ts` (`useFlameBracketPin`,
+`usePinnedFlame`; per device, `localStorage` `minutePoints.flameBracketPin`, behind a
+small external store so the badge on every page re-renders on the tap) and maps to the
+bracket's floor from `PROGRESS_BRACKETS`. `MinutePointsFireBadge` draws the flame for those
+minutes and keeps it lit even while idle, so the layers stay visible. **Empty** draws the
+idle-grey flame everywhere, off-study pages included, with the gauge drained to 0 on a study
+page. It is a look only: the count, streaks and minute points stay real (a bracket pin keeps
+the real fill too), and the daily banking run, the
+calendar, `BankBanner` and the embers ignore it. Ignored whenever testing features are off.
+
+**Not bracketed:** friend rows (`FriendExpandedDetail`, which only gets the friend's banked
+total and not their minutes today) and arena rows (`ArenaEntryRow`, whose figure is a weekly
+total). Both stay `fireActive` orange. Adding friend rows would need a today-minutes field in
+the profile stats payload.
+
 ## Day boundary
 
 A streak day starts at **04:00 in the user's local timezone**. Implementation:
@@ -396,11 +488,14 @@ Code: `server/services/UserMinutePointsService.ts` → `incrementMinutePoints`,
 
 | Config | Default | Layer |
 |---|---|---|
-| `STREAK_RETENTION_MINUTES` / `VITE_STREAK_RETENTION_MINUTES` | 3 | Both |
+| `STREAK_RETENTION_MINUTES` (`server/contracts/wire.ts`) | 3 | Both (shared constant; the `lit` bracket's floor) |
+| `PROGRESS_BRACKETS` (`server/contracts/wire.ts`) | floors 0 / 3 / 10 / 20 | Both (shared constant) |
 | `STREAK_CONFIG.PENALTY_SCHEDULE_MINUTES` | `[3, 15, 30, 60, 90, 120]` | Both (constant) |
 | `STREAK_CONFIG.CHECKPOINT_MINUTES` | `1440` (24 h) | Both (constant) |
 
-`RETENTION_MINUTES` is env-overridable. The escalating penalty schedule and the
+`RETENTION_MINUTES` is **not** env-overridable any more: the
+`STREAK_RETENTION_MINUTES` / `VITE_STREAK_RETENTION_MINUTES` env vars were dropped, because
+the cron SQL hard-codes 3 and an override could only make the app and the cron disagree. The escalating penalty schedule and the
 checkpoint interval are hard-coded constants in `server/constants.ts`, mirrored in
 `src/constants.ts`, and hard-coded again in
 `database/cron/expire-stale-streaks.sql` — all three must stay in sync, and the SQL

@@ -10,7 +10,9 @@
 // every key that spreads `keycapPressSx` gets it (the sx sets KEYCAP_MARKER_PROPERTY,
 // which is how the delegate finds keys). Nothing else to wire.
 //
-// Consumers: towerPlate.ts → `towerPlatePressSx` (the flp's tower plates), the eip's
+// Consumers: towerPlate.ts → `towerPlatePressSx` (the flp's tower plates), floatingPlate.ts →
+// `floatingPlateSx` (td's menu-row keys; the Community page's keys SQUISH instead since
+// 2026-12-10 — floatingPlate.ts → `playFloatingPlateSquish`), the eip's
 // keycaps — EipEntryHeader (the headword tile) and EipAddKey — acp's toolbar keycaps
 // (features/discover/AddCardsPage.tsx → `keycapSx`), td's cards-page filter keys
 // (components/FilterKeycaps.tsx — diagonal, `restX`/`pressedX`), the Dictionary page's keycaps
@@ -53,7 +55,8 @@ export const KEYCAP_MIN_HELD_MS = 100;
 /**
  * The tower plate's overshoot timing (usePlatePress `POP_MS` 220, ease-out-back). NO
  * LONGER a key press — keys snap. Kept for non-press motion that wants the plate's
- * springy feel: today the acp's drop-target bin grow (features/discover/SortBins.tsx).
+ * springy feel: today the acp's drop-target bin grow (features/discover/SortBins.tsx) and
+ * the release of the Community keys' squish (its curve only — floatingPlate.ts → `POP_EASING`).
  */
 export const KEYCAP_POP_TRANSITION = "220ms cubic-bezier(0.34, 1.56, 0.64, 1)";
 

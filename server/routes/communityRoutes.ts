@@ -16,8 +16,8 @@ import { handle } from './asyncHandler.js';
  */
 const router = Router();
 
-router.post('/api/community/learningFeed', authenticateToken, handle(communityLayoutController.learningFeed, communityLayoutController));
 router.post('/api/community/topFeed', authenticateToken, handle(communityLayoutController.topFeed, communityLayoutController));
+router.post('/api/community/newFeed', authenticateToken, handle(communityLayoutController.newFeed, communityLayoutController));
 router.post('/api/community/entryFeed', authenticateToken, handle(communityLayoutController.entryFeed, communityLayoutController));
 router.get('/api/community/myVotes', authenticateToken, handle(communityLayoutController.myVotes, communityLayoutController));
 router.post('/api/community/vote', authenticateToken, handle(communityLayoutController.vote, communityLayoutController));

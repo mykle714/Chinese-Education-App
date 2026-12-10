@@ -90,6 +90,7 @@ import { TOWER_TYPE_SX } from "./towerType";
 import TimeOfDayToggle from "./TimeOfDayToggle";
 import AuroraToggle from "./AuroraToggle";
 import TesterSharedRow from "./TesterSharedRow";
+import FlameBracketToggle from "./FlameBracketToggle";
 import { auroraCanRoll, auroraShowing, auroraStrength, useAuroraGlowWash, useTowerAurora } from "./towerAurora";
 import ForcedBreakPicker from "./ForcedBreakPicker";
 import type { Language } from "../../types";
@@ -529,7 +530,7 @@ function useRememberTowerWorld(world: TowerWorldId): void {
 const NOTEBOOK_EXIT: GameExit = { path: "/", label: "Deck Tower", state: { towerWorld: "writing" } };
 
 /**
- * Where a DASHED page's Back leads when it was opened from the menu row (Sort Cards → acp,
+ * Where a DASHED page's Back leads when it was opened from the menu row (Add Cards → acp,
  * Community; docs/DECK_TOWER.md § "The menu row"): back here, on the world it was opened
  * from. The page reads it as `state.exitTo` (AddCardsPage → `leave`, CommunityPage → `leave`).
  */
@@ -559,7 +560,7 @@ const DeckTowerPage: React.FC = () => {
     // sheets. Undefined while loading, on failure, with the `writingNotebook` flag off or
     // for a non-Chinese account — no stack is drawn then.
     const notebookTotal = useNotebookTotal();
-    // Add Cards (acp) for the account's language — the menu row's Sort Cards key opens it.
+    // Add Cards (acp) for the account's language — the menu row's Add Cards key opens it.
     const { sortPath } = useDiscoverNavigation();
     // "Cards low": the core Learning count (U+T+C, cooling or not — NOT the tower's own
     // off-cooldown figure) under LEARN_NOW_LOW_THRESHOLD. It makes the menu row's Sort
@@ -995,7 +996,7 @@ const DeckTowerPage: React.FC = () => {
     // Open a menu-row page with the world pan's DASH (src/hooks/pageDash.ts): the camera
     // travels RIGHT onto the page, in this world's washed streaks. The streak colour rides
     // along in `state.dash`, so the page's Back dashes back LEFT and returns to this world
-    // (`towerExit`). Used by Sort Cards (acp) and Community.
+    // (`towerExit`). Used by Add Cards (acp) and Community.
     const dashTo = (path: string) => {
         const from = scrollerRef.current;
         if (!from) return;
@@ -1009,7 +1010,7 @@ const DeckTowerPage: React.FC = () => {
         {
             // Add Cards (acp). In with the world pan's dash (`dashTo`). It hops while the core Learning count is low (`learningLow`).
             key: "sort",
-            label: "Sort Cards",
+            label: "Add Cards",
             icon: "style",
             // Comfortable's band hue, the colour the in-scene sort bin it replaced wore.
             hue: "grn",
@@ -1018,15 +1019,15 @@ const DeckTowerPage: React.FC = () => {
             notify: true,
             onTap: () => dashTo(sortPath),
         },
-        // Word Map — a PLACEHOLDER for the map of all words: a "coming soon" page for now
-        // (features/wordMap/WordMapPage.tsx). `blu` is a hue no other key wears. Back is a
-        // history Back (Community's dashes back since 2026-12-07).
+        // Word Map — the map of all words, not built yet: a tap raises a "Coming soon!" bubble
+        // under the key (TowerMenuRow § COMING SOON; since 2026-12-10 it no longer opens the
+        // `/word-map` placeholder page). `blu` is a hue no other key wears.
         {
             key: "word-map",
             label: "Word Map",
             icon: "map",
             hue: "blu",
-            onTap: () => slideNavigate("/word-map"),
+            comingSoon: true,
         },
         // Community (docs/COMMUNITY_PAGE.md) — its only entry point since 2026-12-07, when it
         // took Arena's key (Arena went back to the Menu popover). `org` + `groups` are the hue
@@ -1987,14 +1988,17 @@ const DeckTowerPage: React.FC = () => {
                             <Box className="deck-tower-page__header-controls" sx={{ pointerEvents: headerInteractive ? "auto" : "none" }}>
                             {header}
                             {/* Feature-tester chips (docs/DECK_TOWER.md § "Feature-tester rows").
-                                The short groups pair up on a TesterSharedRow — sky looks
-                                together, the two actions together; the long Weather and
-                                Forced-break rows keep a row each. */}
+                                Three rows: every SETTING that is a multi-state cycle chip,
+                                then Weather (too many states to cycle, so one chip per state),
+                                then every ACTION (a chip that fires something now). */}
                             {testingFeatures && (
                                 <>
-                                    <TesterSharedRow name="sky">
+                                    <TesterSharedRow name="settings">
                                         <TimeOfDayToggle value={timeOfDay.override} onChange={timeOfDay.setOverride} />
                                         <AuroraToggle value={aurora.override} onChange={aurora.setOverride} />
+                                        <FlameBracketToggle />
+                                        <BankingAlwaysPlayToggle />
+                                        <ForcedBreakPicker world={worldId} language={language as Language} />
                                     </TesterSharedRow>
                                     <WeatherToggle value={towerWeather.override} onChange={towerWeather.setOverride} />
                                     <TesterSharedRow name="actions">
@@ -2003,9 +2007,7 @@ const DeckTowerPage: React.FC = () => {
                                         <BalloonSpawnChip onSpawn={spawnBalloon} />
                                         <ShootingStarChip onFire={fireShootingStars} />
                                         <LoaderPreviewChip shown={loaderPreview} onToggle={toggleLoaderPreview} />
-                                        <BankingAlwaysPlayToggle />
                                     </TesterSharedRow>
-                                    <ForcedBreakPicker world={worldId} language={language as Language} />
                                     {loaderPreview && <PawnLoader delayMs={0} label="Loading (tester preview)" />}
                                 </>
                             )}

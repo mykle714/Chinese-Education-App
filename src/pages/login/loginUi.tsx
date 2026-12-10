@@ -148,6 +148,48 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field({ l
 });
 
 /**
+ * The code box of the code windows (CodeStep / PhoneStep), folded away until a code is sent and
+ * then grown open (owner, 2026-12-10: before a send the section is just the button, so an empty
+ * box never reads as "a code is on its way"; the send grows the box into place and the card with
+ * it). A MUI Collapse, like the accordion's own folds. Folded, it still sits in its parent's flex
+ * column, so a negative top margin of one `gap` cancels the gap it would otherwise leave
+ * (the same trick as DetailsStep's confirm-password fold).
+ */
+/**
+ * CodeReveal's motion (owner, 2026-12-10: "slower and more natural"). A long ease-out: the box
+ * starts opening briskly and settles gently, the way a drawer slides to rest, rather than the
+ * accordion's quick 250 ms symmetric fold. The contents fade in a beat behind the height so the
+ * field never appears clipped mid-grow.
+ */
+const REVEAL_MS = 560;
+const REVEAL_EASING = "cubic-bezier(0.22, 1, 0.36, 1)"; // easeOutQuint
+const REVEAL_FADE_MS = 420;
+const REVEAL_FADE_DELAY_MS = 140;
+
+export function CodeReveal({ shown, gap, className, children }: { shown: boolean; gap: number; className: string; children: ReactNode }) {
+    return (
+        <Collapse
+            in={shown}
+            timeout={REVEAL_MS}
+            easing={REVEAL_EASING}
+            className={`login-code-reveal ${className}`}
+            // The gap-cancelling margin rides the same curve as the height, so the two read as one motion.
+            sx={{ mt: shown ? 0 : -gap, transition: `margin-top ${REVEAL_MS}ms ${REVEAL_EASING}` }}
+        >
+            <Box
+                className="login-code-reveal__contents"
+                sx={{
+                    opacity: shown ? 1 : 0,
+                    transition: shown ? `opacity ${REVEAL_FADE_MS}ms ease-out ${REVEAL_FADE_DELAY_MS}ms` : "none",
+                }}
+            >
+                {children}
+            </Box>
+        </Collapse>
+    );
+}
+
+/**
  * The line under a field: its error (ink on danger, announced) or else its hint. Shared by
  * `Field` and PhoneDigitsField.tsx.
  *

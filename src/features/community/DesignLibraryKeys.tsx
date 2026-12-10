@@ -1,12 +1,9 @@
 import { useState } from "react";
-import { Button } from "@mui/material";
-import Icon from "../../components/Icon";
 import { useNotify } from "../../components/notifications/useNotify";
 import { addDesign } from "../../cardIcons/designLibraryApi";
 import type { CommunityDesign, Language } from "../../types";
-import { COLORS, RAMP } from "../../theme/colors";
-import type { Tier2Look } from "../../timeOfDay/tier2Look";
-import { ADD_DESIGN_HUE, USE_DESIGN_HUE, communityKeySx } from "./communityStyles";
+import CommunityPlateKey from "./CommunityPlateKey";
+import { ADD_DESIGN_HUE, USE_DESIGN_HUE } from "./communityStyles";
 import type { DesignLibraryStatus } from "./designLibraryState";
 import { setDesignVote, type VoteChange } from "./designVote";
 
@@ -22,7 +19,7 @@ import { setDesignVote, type VoteChange } from "./designVote";
  *                              Disabled until the viewer has the card: neither key adds a card
  *                              (the owner's call, 2026-12-07).
  *
- * Each key LATCHES on its result ("In Designs" / "Using") and stays latched: removing a design
+ * Each key turns ON at its result ("In Designs" / "Using") and stays on (inert): removing a design
  * happens in the editor's use tray, not here. Nothing to confirm any more — linking never
  * overwrites the learner's own design, which is why the old "Replace your design?" dialog is gone.
  *
@@ -30,9 +27,12 @@ import { setDesignVote, type VoteChange } from "./designVote";
  * same rule as the tile's Add key, DesignLibraryCycleKey); the vote key can take it back.
  *
  * `status` is the page's session view (designLibraryState.ts), so a reopened zoom is current.
+ *
+ * LOOK (since 2026-12-10): large floating plates (CommunityPlateKey) — cream while not done,
+ * on their hue once done (never resting sunk). They stand on the zoom's PAPER toolbar, not the sky, so
+ * their cast shadow keeps its day ink at every hour (`nightShare` 0).
  */
 const DesignLibraryKeys: React.FC<{
-    look: Tier2Look;
     design: CommunityDesign;
     language: Language;
     status: DesignLibraryStatus;
@@ -40,7 +40,7 @@ const DesignLibraryKeys: React.FC<{
     /** Whether the viewer has voted this design this week — adding upvotes only when not. */
     voted: boolean;
     onVoteChange: VoteChange;
-}> = ({ look, design, language, status, onStatusChange, voted, onVoteChange }) => {
+}> = ({ design, language, status, onStatusChange, voted, onVoteChange }) => {
     const [pending, setPending] = useState<"add" | "use" | null>(null);
     const { notify } = useNotify();
     // A missing card blocks "…and use" only (the zoom prints why under the keys).
@@ -67,37 +67,35 @@ const DesignLibraryKeys: React.FC<{
         }
     };
 
-    // Latched / pending keys keep their face at full strength: "In Designs" is a result, not an
-    // unavailable control (readerKeySx would fade a disabled key to 45%).
-    const keySx = (hue: typeof ADD_DESIGN_HUE, latched: boolean, faded: boolean) => ({
-        ...communityKeySx(look, { hue, latched }),
-        height: 36,
-        px: 1.75,
-        whiteSpace: "nowrap",
-        "& .MuiButton-startIcon": { mr: 0.75, ml: 0 },
-        "&.Mui-disabled": { color: COLORS.onSurface, backgroundColor: RAMP[hue].mid, opacity: faded ? 0.45 : 1 },
-    });
-
     return (
         <>
-            <Button
+            <CommunityPlateKey
                 className="design-library-keys__add"
-                disabled={status.inDesigns || pending !== null}
-                startIcon={<Icon name={status.inDesigns ? "check" : "bookmark_add"} size={18} color={COLORS.onSurface} />}
+                hue={ADD_DESIGN_HUE}
+                on={status.inDesigns}
+                icon={status.inDesigns ? "check" : "bookmark_add"}
+                size="large"
+                nightShare={0}
+                // Latched for good once in the Designs (removal lives in the editor's use tray).
+                locked={status.inDesigns || pending !== null}
                 onClick={() => run(false)}
-                sx={keySx(ADD_DESIGN_HUE, status.inDesigns, pending === "add")}
             >
                 {status.inDesigns ? "In Designs" : "Add to Designs"}
-            </Button>
-            <Button
+            </CommunityPlateKey>
+            <CommunityPlateKey
                 className="design-library-keys__use"
-                disabled={status.using || !canUse || pending !== null}
-                startIcon={<Icon name={status.using ? "check" : "style"} size={18} color={COLORS.onSurface} />}
+                hue={USE_DESIGN_HUE}
+                on={status.using}
+                icon={status.using ? "check" : "style"}
+                size="large"
+                nightShare={0}
+                locked={status.using || pending !== null}
+                // No card for the word: nothing to link the design to (the zoom says why).
+                unavailable={!canUse && !status.using}
                 onClick={() => run(true)}
-                sx={keySx(USE_DESIGN_HUE, status.using, pending === "use" || (!canUse && !status.using))}
             >
                 {status.using ? "Using" : "Add to Design and use"}
-            </Button>
+            </CommunityPlateKey>
         </>
     );
 };

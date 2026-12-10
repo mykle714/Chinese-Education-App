@@ -26,6 +26,7 @@ function assertVotableEntryKey(entryKey: string): void {
 }
 import {
   CommunityDesign,
+  CommunityFeedScope,
   VotedDesignKey,
   VoteResult,
   AddDesignResult,
@@ -42,24 +43,27 @@ export class CommunityLayoutService {
     private communityLayoutDAL: ICommunityLayoutDAL,
   ) {}
 
-  getLearningFeed(
-    viewerUserId: string,
-    language: Language,
-    excludeAuthors: string[],
-    excludeKeys: string[],
-    limit: number,
-  ): Promise<CommunityDesign[]> {
-    return this.communityLayoutDAL.getLearningFeed(viewerUserId, language, excludeAuthors, excludeKeys, limit);
-  }
-
   getTopFeed(
     viewerUserId: string,
     language: Language,
+    scope: CommunityFeedScope,
     excludeAuthors: string[],
     excludeKeys: string[],
     limit: number,
   ): Promise<CommunityDesign[]> {
-    return this.communityLayoutDAL.getTopFeed(viewerUserId, language, excludeAuthors, excludeKeys, limit);
+    return this.communityLayoutDAL.getTopFeed(viewerUserId, language, scope, excludeAuthors, excludeKeys, limit);
+  }
+
+  /** Designs made this week (vet "designedAt", migration 214), newest first. */
+  getNewFeed(
+    viewerUserId: string,
+    language: Language,
+    scope: CommunityFeedScope,
+    excludeAuthors: string[],
+    excludeKeys: string[],
+    limit: number,
+  ): Promise<CommunityDesign[]> {
+    return this.communityLayoutDAL.getNewFeed(viewerUserId, language, scope, excludeAuthors, excludeKeys, limit);
   }
 
   getDesignsForEntry(

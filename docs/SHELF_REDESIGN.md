@@ -447,6 +447,8 @@ the v1 `{fill, ink, tint}` shape is gone); `src/utils/categoryColors.ts` → `BA
   `CARD_COLOR_OPTIONS`) to the hexes users already stored. v2 nudged four tints by
   ~1 ΔE; following them would have stranded every stored `vet."cardColor"` behind a
   migration-153-style remap for an invisible change. **No migration.**
+  (Superseded 2026-12-10: the swatches are now the off-ramp "ink & paper" set, remapped by
+  migration 213 — docs/CARD_ICON_LAYOUT.md § "Per-card card background fill".)
 - Swipe feedback split by job (`src/features/flashcards/constants.ts`): the card WASH is
   the Mark tier (`CORRECT_WASH` / `INCORRECT_WASH`), the coaching LABEL is ink.
 - `COLORS.rowHoverBg` moved 0.04 → 0.05 to equal `--hover`.
@@ -668,7 +670,8 @@ Hydra want for their in-header toggles (see entries 13 and 16).
   faint `42s` suffix beside the count, which put two numbers in one readout where only
   one of them (the count) is worth reading. The glyph now renders twice — a 24%-opacity
   ghost under a solid `fireActive` copy clipped to a bottom-anchored window whose height
-  is `progressToNextPoint`, mapped onto the glyph's ink band (8%–94% of the em box,
+  is `progressToNextPoint`, mapped onto the glyph's ink band (8%–85% of the em box since the flame became the
+  `BracketFlame` SVG on 2026-12-10; 94% before, read off the font,
   because a Material Symbols glyph does not touch its box edges and a raw 0–100% clip
   would look stalled at both ends). The window carries a **1s linear** transition, but it
   plays for one shape of change only: a rise of about **1/60 of the band**, which is what
@@ -1720,7 +1723,7 @@ The `.duebar` was dropped 2026-09-05 (DEFERRED_WORK.md § "Recently closed").
 
 **Status: PAGE DELETED (2026-10-17).** `DiscoverPage` and the `/discover` route are
 gone; with its last other tile folded into acp it was a one-tile hub, so Add Cards
-became a drill-in (today reached from the Deck Tower menu row's Sort Cards key, back → `/`; see
+became a drill-in (today reached from the Deck Tower menu row's Add Cards key, back → `/`; see
 [DISCOVER_FLOW.md](./DISCOVER_FLOW.md)). The outstanding pins/shelf items below no longer
 have a screen to live on — any "waiting to be sorted" count would now belong on the
 tower's menu row or inside acp. Everything below is the entry's history.
@@ -2258,8 +2261,9 @@ results*. It **supersedes several decisions above** — the full-bleed rows, the
     (`LessonsPage.tsx`), the vocab cdp until its deletion 2026-11-23 (see "The cdp at night"
     below), and — since 2026-11-17 —
     both Reader pages (`/reader`, `/reader/:id`; USER_DOCUMENT_FEATURE_SUMMARY.md § Look,
-    which lists what the Reader leaves unthemed: its pastels and its dictionary keycap), and —
-    since 2026-12-07 — Community (`/community`; COMMUNITY_PAGE.md § Look).
+    which lists what the Reader leaves unthemed: its pastels and its dictionary keycap).
+    (Community was one 2026-12-07 → 12-10; it now stands on td's sky like acp —
+    COMMUNITY_PAGE.md § Look.)
   - **The cdp at night** (2026-11-23). *Superseded the same day: the routed cdp was deleted
     and td's card view replaced it with no night / Tier 2 theming — it sits on td's sky and
     takes td's `skyInk` (DECK_TOWER.md § "The card view"). The record follows.*
@@ -2624,10 +2628,10 @@ page chrome around the feeds — not the card.
 > and geometry the rest of the app's cards use. That fill landed instead; see the **Decisions**
 > section, D12.
 
-**Today (since 2026-12-07).** `CommunityPage` is a Tier 2 `NodePage` with `CommunitySearchBar` over
+**Today (since 2026-12-10).** `CommunityPage` is a `NodePage` on td's sky (acp's ground — it was Tier 2 2026-12-07 → 12-10) with `CommunitySearchBar` over
 two horizontally-scrolling, infinitely-paginated `CommunityFeedRow`s — "For words
 you're learning" and "Top designs this week" — with a search-active mode that replaces both. Its
-tiles are flat mini preview cards (`MiniVocabCard`, no tower card stock)
+tiles are mini preview cards (`MiniVocabCard`) on td's card stock, regular or large by a size toggle
 ([COMMUNITY_PAGE.md](./COMMUNITY_PAGE.md) § Look).
 
 **Design.** Same structure. Only the card chrome changes — and that chrome is the part that

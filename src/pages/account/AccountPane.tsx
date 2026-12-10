@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Box, Typography, Button, Switch } from "@mui/material";
 import DelayedCircularProgress from "../../components/DelayedCircularProgress";
 import LibraryShelfPanel from "../../components/velocity/LibraryShelfPanel";
+import MonthlyCalendar from "../../components/MonthlyCalendar";
 import IconPickerDialog from "../../components/IconPickerDialog";
 import BankBanner from "../../minutePoints/BankBanner";
 import Icon from "../../components/Icon";
@@ -22,7 +23,8 @@ import { forgiveAutoFocusNotice, oweAutoFocusNotice } from "../../features/focus
  * Assembled ENTIRELY from shelf-system primitives, in the artboard's order: the profile as
  * a `Row`, the minute bank as a two-column `SectionCard` (`BankBanner`, docs/DAILY_MINUTE_BANKING.md § 6 —
  * not on the artboard, added 2026-10-10), the four utcm bands and Velocity together in an
- * unboxed `LibraryShelfPanel` (the same panel a friend's row uses, without its header), the two mastery goals as `Row`s with switches,
+ * unboxed `LibraryShelfPanel` (the same panel a friend's row uses, without its header), this
+ * month's study days as `MonthlyCalendar` (added 2026-12-10, not on the artboard), the two mastery goals as `Row`s with switches,
  * and Log Out as the `.btn3` outlined block.
  *
  * ⚠️ THE PANE ITSELF HAS NO SIDE PADDING. Every primitive here carries its own page gutter
@@ -211,6 +213,19 @@ function AccountPane({ onClose }: AccountPaneProps) {
                         counts={countsLoaded ? categoryCounts : null}
                         velocity={velocityLoaded ? { velocity, windowDays, boundaryCounts } : null}
                     />
+
+                    {/* This month's study days (docs/MINUTE_POINTS_SYSTEM.md), drawn as a neutral
+                        td-style board — cream face on a diagonal wall, one ink outline round the whole object (user, 2026-12-10).
+                        Placed between Velocity and Goals. Fetches its own month on mount, like the panels above. */}
+                    {/* Hairline between the library/Velocity block and the calendar (user,
+                        2026-12-10). A bare rule, not a SectionRule: the calendar announces
+                        itself with its month heading, so an overline would repeat it.
+                        Inset by SectionRule's 22px gutter so it lines up with the Goals rule. */}
+                    <Box
+                        className="account-sheet__calendar-divider"
+                        sx={{ margin: "19px 22px 0", height: "1px", backgroundColor: COLORS.rowBorder }}
+                    />
+                    <MonthlyCalendar className="account-sheet__calendar" />
 
                 {/* Goals — opt into the Reading / Writing mastery goals
                     (docs/MASTERY_REWORK.md). Recognition + Production are always pursued

@@ -88,7 +88,7 @@ interface ShootingStarsProps {
     /**
      * Feature testing (ShootingStarChip): each change of this counter fires one burst NOW,
      * whatever `active`, the time of day or `prefers-reduced-motion` — a tester who taps the
-     * chip must see the meteors. Pair it with the time-of-day row's Night to see them as
+     * chip must see the meteors. Pair it with the Sky chip's Night to see them as
      * the learner does (by day the white streaks are faint against the sky).
      */
     burstRequest?: number;

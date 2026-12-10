@@ -27,7 +27,8 @@
  *
  * Depends on: src/timeOfDay/dayPhase.ts (`DayPhase`, `TimeOfDay`), deckTower/iso (`mixHex`,
  * `shadowTone`), deckTower/weatherSky.ts (the caller's day sky), deckTower/timeOfDay.ts (`phaseSky`, `towerLight`), deckTower/towerWorlds.ts
- * (`TOWER_WORLDS`). Depended on by: AddCardsPage.tsx, SortBins.tsx.
+ * (`TOWER_WORLDS`). Depended on by: useSkyGroundLook.tsx (→ AddCardsPage.tsx,
+ * community/CommunityPage.tsx), SortBins.tsx, community/communityStyles.ts.
  */
 import { mixHex, shadowTone, type IsoWash } from "../deckTower/iso";
 import { phaseSky, towerLight } from "../deckTower/timeOfDay";
@@ -65,6 +66,12 @@ export interface SortLook {
     stars: number;
     /** Whether meteors fly: the tower's own rule, so both skies turn them on together. */
     shootingStars: boolean;
+    /**
+     * Night's share of the light, 0 (day) → 1 (night) — the tower's own (`towerLight` →
+     * `nightShare`). Floating plates darken their cast shadow by it (theme/floatingPlate.ts;
+     * the Community page's keys).
+     */
+    nightShare: number;
 }
 
 /** The day keycaps: card stock, the same cream as the slab footer and the cards. */
@@ -76,7 +83,7 @@ const DAY_KEYS = { keyFace: COLORS.cardFace, keyWall: COLORS.cardWall, keyInk: C
  */
 const SKY_INK = { ink: COLORS.white, inkSoft: COLORS.white } as const;
 
-type PhaseLook = Omit<SortLook, "groundShadow" | "wash" | "stars" | "shootingStars">;
+type PhaseLook = Omit<SortLook, "groundShadow" | "wash" | "stars" | "shootingStars" | "nightShare">;
 
 
 /** The fixed phase looks; `day.ground` and `night.ground` are replaced per weather in `lookFor`. */
@@ -114,6 +121,6 @@ export function sortLookAt(time: TimeOfDay, mainDaySky: string = TOWER_WORLDS.co
     const to = lookFor(time.to, mainDaySky);
     const mixed = {} as PhaseLook;
     for (const key of LOOK_KEYS) mixed[key] = time.t <= 0 ? from[key] : mixHex(from[key], to[key], time.t);
-    const { wash, groundStars, shootingStars } = towerLight(time);
-    return { ...mixed, groundShadow: shadowTone(mixed.ground), wash, stars: groundStars, shootingStars };
+    const { wash, groundStars, shootingStars, nightShare } = towerLight(time);
+    return { ...mixed, groundShadow: shadowTone(mixed.ground), wash, stars: groundStars, shootingStars, nightShare };
 }

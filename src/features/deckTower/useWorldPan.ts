@@ -48,7 +48,7 @@ export interface WorldPalette {
 }
 
 // The timeline is DASH_MOTION (pageTransition.ts), shared with the route dash between the
-// menu row's Sort Cards key and Add Cards (src/hooks/pageDash.ts), so the two read as one move.
+// menu row's Add Cards key and Add Cards (src/hooks/pageDash.ts), so the two read as one move.
 /** The scene whipping off screen from rest (shorter when a swipe carries it part-way). */
 const OUT_MS = DASH_MOTION.outMs;
 /** Empty sky racing past while it turns the new world's colour. */

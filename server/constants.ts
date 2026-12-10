@@ -1,10 +1,15 @@
+import { STREAK_RETENTION_MINUTES } from './contracts/wire.js';
+
 /**
  * Server-side constants for minute points and streak configuration.
- * Overridable via environment variables.
  */
 
 export const STREAK_CONFIG = {
-  RETENTION_MINUTES: parseInt(process.env.STREAK_RETENTION_MINUTES || '3'),
+  // The daily streak threshold, shared with the client through the wire contract
+  // (server/contracts/wire.ts → STREAK_RETENTION_MINUTES, the `lit` floor of the
+  // progress brackets). No longer env-overridable: the cron SQL hard-codes 3, so an
+  // override could only ever make the app and the cron disagree.
+  RETENTION_MINUTES: STREAK_RETENTION_MINUTES,
   // Escalating inactivity penalty by consecutive full days below the threshold.
   // Index 0 = 1st missed day (3 min), ... index 5 = 6th missed day (120 min).
   // The 7th+ missed day takes the whole remaining balance (no schedule entry).

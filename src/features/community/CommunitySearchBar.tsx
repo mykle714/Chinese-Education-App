@@ -11,15 +11,21 @@ import CommunityFeedRow from "./CommunityFeedRow";
 import type { VoteChange } from "./designVote";
 import { fetchEntryFeed } from "./communityApi";
 import { useDictionarySearch } from "../../hooks/useDictionarySearch";
-import { dictionarySearchFieldSx } from "../../components/dictionarySearch/dictionarySearchField";
-import type { Tier2Look } from "../../timeOfDay/tier2Look";
-import { communityCaptionSx, communityMutedTextSx } from "./communityStyles";
-import type { CommunityDesign, DictionaryEntry, Language } from "../../types";
+import GridCardSizeToggle from "../../components/GridCardSizeToggle";
+import CommunityWordScopeToggle from "./CommunityWordScopeToggle";
+import type { GridCardSize } from "../../components/MiniVocabCardGrid";
+import { COLORS } from "../../theme/colors";
+import { SIZE } from "../../theme/scale";
+import { communitySkyTextSx, type CommunityLook } from "./communityStyles";
+import type { CommunityDesign, CommunityFeedScope, DictionaryEntry, Language } from "../../types";
 import type { DesignLibraryState, DesignLibraryStatus } from "./designLibraryState";
 
 // Supplementary to the dictionary page's own search — no pagination UI, just enough results to
 // head a handful of per-entry design rows.
 const SEARCH_LIMIT = 20;
+
+/** The dividers between search groups: a faint line of the sky's soft ink. */
+const SKY_DIVIDER_OPACITY = 0.4;
 
 /**
  * One matched dictionary entry and its designs feed. The HEADER is the entry exactly as the
@@ -28,10 +34,12 @@ const SEARCH_LIMIT = 20;
  * (the sense the term hit, resolveSearchRowView), every sense's dd on one line, the chevron.
  * Tapping it opens the word's eip (`onOpenEntry`, as the Dictionary page does); tapping the
  * headword copies it instead. The gloss does not swipe: that needs `pan-x` on the page
- * scroller (MobileTabScreen `horizontalPan`), which NodePage leaves off.
+ * scroller (MobileTabScreen `horizontalPan`), which NodePage leaves off. The slab is cut from
+ * the look's PAPER (white at every hour, owner 2026-12-10); its designs row stands on the sky.
  */
 const EntryDesignsSection: React.FC<{
-  look: Tier2Look;
+  look: CommunityLook;
+  cardSize: GridCardSize;
   entry: DictionaryEntry;
   onOpenEntry: (entry: DictionaryEntry) => void;
   language: Language;
@@ -40,23 +48,24 @@ const EntryDesignsSection: React.FC<{
   onVoteChange: VoteChange;
   library: DesignLibraryState;
   onLibraryChange: (design: CommunityDesign, status: DesignLibraryStatus) => void;
-}> = ({ look, entry, onOpenEntry, language, votedKeys, voteDeltas, onVoteChange, library, onLibraryChange }) => {
+}> = ({ look, cardSize, entry, onOpenEntry, language, votedKeys, voteDeltas, onVoteChange, library, onLibraryChange }) => {
   return (
     <Box className="community-search-bar__entry-section" sx={{ mb: 2 }}>
       <Box className="community-search-bar__entry-heading" sx={{ px: 2, mb: 0.5 }}>
-        <DictionaryResultSlab className="community-search-bar__entry-slab" look={look}>
+        <DictionaryResultSlab className="community-search-bar__entry-slab" look={look.paper}>
           <DictionaryEntryRow
             entry={entry}
             onClick={onOpenEntry}
             language={language}
             variant="slab"
-            tones={look}
+            tones={look.paper}
             headwordTapToCopy
           />
         </DictionaryResultSlab>
       </Box>
       <CommunityFeedRow
         look={look}
+        cardSize={cardSize}
         title=""
         fetchPage={(authors, keys, limit) => fetchEntryFeed(language, entry.word1, authors, keys, limit)}
         votedKeys={votedKeys}
@@ -80,12 +89,23 @@ const EntryDesignsSection: React.FC<{
  * the word's eip) over a "highest rated designs for this word" feed (CommunityFeedRow, scoped
  * to that entry via /api/community/entryFeed).
  *
- * Tier 2 look (since 2026-12-07): the field is the Dictionary's (`dictionarySearchFieldSx` —
- * 50px well, ink focus ring, the look's surface), and loading / no-results are the Reader's
- * plain muted lines.
+ * LOOK (since 2026-12-10, owner: "match the cards page"): the cards page's search row
+ * (deckTower/TowerCardsPage → `tower-cards-page__search`) — the small SearchField with a paper
+ * fill and 8px corners on its input root, and beside it the WORD-SCOPE toggle
+ * (CommunityWordScopeToggle, the outlined button in the sky's ink): designs for all words ⇄
+ * only words in the viewer's deck, for the Top and New rows (not the search rows). Then the
+ * card-size toggle (GridCardSizeToggle, same skin): regular cards ⇄ the cards page's big
+ * ones, for every row on the page. Loading / no-results are plain lines on the sky.
+ * (2026-12-07 → 12-10 it was the Dictionary's 50px well field, with no toggle.)
  */
 const CommunitySearchBar: React.FC<{
-  look: Tier2Look;
+  look: CommunityLook;
+  /** Every row's tile size, and its toggle (CommunityPage → useGridCardSize). */
+  cardSize: GridCardSize;
+  onToggleCardSize: () => void;
+  /** The Top / New rows' word scope, and its toggle (CommunityPage → useCommunityWordScope). */
+  wordScope: CommunityFeedScope;
+  onToggleWordScope: () => void;
   language: Language;
   votedKeys: Set<string>;
   voteDeltas: Map<string, number>;
@@ -94,7 +114,7 @@ const CommunitySearchBar: React.FC<{
   library: DesignLibraryState;
   onLibraryChange: (design: CommunityDesign, status: DesignLibraryStatus) => void;
   onActiveChange: (active: boolean) => void;
-}> = ({ look, language, votedKeys, voteDeltas, onVoteChange, library, onLibraryChange, onActiveChange }) => {
+}> = ({ look, cardSize, onToggleCardSize, wordScope, onToggleWordScope, language, votedKeys, voteDeltas, onVoteChange, library, onLibraryChange, onActiveChange }) => {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // A section header's tap → the word's eip, as on the Dictionary page (DictionaryPage →
@@ -130,21 +150,37 @@ const CommunitySearchBar: React.FC<{
 
   return (
     <Box className="community-search-bar">
-      <Box sx={{ px: 2, mt: 2, mb: 2 }}>
-        <SearchField
-          className="community-search-bar__input"
-          size="medium"
-          placeholder={`Search ${language.toUpperCase()} dictionary for designs...`}
-          value={searchInput}
-          onChange={setSearchInput}
-          onClear={clearSearch}
-          inputRef={searchInputRef}
-          sx={dictionarySearchFieldSx(look)}
+      {/* The cards page's search row: the field flexes, the toggle keeps its size. On the
+          page's 16px gutter (not the cards page's 28px column), so it lines up with the rows. */}
+      <Box
+        className="community-search-bar__row"
+        sx={{ px: 2, mt: 2, mb: 2, display: "flex", alignItems: "center", gap: "10px" }}
+      >
+        <Box className="community-search-bar__field-wrapper" sx={{ flex: 1, minWidth: 0 }}>
+          <SearchField
+            className="community-search-bar__input"
+            placeholder={`Search ${language.toUpperCase()} dictionary for designs...`}
+            value={searchInput}
+            onChange={setSearchInput}
+            onClear={clearSearch}
+            inputRef={searchInputRef}
+            // As on the cards page: fill and radius on the INPUT root, so the outline's curve
+            // and the fill's coincide (on the wrapper the fill shows outside the outline's corner).
+            sx={{ "& .MuiOutlinedInput-root": { backgroundColor: COLORS.background, borderRadius: "8px" } }}
+          />
+        </Box>
+        {/* Scope first, then size (owner 2026-12-10). */}
+        <CommunityWordScopeToggle scope={wordScope} onToggle={onToggleWordScope} ink={look.sky.ink} />
+        <GridCardSizeToggle
+          className="community-search-bar__card-size-toggle"
+          cardSize={cardSize}
+          onToggle={onToggleCardSize}
+          ink={look.sky.ink}
         />
       </Box>
 
       {loading && (
-        <Typography className="community-search-bar__loading" sx={{ ...communityMutedTextSx(look), py: 2 }}>
+        <Typography className="community-search-bar__loading" sx={{ ...communitySkyTextSx(look.sky), py: 2 }}>
           Searching…
         </Typography>
       )}
@@ -153,11 +189,12 @@ const CommunitySearchBar: React.FC<{
         <Box>
           {segmentGroups.filter((g) => g.exactEntries.length > 0).map((group, idx) => (
             <Box key={`exact-${group.segment}`}>
-              {idx > 0 && <Divider className="community-search-bar__divider" sx={{ my: 2, borderColor: look.line }} />}
+              {idx > 0 && <Divider className="community-search-bar__divider" sx={{ my: 2, borderColor: look.sky.inkSoft, opacity: SKY_DIVIDER_OPACITY }} />}
               {group.exactEntries.map((entry) => (
                 <EntryDesignsSection
                   key={entry.id}
                   look={look}
+                  cardSize={cardSize}
                   entry={entry}
                   onOpenEntry={openEntry}
                   language={language}
@@ -174,9 +211,9 @@ const CommunitySearchBar: React.FC<{
             <Box key={`prefix-${group.segment}`}>
               <Divider
                 className="community-search-bar__prefix-divider"
-                sx={{ my: 1.5, "&::before, &::after": { borderColor: look.line } }}
+                sx={{ my: 1.5, "&::before, &::after": { borderColor: look.sky.inkSoft, opacity: SKY_DIVIDER_OPACITY } }}
               >
-                <Typography sx={communityCaptionSx(look)}>
+                <Typography sx={{ ...communitySkyTextSx(look.sky), fontSize: SIZE.caption, py: 0 }}>
                   Starts with "{group.segment}"
                 </Typography>
               </Divider>
@@ -184,6 +221,7 @@ const CommunitySearchBar: React.FC<{
                 <EntryDesignsSection
                   key={entry.id}
                   look={look}
+                  cardSize={cardSize}
                   entry={entry}
                   onOpenEntry={openEntry}
                   language={language}
@@ -205,6 +243,7 @@ const CommunitySearchBar: React.FC<{
             <EntryDesignsSection
               key={entry.id}
               look={look}
+              cardSize={cardSize}
               entry={entry}
               onOpenEntry={openEntry}
               language={language}
@@ -219,7 +258,7 @@ const CommunitySearchBar: React.FC<{
       )}
 
       {!loading && debouncedSearchTerm.trim() && entries.length === 0 && segmentGroups.length === 0 && (
-        <Typography className="community-search-bar__no-results" sx={{ ...communityMutedTextSx(look), py: 2 }}>
+        <Typography className="community-search-bar__no-results" sx={{ ...communitySkyTextSx(look.sky), py: 2 }}>
           No results found for "{debouncedSearchTerm}"
         </Typography>
       )}

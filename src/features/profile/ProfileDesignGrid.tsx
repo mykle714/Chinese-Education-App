@@ -7,17 +7,20 @@ import { fetchUserDesigns } from "../../api/userProfile";
 import { designKey } from "../../types";
 import type { CommunityDesign, Language } from "../../types";
 import { useAuth } from "../../AuthContext";
-import { tier2LookAt } from "../../timeOfDay/tier2Look";
+import { sortLookAt } from "../discover/sortTimeOfDay";
+import { COMMUNITY_PAPER, type CommunityLook } from "../community/communityStyles";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
 import { SIZE } from "../../theme/scale";
 import { profileMutedSx, profileSectionTitleSx } from "./profileStyles";
 
 
-// The community tiles take a Tier 2 `look` since 2026-12-07 (docs/COMMUNITY_PAGE.md § Look).
-// This grid has no host page to sample the clock (it is unreachable — its profile page was
-// deleted 2026-11-13), so it pins the DAY look rather than claim the page chrome itself.
-const PROFILE_GRID_LOOK = tier2LookAt({ from: "day", to: "day", t: 0 });
+// The community tiles take a `CommunityLook` (sky + paper) since 2026-12-10
+// (docs/COMMUNITY_PAGE.md § Look). This grid has no host page to sample the clock (it is
+// unreachable — its profile page was deleted 2026-11-13), so it pins the DAY sky rather than
+// claim the page chrome itself. ⚠️ The tiles' sky ink (white names) assumes a sky ground,
+// which this grid does not paint: revive it on a sky, or deprecate it.
+const PROFILE_GRID_LOOK: CommunityLook = { sky: sortLookAt({ from: "day", to: "day", t: 0 }), paper: COMMUNITY_PAPER };
 
 /** How many designs one page pulls. Matches the server's default page size. */
 const PAGE_SIZE = 12;

@@ -22,7 +22,7 @@ be regenerated from the repo alone.
 | `machineEnvironment.md` | Claude / any agent working in the repo | Machine identity (`DEV` vs `PPE`); see [CLAUDE.md](../CLAUDE.md) |
 | `server/.env` | `npm run server` (non-Docker backend) | `DB_HOST/PORT/NAME/USER/PASSWORD`, `JWT_SECRET`, `CLIENT_URL`, `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_TTS_VOICE_ZH`, `TTS_PROVIDER`, `ICONS8_API_KEY`, `DICT_AI_API_KEY` |
 | `server/.env.docker` | `backend` container (docker-compose.yml) | Same DB/JWT/CLIENT_URL fields, plus `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DICT_AI_API_KEY`, `ICONS8_API_KEY` |
-| `.env.local` | Vite frontend | `VITE_STREAK_RETENTION_POINTS`, `VITE_STREAK_PENALTY_PERCENT`, `VITE_TEST_USER_MESSAGE` |
+| `.env.local` | Vite frontend | `VITE_TEST_USER_MESSAGE` (the file may also still hold `VITE_STREAK_RETENTION_POINTS` / `VITE_STREAK_PENALTY_PERCENT`, which nothing reads — the streak threshold is `STREAK_RETENTION_MINUTES` in `server/contracts/wire.ts`) |
 | `server/google-tts-credentials.json` | Google Cloud TTS client | GCP service-account key (matches `server/.gitignore`'s `*-credentials.json`) |
 | `.claude/settings.local.json` | Claude Code (this machine only) | Local permission overrides — optional, not functionally required by the app |
 

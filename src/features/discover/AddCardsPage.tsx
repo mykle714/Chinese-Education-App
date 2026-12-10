@@ -9,20 +9,17 @@ import { useDrag } from "@use-gesture/react";
 import { useSpring, animated } from "@react-spring/web";
 import NodePage from "../../components/NodePage";
 import { SLAB_FOOTER_TOTAL_CLEARANCE, SLAB_FOOTER_TOTAL_HEIGHT } from "../../components/MobileFooter";
-import { setFooterCastShadow } from "../../components/footerCastShadow";
 import { CommonalityMeter } from "../../components/ScoreMeters";
 import EipSheet from "../flashcards/FlashcardsLearnPage/EipSheet";
 import SkippedCardsSheet from "./SkippedCardsSheet";
+import { type SortLook } from "./sortTimeOfDay";
+import { useSkyGroundLook } from "./useSkyGroundLook";
+import { SKY_LABEL_LINE_HEIGHT, SKY_LABEL_TYPE_SX } from "./skyLabelType";
 import SortBins, { HOVER_GHOST_FADE_MS, SORT_BINS_ASPECT_RATIO, SORT_BINS_CLUSTER_WIDTH_FRACTION, SORT_BINS_HEADROOM_WIDTH_FRACTION, type SortBinSpec, type SortBinsHitTester } from "./SortBins";
-import { sortLookAt, type SortLook } from "./sortTimeOfDay";
-import { useTowerWeather } from "../deckTower/useTowerWeather";
-import { weatherDaySky } from "../deckTower/weatherSky";
 import { TOWER_TYPE_SX } from "../deckTower/towerType";
-import { useDayClock } from "../../timeOfDay/useDayClock";
 import { MIN_DIFFICULTY_LEVEL, MAX_DIFFICULTY_LEVEL } from "./difficultyLevels";
 import Icon from "../../components/Icon";
 import { useLongPress } from "../../hooks/useLongPress";
-import { useThemeColor } from "../../hooks/useThemeColor";
 import HoldProgressRing from "../../components/HoldProgressRing";
 import { quietHaptic } from "../../utils/haptic";
 import { useEipTabs } from "../flashcards/FlashcardsLearnPage/useEipTabs";
@@ -35,14 +32,11 @@ import { stripParentheses } from "../../utils/definitionUtils";
 import type { Language, DiscoverCard, SortPack } from "../../types";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { useAuth } from "../../AuthContext";
-import { useTestingFeatures } from "../../hooks/useTestingFeatures";
 import { useSoftIntro } from "../../softIntro/useSoftIntro";
 import { useTTS } from "../../hooks/useTTS";
 import { useElementSize } from "../../hooks/useElementSize";
 import AudioModeChip from "../../components/AudioModeChip";
 import { COLORS } from "../../theme/colors";
-import ShootingStars from "../deckTower/ShootingStars";
-import StarField from "../deckTower/StarField";
 import { INVALID_SHAKE_ANIMATION, INVALID_SHAKE_KEYFRAMES } from "../../theme/invalidShake";
 import { FLP_CARD_PANEL_RADIUS_RATIO, FLP_CARD_STOCK_INSET_RATIO } from "../flashcards/constants";
 import { BAND_MID } from "../../utils/categoryColors";
@@ -686,9 +680,9 @@ const COMMONALITY_TIER_LABELS: Record<number, string> = {
     1: "Rarely\nused",
 };
 
-// Two lines at the tag's size: the tallest a tier label can be.
-const TIER_LABEL_LINE_HEIGHT = 1.15;
-const TIER_LABEL_BOX_HEIGHT = `calc(2 * ${TIER_LABEL_LINE_HEIGHT} * ${SIZE.body})`;
+// Two lines at the tag's size: the tallest a tier label can be. The type itself is the
+// shared sky label's (skyLabelType.ts — also the Community page's designer names).
+const TIER_LABEL_BOX_HEIGHT = `calc(2 * ${SKY_LABEL_LINE_HEIGHT} * ${SKY_LABEL_TYPE_SX.fontSize})`;
 
 // One card's tier label. Sentence case (not the app's uppercase overline) because
 // "USED ALL THE TIME" in tracked caps is far wider than the slot. Multi-word labels
@@ -701,9 +695,7 @@ const CommonalityTierLabel = styled(Typography)({
     alignItems: "flex-end",
     justifyContent: "center",
     textAlign: "center",
-    fontSize: SIZE.body,
-    fontWeight: WEIGHT.semibold,
-    lineHeight: TIER_LABEL_LINE_HEIGHT,
+    ...SKY_LABEL_TYPE_SX,
     whiteSpace: "pre",
 });
 
@@ -987,7 +979,7 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
             // Sorted cards bind too, only to catch a drag attempt and shake.
             {...(locked && !sorted ? {} : bind())}
             // boxShadow rides the spring (inline, so it wins over the sx one below).
-            style={{ x, y, scale, opacity, zIndex: 1000, boxShadow: lift.to((l) => cardStockShadow(sorted, groundShadow, l)) }}
+            style={{ x, y, scale, opacity, zIndex: 1000, boxShadow: lift.to((l) => cardStockShadow(sorted, groundShadow, l, size)) }}
             size={size}
             // Multi-card packs hold 1–2-character words only (server/utils/sortPackRules.ts),
             // so their cards set the word larger (miniCardFace.ts → MINI_CARD_ENLARGED_WORD).
@@ -1191,35 +1183,15 @@ const AddCardsPage: React.FC = () => {
     // ---- Time of day (docs/SORT_CARDS_REQUIREMENTS.md § 4.9) ---------------
     // The app's shared day clock — the one the Deck Tower and the eip read, with the
     // feature-tester pin set from the tower's TimeOfDayToggle — so acp always shows the
-    // hour the tower does.
-    // Tester overrides (time-of-day pin, weather) only while testing features are on.
-    const testingFeatures = useTestingFeatures();
-    const { time: dayTime } = useDayClock(testingFeatures);
-    // The weather's HUE only (docs/SORT_CARDS_REQUIREMENTS.md § 4.9): the same observation
-    // and tester pin as the tower, but no particles are drawn here.
-    const { weather } = useTowerWeather(testingFeatures);
-    const mainDaySky = weatherDaySky(weather);
-    const look = useMemo(() => sortLookAt(dayTime, mainDaySky), [dayTime, mainDaySky]);
+    // hour the tower does. The sky ground (useSkyGroundLook.tsx, shared with the Community page): the look
+    // (sortLookAt — the tower's weather sky, blended through twilight), the tower's night
+    // sky as the backdrop, and the status-bar + footer-shadow claims for that ground.
+    const { look, backdrop: nightSky } = useSkyGroundLook();
     // The "Rate each card 1–4…" sky prompt is a soft introduction (docs/SOFT_INTRODUCTION.md,
     // `sortRatePrompt`): shown until the learner has opened acp 12 times over 12+ days,
     // then dropped — by then the numbers printed on the platforms say enough. One visit
     // per acp mount; the prompt is absolutely placed, so removing it moves nothing.
     const ratePromptIntro = useSoftIntro("sortRatePrompt");
-    // The tower's night sky behind the page. Memoised because this page re-renders on every
-    // drag move and TTS flip; the sky only changes with the clock.
-    const nightSky = useMemo(() => (
-        <>
-            <StarField opacity={look.stars} />
-            <ShootingStars active={look.shootingStars} />
-        </>
-    ), [look.stars, look.shootingStars]);
-    // The status-bar band and the home-screen app's glyph scheme follow the ground.
-    useThemeColor(look.ground);
-    // The slab footer casts its shadow onto this page's ground.
-    useEffect(() => {
-        setFooterCastShadow(look.groundShadow);
-        return () => setFooterCastShadow(null);
-    }, [look.groundShadow]);
 
     // Pack queue: fetched on mount (and on a language / set-mode change). The request
     // level is whatever the client is already tracking (autoLevelRef) — null only on the
@@ -1650,7 +1622,7 @@ const AddCardsPage: React.FC = () => {
         launchExit
             ? navigate(launchExit.path, { state: launchExit.state })
             : navigate("/", { state: { towerWorld: "core" } });
-    // Opened from the Deck Tower menu row's Sort Cards key (the only launch carrying `exitTo`), the footer's
+    // Opened from the Deck Tower menu row's Add Cards key (the only launch carrying `exitTo`), the footer's
     // Flashcards tab leads back to the same place as Back, so a tap on it plays Back too — the
     // dash back onto the tower — rather than the footer's plain jump (NodePage
     // `backOnFooterTab`, components/footerTabOverride.ts).
@@ -2019,9 +1991,11 @@ const AddCardsPage: React.FC = () => {
                             // In the panel the label drops the fixed two-line box that
                             // bottom-aligns a multi-card row's labels (nothing to align
                             // with here), so a one-line label isn't padded off-centre.
+                            // The rate prompt's ink (`look.ink`), not the soft ink: label,
+                            // meter and the speaker / info keys all match it (owner 2026-12-10).
                             sx={single
-                                ? { color: look.inkSoft, height: "auto", fontSize: SINGLE_TIER_LABEL_FONT_SIZE }
-                                : { color: look.inkSoft }}
+                                ? { color: look.ink, height: "auto", fontSize: SINGLE_TIER_LABEL_FONT_SIZE }
+                                : { color: look.ink }}
                         >
                             {COMMONALITY_TIER_LABELS[card.frequencyScore] ?? ""}
                         </CommonalityTierLabel>
@@ -2029,8 +2003,8 @@ const AddCardsPage: React.FC = () => {
                             className="add-cards__card-commonality-meter"
                             score={card.frequencyScore}
                             unitSize={single ? SINGLE_TIER_METER_UNIT_SIZE : undefined}
-                            filledColor={look.inkSoft}
-                            emptyColor={look.inkSoft}
+                            filledColor={look.ink}
+                            emptyColor={look.ink}
                         />
                     </>
                 )}
@@ -2068,9 +2042,9 @@ const AddCardsPage: React.FC = () => {
                 >
                     {!leaving && tts.speakingKey === card.entryKey ? (
                         // Plain (not Delayed): tap feedback must appear at once.
-                        <CircularProgress className="add-cards__card-audio-spinner" size={20} thickness={4} sx={{ color: look.inkSoft }} />
+                        <CircularProgress className="add-cards__card-audio-spinner" size={20} thickness={4} sx={{ color: look.ink }} />
                     ) : (
-                        <Icon name="volume_up" size={28} color={look.inkSoft} />
+                        <Icon name="volume_up" size={28} color={look.ink} />
                     )}
                 </CardActionButton>
                 <CardActionButton
@@ -2082,9 +2056,9 @@ const AddCardsPage: React.FC = () => {
                     {infoLoading ? (
                         // Sized inside the 36px target so the row never changes height
                         // mid-lookup. Plain (not Delayed): tap feedback.
-                        <CircularProgress className="add-cards__card-info-spinner" size={20} thickness={4} sx={{ color: look.inkSoft }} />
+                        <CircularProgress className="add-cards__card-info-spinner" size={20} thickness={4} sx={{ color: look.ink }} />
                     ) : (
-                        <Icon name="info" size={28} color={look.inkSoft} />
+                        <Icon name="info" size={28} color={look.ink} />
                     )}
                 </CardActionButton>
             </CardActionRow>

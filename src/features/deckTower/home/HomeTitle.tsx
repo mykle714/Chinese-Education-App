@@ -2,12 +2,13 @@ import React from "react";
 import { Box } from "@mui/material";
 import { FONTS } from "../../../theme/fonts";
 import { WEIGHT } from "../../../theme/scale";
+import { APP_NAME } from "../../../hooks/usePageTitle";
 
 /**
  * HomeTitle — the app's title at the top of the home screen (docs/HOME_SCREEN.md § "The title").
  *
  * ⚠️ PLACEHOLDER. Until the real title asset exists this is a typeset wordmark: the app's name
- * ("Cow", as `index.html` / usePageTitle's `APP_NAME` spell it) in the face td paints on its sky
+ * (usePageTitle's `APP_NAME`, "Globetrotter", which `index.html`'s <title> also spells) in the face td paints on its sky
  * ("Tap to Start", "Swipe down to enter": `FONTS.cjk`, bold), white under the hour's wash, with a hard diagonal cast shadow on the sky —
  * the same (1, 1) shadow the home keys and td's filter keys throw, read from the stage's
  * `--home-ground-shadow`. When the asset arrives, replace this component's body with it and
@@ -16,10 +17,10 @@ import { WEIGHT } from "../../../theme/scale";
  * Layer: feature page view (src/features/deckTower/home). Rendered by HomeStage.
  */
 
-/** The wordmark's size, px. */
-const TITLE_FONT_PX = 64;
+/** The wordmark's size, px (its line box too: `lineHeight: 1`). */
+export const TITLE_FONT_PX = 64;
 /** The cast shadow's reach down the (1, 1) diagonal, px. */
-const TITLE_CAST_PX = 4;
+export const TITLE_CAST_PX = 4;
 
 interface HomeTitleProps {
     /** White under the hour's wash (HomeStage → `wash(COLORS.white)`). */
@@ -42,7 +43,7 @@ const HomeTitle: React.FC<HomeTitleProps> = ({ paint }) => (
             textShadow: `${TITLE_CAST_PX}px ${TITLE_CAST_PX}px 0 var(--home-ground-shadow)`,
         }}
     >
-        Cow
+        {APP_NAME}
     </Box>
 );
 

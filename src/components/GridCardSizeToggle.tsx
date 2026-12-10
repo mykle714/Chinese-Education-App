@@ -12,8 +12,9 @@ import type { GridCardSize } from "./MiniVocabCardGrid";
  * the fling.
  *
  * Layer: shared presentation component (src/components). Was inline in TowerCardsPage
- * until 2026-12-07. Used by: features/deckTower/TowerCardsPage (Community used it briefly
- * on 2026-12-07; its rows have no size toggle). Docs: docs/DECK_TOWER.md § "The cards page".
+ * until 2026-12-07. Used by: features/deckTower/TowerCardsPage and, since 2026-12-10,
+ * features/community/CommunitySearchBar (beside its search field, sizing every row's tiles).
+ * Docs: docs/DECK_TOWER.md § "The cards page", docs/COMMUNITY_PAGE.md § Look.
  */
 export default function GridCardSizeToggle({
     cardSize,

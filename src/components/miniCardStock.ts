@@ -7,7 +7,7 @@ import { MINI_CARD_DIMENSIONS, type MiniCardSize } from "./miniCardFace";
 
 /**
  * miniCardStock — the Deck Tower's CARD STOCK on a mini card (cream rim + inset beige
- * panel) drawn as one thick panel: a 4px wall, a cast shadow on the ground, no outline;
+ * panel) drawn as one thick panel: a wall (4px; 6px on the `large` face — STOCK_DEPTH), a cast shadow on the ground, no outline;
  * the grey "already sorted" variant; and the pushed-back press of a card whose tap opens
  * something.
  *
@@ -46,7 +46,7 @@ import { MINI_CARD_DIMENSIONS, type MiniCardSize } from "./miniCardFace";
  *   1. the WALL — the card's thickness, seen below and to the right of the face, as
  *      the bins' iso cards show their front and right walls. box-shadow cannot slant,
  *      so it is the face's outline stepped 1px at a time along the (1, 1) extrusion
- *      vector, PANEL_WALL_PX copies, so it stays continuous;
+ *      vector, one copy per px of the size's `wall` (STOCK_DEPTH), so it stays continuous;
  *   2. a CAST SHADOW on the ground in the caller's `groundShadow` (the iso shadow
  *      rule's tone for that ground), falling down-right past the wall like the tower's
  *      own shadows. Kept near-solid — a 2px blur only softens its edge so it does not
@@ -75,6 +75,38 @@ const PANEL_SHADOW_BLUR_PX = 2;
 const HELD_SHADOW_GROWTH = 2.5;
 
 /**
+ * The slab's DEPTH, per face size, px. The `large` face (the big preview: td's cards page
+ * and the Community rows at two per row, acp's single-card pack, the card view's zoom
+ * ghost) is the regular card enlarged — its corner radius and mastery strip scale by
+ * LARGE_FACE_SCALE (146 / 92 ≈ 1.59, miniCardFace.ts) — so its thickness grows too, or
+ * the bigger card reads as a thinner one (user report 2026-12-10: at a flat 4px the large
+ * wall was 2.7% of its width vs the regular's 4.3%). ×1.5 rather than ×1.59: the wall is
+ * drawn in whole 1px steps, so 6px. `compact` keeps the regular depth, as it keeps the
+ * regular chrome unscaled.
+ *   wall  — the panel's thickness (the (1, 1) extrusion);
+ *   reach — how far the resting cast shadow falls past the wall;
+ *   blur  — the resting cast shadow's blur;
+ *   sink  — how far a pressed card moves back toward its shadow (cardStockPressSx).
+ */
+interface StockDepth {
+    wall: number;
+    reach: number;
+    blur: number;
+    sink: number;
+}
+const REGULAR_DEPTH: StockDepth = {
+    wall: PANEL_WALL_PX,
+    reach: PANEL_SHADOW_REACH_PX,
+    blur: PANEL_SHADOW_BLUR_PX,
+    sink: 2,
+};
+const STOCK_DEPTH: Record<MiniCardSize, StockDepth> = {
+    regular: REGULAR_DEPTH,
+    compact: REGULAR_DEPTH,
+    large: { wall: 6, reach: 6, blur: 3, sink: 3 },
+};
+
+/**
  * An already-sorted card: the card stock's three tones translated into greys, keeping the
  * stock's light rim → deeper panel → deeper-still wall order, so the wall reads as the
  * card's own edge. (The wall used to be the SAME grey as the face, `COLORS.header`, and
@@ -90,49 +122,49 @@ export const SORTED_STOCK = {
 /** How faint a sorted card's print (icon, word, definition) is, under its grayscale. */
 export const SORTED_PRINT_OPACITY = 0.4;
 
-const WALL_STEPS = Array.from({ length: PANEL_WALL_PX }, (_, i) => i + 1);
+/** The wall's 1px steps, 1…wallPx. */
+const wallSteps = (wallPx: number) => Array.from({ length: wallPx }, (_, i) => i + 1);
 /**
  * The panel's wall with a hairline ROUNDED perimeter (theme/roundedEdge.ts, user request
  * 2026-11-08 — the td filter keys' edge): a 1px rim light on the cream rim's top-left edge
  * and a 0.5px fillet, half-way between the rim and wall colours, over the wall's first
  * step. `face` is the rim the wall stands under (cream, or the sorted grey).
  */
-const panelWall = (face: string, wall: string) => [
+const panelWall = (face: string, wall: string, depth: StockDepth) => [
     roundedEdgeRimLight(face),
     roundedEdgeFillet(face, wall),
-    ...WALL_STEPS.map((k) => `${k}px ${k}px 0 ${wall}`),
+    ...wallSteps(depth.wall).map((k) => `${k}px ${k}px 0 ${wall}`),
 ];
-const panelCastShadow = (groundShadow: string, lift: number) => {
+const panelCastShadow = (groundShadow: string, lift: number, depth: StockDepth) => {
     const growth = 1 + (HELD_SHADOW_GROWTH - 1) * lift;
-    const offset = (PANEL_WALL_PX + PANEL_SHADOW_REACH_PX * growth).toFixed(2);
-    const blur = (PANEL_SHADOW_BLUR_PX * growth).toFixed(2);
+    const offset = (depth.wall + depth.reach * growth).toFixed(2);
+    const blur = (depth.blur * growth).toFixed(2);
     return `${offset}px ${offset}px ${blur}px ${groundShadow}`;
 };
 
 /**
- * The stock's whole box-shadow: wall and cast shadow (at `lift`). A sorted card is
- * GROUNDED — it stands on the ground rather than floating over it, so it casts no shadow
- * and never lifts; its wall is in SORTED_STOCK's grey.
+ * The stock's whole box-shadow: wall and cast shadow (at `lift`), at `size`'s depth
+ * (STOCK_DEPTH). A sorted card is GROUNDED — it stands on the ground rather than floating
+ * over it, so it casts no shadow and never lifts; its wall is in SORTED_STOCK's grey.
  */
-export const cardStockShadow = (sorted: boolean, groundShadow: string, lift = 0) =>
-    (sorted
-        ? panelWall(SORTED_STOCK.rim, SORTED_STOCK.wall)
-        : [...panelWall(COLORS.cardFace, COLORS.cardWall), panelCastShadow(groundShadow, lift)]
+export const cardStockShadow = (sorted: boolean, groundShadow: string, lift = 0, size: MiniCardSize = "regular") => {
+    const depth = STOCK_DEPTH[size];
+    return (
+        sorted
+            ? panelWall(SORTED_STOCK.rim, SORTED_STOCK.wall, depth)
+            : [...panelWall(COLORS.cardFace, COLORS.cardWall, depth), panelCastShadow(groundShadow, lift, depth)]
     ).join(", ");
+};
 
 /**
  * A card-stock card PUSHED BACK — held under the finger, it stops FLOATING but is not
- * flattened: the panel keeps its whole 4px wall (it is still a thick card), and
+ * flattened: the panel keeps its whole wall (it is still a thick card), and
  * only the cast shadow — the gap between the card and the ground, the thing that reads as
- * levitation — is gone. The face moves PRESS_SINK_PX down-right, toward where its shadow
+ * levitation — is gone. The face moves the size's `sink` (STOCK_DEPTH) down-right, toward where its shadow
  * fell, so the card reads as pushed back onto the ground rather than merely un-shadowed.
  * (A first version sank the face the full wall depth onto a bare outline; flush was too far
  * — user call 2026-11-06.) This is the `sorted` silhouette in the live wall colour.
- */
-const PRESS_SINK_PX = 2;
-const PRESSED_STOCK_SHADOW = panelWall(COLORS.cardFace, COLORS.cardWall).join(", ");
-
-/**
+ *
  * The press of a card-stock card whose tap OPENS something (td's cards page → the cdp,
  * through MiniVocabCard `stock`): the app's raised-key press (theme/keycapPress.ts —
  * snaps, min held time from the app-wide delegate), pushed back diagonally (the light's
@@ -147,13 +179,15 @@ const PRESSED_STOCK_SHADOW = panelWall(COLORS.cardFace, COLORS.cardWall).join(",
  * Spread AFTER any `&:hover` shadow: on touch, `:hover` sticks after a tap, and the
  * pressed selectors share its specificity, so the later one wins.
  */
-export const cardStockPressSx = (groundShadow: string) =>
-    keycapPressSx({
-        restShadow: cardStockShadow(false, groundShadow, 0),
-        pressedShadow: PRESSED_STOCK_SHADOW,
-        pressedX: PRESS_SINK_PX,
-        pressedY: PRESS_SINK_PX,
+export const cardStockPressSx = (groundShadow: string, size: MiniCardSize = "regular") => {
+    const depth = STOCK_DEPTH[size];
+    return keycapPressSx({
+        restShadow: cardStockShadow(false, groundShadow, 0, size),
+        pressedShadow: panelWall(COLORS.cardFace, COLORS.cardWall, depth).join(", "),
+        pressedX: depth.sink,
+        pressedY: depth.sink,
     });
+};
 
 /**
  * The Deck Tower's CARD STOCK on a mini card (docs/TOWER_STYLE_SHIFT.md § "Card stock"):
@@ -168,7 +202,7 @@ export const sortCardStockSx = (size: MiniCardSize, sorted: boolean, groundShado
     const panelInset = `${width * FLP_CARD_STOCK_INSET_RATIO}px`;
     const panelRadius = `${width * FLP_CARD_PANEL_RADIUS_RATIO}px`;
     return {
-        boxShadow: cardStockShadow(sorted, groundShadow, 0),
+        boxShadow: cardStockShadow(sorted, groundShadow, 0, size),
         // The printed panel as a clip shape, under the same name `CardFaceSide` gives the
         // big face's: `CardIconLayer` reads it, so an advanced layout's icons are cut at the
         // panel's edge instead of painting over the cream rim — the mini mirrors the big
@@ -200,7 +234,7 @@ export const GROUND_SHADOW_VAR = `var(${GROUND_SHADOW_VAR_NAME})`;
 
 /**
  * The stock every card is printed on — acp's thick panel (sortCardStock
- * `sortCardStockSx`: 4px wall + cast shadow; `cardStockPressSx`: pushed back on
+ * `sortCardStockSx`: wall + cast shadow; `cardStockPressSx`: pushed back on
  * press). Also the stock of the card view's zoom ghost (cardView/TowerCardView), so the
  * ghost is exactly the tapped tile. Its `&:hover` keeps the panel's shadow: the flat
  * face's hover elevation would replace the wall and shadow on a desktop hover.
@@ -214,10 +248,10 @@ export const GROUND_SHADOW_VAR = `var(${GROUND_SHADOW_VAR_NAME})`;
  */
 export const towerCardStockSx = (size: MiniCardSize, pressable = true) => ({
     ...sortCardStockSx(size, false, GROUND_SHADOW_VAR),
-    "&:hover": { boxShadow: cardStockShadow(false, GROUND_SHADOW_VAR) },
+    "&:hover": { boxShadow: cardStockShadow(false, GROUND_SHADOW_VAR, 0, size) },
     // Pressed, the card is pushed back flush with the sky (no wall, no shadow); the card
     // view opens on release. After `&:hover`, so a sticky touch hover cannot mask the press.
-    ...(pressable ? cardStockPressSx(GROUND_SHADOW_VAR) : {}),
+    ...(pressable ? cardStockPressSx(GROUND_SHADOW_VAR, size) : {}),
     // No mastery-strip override: the strip used to span the card (8px in) and was
     // squeezed in here off the cream rim; since 2026-11-29 MiniCard draws it as a short
     // centred bar (MINI_CARD_BAR_STRIP, miniCardFace.ts) that sits well inside the panel.
@@ -251,17 +285,19 @@ export const TOWER_CARD_STOCKS: Record<MiniCardSize, ReturnType<typeof towerCard
  * Applied at rest and on hover; a press still swaps to the pushed-back stock (no ring while
  * the finger is down).
  */
-export const cardStockSelectedShadow = (ring: string, groundShadow: string, ringPx = 2) =>
-    [
-        ...panelWall(COLORS.cardFace, COLORS.cardWall),
+export const cardStockSelectedShadow = (ring: string, groundShadow: string, ringPx = 2, size: MiniCardSize = "regular") => {
+    const depth = STOCK_DEPTH[size];
+    return [
+        ...panelWall(COLORS.cardFace, COLORS.cardWall, depth),
         `0 0 0 ${ringPx}px ${ring}`,
-        ...WALL_STEPS.map((k) => `${k}px ${k}px 0 ${ringPx}px ${ring}`),
-        panelCastShadow(groundShadow, 0),
+        ...wallSteps(depth.wall).map((k) => `${k}px ${k}px 0 ${ringPx}px ${ring}`),
+        panelCastShadow(groundShadow, 0, depth),
     ].join(", ");
+};
 
 /** td's stock for `size`, SELECTED: ringed in `ring` (see cardStockSelectedShadow). */
 export const selectedTowerCardStock = (size: MiniCardSize, ring: string, ringPx = 2) => {
-    const shadow = cardStockSelectedShadow(ring, GROUND_SHADOW_VAR, ringPx);
+    const shadow = cardStockSelectedShadow(ring, GROUND_SHADOW_VAR, ringPx, size);
     return {
         rim: COLORS.cardFace,
         // Overriding `&:hover` in place keeps its position BEFORE the press rules, so a
@@ -278,10 +314,15 @@ export const STILL_CARD_STOCKS: Record<MiniCardSize, ReturnType<typeof towerCard
 };
 
 /**
- * Room a stock card needs right and below its box, px: the wall plus the resting cast
- * shadow's reach and blur. A scroll container (which clips both axes) pads by this so
- * the slab is not cut off.
+ * Room a stock card of `size` needs right and below its box, px: the wall plus the
+ * resting cast shadow's reach and blur. A scroll container (which clips both axes) pads
+ * by this so the slab is not cut off. The constants below are the regular/compact depth —
+ * their callers (ProvisionalCardGrid, DesignUseTray) draw only those sizes.
  */
-export const CARD_STOCK_OVERHANG_PX = PANEL_WALL_PX + PANEL_SHADOW_REACH_PX + PANEL_SHADOW_BLUR_PX;
+export const cardStockOverhangPx = (size: MiniCardSize) => {
+    const depth = STOCK_DEPTH[size];
+    return depth.wall + depth.reach + depth.blur;
+};
+export const CARD_STOCK_OVERHANG_PX = cardStockOverhangPx("regular");
 /** The wall alone, px — for a selection ring that must enclose the whole slab. */
-export const CARD_STOCK_WALL_PX = PANEL_WALL_PX;
+export const CARD_STOCK_WALL_PX = STOCK_DEPTH.regular.wall;

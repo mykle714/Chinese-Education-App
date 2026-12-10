@@ -1,3 +1,5 @@
+import { STREAK_RETENTION_MINUTES } from "../server/contracts/wire";
+
 export const API_BASE_URL = import.meta.env.MODE === 'production'
   ? ''
   : 'http://localhost:5000';
@@ -76,7 +78,11 @@ export const MINUTE_POINTS_CONFIG = {
 
 // Streak Configuration
 export const STREAK_CONFIG = {
-  RETENTION_MINUTES: parseInt(import.meta.env.VITE_STREAK_RETENTION_MINUTES) || 3,
+  // Shared with the server via the wire contract (server/contracts/wire.ts →
+  // STREAK_RETENTION_MINUTES, the `lit` floor of the progress brackets). The old
+  // VITE_STREAK_RETENTION_MINUTES override was dropped: the server and the cron SQL
+  // never read it, so setting it only made the client disagree with them.
+  RETENTION_MINUTES: STREAK_RETENTION_MINUTES,
   // Mirror of server STREAK_CONFIG.PENALTY_SCHEDULE_MINUTES: escalating penalty
   // (minutes) by consecutive full days below the threshold; the 7th+ missed day
   // takes the whole remaining balance. Keep in sync with server/constants.ts and

@@ -6,6 +6,8 @@ import { useAuth } from "../AuthContext";
 import { useMinutePointsPaused } from "./minutePointsPause";
 import { COLORS } from "../theme/colors";
 import { useBankingAnchorRef, useBankingFrame } from "./dailyBanking/DailyBankingContext";
+import { flameToneFor } from "./progressBracket";
+import { usePinnedFlame } from "./flameBracketOverride";
 
 /**
  * The largest rise (in points of the ink band) that is allowed to ANIMATE. One second of
@@ -21,10 +23,12 @@ const SMOOTH_STEP_LIMIT_PCT = ((INK_TOP_PCT - INK_BOTTOM_PCT) / 60) * 1.6;
  * The minute-points flame — the app's single earning indicator, in every header.
  *
  * The VISUAL is `FireCount` — the design's `.hd .fire` / `.lhd .fire` treatment: a
- * Material Symbols Rounded `local_fire_department` glyph beside a mono count at `HEADER_FIRE_COUNT_FONT_SIZE` (18px since 2026-11-05 — 16px in the header scale-up, then bumped once more; 14px from 2026-10-26; the design's 11px before)
+ * `local_fire_department` flame (`BracketFlame`: one tone under 10 minutes, two from 10,
+ * three and burning from 20) beside a mono count at `HEADER_FIRE_COUNT_FONT_SIZE` (18px since 2026-11-05 — 16px in the header scale-up, then bumped once more; 14px from 2026-10-26; the design's 11px before)
  * in `FIRE_COUNT_INK` (medium),
- * both in `COLORS.fireActive` (#E65100 — the design writes the same hex), with a 4px
- * gap. Nothing else: no MUI `Badge` bubble, no bordered counter chip, no drop-shadow
+ * both in the flame colour of today's progress bracket (`flameToneFor` — `COLORS.fireActive`
+ * #E65100 under 10 minutes, the design's hex; `fireBlue` from 10, `firePurple` from 20;
+ * docs/MINUTE_POINTS_SYSTEM.md § "Bracketed progress"), with a 4px gap. Nothing else: no MUI `Badge` bubble, no bordered counter chip, no drop-shadow
  * glow, no circular ground. This file is the STATE around it — the hooks, the
  * eligibility branch, the per-second tick and the pulse — and owns no markup of its own
  * beyond the pulse wrapper. The split exists because the profile page shows somebody
@@ -113,15 +117,30 @@ const MinutePointsFireBadge: React.FC = () => {
     // Non-null only during an td banking run — see THE DAILY BANKING RUN above.
     const banking = useBankingFrame();
     const flameAnchorRef = useBankingAnchorRef("flame");
+    // Feature-tester pin (flameBracketOverride.ts): a bracket's flame instead of today's, or
+    // the empty (unlit) flame. Look only; the count and minute points stay real.
+    const pinnedFlame = usePinnedFlame();
+    const pinnedEmpty = pinnedFlame?.kind === "empty";
+    const pinnedFlameMinutes = pinnedFlame?.kind === "bracket" ? pinnedFlame.minutes : null;
 
     // A page that cannot accrue minutes gets the flat solid flame — see OFF-STUDY MODE
     // above. Note this is NOT `!isActive`: an eligible page the learner has gone quiet on
     // is still a study surface and keeps its (greyed) gauge.
     const isStudySurface = minutePoints.isEligiblePage;
     const earning = !paused && minutePoints.isActive;
-    // Off-study the flame is always solid orange: there is no earning/idle distinction to
-    // report there, so greying it would only ask a question the page cannot answer.
-    const tone = (earning || !isStudySurface) ? COLORS.fireActive : COLORS.textSecondary;
+    // Off-study the flame is always solid: there is no earning/idle distinction to report
+    // there, so greying it would only ask a question the page cannot answer. Its colour is
+    // TODAY's progress bracket (src/minutePoints/progressBracket.ts) — orange through the
+    // ninth minute, light blue from the tenth, purple from the twentieth — so the flame
+    // changes colour the moment today crosses 10 and 20. `currentPoints` is today's
+    // minutes for the selected language, the same figure the badge prints.
+    // A bracket pin replaces today's minutes as the flame's bracket, and keeps the flame lit
+    // even while idle: an idle-grey flame would hide the layers being tested. The empty pin
+    // does the opposite: unlit everywhere, off-study pages included.
+    const flameMinutes = pinnedFlameMinutes ?? minutePoints.currentPoints;
+    const flameLit = !pinnedEmpty && (earning || !isStudySurface || pinnedFlameMinutes !== null);
+    const bracketTone = flameToneFor(flameMinutes);
+    const tone = flameLit ? bracketTone : COLORS.textSecondary;
 
     // 0–100 progress toward the next minute point, mapped onto the glyph's ink band.
     // Computed whether or not we are earning: the seconds already banked are not lost when
@@ -151,9 +170,11 @@ const MinutePointsFireBadge: React.FC = () => {
     if (!user) return null;
 
     if (banking) {
-        // The run's frame replaces the live readout wholesale. Always orange (the run
-        // only plays on the off-study hp), always a gauge (the fill IS the drain), never
-        // the point-landing pulse (the drain and the embers are the motion).
+        // The run's frame replaces the live readout wholesale. Always lit (the run only
+        // plays on the off-study td), in the bracket of the count it is SHOWING — so a
+        // 20+ day opens purple and steps down to blue and orange as it drains, then climbs
+        // back through today's brackets on the count-up. Always a gauge (the fill IS the
+        // drain), never the point-landing pulse (the drain and the embers are the motion).
         const bankingFillPct = banking.fillLevel <= 0
             ? 0
             : INK_BOTTOM_PCT + banking.fillLevel * (INK_TOP_PCT - INK_BOTTOM_PCT);
@@ -165,7 +186,8 @@ const MinutePointsFireBadge: React.FC = () => {
             >
                 <FireCount
                     value={banking.displayCount}
-                    tone={COLORS.fireActive}
+                    tone={flameToneFor(banking.displayCount)}
+                    flameMinutes={banking.displayCount}
                     glyphSize={HEADER_FIRE_GLYPH_PX}
                     countFontSize={HEADER_FIRE_COUNT_FONT_SIZE}
                     fillPct={bankingFillPct}
@@ -197,11 +219,14 @@ const MinutePointsFireBadge: React.FC = () => {
             <FireCount
                 value={minutePoints.currentPoints}
                 tone={tone}
+                // The bracket's layered flame only while lit; idle/paused grey is one tone.
+                flameMinutes={flameLit ? flameMinutes : undefined}
                 glyphSize={HEADER_FIRE_GLYPH_PX}
                     countFontSize={HEADER_FIRE_COUNT_FONT_SIZE}
                 // Off-study there is no level to show — see OFF-STUDY MODE above.
                 // `undefined` is what tells `FireCount` to draw one flat solid flame.
-                fillPct={isStudySurface ? fillHeightPct : undefined}
+                // The empty pin drains the gauge (study pages only: off-study has none).
+                fillPct={isStudySurface ? (pinnedEmpty ? 0 : fillHeightPct) : undefined}
                 animateFill={isSmoothTick}
                 struck={paused}
                 // The seconds are no longer written out, so the only place the exact

@@ -19,6 +19,8 @@ import { US_PHONE_DIGITS, emptyPhoneDigits, spreadDigits } from "./identifier";
  *   - typing always starts from the first empty box: focusing (tapping) a box past it moves the
  *     caret back to it, and → stops there, so a number never has gaps (owner, 2026-11-15);
  *     a filled box before it can still be tapped and retyped;
+ *   - on a COMPLETE number (coming back to change it), any tap lands in the first box and typing
+ *     overwrites the old number spot by spot, left to right (owner, 2026-12-10; `tapTarget`);
  *   - a digit moves focus to the next box, and the digit that completes the number releases
  *     focus altogether (no box stays selected); Backspace in an empty box clears and returns to the
  *     one before; ← / → move between boxes;
@@ -81,6 +83,19 @@ export default function PhoneDigitsField({ digits, onChange, disabled, autoFocus
     const furthestBox = () => {
         const firstEmpty = latest.current.findIndex((d) => !d);
         return firstEmpty === -1 ? US_PHONE_DIGITS - 1 : firstEmpty;
+    };
+
+    /**
+     * Where a tap on box `i` puts the caret. A COMPLETE number (the learner came back to change
+     * it) sends every tap to the first box, so typing overwrites the old number spot by spot from
+     * the start: each digit replaces the one under it and moves right, and the old digits stay
+     * visible until typed over (owner, 2026-12-10). Without this, a tap on the last spot replaced
+     * one digit and the finished number let go of the field. A partial number keeps the
+     * first-empty-box rule.
+     */
+    const tapTarget = (i: number) => {
+        if (latest.current.every(Boolean)) return 0;
+        return Math.min(i, furthestBox());
     };
 
     const put = (at: number, text: string) => {
@@ -196,9 +211,10 @@ export default function PhoneDigitsField({ digits, onChange, disabled, autoFocus
                         // a box focused AFTER our onFocus returns, so the tapped box stayed lit
                         // next to the real one.
                         onPointerDown={(e) => {
-                            if (i <= furthestBox()) return;
+                            const target = tapTarget(i);
+                            if (target === i) return;
                             e.preventDefault();
-                            focusBox(furthestBox());
+                            focusBox(target);
                         }}
                         // Fallback for focus that does not come from a tap (Tab is already kept to
                         // reachable boxes by tabIndex). Deferred a frame so MUI has finished
@@ -225,7 +241,9 @@ export default function PhoneDigitsField({ digits, onChange, disabled, autoFocus
                             ml: GROUP_STARTS.has(i) ? "9px" : 0,
                             height: SPOT_HEIGHT,
                             fontFamily: FONTS.sans,
-                            fontSize: SIZE.bodyLg,
+                            // 22px (bumped from bodyLg, owner 2026-12-10): the digits are the field's
+                            // whole content, so they read at title size within the 30px spot.
+                            fontSize: SIZE.title,
                             fontWeight: WEIGHT.semibold,
                             color: COLORS.onSurface,
                             // A filled spot's rule goes ink too, so the typed part of the number reads as done.

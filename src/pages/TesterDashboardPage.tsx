@@ -8,7 +8,7 @@ import LeafPage from "../components/LeafPage";
 import { useMinutePoints } from "../minutePoints/useMinutePoints";
 import TimeDisplay from "../components/TimeDisplay";
 import StreakCounter from "../components/StreakCounter";
-import MonthlyCalendar from "../components/MonthlyCalendar";
+import MonthlyCalendar, { BOARD_ROOM_RIGHT_PX } from "../components/MonthlyCalendar";
 import LeaderboardPlaceholder from "../components/LeaderboardPlaceholder";
 import { usePageTitle } from "../hooks/usePageTitle";
 import UsageDashboardSection from "../features/usageDashboard/UsageDashboardSection";
@@ -74,7 +74,7 @@ function TesterDashboardPage() {
                                 <StreakCounter currentStreak={currentStreak} />
 
                                 {/* Monthly Activity Calendar */}
-                                <MonthlyCalendar />
+                                <MonthlyCalendar className="tester-dashboard-page__calendar" sx={{ ml: 0, mt: 0, mr: `${BOARD_ROOM_RIGHT_PX}px`, mb: 3 }} />
                             </Box>
                         </Box>
 

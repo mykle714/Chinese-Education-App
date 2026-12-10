@@ -222,7 +222,7 @@ A **sort pack** is a small group of vocabulary cards shown together:
       icon and text). In place of MiniCard's soft raised shadow it is drawn as **one
       thick panel** (user request 2026-11-05 — the same stock as td's cards page): a
       solid **wall** in `COLORS.cardWall` showing **below and to the right** of the face,
-      4px deep (`PANEL_WALL_PX`, one stepped box-shadow per px along the (1, 1) vector),
+      4px deep — 6px on the single-card pack's `large` face (`STOCK_DEPTH`; one stepped box-shadow per px along the (1, 1) vector),
       with a hairline **rounded edge** where rim meets wall (`panelWall` →
       `src/theme/roundedEdge.ts`, 2026-11-08 — the td filter keys' edge: a 0.5px fillet
       half-way between rim and wall colour, a 1px rim light on the face's top-left edge;
@@ -256,7 +256,8 @@ A **sort pack** is a small group of vocabulary cards shown together:
     - **Tier tag** (`CardDeckHeader`). Each card carries its **own tier label**
       (`CommonalityTierLabel`, text from `COMMONALITY_TIER_LABELS`, `SIZE.body`) over the
       **five-circle commonality meter** (`CommonalityMeter`, ~8px circles — the word's
-      `frequencyScore`), both in the look's soft ink (`inkSoft`) straight on the ground —
+      `frequencyScore`), both in the look's ink (`ink`, the "Rate each card 1–4" prompt's colour; `inkSoft` until
+      2026-12-10) straight on the ground —
       no keycap. The "x/5" readout was dropped with the redesign. Rendered only when the
       entry has a score. Tier labels: 5 *Used all the time*, 4 *Common*, 3 *Used
       sometimes*, 2 *Uncommon*, 1 *Rarely used* — display copy only, deliberately separate
@@ -643,7 +644,9 @@ project "Tower Tier 2 - Time of Day", the three "Sort ·" artboards, built on th
   pale tint `#E4F2FC` until 2026-11-04), and the night ground is that sky turned to night
   (`lookFor`). No rain, snow, fog or lightning is drawn. (Dawn's and sunset's fixed pale
   tints were cut 2026-11-04 with those phases — docs/TOWER_WEATHER_SKY.md § 1.) *Code:* `sortTimeOfDay.ts` → `sortLookAt`, `lookFor`;
-  `AddCardsPage` (`mainDaySky`).
+  `src/features/discover/useSkyGroundLook.tsx` → `useSkyGroundLook` (the clock, weather,
+  look, night-sky backdrop and the status-bar + footer-shadow claims — acp's inline setup
+  until 2026-12-10, now shared with the Community page, which stands on the same sky).
 - **Night sky.** At night the ground is the Deck Tower's own night sky, not a tint of it:
   `lookFor("night", …)` is `phaseSky` of main's weather day sky, so the colour follows
   the tower's recipe rather than copying a hex. acp has no world, so it is always the main
@@ -940,7 +943,7 @@ platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2
 
 The Learning tally pill's yellow "you arrived short of cards" halo went with the tally
 (§5.3). The "short of cards" signal now lives on acp's entry point instead: td's menu row
-Sort Cards key hops while core Learning is under `LEARN_NOW_LOW_THRESHOLD` (`DeckTowerPage` →
+Add Cards key hops while core Learning is under `LEARN_NOW_LOW_THRESHOLD` (`DeckTowerPage` →
 `learningLow`; [DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). The glow recipe
 (`src/theme/lowSupplyGlow.ts`) outlived it as the dictionary cdp's `LearningToggle` add nudge
 until both were deleted 2026-11-10. Since 2026-11-14 acp's deck-fill goal notification

@@ -30,9 +30,9 @@ Referenced code: `src/routes/routeMeta.ts` → `ROUTE_META`, `FLAGGED_OFF_PATHS`
 | Route | Page | Entry chain from td | Verified |
 |---|---|---|---|
 | `/` | `DeckTowerPage` (td) | — the home page; footer **Flashcards** tab | 2026-11-10 |
-| `/lessons` | `LessonsPage` (placeholder) | footer **Lessons** tab (`MobileFooter`) | 2026-11-10 |
+| `/lessons` | `LessonsPage` (placeholder) | ⚠️ **none since 2026-12-10**: the footer **Lessons** tab shows a "Coming soon!" bubble instead (`MobileFooter` → `comingSoon`). Deep link only | 2026-12-10 |
 | `/dictionary` | Dictionary | footer **Dictionary** tab | 2026-11-11 |
-| `/discover/sort/:language` | acp | td's menu row → **Sort Cards** (`DeckTowerPage` → `menuItems`, `useDiscoverNavigation().sortPath`) | 2026-12-07 |
+| `/discover/sort/:language` | acp | td's menu row → **Add Cards** (`DeckTowerPage` → `menuItems`, `useDiscoverNavigation().sortPath`) | 2026-12-07 |
 | `/flashcards/writing/notebook` | `WritingNotebookPage` | td writing world → notebook stack (`DeckTowerPage` → `NOTEBOOK_PATH`) | 2026-11-10 |
 | `/reader` | `ReaderPage` | Menu popover → **Reader** (also the Adventures story list — its third collection, `cyoa` flag) | 2026-11-27 |
 | `/reader/:id` | `ReaderDocumentPage` | Reader → a document (`ReaderPage` → `slideNavigate`) | 2026-11-10 |
@@ -42,7 +42,7 @@ Referenced code: `src/routes/routeMeta.ts` → `ROUTE_META`, `FLAGGED_OFF_PATHS`
 | `/adventures/:id/edit/:passageId` | `PassageEditorPage` | story editor → a passage row, or **New passage** (`StoryEditorPage` → `slideNavigate(passageEditPath(...))`) | 2026-11-20 |
 | `/arena` | `ArenaPage` | Menu popover → **Arena** (`menuDestinations.ts`; flag `arena`, on) | 2026-12-07 |
 | `/community` | `CommunityPage` | td's menu row → **Community** (`DeckTowerPage` → `menuItems`; flag `community`, on since 2026-12-07) | 2026-12-07 |
-| `/word-map` | `WordMapPage` (placeholder) | td's menu row → **Word Map** (`DeckTowerPage` → `menuItems`) | 2026-12-07 |
+| `/word-map` | `WordMapPage` (placeholder) | ⚠️ **none since 2026-12-10**: td's menu row **Word Map** key shows a "Coming soon!" bubble instead (`TowerMenuRow` → `comingSoon`). Deep link only | 2026-12-10 |
 | `/sentence-tiles` | `SentenceTilesPage` | Menu popover → **Sentence Tiles** (flag `sentenceTiles`, ON; row shown only to feature testers with testing features switched on — `useTestingFeatures`) | 2026-11-22 |
 | `/sentence-tiles/:gameId` | `SentenceTilesGamePage` | Sentence Tiles → a game row, or a friend in **New game** (`SentenceTilesPage` → `slideNavigate('/sentence-tiles/' + id)`) | 2026-11-22 |
 | `/tester-dashboard` | `TesterDashboardPage` (tdp) | Menu popover → gated **Tester Dashboard** row (testers / admins only) | 2026-11-10 |

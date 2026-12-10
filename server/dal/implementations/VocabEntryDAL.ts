@@ -389,6 +389,12 @@ export class VocabEntryDAL extends BaseDAL<VocabEntry, VocabEntryCreateData, Voc
         `author = CASE WHEN "iconLayout" IS DISTINCT FROM $1::jsonb THEN $${params.length}::uuid ELSE author END`,
       );
     }
+    // designedAt (migration 214) — when this layout was designed, for the Community page's
+    // "New this week" row. Same change test as the self-attribution above: stamped when the
+    // layout actually changes, kept on a re-save of an untouched one, cleared with the layout.
+    sets.push(
+      `"designedAt" = CASE WHEN $1::jsonb IS NULL THEN NULL WHEN "iconLayout" IS DISTINCT FROM $1::jsonb THEN now() ELSE "designedAt" END`,
+    );
     // Saving the card's OWN look means the card is in basic/adv mode, which is mutually
     // exclusive with USE mode (migration 210), so every editor save drops the link. The
     // linked-design path writes only `usingDesignOwnerId` (setUsingDesign) and never comes

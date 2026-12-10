@@ -254,7 +254,7 @@ const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function 
                         ? "No cards match your search."
                         : activeCollection
                           ? `No cards in ${activeCollection.label} yet.`
-                          : "No cards yet. Tap Sort Cards in the top-right menu to add some."
+                          : "No cards yet. Tap Add Cards in the menu to add some."
                 }
                 onCardClick={handleCardClick}
                 cardSize={cardSize}

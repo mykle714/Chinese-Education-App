@@ -4,7 +4,7 @@
  * acp (src/features/discover/SortBins.tsx) lays its four full-size bins with the S piece
  * (`SORT_BIN_CELLS`, `sortBinCellOffset`) on `SORT_BIN_PLATFORM`s `SORT_BIN_THICKNESS` thick.
  * Its only reader is acp since the Deck Tower's miniature bin (IsoSortPlatform, the old Add
- * Cards button) was replaced by the menu tray's Sort Cards key (2026-11-27).
+ * Cards button) was replaced by the menu tray's Add Cards key (2026-11-27).
  *
  * Docs: docs/SORT_CARDS_REQUIREMENTS.md § 5.3.
  */

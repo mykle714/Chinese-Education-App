@@ -28,8 +28,9 @@ import { ROUND_CORNERS } from "../theme/corners";
 // 5's avatar fill).
 //
 // GLOW: the td daily banking run charges this button up as embers land in it
-// (docs/DAILY_MINUTE_BANKING.md § 3, § 7). Drawn as a `COLORS.fireActive` halo — the
-// flame's orange arriving in the avatar —
+// (docs/DAILY_MINUTE_BANKING.md § 3, § 7). Drawn as a halo in `glowColor` — the colour of
+// the ember that last landed, i.e. its minute's progress bracket (orange / light blue /
+// purple; src/minutePoints/progressBracket.ts), so the flame's colours arrive in the avatar —
 // appended to the `SHADOW.float` rest shadow. The host never passes it directly:
 // `BankingAvatarButton` subscribes to the run and forwards `glowPx`, so the run's
 // per-frame updates stay inside that leaf.
@@ -50,6 +51,8 @@ interface HeaderAvatarButtonProps {
     onClick: () => void;
     /** Banking-run halo blur in px; 0 / omitted = no glow. */
     glowPx?: number;
+    /** Banking-run halo colour; defaults to the orange `COLORS.fireActive`. */
+    glowColor?: string;
     /** Registers the button as the banking embers' destination. */
     buttonRef?: (node: HTMLElement | null) => void;
     className?: string;
@@ -58,6 +61,7 @@ interface HeaderAvatarButtonProps {
 function HeaderAvatarButton({
     onClick,
     glowPx = 0,
+    glowColor = COLORS.fireActive,
     buttonRef,
     className,
 }: HeaderAvatarButtonProps) {
@@ -72,7 +76,7 @@ function HeaderAvatarButton({
 
     // `box-shadow` is one property, so the rest shadow and the glow halo share it.
     const glowShadow = glowPx > 0
-        ? `0 0 ${glowPx}px ${glowPx * GLOW_SPREAD_SHARE}px ${alpha(COLORS.fireActive, GLOW_ALPHA)}`
+        ? `0 0 ${glowPx}px ${glowPx * GLOW_SPREAD_SHARE}px ${alpha(glowColor, GLOW_ALPHA)}`
         : null;
     const boxShadow = [REST_SHADOW, glowShadow].filter(Boolean).join(", ");
 

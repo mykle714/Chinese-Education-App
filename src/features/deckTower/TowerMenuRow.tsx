@@ -2,13 +2,13 @@ import React, { useLayoutEffect, useRef } from "react";
 import { Box } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
 import Icon from "../../components/Icon";
+import ComingSoonBubble from "../../components/comingSoon/ComingSoonBubble";
+import { useComingSoonBubble } from "../../components/comingSoon/useComingSoonBubble";
 import { TILE_VARIANTS } from "../../components/bento";
 import { COLORS, RAMP, type RampHue } from "../../theme/colors";
 import { WEIGHT } from "../../theme/scale";
-import { shadowInk } from "../../theme/shadows";
-import { shadeHex } from "../../theme/shadeHex";
 import { CARD_SURFACE_RADIUS } from "../../theme/surfaces";
-import { keycapPressSx } from "../../theme/keycapPress";
+import { floatingPlateSx, plateCastPx } from "../../theme/floatingPlate";
 import { prefersReducedMotion } from "./iso";
 import { TOWER_TYPE_SX } from "./towerType";
 import { NOTIFY_DOT_SX } from "./towerMenuShared";
@@ -25,7 +25,7 @@ import {
 
 /**
  * TowerMenuRow — td's menu: one row of equal keycaps across the top of the screen, just
- * under the header, one per destination (Sort Cards, Word Map, Community). It replaced the
+ * under the header, one per destination (Add Cards, Word Map, Community). It replaced the
  * floating menu tray (a column of square keys in the top-right corner with a pull tab that
  * slid it off screen, 2026-11-27 → 12-07). Since 2026-12-08 the header's menu toggle
  * (TowerMenuToggle) puts the row away and brings it back (§ TUCKING).
@@ -40,7 +40,8 @@ import {
  * bento row wide), so the two 3-up rows in the app read as the same shape. Glyph over
  * label, like the footer's tabs and the home screen's Dictionary key.
  *
- * KEYS — THIN PLATES FLOATING OVER THE SKY. Face = the item hue's `mid` tier (a pastel
+ * KEYS — THIN PLATES FLOATING OVER THE SKY (the recipe lives in theme/floatingPlate.ts since
+ * 2026-12-10, shared with the Community page's keys). Face = the item hue's `mid` tier (a pastel
  * `surface` washes out on the sky), the app's 1px `COLORS.border` outline (CLAUDE.md
  * § Buttons & cards) drawn as an inset ring so it never changes the box. Under the face, a
  * thin `WALL_PX` DIAGONAL wall down-right (the face's outline stepped 1px at a time along
@@ -71,7 +72,7 @@ import {
  * between keys still scrolls the tower underneath.
  *
  * HOP. An item with `hopping` set makes one ball-like jump + two rebounds every
- * `HOP_PERIOD_MS`. Sort Cards hops while the core Learning count is low (DeckTowerPage →
+ * `HOP_PERIOD_MS`. Add Cards hops while the core Learning count is low (DeckTowerPage →
  * `learningLow`). None under reduced motion.
  *
  * NOTIFICATIONS. Any item can raise `notify`: its key wears a plain red dot
@@ -93,6 +94,10 @@ import {
  * A tucked key takes no pointer and leaves the tab order. Under reduced motion the row
  * just appears and disappears.
  *
+ * COMING SOON (owner, 2026-12-10). An item with `comingSoon` set leads nowhere yet: a tap
+ * hangs a "Coming soon!" speech bubble under its key (src/components/comingSoon/) instead
+ * of calling `onTap`. The bubble rides the key's face, so it sinks with the press.
+ *
  * Depended on by: DeckTowerPage.tsx. Docs: docs/DECK_TOWER.md § "The menu row".
  */
 
@@ -105,7 +110,10 @@ export interface TowerMenuItem {
     icon: string;
     /** The destination's ramp hue (its identity elsewhere: the Menu rows, acp's bins). */
     hue: RampHue;
-    onTap: () => void;
+    /** The tap. Not called for a `comingSoon` item. */
+    onTap?: () => void;
+    /** Not built yet: a tap raises the "Coming soon!" bubble instead (header § COMING SOON). */
+    comingSoon?: boolean;
     /** Jump periodically to call for attention (see header § HOP). */
     hopping?: boolean;
     /** Something waits behind this item (see header § NOTIFICATIONS). A flag, not a count. */
@@ -137,20 +145,8 @@ interface TowerMenuRowProps {
 const ROW_GUTTER_PX = 16;
 /** Gap between neighbouring keys, px — the Friends bento's gap, as the shape is its tiles'. */
 const KEY_GAP_PX = 10;
-/** The plate's thickness: its diagonal wall down-right of the face, px (owner, 2026-12-08: "a very small thickness"). */
-const WALL_PX = 1;
-/** The wall's colour: the face shaded down this much (HSL lightness, theme/shadeHex.ts → `shadeHex`) — `bandMaterial`'s darker wall. */
-const WALL_SHADE = 0.15;
-/** The sky between the plate's wall and its cast shadow, on both axes, px: how high it floats. */
-const CAST_GAP_PX = 5;
-/** The cast shadow's offset from an UP face, on both axes, px. */
-const CAST_PX = WALL_PX + CAST_GAP_PX;
-/** How far a held plate travels down the diagonal, px: toward its shadow, leaving a sliver. */
-const PRESS_TRAVEL_PX = 3;
-/** The cast shadow's ink alpha by day: the recess shadows' alpha (theme/shadows.ts → `shadowInk`). */
-const CAST_ALPHA_DAY = 0.22;
-/** …and at full night, so it still reads on the navy sky (header § AT NIGHT). */
-const CAST_ALPHA_NIGHT = 0.55;
+/** The cast shadow's reach past a key, px: the row's bottom padding holds it (theme/floatingPlate.ts). */
+const CAST_PX = plateCastPx();
 /** Gap between the header (or the tester rows) and the keys, px. */
 const TOP_GAP_PX = 6;
 /** A key's corner radius, px — the app's card radius. */
@@ -187,38 +183,12 @@ const hop = keyframes`
     50%, 100% { transform: translateY(0); }
 `;
 
-/**
- * The key's shadow with the plate `sunk` px down the diagonal: the outline ring, then the
- * wall (one step per px — it travels with the face, so it never
- * shrinks), then the cast shadow, whose offset shrinks by `sunk` so it stays put on the sky.
- */
-function plateShadow(wall: string, sunk: number, nightShare: number): string {
-    const steps = Array.from({ length: WALL_PX }, (_, i) => `${i + 1}px ${i + 1}px 0 ${wall}`);
-    const cast = CAST_PX - sunk;
-    const castInk = shadowInk(CAST_ALPHA_DAY + (CAST_ALPHA_NIGHT - CAST_ALPHA_DAY) * nightShare);
-    return [
-        `inset 0 0 0 1px ${COLORS.border}`,
-        ...steps,
-        `${cast}px ${cast}px 0 ${castInk}`,
-    ].join(", ");
-}
-
-/** A plate's `sx` (header § KEYS): face, wall, detached cast shadow and the keycap press. */
+/** A plate's `sx` (header § KEYS): the shared floating plate (theme/floatingPlate.ts) on the item's hue. */
 function menuKeySx(hue: RampHue, nightShare: number) {
-    const face = RAMP[hue].mid;
-    const wall = shadeHex(face, WALL_SHADE);
     return {
-        border: "none",
+        ...floatingPlateSx({ face: RAMP[hue].mid, nightShare }),
         borderRadius: `${KEY_RADIUS_PX}px`,
-        backgroundColor: face,
         color: COLORS.onSurface,
-        ...keycapPressSx({
-            restShadow: plateShadow(wall, 0, nightShare),
-            pressedShadow: plateShadow(wall, PRESS_TRAVEL_PX, nightShare),
-            // Down the diagonal, toward the shadow.
-            pressedX: PRESS_TRAVEL_PX,
-            pressedY: PRESS_TRAVEL_PX,
-        }),
     } as const;
 }
 
@@ -230,6 +200,8 @@ const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive, n
     // The first layout pass only settles the resting state (the React styles below); a
     // flight plays only on a CHANGE of `shown`.
     const settled = useRef(false);
+    // The "Coming soon!" bubble, keyed by the item's key (header § COMING SOON).
+    const comingSoon = useComingSoonBubble();
 
     // THE FLIGHTS (header § TUCKING). A layout effect, so a flight's first frame is painted
     // in the same frame as the tap's re-render — never one frame of the new resting state.
@@ -341,7 +313,11 @@ const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive, n
                             className={`tower-menu-row__key tower-menu-row__key--${item.key}`}
                             aria-label={item.label}
                             tabIndex={shown ? undefined : -1}
-                            onClick={() => shown && !busy && item.onTap()}
+                            onClick={() => {
+                                if (!shown || busy) return;
+                                if (item.comingSoon) comingSoon.show(item.key);
+                                else item.onTap?.();
+                            }}
                             sx={{
                                 ...menuKeySx(item.hue, nightShare),
                                 position: "relative",
@@ -378,6 +354,14 @@ const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive, n
                                 {item.label}
                             </Box>
                             {item.notify && <Box component="span" className="tower-menu-row__notify-dot" sx={NOTIFY_DOT_SX} />}
+                            {comingSoon.bubble?.key === item.key && (
+                                <ComingSoonBubble
+                                    key={comingSoon.bubble.id}
+                                    phase={comingSoon.bubble.phase}
+                                    placement="below"
+                                    classBlock="tower-menu-row"
+                                />
+                            )}
                         </Box>
                     </Box>
                     </Box>

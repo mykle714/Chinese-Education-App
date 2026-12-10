@@ -8,18 +8,24 @@ import { COLORS } from "../theme/colors";
 import { DATA_TYPE, FONTS } from "../theme/fonts";
 import { LEADING, SIZE, WEIGHT } from "../theme/scale";
 import { minutesAsDurationParts } from "../utils/formatDuration";
+import { bracketPaintFor } from "./progressBracket";
+import BracketFlame from "./BracketFlame";
 
 /**
  * BankBanner — the AccountSheet's minute bank (docs/DAILY_MINUTE_BANKING.md § 6),
  * directly under the profile row.
  *
  *   ┌────────────────────────────┬────────────┐
- *   │    Accumulated minutes     │  TODAY'S   │  ← today column: orgTint section,
+ *   │    Accumulated minutes     │  TODAY'S   │  ← today column: tinted section,
  *   │                            │  MINUTES   │     the card's full-height right
- *   │        🔥 21h 24m          │+(🔥 1h 26) │     side; `org` pill with today's
- *   │                            │            │     minutes (not yet banked)
+ *   │        🔥 21h 24m          │+(🔥 1h 26) │     side; pill with today's minutes
+ *   │                            │            │     (not yet banked)
  *   └────────────────────────────┴────────────┘
  *     accumulated column (1fr)     today column (auto)
+ *
+ * The today column is painted in today's PROGRESS BRACKET (src/minutePoints/progressBracket.ts):
+ * orgTint ground + org pill under 10 minutes, blu from 10, pur from 20, the flame and
+ * figure in that bracket's flame ink.
  *
  * The real balance is the sum of the two. The split is presentational — the server has
  * already credited today's minutes to the NET wallet (§ 2) — and it mirrors the hp
@@ -69,6 +75,9 @@ function BankBanner({ className }: { className?: string }) {
     }, [user?.id, language]);
 
     const showToday = figures !== null && figures.today > 0;
+    // The today column wears today's progress bracket (src/minutePoints/progressBracket.ts):
+    // orange under 10 minutes, light blue from 10, purple from 20 — ground, pill and ink.
+    const todayPaint = bracketPaintFor(figures?.today ?? 0);
 
     return (
         <SectionCard
@@ -144,9 +153,11 @@ function BankBanner({ className }: { className?: string }) {
             {/* ── Today column: the card's right side ──
                 Full card height (a grid cell stretches), clipped to the card's right
                 corners by the card's `overflow: hidden`. One `rowBorder` hairline on its
-                inner edge divides it from the accumulated column. Ground: the palest
-                orange, `orgTint`; the PILL inside sits on the stronger `org` surface in
-                `fireActive` ink, so the number is the one saturated thing in it. */}
+                inner edge divides it from the accumulated column. Painted in today's
+                progress bracket (`todayPaint`): ground the bracket's palest tint
+                (orgTint / bluTint / purTint); the PILL inside sits on its stronger surface
+                (org / blu / pur) in its flame ink, so the number is the one saturated
+                thing in it. */}
             {showToday && (
                 <Box
                     className="bank-banner__today"
@@ -160,7 +171,7 @@ function BankBanner({ className }: { className?: string }) {
                         // 16px sides (was 8px) so the pill doesn't press against
                         // the divider and the card edge (user, 2026-11-14).
                         padding: "10px 16px",
-                        backgroundColor: COLORS.orgTint,
+                        backgroundColor: todayPaint.tint,
                         borderLeft: `1px solid ${COLORS.rowBorder}`,
                     }}
                 >
@@ -181,7 +192,7 @@ function BankBanner({ className }: { className?: string }) {
                             display: "inline-flex",
                             alignItems: "center",
                             gap: "3px",
-                            color: COLORS.fireActive,
+                            color: todayPaint.flame,
                             ...DATA_TYPE,
                             // Digits at 15px, unit letters at 11px — the same
                             // big-digits / small-units split as the main figure.
@@ -203,12 +214,12 @@ function BankBanner({ className }: { className?: string }) {
                                 gap: "2px",
                                 padding: "4px 9px 4px 7px",
                                 borderRadius: "999px",
-                                backgroundColor: COLORS.org,
+                                backgroundColor: todayPaint.surface,
                             }}
                         >
                             {/* 19px, a step above the 15px digits: the flame is the pill's
                                 emblem, and at digit size it read as a stray glyph. */}
-                            <Icon name="local_fire_department" size={19} color={COLORS.fireActive} fill={1} />
+                            <BracketFlame className="bank-banner__today-flame" minutes={figures.today} size={19} />
                             <span className="bank-banner__today-duration">
                                 <DurationFigure minutes={figures.today} unitFontSize={11} unitColor="inherit" partClassName="bank-banner__today-part" hideMinuteUnit />
                             </span>

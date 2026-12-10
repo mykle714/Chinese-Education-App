@@ -14,7 +14,7 @@ There is **no hamburger / nav drawer** and **no desktop sidebar** (both removed 
    | Tab        | `FooterTab`   | Route         | Page                                                         |
    | ---------- | ------------- | ------------- | ------------------------------------------------------------ |
    | Flashcards | `deck`        | `/`           | the Deck Tower (`DeckTowerPage` — [DECK_TOWER.md](./DECK_TOWER.md)), the app's landing page |
-   | Lessons    | `lessons`     | `/lessons`    | a "Coming soon" placeholder (`src/features/lessons/LessonsPage.tsx` → `LessonsPage`) on a td Tier-2 ground (`useTier2Look`) with the slab footer; took Arena's slot 2026-11-10. Not flagged |
+   | Lessons    | `lessons`     | `/lessons`    | **not a destination since 2026-12-10**: a tap raises a "Coming soon!" bubble over the tab (`MobileFooter` → `comingSoon`, `src/components/comingSoon/ComingSoonBubble.tsx`) and the selector stays put. The `/lessons` placeholder page (`LessonsPage`) is still routed but has no entry point. Took Arena's slot 2026-11-10. Not flagged |
    | Dictionary | `dictionary`  | `/dictionary` | the dictionary search                                        |
    | Menu       | `menu`        | *(none)*      | **not a page**: raises the Menu popover (`MenuPopover`, see 3 below) |
 
@@ -48,7 +48,7 @@ There is **no hamburger / nav drawer** and **no desktop sidebar** (both removed 
 
    | Lights | Routes |
    | --- | --- |
-   | `deck` | `/`, `/discover/sort/:language`, `/word-map`, `/community` (all three opened from td's menu row) |
+   | `deck` | `/`, `/discover/sort/:language`, `/community` (opened from td's menu row), `/word-map` (placeholder, no entry point since 2026-12-10) |
    | `menu` | `/arena`, `/friends/challenges*`, `/reader`, `/adventures` (a redirect to `/reader`), `/voice`, `/sentence-tiles` |
    | `dictionary` | `/dictionary` |
 

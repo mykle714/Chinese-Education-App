@@ -70,7 +70,7 @@ Code: `src/minutePoints/dailyBanking/BankingEmbers.tsx` → `BankingEmbers`, `em
 
 | # | Phase | Flame badge | Avatar | Notes |
 |---|---|---|---|---|
-| 0 | **Rest-on-yesterday** | Shows yesterday's count, flame **full** (solid `fireActive`) | Normal | Held briefly so the eye can read the number before it moves. |
+| 0 | **Rest-on-yesterday** | Shows yesterday's count, flame **full** (solid, in the bracket colour of the count shown — see § 7) | Normal | Held briefly so the eye can read the number before it moves. |
 | 1 | **Drain + flight** | Count ticks down to **0**; flame fill empties in step (bottom-anchored window from `FireCount`'s `fillPct`, top → 0). The badge stays at 1× throughout. | Each arriving ember adds charge: glow radius/opacity ramps toward `peakGlow` | **One ember per minute drained**, launched the instant the count drops by that minute, so the stream literally *is* the minutes. |
 | 2 | **Settle** | Empty flame at 0 | Glow holds a beat at peak, then decays to none | Yesterday is in the bank. |
 | 3 | **Count up** | Flame relights to solid while the count climbs 0 → **today's minutes** (`countUpMs`, 450–1200 ms, sized by today on the same log curve). With nothing earned today the count stays at 0 and the flame just relights (`relightOnlyMs`, 300 ms). | Normal | End state = exactly what the header would show with no animation. |
@@ -151,7 +151,7 @@ and decay.
 | **Client state** | `src/minutePoints/dailyBanking/DailyBankingContext.tsx` → `DailyBankingProvider`, `DailyBankingOptOut`, `useBankingFrame`, `useBankingAnchorRef`, `useBankingAnchors` | DeckTowerPage mounts the provider around its `MobileTabScreen`, `held` while td's launch screen is up, and then while the launch's home screen is up until the learner first leaves it (`DeckTowerPage` → `bankingHeld`; the run waits for them to go, since it is stamped seen as it starts — docs/LAUNCH_SCREEN.md, docs/HOME_SCREEN.md § What waits). On mount (once released) it fetches the summary itself and, if a run is owed, fires `markBankingSeen` (fire-and-forget) and drives the timeline with rAF. Frames go into a small external store read through `useSyncExternalStore`, so only the three leaf views re-render at 60 fps, never the tower scene. Outside the provider — or inside a `DailyBankingOptOut`, which td puts around its flp sessions so their own header flames neither draw the run nor steal the `flame` anchor — `useBankingFrame()` is always null. |
 | **Client view-model** | `src/minutePoints/dailyBanking/bankingAnimation.ts` → `BANKING_ANIMATION`, `bankingIntensity`, `planBankingRun`, `sampleBankingRun` | Pure maths for the timeline. Tests: `src/minutePoints/__tests__/bankingAnimation.test.ts`. |
 | **Client view** | `MinutePointsFireBadge` | While a frame is live, draws the run's `displayCount`, fill and scale instead of the live readout, and registers itself as the `flame` anchor. |
-| **Client view** | `HeaderAvatarButton` (`glowPx`, `buttonRef` props) + `src/minutePoints/dailyBanking/BankingAvatarButton.tsx` | `HeaderAvatarButton` draws a `fireActive` halo of `glowPx`, appended to any `restShadow`. `DeckTowerAvatar` renders the `BankingAvatarButton` wrapper (forwarding `sizePx` 40 and `SHADOW.float`), which subscribes to the run and registers the `avatar` anchor, so per-frame updates stay inside that leaf. |
+| **Client view** | `HeaderAvatarButton` (`glowPx`, `buttonRef` props) + `src/minutePoints/dailyBanking/BankingAvatarButton.tsx` | `HeaderAvatarButton` draws a `glowColor` halo (default `fireActive`; `BankingAvatarButton` passes the last-landed ember's bracket colour) of `glowPx`, appended to any `restShadow`. `DeckTowerAvatar` renders the `BankingAvatarButton` wrapper (forwarding `sizePx` 40 and `SHADOW.float`), which subscribes to the run and registers the `avatar` anchor, so per-frame updates stay inside that leaf. |
 | **Client view** | `src/minutePoints/dailyBanking/BankingEmbers.tsx` | A `position: fixed` layer portaled to `<body>` that flies flame glyphs along a burst-then-home cubic Bézier (§ 3) between the two anchors' live rects. Rects are re-read every frame, so scrolling and any header movement are tracked. |
 | **Client view** | `src/minutePoints/BankBanner.tsx`, rendered by `AccountSheet` | § 6. |
 
@@ -179,7 +179,7 @@ flew into.
   (flat 365-day year, no month — its suffix would clash with minutes). The big figure sets
   its unit letters at 20px in `COLORS.textSecondary` against 38px digits, which keeps a long
   balance inside the accumulated column at phone width. The pill figure uses the same split
-  at 15px digits / 11px units in its own `fireActive` ink, but **drops the trailing "m"**
+  at 15px digits / 11px units in its own flame ink (today's progress-bracket colour), but **drops the trailing "m"**
   (`DurationFigure`'s `hideMinuteUnit`, `src/minutePoints/BankBanner.tsx`) — the "Today's
   minutes" label already names the unit; larger units (`h`, `d`, …) keep their letters. The main figure's flame sits in the flow, so the
   **flame + duration are centered together** as one unit.
@@ -197,10 +197,11 @@ flew into.
   big figure (StatCard's numeral recipe: 38px / 600 / −0.035em), both centered in the
   column. With today at 0 there is no today column and this one spans the card. **No caption.**
 - **Today column (`auto`, sized by its content)** — the card's full-height right side:
-  `orgTint` ground, one `rowBorder` hairline on its inner edge. It holds, centered, a
+  a tint ground in today's progress bracket (`orgTint` under 10m, `bluTint` 10m+, `purTint` 20m+), one `rowBorder` hairline on its inner edge. It holds, centered, a
   "Today's / minutes" `Label` overline (two lines so the column stays narrow; `textSecondary`
-  ink, since Label's default `textFaint` washes out on `orgTint`) over a `+` sign and an
-  **`org` pill** with a 19px flame and the today figure in `fireActive` ink —
+  ink, since Label's default `textFaint` washes out on the tint) over a `+` sign and a
+  **pill on the bracket's surface** (`org` / `blu` / `pur`) with a 19px flame and the today figure in the bracket's flame ink
+  (`src/minutePoints/progressBracket.ts` → `bracketPaintFor`) —
   `todayMinutes` from the same summary. **Not rendered** while `todayMinutes` is 0 (Q11b);
   it appears with the first minute of the day.
 - Both figures come from one `fetchLanguageSummary` call made when the banner mounts. The
@@ -216,16 +217,29 @@ Constraints:
   shell under `StatCard`) plus `Label` — carrying `SectionCard`'s own page gutter, since
   the sheet body has no side padding (see `AccountSheet`'s header comment).
 - Language-scoped to `user.selectedLanguage`, like every minute figure since migration 130.
-- Flame glyph via `Icon name="local_fire_department"`, `COLORS.fireActive` — the one place the app's flame orange
-  is allowed. No new hex.
+- The main figure's flame is `Icon name="local_fire_department"` in `COLORS.fireActive`; the
+  today pill's flame is `BracketFlame` in today's progress bracket (one-tone orange,
+  two-tone blue, or three-tone burning purple — MINUTE_POINTS_SYSTEM.md § "Bracketed progress").
 - Outline rule (CLAUDE.md "Buttons & cards") applies only if it is tappable.
 
 ## 7. Color & motion tokens
 
-- Flame and embers: `COLORS.fireActive` (`#E65100`) — already the sole flame color.
-- Avatar glow: a `COLORS.fireActive` halo (box-shadow at reduced alpha), decided Q8. It is
-  deliberately NOT the `src/theme/lowSupplyGlow.ts` recipe (deleted 2026-11-10) — the glow must read as the
-  flame's orange arriving in the avatar.
+- Flame and embers: the **progress-bracket** flame colours
+  ([MINUTE_POINTS_SYSTEM.md](./MINUTE_POINTS_SYSTEM.md) § "Bracketed progress";
+  `src/minutePoints/progressBracket.ts` → `flameToneFor`). Each ember is one of yesterday's
+  minutes (`EmberSample.minute`, counting down from `fromCount`) and takes that minute's
+  bracket: minutes 1–9 `fireActive` orange (the first three included, never grey), 10–19
+  `fireBlue`, 20+ `firePurple`. A 20-minute day therefore sends 1 purple, 10 blue and 9
+  orange embers. Embers are `BracketFlame`s drawn `still`: blue ones two-tone, purple ones
+  three-tone, but none sway (an ember is already moving). The header flame takes the
+  bracket of the `displayCount` it is showing (`FireCount`'s `flameMinutes`), so it steps
+  down purple → blue → orange while draining and back up during the count-up; while it is
+  purple it burns.
+- Avatar glow: a halo (box-shadow at reduced alpha) in the colour of the **last ember to
+  land** (`BankingFrame.glowMinute` → `flameToneFor`), so it shifts purple → blue → orange
+  as the stream arrives. Q8 originally fixed it at flame orange; bracketed progress
+  (2026-12-10) generalized that to "the flame's colour arriving in the avatar". It is
+  deliberately NOT the `src/theme/lowSupplyGlow.ts` recipe (deleted 2026-11-10).
 - The app has no shared motion/easing token module; keyframes are declared inline per
   component (`minutePointsFirePulse` in `MinutePointsFireBadge`). The banking keyframes
   follow that convention unless we decide to start one.
@@ -233,8 +247,8 @@ Constraints:
 ## 8. Feature-tester "always play" toggle (test tool)
 
 Feature-tester accounts (`users.isFeatureTester`, migration 178; `isValidator` before) get a
-chip group under td's header, sharing a row with the lightning chips: **Bank: daily** ·
-**Every visit** (`TesterChipRow` inside a `TesterSharedRow`, `deck-tower-page__banking-*`;
+multi-state chip on the tester settings row under td's header: **Bank: Daily** ↔
+**Bank: Every visit**, one step per tap (`TesterCycleChip` inside a `TesterSharedRow`, `deck-tower-page__banking-*`;
 [DECK_TOWER.md](./DECK_TOWER.md) § "Feature-tester rows").
 
 While **Every visit** is chosen, the banking run plays on **every** landing on td: the
@@ -270,7 +284,7 @@ Answered 2026-10-10:
 | Q3 | Does a language switch replay it for the other language the same day? | **Yes** — one run per (user, language, streak day). |
 | Q10 | Seen-today column shape? | **`user_languages."lastBankingShownDate" DATE NULL`** (per language). |
 | Q6 | Does anything count up as embers land? | **No — only the avatar glow grows.** |
-| Q8 | Avatar glow color? | **Flame orange** (`COLORS.fireActive` halo); not the `lowSupplyGlow` recipe. |
+| Q8 | Avatar glow color? | **Flame orange** (`COLORS.fireActive` halo); not the `lowSupplyGlow` recipe. *Superseded 2026-12-10 by bracketed progress: the halo takes the last-landed ember's bracket colour (§ 7).* |
 | Q9 | Plays if the learner reaches Home later in the day after other pages? | **Yes** — the first visit of the streak day, whenever it happens (now td's, § 1). |
 | Q11a | Yesterday had 0 minutes? | **No animation**; the flame renders as normal. |
 | Q7 | Honor `prefers-reduced-motion`? | **Ignored for now** — the run plays regardless; deferred. |

@@ -5,14 +5,17 @@
  * FADES away (`exit="fade"` — the flp hint pawn and the app notifications, whose pop was
  * too loud for a dismissal; owner, 2026-11-14).
  *
- * LAYER: shared presentation (src/components — three callers use it):
+ * LAYER: shared presentation (src/components — four callers use it):
  *   - the beginner keyboard's glyph-chip hints (features/beginnerKeyboard/HintBubble,
  *     docs/BEGINNER_KEYBOARD.md § 6z-4), which positions it over a chip and commits on tap;
  *   - the flp hint pawn's speech bubble (features/flashcards/FlashcardsLearnPage/
  *     hintPawn/HintPawn, docs/HINT_PAWN.md), which sits BESIDE the pawn and draws its own
  *     tail angled up at the pawn's head (`tailSide="custom"`); a tap on it closes it;
  *   - the app notifications (src/components/notifications/NotificationViewport.tsx,
- *     docs/NOTIFICATIONS.md), tailless banners under the page header (`tailSide="none"`).
+ *     docs/NOTIFICATIONS.md), tailless banners under the page header (`tailSide="none"`);
+ *   - the "Coming soon!" bubble on not-yet-built destinations
+ *     (src/components/comingSoon/ComingSoonBubble.tsx — the footer's Lessons tab, the
+ *     Deck Tower's Word Map key).
  *
  * It owns only HOW a bubble looks and animates. WHEN it enters / pops is the caller's
  * `useHintBubblePresence`; WHERE it sits is the caller's positioned wrapper (this
@@ -66,9 +69,12 @@ interface HintBubbleSurfaceProps {
    * hint pawn's head); the grow still comes in from the left edge at `tailY`. `'none'`:
    * no tail at all — a banner pinned under the page header (the app notifications,
    * src/components/notifications/NotificationViewport.tsx); it grows DOWN out of its top
-   * centre (`growInFromAbove`), as if dropped from the header.
+   * centre (`growInFromAbove`), as if dropped from the header. `'top'`: the tail is on the
+   * top edge (at `tailX`) — the bubble hangs BELOW what it points at and grows down out of
+   * the tail's tip (the Coming Soon bubble under the Deck Tower's Word Map key,
+   * src/components/comingSoon/ComingSoonBubble.tsx).
    */
-  tailSide?: 'bottom' | 'left' | 'custom' | 'none';
+  tailSide?: 'bottom' | 'top' | 'left' | 'custom' | 'none';
   /** Where along the LEFT edge the tail sits (`tailSide="left"`), as a CSS length from the body's top. Default `'50%'`. */
   tailY?: string;
   /**
@@ -86,6 +92,7 @@ interface HintBubbleSurfaceProps {
 export default function HintBubbleSurface({ phase, delayMs, className, onSelect, ariaLabel, tailX = '50%', tailSide = 'bottom', tailY = '50%', exit = 'pop', bodySx, children }: HintBubbleSurfaceProps) {
   const tailLeft = tailSide === 'left' || tailSide === 'custom';
   const noTail = tailSide === 'none';
+  const tailTop = tailSide === 'top';
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const popping = phase === 'out';
   // Reduced motion always fades, whatever the caller's exit.
@@ -94,7 +101,7 @@ export default function HintBubbleSurface({ phase, delayMs, className, onSelect,
 
   const bodyAnimation = popping
     ? `${fades ? fadeOut : popOut} ${HINT_MOTION.popMs}ms ease-out forwards`
-    : `${reduceMotion ? fadeIn : noTail ? growInFromAbove : tailLeft ? growInFromLeft : growIn} ${HINT_MOTION.growMs}ms ease-out ${delayMs}ms both`;
+    : `${reduceMotion ? fadeIn : noTail || tailTop ? growInFromAbove : tailLeft ? growInFromLeft : growIn} ${HINT_MOTION.growMs}ms ease-out ${delayMs}ms both`;
 
   return (
     <Box
@@ -145,7 +152,9 @@ export default function HintBubbleSurface({ phase, delayMs, className, onSelect,
             ? '50% 0'
             : tailLeft
               ? `-${HINT_BUBBLE_TAIL_SIZE}px ${tailY}`
-              : `${tailX} calc(100% + ${HINT_BUBBLE_TAIL_SIZE}px)`,
+              : tailTop
+                ? `${tailX} -${HINT_BUBBLE_TAIL_SIZE}px`
+                : `${tailX} calc(100% + ${HINT_BUBBLE_TAIL_SIZE}px)`,
           animation: bodyAnimation,
           minWidth: 44, // the platform tap-target floor
           minHeight: 44,
@@ -166,7 +175,7 @@ export default function HintBubbleSurface({ phase, delayMs, className, onSelect,
           ...bodySx,
           // The tail: a small square turned 45°, sharing the body's fill and showing
           // only the two borders that face out (bottom/right for a bottom tail,
-          // bottom/left for a left one), so it reads as one outline with the body.
+          // top/left for a top one, bottom/left for a left one), so it reads as one outline with the body.
           '&::after': tailSide === 'custom' || noTail ? undefined : {
             content: '""',
             position: 'absolute',
@@ -180,6 +189,14 @@ export default function HintBubbleSurface({ phase, delayMs, className, onSelect,
                   transform: 'translateY(-50%) rotate(45deg)',
                   borderLeft: `1px solid ${COLORS.border}`,
                   borderBottom: `1px solid ${COLORS.border}`,
+                }
+              : tailTop
+              ? {
+                  left: tailX,
+                  top: -HINT_BUBBLE_TAIL_SIZE / 2 - 1,
+                  transform: 'translateX(-50%) rotate(45deg)',
+                  borderLeft: `1px solid ${COLORS.border}`,
+                  borderTop: `1px solid ${COLORS.border}`,
                 }
               : {
                   left: tailX,

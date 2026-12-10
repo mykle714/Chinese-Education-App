@@ -127,6 +127,20 @@ export const DASH_MOTION = {
 } as const;
 
 /**
+ * The ROUTE dash's timeline (runPageDash → the menu row ↔ Add Cards and Community): the
+ * world pan's easings on a shorter clock, 520 ms against the pan's 820 (owner,
+ * 2026-12-10: the page dash felt too long). The cruise shrinks most — both pages stand on
+ * td's sky, so there is no colour change to wait out. The world pan (useWorldPan) and the
+ * home entrance (useHomeEntrance) keep `DASH_MOTION`.
+ */
+export const PAGE_DASH_MOTION = {
+    ...DASH_MOTION,
+    outMs: 180,
+    cruiseMs: 120,
+    inMs: 220,
+} as const;
+
+/**
  * What a dash launch carries in nav state (`state.dash`), so the opened page's Back can dash
  * back the way it came. Only the streak colour: the time-of-day wash the launching page drew
  * its own speed lines in, which the opened page has no way to compute.

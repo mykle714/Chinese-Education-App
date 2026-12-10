@@ -4,7 +4,8 @@ import { useTesterInline } from "./TesterSharedRow";
 
 /**
  * TesterChipRow — the Deck Tower's FEATURE-TESTER row of single-choice chips under the
- * header. TimeOfDayToggle and ForcedBreakPicker are this row with their own options.
+ * header, one chip per state. WeatherToggle is the one caller left; the other tester
+ * settings are single multi-state chips (TesterCycleChip.tsx), which reuse `TesterChipOption`.
  *
  * Layer: page-private component (feature module `src/features/deckTower`). It draws and
  * reports taps; the caller owns the value.
@@ -16,8 +17,7 @@ import { useTesterInline } from "./TesterSharedRow";
  *
  * Inside a TesterSharedRow it renders as an inline group (TESTER_GROUP_SX) beside the others.
  *
- * Depended on by: TimeOfDayToggle.tsx, ForcedBreakPicker.tsx, WeatherToggle.tsx, AuroraToggle.tsx,
- * BankingAlwaysPlayToggle.tsx; its chip look
+ * Depended on by: WeatherToggle.tsx (and TesterCycleChip.tsx for `TesterChipOption`); its chip look
  * lives in testerChipStyle.ts, shared with LightningStrikeChips.tsx
  * (docs/DECK_TOWER.md § "Time of day" → "Tester toggle", § "Forced game breaks").
  */

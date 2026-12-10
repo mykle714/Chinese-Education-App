@@ -1,7 +1,6 @@
 import { createPortal } from "react-dom";
 import { Box } from "@mui/material";
-import Icon from "../../components/Icon";
-import { COLORS } from "../../theme/colors";
+import BracketFlame from "../BracketFlame";
 import { useBankingAnchors, useBankingFrame } from "./DailyBankingContext";
 
 /**
@@ -96,7 +95,7 @@ function BankingEmbers() {
             aria-hidden
             sx={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: EMBER_Z_INDEX }}
         >
-            {frame.embers.map(({ id, progress }) => {
+            {frame.embers.map(({ id, progress, minute }) => {
                 const t = burstThenHome(progress);
                 // Cubic Bézier P0 → P3 (flame → avatar). P1 sits out along this ember's own
                 // launch angle, so it LEAVES the flame heading that way — up, down, even
@@ -131,7 +130,14 @@ function BankingEmbers() {
                             opacity,
                         }}
                     >
-                        <Icon name="local_fire_department" size={EMBER_START_PX} color={COLORS.fireActive} fill={1} />
+                        {/* Each ember is one of yesterday's minutes, coloured by the
+                            progress bracket that minute fell in: a 20-minute day sends 1
+                            purple (the 20th), 10 blue (10th–19th) and 9 orange (1st–9th —
+                            the first three are orange too, not a grey penalty colour).
+                            Blue embers are two-tone and purple three-tone, as everywhere,
+                            but STILL: an ember is already moving, and a swaying flame on
+                            a flying ember is noise. */}
+                        <BracketFlame minutes={minute} size={EMBER_START_PX} still />
                     </Box>
                 );
             })}

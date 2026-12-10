@@ -116,7 +116,7 @@ const PAGE_ROUTES: RouteMeta[] = [
     shell: "frame",
     chrome: "tab",
     footerTab: "lessons",
-    note: "Took Arena's footer slot on 2026-11-10. A \"coming soon\" placeholder (src/features/lessons/LessonsPage.tsx) until the lessons feature is designed. Styled as a td Tier-2 page (useTier2Look ground), like the Dictionary.",
+    note: "Took Arena's footer slot on 2026-11-10. NO ENTRY POINT since 2026-12-10: the Lessons tab shows a \"Coming soon!\" bubble instead (MobileFooter → `comingSoon`). A \"coming soon\" placeholder (src/features/lessons/LessonsPage.tsx) until the lessons feature is designed. Styled as a td Tier-2 page (useTier2Look ground), like the Dictionary.",
   },
   {
     path: "/dictionary",
@@ -145,7 +145,7 @@ const PAGE_ROUTES: RouteMeta[] = [
     shell: "frame",
     chrome: "node",
     footerTab: "deck",
-    note: "A \"coming soon\" placeholder for the map of all words (src/features/wordMap/WordMapPage.tsx), a drill-in from the Deck Tower's menu row (DeckTowerPage → `menuItems`) since 2026-12-07.",
+    note: "A \"coming soon\" placeholder for the map of all words (src/features/wordMap/WordMapPage.tsx). NO ENTRY POINT since 2026-12-10: td's Word Map key shows a \"Coming soon!\" bubble instead (TowerMenuRow → `comingSoon`).",
   },
   // Was `chrome: "tab"`, which contradicted both this comment block and the page:
   // CommunityPage renders <NodePage>, so it drew a back arrow and slid OUT to the

@@ -4,10 +4,10 @@
 > (the auth umbrella).
 
 > **STATUS: DEPLOYED to PPE 2026-11-14** ([LOGIN_REWORK_DEPLOY_RUNBOOK.md](./LOGIN_REWORK_DEPLOY_RUNBOOK.md);
-> migrations 188–189). **Every code flow is behind the `verificationCodes` feature flag, OFF since
-> 2026-12-07** (§ 4f): the sender accounts do not exist yet (no `RESEND_API_KEY`, no Firebase;
-> § 7), so the app runs password-only. Turning the flag on restores the verify-first flow this
-> doc describes. With the flag on and no key, dev logs email codes to the backend console.
+> migrations 188–189). **Every code flow is behind the `verificationCodes` feature flag, ON since
+> 2026-12-10** (§ 4f; it was OFF 2026-12-07 → 2026-12-10 while the sender accounts did not
+> exist). PPE sends mail through Resend from `no-reply@mren.me` and texts through Firebase
+> project `cow2-497203`, with App Check on a Fraud Defense (formerly reCAPTCHA Enterprise) key. With the flag on and no key, dev logs email codes to the backend console.
 
 Four strands, in build order:
 
@@ -308,12 +308,12 @@ This is what makes passwordless SMS codes cheap: a learner enters one roughly on
 Follow-ups: step-up re-auth before sensitive changes is **in scope** (Q24); native secure
 storage under Capacitor is held ([DEFERRED_WORK.md](./DEFERRED_WORK.md) item 47).
 
-### 4f. Verification codes flag (BUILT 2026-12-07, OFF)
+### 4f. Verification codes flag (BUILT 2026-12-07, ON since 2026-12-10)
 
 `FEATURE_FLAGS.verificationCodes` (`server/contracts/featureFlags.ts`;
 [FEATURE_FLAGS.md](./FEATURE_FLAGS.md) § 2l, which lists every gated site). Everything above
 that sends or redeems a code is the flag-ON flow. While it is OFF (owner, 2026-12-07: "leave it
-off until we actually set up the sender accounts"):
+off until we actually set up the sender accounts"; it was, until 2026-12-10):
 
 ```
 identifier (email only) ─▶ "Continue with email": "Sign in with password" ─▶ signed in
@@ -364,7 +364,7 @@ every failure identically.
 | Q15 | Route | **Keep `/login`** as the one screen; `/register` redirects to it (owner, 2026-11-13) |
 | Q16 | Emailed-code rules | **Defaults** (owner, 2026-11-13): 6 digits, valid 10 min, 5 wrong tries kills the code, resend after 30 s, max 5 codes per address per hour, stored hashed. Firebase applies its own rules to SMS |
 | Q17 | The hidden-enumeration sign-in flow | **Superseded in form, kept in substance (owner, 2026-11-15):** there is no password window; every identifier lands on the same verification window, sends nothing until tapped, and "Sign in with password" is shown for every identifier with one identical failure message per channel. Original: **Accepted** (owner, 2026-11-13). After the identifier, every email sees the same step: a password field, "Email me a code" and "Forgot password?". A wrong password and an unknown account give the same error ("Wrong email or password. New here? Email me a code"), and the password check runs a dummy hash for unknown accounts so timing matches. "Email me a code" always sends: a known account signs in, an unknown address continues to sign-up. Phone is code-only; the server decides known vs new after Firebase confirms the number |
-| Q18 | SMS fraud without a region allowlist | **Layered defenses** (owner, 2026-11-13): Firebase App Check (reCAPTCHA Enterprise); reCAPTCHA SMS fraud scoring (Identity Platform SMS defense); a GCP budget alert on SMS spend; and a runbook step to switch on a region **denylist** for the countries an attack comes from. ⚠️ Feature names and pricing to be verified before building |
+| Q18 | SMS fraud without a region allowlist | **Layered defenses** (owner, 2026-11-13): Firebase App Check (reCAPTCHA Enterprise, which the Firebase console calls **Fraud Defense** as of 2026-12; its reCAPTCHA v3 provider no longer takes new web apps); reCAPTCHA SMS fraud scoring (Identity Platform SMS defense); a GCP budget alert on SMS spend; and a runbook step to switch on a region **denylist** for the countries an attack comes from. ⚠️ Feature names and pricing to be verified before building |
 | Q19 | Sign-up details | **Name optional; username required (see Q20); gender and DOB as today** (required, with "Prefer not to answer") (owner, 2026-11-13). **Amended (owner, 2026-11-15): gender and DOB are optional** ("Gender (optional)", "Date of birth (optional)"); the date of birth lost its "Prefer not to answer" checkbox, and a blank sends null (`DetailsStep.tsx`). Gender is Female · Male · **Non-binary** (migration 192 widened `chk_users_gender`; Settings → About you shows it too) · **Prefer not to answer** (a chip again; it and a blank both send null). The password box ("Password (optional)", a two-line hint: "At least 8 characters, with a letter and a number." / "A password lets you sign in without a code.") unrolls a **Confirm password** box once it has content, checked on submit ("The passwords don't match"). **Start over** sits in the card's top-right corner, on the heading's line. The step also lost the "Verified <email / phone>" subline, the Immersive World purpose line and the name hint, and the username hint is just "You can change it any time." |
 | Q20 | Username | **Required, a public handle and an add-friend key** (owner, 2026-11-13). It is shown on leaderboards and friends in place of the name, and the add-friend field accepts it as well as the friend code. Email and phone are never shown to other users, and the leaderboard wire stops sending `email` |
 | Q21 | Username rules | **3–20 characters of a–z, 0–9 and `_`, starting with a letter, stored lowercase, unique across all users, with a small reserved list (admin, support, …). Changeable at any time, no cooldown** (owner, 2026-11-13). **Amended (owner, 2026-11-15): Instagram's rules** — 1–30 characters of a–z, 0–9, `_` and `.`; no period at the start or end; no two periods in a row; may start with a digit or `_`. Still lowercase, unique, reserved list, changeable any time. `server/contracts/wire.ts` → `USERNAME_PATTERN` + `usernameProblem` (tests: `server/__tests__/usernameRules.test.ts`) and the `chk_users_username_shape` CHECK of **migration 190** (a superset of 188's, so it auto-runs before the rebuild in a standard `/deploy`; applied on dev 2026-11-15, **not yet on PPE**). `UserService.suggestUsername` no longer adds a `u_` prefix or pads to 3. |

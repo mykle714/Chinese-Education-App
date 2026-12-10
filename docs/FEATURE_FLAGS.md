@@ -18,10 +18,10 @@ One registry file switches whole features, and individual games, on and off:
 | `voiceAssistant` | Voice Tutor — the spoken Mandarin tutor ([VOICE_ASSISTANT.md](./VOICE_ASSISTANT.md)). Built end to end; needs migration 202 + `VOICE_AI_API_KEY` | OFF (default per VOICE_ASSISTANT.md § 10) |
 | `sentenceTiles` | Sentence Tiles — the two-player correspondence word-tile game judged by AI ([SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md)). Needs migration 204 + `SENTENCE_TILES_AI_API_KEY`; feature testers only while testing | ON (testers only) |
 | `imposter` | Imposter — the real-time social deduction word game ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md)). Design only; gates nothing yet. Planned feature testers only, like `sentenceTiles` | **OFF** (not built) |
-| `verificationCodes` | Every one-time code the app sends: emailed (Resend) and texted (Firebase) sign-in, sign-up, reset, step-up and channel-change codes ([LOGIN_REWORK.md](./LOGIN_REWORK.md) § "Verification codes flag"). A **swap**, not a hide: off, sign-in and sign-up run on passwords alone | **OFF** (since 2026-12-07, until the sender accounts exist: [DEFERRED_WORK.md](./DEFERRED_WORK.md) items 50–52) |
+| `verificationCodes` | Every one-time code the app sends: emailed (Resend) and texted (Firebase) sign-in, sign-up, reset, step-up and channel-change codes ([LOGIN_REWORK.md](./LOGIN_REWORK.md) § "Verification codes flag"). A **swap**, not a hide: off, sign-in and sign-up run on passwords alone | ON (since 2026-12-10; OFF 2026-12-07 → 2026-12-10 while the sender accounts did not exist) |
 | `GAME_FLAGS['<gameId>']` | One switch per game, eight of them ([GAMES_FEATURE.md](./GAMES_FEATURE.md)); `writing-grid` also gates the server's `/api/writingGrid/*` router (`server/server.ts`) | all ON |
 
-**`studyChallenge`, `standaloneGames`, `voiceAssistant`, `verificationCodes` and `imposter` (not built yet) are the only things currently switched off.** Every other
+**`studyChallenge`, `standaloneGames`, `voiceAssistant` and `imposter` (not built yet) are the only things currently switched off.** Every other
 flag exists so it *can* be switched off, and documents what would go away if it were.
 
 Before this, the app had no flag mechanism at all — CLAUDE.md records the previous house
@@ -212,7 +212,7 @@ unavailable".
 | Server | `server/server.ts` → `if (isFeatureEnabled('sentenceTiles')) app.use(sentenceTilesRoutes)`. **No second entry point**: every endpoint is in `server/routes/sentenceTilesRoutes.ts`, and nothing else reads the four `sentence_tile_*` tables |
 | Client | `src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS` drops `/sentence-tiles` and `/sentence-tiles/:gameId`; `src/components/menuPopover/menuDestinations.ts` → `useMenuDestinations` hides the **Sentence Tiles** row (the only entry point). `src/api/sentenceTiles.ts` is called only from `src/features/sentenceTiles/` |
 
-### 2l. `verificationCodes` — OFF
+### 2l. `verificationCodes` — ON
 
 Added 2026-12-07 (owner): the login rework ([LOGIN_REWORK.md](./LOGIN_REWORK.md)) shipped to PPE
 on 2026-11-14 without its sender accounts, so every email code failed (no `RESEND_API_KEY`) and,
@@ -220,8 +220,10 @@ because sign-up was verify-first, **nobody could sign up on PPE**. This flag is 
 one that **swaps** behaviour instead of hiding a feature: sign-in, sign-up and the settings
 changes must keep working with it off, so each code flow has a password-only stand-in. The
 owner's choices (2026-12-07): email + password sign-up stays open, phone is hidden, Settings is
-password-only. Turning it on needs `RESEND_API_KEY` (+ DNS) on PPE first, and Firebase for
-phone; see DEFERRED_WORK items 50–52.
+password-only. Turned ON 2026-12-10 once the sender accounts existed: `RESEND_API_KEY` +
+`EMAIL_FROM` and `FIREBASE_PROJECT_ID` in PPE's `.env`, the `VITE_FIREBASE_*` values in PPE's
+`.env.production` (DEFERRED_WORK items 50–52). Switching it off again restores the password-only
+stand-ins below.
 
 | Layer | Site |
 |---|---|

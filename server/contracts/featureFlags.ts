@@ -211,8 +211,8 @@ export const FEATURE_FLAGS = {
 
   /**
    * Verification codes — every one-time code the app SENDS: emailed codes (Resend) and texted
-   * codes (Firebase Phone Auth) (docs/LOGIN_REWORK.md § "Verification codes flag"). Off until
-   * the sender accounts exist (DEFERRED_WORK.md items 50–52). Unlike the route-gate flags it
+   * codes (Firebase Phone Auth) (docs/LOGIN_REWORK.md § "Verification codes flag"). It was off
+   * until the sender accounts existed (DEFERRED_WORK.md items 50–52). Unlike the route-gate flags it
    * SWAPS behaviour rather than only hiding it, because sign-up and settings must still work:
    *
    *   ON  — the verify-first flow: "Email me a code" / phone sign-in, sign-up only after a code
@@ -231,9 +231,9 @@ export const FEATURE_FLAGS = {
    * An unverified sign-up ticket is refused once this is ON (SignInService.completeSignUp), so
    * flipping it cannot leave a half-open unverified path behind.
    *
-   * ⚠️ CURRENTLY OFF.
+   * ON since 2026-12-10 (Resend + Firebase sender accounts set up; DEFERRED_WORK items 50–52).
    */
-  verificationCodes: false,
+  verificationCodes: true,
 } as const;
 
 /** The name of any feature flag above. */

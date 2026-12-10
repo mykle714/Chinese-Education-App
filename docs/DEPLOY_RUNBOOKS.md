@@ -16,7 +16,7 @@ CLAUDE.md § "Nonstandard deploys need a temp runbook"; the deploy procedure its
 > `schema_migrations` and `migrate.sh --dry-run`, and treat any disagreement as this
 > file (or the runbook banner) being stale.
 
-PPE is current through migration **207** (2026-11-23). Latest code deploy: `9e87f3d` (2026-11-23, migrations 206–207).
+PPE is current through migration **214** (2026-12-10). Latest code deploy: `603a356` (2026-12-10, migrations 213–214).
 
 ## Open runbooks
 
@@ -35,6 +35,8 @@ PPE is current through migration **207** (2026-11-23). Latest code deploy: `9e87
 | [GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md](./GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md) | Gloss phase-2 half B, the runtime guard (**no migration**) | Deployed 2026-08-24; infrastructure checks passed | Someone must open a real game board and confirm it fills rather than coming back short (the one over-blocking symptom the checks cannot see) |
 
 ## Deploy history and lessons
+
+Deployed 2026-12-10 (`603a356`), migrations **213** (vet `cardColor` remapped onto the ink & paper palette; 3 zh rows, 0 es) and **214** (`vocabentries_*."designedAt"`, additive), both standard, no runbook. Applied by hand under `psql -1` **before** the rebuild and recorded in `schema_migrations`. Ships the ink & paper card fills, the Community "New this week" row and word-scope toggle, the progress-bracket flame and the tower tester toggles. Health passed, all three containers are healthy, and both `designedAt` columns are present. `migrate.sh --dry-run` cannot run over a non-interactive SSH (it prompts for the DB password), so the pending set came from `schema_migrations` (212).
 
 Deployed 2026-12-09 (`8775c29`), migration **212** (`sentence_tile_moves.kind` CHECK widened to allow `'swap'`, the free swap; expand-only), applied by hand **before** the rebuild and recorded in `schema_migrations`. There was no runbook. Ships the Sentence Tiles free swap and popups, the Home globe, the tower menu toggles, and the Imposter design doc and zh word list (flag `imposter` OFF). Health, `/api/sentenceTiles/games` (401) and the widened constraint all passed. PPE's uncommitted oracle-cron hand edits (`.claude/commands/oracle-backfill.md`, `oracle-cron.sh`, `oracle-excluded-words.json`) remain; the pull fast-forwarded around them.
 

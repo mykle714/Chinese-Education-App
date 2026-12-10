@@ -344,6 +344,16 @@ picking up the excluded language.
 > both **temporarily**, at the user's request, until further notice; remove the env var
 > from a crontab line to resume es on that shard. (Before 2026-09-06 this was a single
 > unsharded `solo` worker — see §6b for why it was doubled and when to halve it again.)
+> Since 2026-11-30 the two lines also carry roles: shard 0 has `ORACLE_ROLE=refresh` and
+> shard 1 has `ORACLE_ROLE=new`. See §6b "Splitting roles".
+> Since 2026-12-03 there are **four** zh workers (`SHARD=0/4` refresh at `:02`; `1/4`,
+> `2/4`, `3/4` new at `:17`/`:32`/`:47`). The plan moved from Max 5x to Ultra, so the
+> weekly budget stopped binding and PPE's RAM (3 GB) became the limit. See the
+> CRONTAB block in `oracle-cron.sh`.
+> **The weekly budget does bind with four workers:** the week starting 2026-12-07 01:00Z
+> reached the 85% gate in about 3.2 days (roughly 7 points per worker per day).
+> Since 2026-12-09 PPE is back to **two** workers: `SHARD=0/2` refresh at `:17` and `SHARD=1/2`
+> new at `:47`.
 
 **es target selection (no planner):** the goal is to backfill the *whole* table, so
 **any incomplete entry is a suitable target** — there is no curated batch to wait on.
@@ -537,7 +547,8 @@ guardrail trips or the user stops you. That is the *only* successful end state.
 Work is drawn in this priority order, falling through when a scope is exhausted:
 **(1)** `--discoverable` refresh/heal on shipped rows → **(2)** §3b `--new`: take a
 curated batch through the whole manifest and promote it to `discoverable`. There is no
-third state where the loop has nothing to do.
+third state where the loop has nothing to do. (Exception: a round whose prompt carries
+"Worker role: NEW" skips (1) entirely. See §6b "Splitting roles".)
 
 There is no discretion here. In particular, **none of the following is a reason to
 stop or to pause for approval** — note the finding, keep going, and put it in the
@@ -777,6 +788,43 @@ costs the whole next hour — the tick is dropped, not queued.
 > opposite ("throughput is capped by the weekly account budget, not by concurrency")
 > was written when the plan was pinned at 100% and is no longer true; re-measure
 > before trusting either claim.
+
+### Splitting roles — one refresher, the rest ship new words
+
+The table above has a blind spot: with every shard following the same §6 priority, a
+refresh campaign occupies **all** workers. Being schedule-bound, it leaves the weekly
+budget unspent while shipping **zero** new words. Measured 2026-11-06 → 2026-11-27 (two
+zh shards, refresh-only): 0 words shipped, and each week ended at `weekly_all` ≈ 50–59%
+against an 85% gate.
+
+`oracle-cron.sh`'s `ORACLE_ROLE` env var splits the two modes across workers:
+
+| `ORACLE_ROLE` | §3 `--discoverable` | §3b `--new` |
+|---|---|---|
+| `refresh` | first, **without** `--shard` (the sole refresher owns the whole discoverable set) | only when the refresh backlog is dry, **with** `--shard` |
+| `new` | **never** — another worker owns it | always, with `--shard` |
+| unset | first, with `--shard` | fallback, with `--shard` (the historical behavior) |
+
+When a round arrives with "Worker role: REFRESH" or "Worker role: NEW" in its prompt,
+obey it as strictly as the shard and language instructions: a NEW worker never runs
+`oracle-plan.js --discoverable`, even if it can see a refresh backlog.
+
+- **At most one `refresh` worker.** Its `--discoverable` plan is unsharded, so two of
+  them would race the same rows.
+- **The refresher cannot collide with the new-word shards.** `--discoverable` reads
+  `discoverable = TRUE` rows and `--new` reads `discoverable = FALSE` rows. One edge
+  exists: a shipper can promote a row while the refresher's plan is running. Such a row
+  passed `promote-discoverable.js`'s completeness bar, so it has no pending refresh work.
+- **Trade-off:** a refresh campaign takes about twice as long, because one schedule-bound
+  worker does it instead of two. Stale or under-enriched content stays live for those
+  extra weeks. In return, the new-word shard fills the gate (~0.58% `weekly_all` per
+  25-word round, about 42 words per point), which is roughly **2,800 new words per refresh
+  week instead of 0**.
+- Outside a refresh campaign, the split changes nothing. The refresher finds no
+  discoverable backlog, falls through to `--new` on its own shard, and both workers ship.
+- **Ultra (2026-12-03):** the per-round costs above (~0.58% `weekly_all` per 25-word round,
+  ~42 words per point) were measured on Max 5x. On Ultra, a full 25-word round read 0.0%
+  afterwards. Re-measure over a full week before using any %-per-round figure again.
 
 ### 6c. What ends a round — the convergence gate
 

@@ -35,6 +35,8 @@
 #   oracle-cron.sh                 # single worker, whole candidate pool
 #   SHARD=0/3 oracle-cron.sh       # worker 0 of 3
 #   ORACLE_LANGS=zh oracle-cron.sh # restrict the round to one language (default: both)
+#   ORACLE_ROLE=refresh|new SHARD=0/2 oracle-cron.sh   # split refresh vs new-word work
+#                                  #   across workers — see "worker role" below
 #   DRY_RUN=1 SHARD=0/3 oracle-cron.sh   # verify wiring; no session, no PPE writes
 #
 # BUDGET
@@ -63,11 +65,35 @@
 #
 # CRONTAB (hourly; the lock makes over-scheduling harmless). Stagger the shards so
 # their DB-heavy planner phases do not land on the same minute. What PPE runs as of
-# 2026-09-06 — two zh shards, doubled from one because the refresh backlog measured
+# 2026-09-06 (2026-11-30: + ORACLE_ROLE, below) — two zh shards, doubled from one because the refresh backlog measured
 # schedule-bound (see the CONCURRENCY note above and the skill's 6b):
 #   PATH=/home/michael/.nvm/versions/node/v22.22.0/bin:/usr/local/bin:/usr/bin:/bin
 #   17 * * * * SHARD=0/2 ORACLE_LANGS=zh /home/michael/vocabulary-app/server/scripts/backfill/oracle-cron.sh
 #   47 * * * * SHARD=1/2 ORACLE_LANGS=zh /home/michael/vocabulary-app/server/scripts/backfill/oracle-cron.sh
+#
+#   Since 2026-11-30 PPE runs the role-split form of those two lines
+#   (ORACLE_ROLE, see "worker role" below): shard 0 is the sole
+#   refresher and shard 1 only ever ships new words, so a refresh campaign no longer
+#   starves new-word shipping while ~30 points of the weekly gate expire unspent:
+#   17 * * * * SHARD=0/2 ORACLE_ROLE=refresh ORACLE_LANGS=zh .../oracle-cron.sh
+#   47 * * * * SHARD=1/2 ORACLE_ROLE=new     ORACLE_LANGS=zh .../oracle-cron.sh
+#
+#   Since 2026-12-03 PPE runs FOUR workers (one refresher, three shippers). The plan
+#   moved Max 5x → Ultra, and a full 25-word --new round no longer moves weekly_all
+#   measurably (0.0% precise after the round), so the budget stopped being the limit.
+#   PPE's RAM is the limit now: 3 GB total, ~1.4 GB free, ~0.5 GB per live round, on
+#   the same box as the app + Postgres. Do not add a fifth worker without measuring
+#   memory during overlapping rounds first. The weekly budget DOES still bind: the
+#   week of 2026-12-07 hit the 85% gate in ~3.2 days (~7 points/worker/day).
+#   Since 2026-12-09 PPE is back to TWO workers (the 0/2 refresh + 1/2 new lines
+#   above); the four lines below are history.
+#    2 * * * * SHARD=0/4 ORACLE_ROLE=refresh ORACLE_LANGS=zh .../oracle-cron.sh
+#   17 * * * * SHARD=1/4 ORACLE_ROLE=new     ORACLE_LANGS=zh .../oracle-cron.sh
+#   32 * * * * SHARD=2/4 ORACLE_ROLE=new     ORACLE_LANGS=zh .../oracle-cron.sh
+#   47 * * * * SHARD=3/4 ORACLE_ROLE=new     ORACLE_LANGS=zh .../oracle-cron.sh
+#   Changing N re-partitions every id, so only change it while every worker is idle
+#   and no oracle-resume.<slug>.md is pending. Otherwise an old worker and a new one
+#   can select the same rows.
 #
 #   While sharded workers are scheduled, do NOT run an unsharded round (a manual
 #   /oracle-backfill, or this script with no SHARD): its planner sees the whole
@@ -158,6 +184,51 @@ if [[ -n "$ORACLE_LANGS" ]]; then
 else
   LANG_INSTRUCTION=""
 fi
+
+# ── worker role (optional) ───────────────────────────────────────────────────
+# ORACLE_ROLE splits the skill's two work modes (§3 refresh/heal of already-
+# discoverable rows vs §3b shipping new words) across workers, so ONE worker
+# refreshes while the others keep shipping new words.
+#
+# WHY: refresh rounds are cheap per row and schedule-bound. With every shard
+# refreshing, the week of 2026-11-09 shipped 0 new words and ended at ~50–59%
+# `seven_day`, leaving ~30 points of the 85% gate unspent. A `--new` round costs
+# ~0.58% weekly per 25-word round, so one refresher + one shipper fills the gate
+# (~2,800 new words/week) at the cost of a refresh campaign taking ~2× as long.
+# See .claude/commands/oracle-backfill.md §6b "Splitting roles".
+#
+#   refresh — §3 `--discoverable` with NO --shard (this is the sole refresher, so it
+#             must cover the whole discoverable set, not 1/N of it). When that
+#             backlog is dry it falls through to §3b `--new` WITH --shard as usual,
+#             so it never idles and never races the new-word shards.
+#   new     — skip §3 entirely; §3b `--new` only (with --shard).
+#   unset   — the historical behavior: §3, falling through to §3b, both sharded.
+#
+# Invariant: at most ONE worker may run ORACLE_ROLE=refresh. Two unsharded refreshers
+# plan the same rows and race each other (the same failure --shard exists to prevent).
+# The refresher and the new-word shards cannot collide: --discoverable reads
+# discoverable = TRUE rows, --new reads discoverable = FALSE rows.
+ORACLE_ROLE="${ORACLE_ROLE:-}"
+case "$ORACLE_ROLE" in
+  "")
+    ROLE_INSTRUCTION=""
+    ;;
+  refresh)
+    if [[ -n "$SHARD" ]]; then
+      # Override the blanket shard instruction: the refresher's --discoverable plan
+      # is deliberately unsharded; only its §3b fallback keeps the shard.
+      SHARD_INSTRUCTION="Pass --shard=$SHARD to every oracle-plan.js --new invocation this round, but do NOT pass --shard to --discoverable: this worker is the sole refresher and owns the whole discoverable set."
+    fi
+    ROLE_INSTRUCTION="Worker role: REFRESH. Work skill §3 (--discoverable) first; fall through to §3b (--new) only when the discoverable backlog reports nothing pending."
+    ;;
+  new)
+    ROLE_INSTRUCTION="Worker role: NEW. Skip skill §3's --discoverable refresh/heal scope entirely — another worker owns it — and go straight to §3b (--new). Never run oracle-plan.js --discoverable this round, even if a refresh backlog exists."
+    ;;
+  *)
+    echo "❌ ORACLE_ROLE must be 'refresh', 'new' or unset, got '$ORACLE_ROLE'" >&2
+    exit 1
+    ;;
+esac
 
 LOCK="/tmp/oracle-backfill.$SLUG.lock"
 RUN_LOG="$LOG_DIR/oracle-cron.$SLUG.log"
@@ -562,6 +633,8 @@ if [[ -n "${DRY_RUN:-}" ]]; then
   echo "DRY_RUN $SLUG: preflight passed; would start a round with"
   echo "  shard      : ${SHARD:-<none>}"
   echo "  langs      : ${ORACLE_LANGS:-<unrestricted>}"
+  echo "  role       : ${ORACLE_ROLE:-<both: refresh, then new>}"
+  echo "  shard rule : $SHARD_INSTRUCTION"
   echo "  prompts    : ${BACKFILL_ORACLE_PROMPTS:-<default>}"
   echo "  answers    : ${BACKFILL_ORACLE_ANSWERS:-<default>}"
   echo "  resume     : $ORACLE_RESUME_FILE"
@@ -593,6 +666,7 @@ claude -p "/oracle-backfill
 
 Autonomous cron round ($SLUG). $SHARD_INSTRUCTION
 ${LANG_INSTRUCTION:+$LANG_INSTRUCTION
+}${ROLE_INSTRUCTION:+$ROLE_INSTRUCTION
 }Write any parked-run state to $ORACLE_RESUME_FILE and run notes to $ORACLE_NOTES_FILE
 instead of the skill's default paths — a parallel worker owns those.
 Stop cleanly at the end of one round; do not start a second. A round ends ONLY where

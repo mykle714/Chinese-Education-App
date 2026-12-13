@@ -227,6 +227,17 @@ const PAGE_ROUTES: RouteMeta[] = [
     note: "One Sentence Tiles game. Footerless like /adventures/:id; polls for the opponent's move every 10 s while visible.",
   },
 
+  // Imposter (docs/IMPOSTER_GAME.md § 6, § 7) — one Menu node page for the whole game (lobby,
+  // queue, board, chat, results). Behind the `imposter` flag; the server closes the socket for
+  // non-testers.
+  {
+    path: "/imposter",
+    access: "any",
+    shell: "frame",
+    chrome: "node",
+    note: "Footerless (owner, 2026-12-12): the chat is a static tray pinned to the bottom edge, so the footer would cover it. Back is the way out.",
+  },
+
   {
     path: "/reader/:id",
     access: "any",
@@ -332,6 +343,7 @@ export const FLAGGED_OFF_PATHS: ReadonlySet<string> = new Set<string>([
     : ["/adventures", "/adventures/:id", "/adventures/:id/edit", "/adventures/:id/edit/:passageId"]),
   ...(isFeatureEnabled("voiceAssistant") ? [] : ["/voice", "/voice/:sessionId"]),
   ...(isFeatureEnabled("sentenceTiles") ? [] : ["/sentence-tiles", "/sentence-tiles/:gameId"]),
+  ...(isFeatureEnabled("imposter") ? [] : ["/imposter"]),
   ...(isFeatureEnabled("studyChallenge")
     ? []
     : ["/friends/challenges", "/friends/challenges/history", "/friends/challenges/:challengeId"]),

@@ -4,6 +4,7 @@ import { styled } from "@mui/material/styles";
 import { COLORS } from "../theme/colors";
 import FooterPresenter from "./FooterPresenter";
 import NotificationViewport from "./notifications/NotificationViewport";
+import StickerSceneHost from "../stickers/StickerSceneHost";
 import { FooterVisibilityProvider } from "./FooterVisibilityContext";
 import { PHONE_WIDTH, PHONE_HEIGHT, PHONE_RADIUS, PHONE_SHADOW } from "./phoneGeometry";
 
@@ -90,6 +91,9 @@ const MobileDemoFrame: React.FC<MobileDemoFrameProps> = ({ children, className }
                 {/* The app notifications (docs/NOTIFICATIONS.md), pinned against this frame
                     under the page header, above the footer and any sheet. */}
                 <NotificationViewport placement="frame" />
+                {/* The sticker scene (docs/CALENDAR_STICKERS.md), filling the frame over the
+                    page, its sheets and the footer when an earned sticker is owed. */}
+                <StickerSceneHost />
             </FooterVisibilityProvider>
         </FrameRoot>
     );

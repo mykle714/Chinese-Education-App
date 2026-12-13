@@ -4,6 +4,7 @@ import type {
   ISentenceTilesDAL,
   SentenceTilesGameRow,
   SentenceTilesGameState,
+  SentenceTilesMessageRow,
   SentenceTilesMoveRow,
   SentenceTilesPlayerIdentity,
   SentenceTilesVerdictRow,
@@ -30,6 +31,9 @@ const MOVE_COLUMNS = `id::int AS id, "gameId", "userId", "turnNumber", kind, pla
  * Every column of a `sentence_tile_verdicts` row the service reads, in SentenceTilesVerdictRow's
  * shape. `id` is a bigserial, which node-postgres returns as a string; cast so it is a number.
  */
+/** Every column of a `sentence_tile_messages` row (migration 217); the bigserial id cast to a number. */
+const MESSAGE_COLUMNS = `id::int AS id, "gameId", "userId", body, "createdAt"`;
+
 const VERDICT_COLUMNS = `id::int AS id, language, line, legal, reason, "naturalPhrasing", "grammarTip", model, "judgeVersion"`;
 
 /**
@@ -328,5 +332,39 @@ export class SentenceTilesDAL implements ISentenceTilesDAL {
       c.query(`SELECT count FROM sentence_tile_judge_usage WHERE "userId" = $1 AND "usageDate" = $2`, [userId, usageDate])
     );
     return rows[0]?.count ?? 0;
+  }
+
+  // ── Chat (migration 217) ──
+
+  async insertMessage(gameId: string, userId: string, body: string): Promise<SentenceTilesMessageRow> {
+    this.requireId(gameId, 'gameId');
+    this.requireId(userId, 'userId');
+    const rows = await this.run<SentenceTilesMessageRow>(undefined, (c) =>
+      c.query(
+        `INSERT INTO sentence_tile_messages ("gameId", "userId", body) VALUES ($1, $2, $3) RETURNING ${MESSAGE_COLUMNS}`,
+        [gameId, userId, body]
+      )
+    );
+    return rows[0];
+  }
+
+  async listMessages(gameId: string): Promise<SentenceTilesMessageRow[]> {
+    return this.run<SentenceTilesMessageRow>(undefined, (c) =>
+      c.query(`SELECT ${MESSAGE_COLUMNS} FROM sentence_tile_messages WHERE "gameId" = $1 ORDER BY id`, [gameId])
+    );
+  }
+
+  async latestMessageId(gameId: string): Promise<number> {
+    const rows = await this.run<{ id: number | null }>(undefined, (c) =>
+      c.query(`SELECT MAX(id)::int AS id FROM sentence_tile_messages WHERE "gameId" = $1`, [gameId])
+    );
+    return rows[0]?.id ?? 0;
+  }
+
+  async countMessages(gameId: string): Promise<number> {
+    const rows = await this.run<{ n: number }>(undefined, (c) =>
+      c.query(`SELECT count(*)::int AS n FROM sentence_tile_messages WHERE "gameId" = $1`, [gameId])
+    );
+    return rows[0]?.n ?? 0;
   }
 }

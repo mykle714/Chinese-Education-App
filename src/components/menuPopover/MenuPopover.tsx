@@ -10,6 +10,7 @@ import { COLORS, RAMP } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
 import { LEADING, WEIGHT } from "../../theme/scale";
 import { isCurrentDestination, useMenuDestinations, type MenuDestination } from "./menuDestinations";
+import { useLockStickerScene } from "../../stickers/stickerSceneLock";
 
 /**
  * MenuPopover: what the footer's Menu tab raises (2026-11-06). It replaced the `/menu`
@@ -152,6 +153,8 @@ const MenuPopover: React.FC<MenuPopoverProps> = ({ open, onClose, footerClearanc
     const navigate = useNavigate();
     const { pathname } = useLocation();
     const { main, gated } = useMenuDestinations();
+    // The open Menu locks the sticker scene (docs/CALENDAR_STICKERS.md § 3a).
+    useLockStickerScene(open);
 
     // Two-phase mount so the exit can animate: `mounted` keeps the DOM up through the
     // exit transition; `shown` drives the transform/opacity. Opening mounts first (shown

@@ -46,6 +46,9 @@ import { WinsController } from '../controllers/WinsController.js';
 import { PersonalBestDAL } from './implementations/PersonalBestDAL.js';
 import { PersonalBestService } from '../services/PersonalBestService.js';
 import { PersonalBestController } from '../controllers/PersonalBestController.js';
+import { CalendarStickersDAL } from './implementations/CalendarStickersDAL.js';
+import { StickerService } from '../services/StickerService.js';
+import { StickerController } from '../controllers/StickerController.js';
 import { WritingGridDAL } from './implementations/WritingGridDAL.js';
 import { WritingGridService } from '../services/WritingGridService.js';
 import { WritingGridController } from '../controllers/WritingGridController.js';
@@ -80,6 +83,9 @@ import { FriendshipDAL } from './implementations/FriendshipDAL.js';
 import { SentenceTilesDAL } from './implementations/SentenceTilesDAL.js';
 import { SentenceTilesService } from '../services/SentenceTilesService.js';
 import { SentenceTilesController } from '../controllers/SentenceTilesController.js';
+import { ImposterQueueUsageDAL } from './implementations/ImposterQueueUsageDAL.js';
+import { ImposterService } from '../services/imposter/ImposterService.js';
+import { ImposterController } from '../controllers/ImposterController.js';
 import { ArenaDAL } from './implementations/ArenaDAL.js';
 import { FriendsService } from '../services/FriendsService.js';
 import { ArenaService } from '../services/ArenaService.js';
@@ -287,6 +293,12 @@ const winsController = new WinsController(winsDAL);
 const personalBestDAL = new PersonalBestDAL();
 const personalBestService = new PersonalBestService(personalBestDAL);
 const personalBestController = new PersonalBestController(personalBestService);
+
+// Calendar stickers (migration 216, docs/CALENDAR_STICKERS.md): reads the minutes day ledger
+// to derive which flames are owed.
+const calendarStickersDAL = new CalendarStickersDAL();
+const stickerService = new StickerService(calendarStickersDAL, userMinutePointsDAL);
+const stickerController = new StickerController(stickerService);
 // Writing Grid (docs/WRITING_PRACTICE_REWORK.md § 2): deals 8 characters, lending when short.
 const writingGridDAL = new WritingGridDAL();
 const writingGridService = new WritingGridService(writingGridDAL, provisionalCardService);
@@ -321,8 +333,16 @@ const studyChallengeController = new StudyChallengeController(studyChallengeServ
 const sentenceTilesDAL = new SentenceTilesDAL();
 const sentenceTilesService = new SentenceTilesService(sentenceTilesDAL, friendshipDAL, dictionaryDAL, userDAL);
 const sentenceTilesController = new SentenceTilesController(sentenceTilesService);
+// Imposter (migration 216, docs/IMPOSTER_GAME.md): userDAL is the feature-tester gate and the
+// display name, starterPacksService.estimateLevel the player level, dictionaryDAL the target's
+// glosses for the crew-only chat warning. Rooms live in the service's memory. Not flag-gated
+// here, per the DI rule above — the flag gates the socket in server/server.ts.
+const imposterQueueUsageDAL = new ImposterQueueUsageDAL();
+const imposterService = new ImposterService(userDAL, starterPacksService, dictionaryDAL, imposterQueueUsageDAL);
+const imposterController = new ImposterController(imposterService);
 
 export {
+  imposterController,
   focusModeService,
   focusModeController,
   userDAL,
@@ -371,6 +391,7 @@ export {
   winsDAL,
   winsController,
   personalBestController,
+  stickerController,
   writingGridController,
   superpositionController,
   writingNotebookController,

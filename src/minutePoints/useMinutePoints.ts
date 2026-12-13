@@ -1,4 +1,5 @@
-import { useEffect, useCallback, useRef, useReducer } from 'react';
+import { createContext, createElement, useContext, useEffect, useLayoutEffect, useCallback, useRef, useReducer } from 'react';
+import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import {
@@ -9,13 +10,15 @@ import {
   type MinutePointsStorage
 } from './minutePointsStorage';
 import { MINUTE_POINTS_CONFIG, STREAK_CONFIG } from '../constants';
-import { isMinutePointsAutoActivePath, isMinutePointsEligiblePath } from './eligibility';
+import { isMinutePointsEligiblePath } from './eligibility';
 import { useIsStudySurfaceClaimed } from './studySurface';
 import { useActivityDetection } from '../hooks/useActivityDetection';
 import { incrementMinutePoint, fetchLanguageSummary } from './minutePointsSync';
 import { isSameStreakDay } from './streakDay';
 import { getMinutePointsPaused } from './minutePointsPause';
 import { isMinutePointsActivitySuppressed } from './activitySuppression';
+import { progressBracketFor } from '../../server/contracts/wire';
+import { noteStickersMaybeOwed } from '../stickers/stickerStore';
 
 export interface UseMinutePointsReturn {
   currentPoints: number;
@@ -98,15 +101,15 @@ const minutePointsReducer = (state: MinutePointsState, action: MinutePointsActio
   }
 };
 
-export const useMinutePoints = (): UseMinutePointsReturn => {
-  const { user, token } = useAuth();
-  const location = useLocation();
-
-  // Minutes are tracked per language; everything below is scoped to the user's
-  // currently selected language (default 'zh' for legacy accounts).
-  const language: string = user?.selectedLanguage || 'zh';
-
-  const [state, dispatch] = useReducer(minutePointsReducer, {
+/**
+ * The clock's FIRST state, read synchronously from localStorage instead of starting at 0, so
+ * the badge never paints an empty gauge, a "0" count and the grey under-goal flame for the
+ * frames before the async server summary lands (user, 2026-12-12). The loader re-seeds from
+ * the same store the moment a user signs in, then the server summary corrects it.
+ * Same same-streak-day rule as the loader: a stored figure from an earlier streak day is 0.
+ */
+function initialMinutePointsState(userId: string | undefined, language: string): MinutePointsState {
+  const empty: MinutePointsState = {
     todaysMinutePointsMilli: 0,
     todaysMinutePointsMinutes: 0,
     accumulativeMinutePoints: 0,
@@ -116,14 +119,49 @@ export const useMinutePoints = (): UseMinutePointsReturn => {
     isAnimating: false,
     currentStreak: 0,
     isSyncing: false
-  });
+  };
+  if (!userId) return empty;
+  const stored = loadMinutePointsDataSync(userId, language);
+  const todaysMinutePointsMilli = isSameStreakDay(stored.lastActivity, new Date()) ? stored.todaysMinutePointsMilli : 0;
+  return {
+    ...empty,
+    todaysMinutePointsMilli,
+    todaysMinutePointsMinutes: calculatePointsFromMilliseconds(todaysMinutePointsMilli),
+    accumulativeMinutePoints: stored.totalMinutePoints,
+    // Gross is not cached locally; net is its floor (the loader's offline fallback too).
+    lifetimeMinutesEarned: stored.totalMinutePoints,
+  };
+}
+
+/**
+ * THE minute clock — ONE per app (`MinutePointsProvider`). It used to run once per
+ * `useMinutePoints()` caller: every mounted fire badge kept its own 1-second tick, its own
+ * activity listeners and its own increment requests (the server's 59 s cooldown rejected
+ * the duplicates), so surfaces went out of their way never to mount a second badge.
+ * Since 2026-12-12 the clock runs once in the provider and every reader shares it; the
+ * sticker scene's bracket-crossing signal depends on that (one crossing, one signal).
+ */
+function useMinutePointsClock(): UseMinutePointsReturn {
+  const { user, token } = useAuth();
+  const location = useLocation();
+
+  // Minutes are tracked per language; everything below is scoped to the user's
+  // currently selected language (default 'zh' for legacy accounts).
+  const language: string = user?.selectedLanguage || 'zh';
+
+  // Seeded from localStorage (see initialMinutePointsState) so a newly mounted badge paints
+  // today's real figure on its first frame rather than 0.
+  const [state, dispatch] = useReducer(
+    minutePointsReducer,
+    undefined,
+    () => initialMinutePointsState(user?.id, language)
+  );
 
   // The three route lists, resolved in `./eligibility` so the rule is testable on its own —
   // OR a non-study route hosting a study surface (the Deck Tower's in-place flp session,
   // `./studySurface`), which counts exactly like being on an eligible route.
   const studySurfaceClaimed: boolean = useIsStudySurfaceClaimed();
   const isEligiblePage: boolean = isMinutePointsEligiblePath(location.pathname) || studySurfaceClaimed;
-  const isAutoActivePage: boolean = isMinutePointsAutoActivePath(location.pathname);
 
   const liveSeconds: number = Math.floor((state.todaysMinutePointsMilli % 60000) / 1000);
   const progressToNextPoint: number = (state.todaysMinutePointsMilli % MINUTE_POINTS_CONFIG.MILLISECONDS_PER_POINT) /
@@ -163,6 +201,22 @@ export const useMinutePoints = (): UseMinutePointsReturn => {
         }
       });
       return;
+    }
+
+    // Paint the stored figure at once (see initialMinutePointsState); the server corrects it.
+    {
+      const seed = initialMinutePointsState(user.id, language);
+      dispatch({
+        type: 'LOAD_DATA',
+        payload: {
+          todaysMinutePointsMilli: seed.todaysMinutePointsMilli,
+          todaysMinutePointsMinutes: seed.todaysMinutePointsMinutes,
+          accumulativeMinutePoints: seed.accumulativeMinutePoints,
+          lifetimeMinutesEarned: seed.lifetimeMinutesEarned,
+          lastActivity: stateRef.current.lastActivity,
+          currentStreak: stateRef.current.currentStreak,
+        },
+      });
     }
 
     const loadData = async () => {
@@ -306,8 +360,13 @@ export const useMinutePoints = (): UseMinutePointsReturn => {
 
         // Tell the server. If we just crossed the threshold, refetch the streak.
         const wasAtThreshold = oldPoints < STREAK_CONFIG.RETENTION_MINUTES && newPoints >= STREAK_CONFIG.RETENTION_MINUTES;
+        // Crossed into a new progress bracket (3 / 10 / 20 m): a flame sticker may now be
+        // owed (docs/CALENDAR_STICKERS.md § 3c). Signalled only AFTER the server has the
+        // minute, since the server derives what is owed from its own day ledger.
+        const crossedBracket = progressBracketFor(newPoints) !== progressBracketFor(oldPoints);
 
         incrementMinutePoint(languageRef.current, tokenRef.current).then((result) => {
+          if (result.success && crossedBracket) noteStickersMaybeOwed();
           if (result.success && wasAtThreshold) {
             // The streak is per-language (migration 130); the summary returns this
             // language's streak, which is the one the badge shows.
@@ -371,17 +430,26 @@ export const useMinutePoints = (): UseMinutePointsReturn => {
   const recordActivityRef = useRef(recordActivity);
   recordActivityRef.current = recordActivity;
 
-  // Auto-mark the user active on entering a game page, so time starts counting
-  // immediately instead of only after their first tap. Keyed on isAutoActivePage
-  // (path prefix) + user id — both stable identities — so a silent token refresh
-  // does not re-trigger it (see CLAUDE.md "Never reload on token refresh").
-  // recordActivity() itself no-ops off eligible pages and arms the usual 15s
-  // inactivity timeout, so this cannot accrue idle time beyond one window.
-  useEffect(() => {
-    if (isAutoActivePage && user?.id) {
+  // Start ACTIVE on entering any earning surface (user, 2026-12-12: "when entering flp we
+  // should start the session as active … same goes for any legal page we enter") — an
+  // eligible route, or a claimed study surface (td's flp session and card view,
+  // ./studySurface). Time counts from arrival instead of from the first tap; the usual
+  // 15s idle timeout still stops an untouched page after one window.
+  // Fires on each ENTRY: eligibility turning true, or a move between two eligible routes
+  // (pathname). Keyed on those + user id — all stable identities — so a silent token
+  // refresh does not re-trigger it (CLAUDE.md "Never reload on token refresh").
+  // A LAYOUT effect, so the active state lands before the browser paints: as a passive
+  // effect, one frame painted the "eligible but idle" faint flame first, and the badge's
+  // 0.3s colour transition stretched that frame into a visible blink on every entry.
+  // Layout effects run before the passive ref syncs above, so the two refs recordActivity()
+  // reads (it no-ops off eligible pages or signed out) are brought up to date here first.
+  useLayoutEffect(() => {
+    isEligiblePageRef.current = isEligiblePage;
+    userIdRef.current = user?.id;
+    if (isEligiblePage && user?.id) {
       recordActivityRef.current();
     }
-  }, [isAutoActivePage, user?.id]);
+  }, [isEligiblePage, location.pathname, user?.id]);
 
   const resetPoints = useCallback(() => {
     if (!user?.id) return;
@@ -466,4 +534,23 @@ export const useMinutePoints = (): UseMinutePointsReturn => {
     hasMetStreakGoalToday,
     progressToNextPoint
   };
+}
+
+const MinutePointsContext = createContext<UseMinutePointsReturn | null>(null);
+
+/**
+ * Runs the app's one minute clock (see `useMinutePointsClock`). Mounted in src/App.tsx
+ * inside AuthProvider (it reads the user) and the router (it reads the route).
+ */
+export function MinutePointsProvider({ children }: { children: ReactNode }) {
+  const value = useMinutePointsClock();
+  return createElement(MinutePointsContext.Provider, { value }, children);
+}
+
+/** The shared minute clock. Must be under `MinutePointsProvider`. */
+export const useMinutePoints = (): UseMinutePointsReturn => {
+  const value = useContext(MinutePointsContext);
+  if (!value) throw new Error('useMinutePoints must be used under <MinutePointsProvider> (src/App.tsx)');
+  return value;
 };
+

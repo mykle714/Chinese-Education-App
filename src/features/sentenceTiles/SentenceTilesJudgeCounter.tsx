@@ -14,8 +14,9 @@ import { SIZE, WEIGHT } from "../../theme/scale";
  * The popup shoots OUT of this button and tucks back INTO it (src/theme/tuckFlight.ts), so
  * the page passes this button's ref to the popup as the flight's origin.
  *
- * SKIN. An outlined pill the height of PageHeader's outlined buttons (36px), the app's 1px
- * `COLORS.border` outline (CLAUDE.md § Buttons & cards): the filled `auto_awesome` glyph in
+ * SKIN. A bare, borderless button the height of PageHeader's outlined buttons (36px), so it
+ * sits in their row. It deliberately drops the app's 1px `COLORS.border` outline (CLAUDE.md
+ * § Buttons & cards) to save header width (owner, 2026-12-12): the filled `auto_awesome` glyph in
  * `COLORS.aiGenerated` (the app's AI mark, as on the Dictionary's AI rows) and used/limit in
  * tabular figures. At the cap glyph and count turn `dangerInk`, so a learner who has run out
  * sees why their next new line will be refused.
@@ -52,9 +53,10 @@ const SentenceTilesJudgeCounter = forwardRef<HTMLButtonElement, SentenceTilesJud
                 gap: "4px",
                 flexShrink: 0,
                 height: COUNTER_HEIGHT_PX,
-                padding: "0 12px 0 9px",
+                // Borderless (owner, 2026-12-12): just enough side padding for a comfortable tap target.
+                padding: "0 4px",
                 borderRadius: `${COUNTER_HEIGHT_PX / 2}px`,
-                border: `1px solid ${COLORS.border}`,
+                border: "none",
                 background: "none",
                 cursor: "pointer",
                 WebkitTapHighlightColor: "transparent",

@@ -17,11 +17,11 @@ One registry file switches whole features, and individual games, on and off:
 | `cyoa` | Adventures — branching stories + the author editor ([CYOA_FEATURE.md](./CYOA_FEATURE.md)). Learner pages partly built (plain-text passages, no editor yet) | ON (since 2026-11-20; needs migration 196) |
 | `voiceAssistant` | Voice Tutor — the spoken Mandarin tutor ([VOICE_ASSISTANT.md](./VOICE_ASSISTANT.md)). Built end to end; needs migration 202 + `VOICE_AI_API_KEY` | OFF (default per VOICE_ASSISTANT.md § 10) |
 | `sentenceTiles` | Sentence Tiles — the two-player correspondence word-tile game judged by AI ([SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md)). Needs migration 204 + `SENTENCE_TILES_AI_API_KEY`; feature testers only while testing | ON (testers only) |
-| `imposter` | Imposter — the real-time social deduction word game ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md)). Design only; gates nothing yet. Planned feature testers only, like `sentenceTiles` | **OFF** (not built) |
+| `imposter` | Imposter — the real-time social deduction word game ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md)). Built (phase 1); feature testers only, like `sentenceTiles` | **ON** (testers only; since 2026-12-12) |
 | `verificationCodes` | Every one-time code the app sends: emailed (Resend) and texted (Firebase) sign-in, sign-up, reset, step-up and channel-change codes ([LOGIN_REWORK.md](./LOGIN_REWORK.md) § "Verification codes flag"). A **swap**, not a hide: off, sign-in and sign-up run on passwords alone | ON (since 2026-12-10; OFF 2026-12-07 → 2026-12-10 while the sender accounts did not exist) |
 | `GAME_FLAGS['<gameId>']` | One switch per game, eight of them ([GAMES_FEATURE.md](./GAMES_FEATURE.md)); `writing-grid` also gates the server's `/api/writingGrid/*` router (`server/server.ts`) | all ON |
 
-**`studyChallenge`, `standaloneGames`, `voiceAssistant` and `imposter` (not built yet) are the only things currently switched off.** Every other
+**`studyChallenge`, `standaloneGames` and `voiceAssistant` are the only things currently switched off.** Every other
 flag exists so it *can* be switched off, and documents what would go away if it were.
 
 Before this, the app had no flag mechanism at all — CLAUDE.md records the previous house
@@ -186,7 +186,7 @@ migration 196 first**, or every `/api/stories` call 500s on the missing tables.
 ### 2j. `voiceAssistant` — OFF
 
 Voice Tutor ([VOICE_ASSISTANT.md](./VOICE_ASSISTANT.md)). Built end to end (2026-11-21): the
-`/api/voice/*` REST router, the app's only WebSocket, migration 202, the `/voice` pages and
+`/api/voice/*` REST router, its WebSocket, migration 202, the `/voice` pages and
 the live sheet. OFF by default per VOICE_ASSISTANT.md § 10 until the owner has tried it.
 **A deploy with the flag on must ship migration 202 first** and set `VOICE_AI_API_KEY` on the
 backend (without the key the routes mount but report the tutor unavailable). See
@@ -319,12 +319,17 @@ table (`study_challenges`, `community_layout_votes`, `arenas`, the `author` colu
 game save state) is left exactly as it was. Turning it back on restores the feature as it
 stood.
 
-### 2m. `imposter` — OFF (not built)
+### 2m. `imposter` — ON, feature testers only (since 2026-12-12)
 
-Imposter ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md)) is a design draft; the flag was registered
-first so the game is born gated. It has **no chokepoint yet**. The planned sites are in
-IMPOSTER_GAME.md § 6: the router + real-time channel mount in `server/server.ts`, the routes in
-`src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS`, and a Menu popover row in
-`src/components/menuPopover/menuDestinations.ts`. Like `sentenceTiles` (§ 2k) it is meant to
-ship ON with a second, per-user gate: the service refuses accounts without
-`users."isFeatureTester"`, and the row requires `useTestingFeatures()`.
+Imposter ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md)) was built 2026-12-12. It has **no REST router**;
+its chokepoints are:
+
+| Layer | Site |
+|---|---|
+| Server | `server/server.ts` → `if (isFeatureEnabled('imposter')) attachImposterSocket(httpServer)` — the WebSocket on `/api/imposter/socket` is the game's ONLY server entry point. Upgrades are dispatched by path through `server/routes/socketUpgrade.ts` → `registerSocketPath`, so with the flag off the path is unregistered and its upgrade is refused |
+| Server, per user | `ImposterService.connect` refuses accounts without `users."isFeatureTester"` (socket close 4403) |
+| Client | `src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS` drops `/imposter`; `src/components/menuPopover/menuDestinations.ts` shows the row only with the flag on AND `useTestingFeatures()` |
+
+DI (`dal/setup.ts` → `imposterService`) is constructed regardless, per the rule above; it starts
+no timer until a socket connects. Switched ON 2026-12-12 for the owner's playtest; like
+`sentenceTiles` (§ 2k), only feature testers can reach it.

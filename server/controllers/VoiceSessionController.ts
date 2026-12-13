@@ -1,10 +1,9 @@
 import type { IncomingMessage } from 'http';
 import type { Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
 import type { WebSocket, RawData } from 'ws';
 import { requireUserId, handleControllerError } from '../utils/controllerUtils.js';
 import { RateLimitError } from '../types/dal.js';
-import { isAllowedOrigin } from '../middleware/allowedOrigins.js';
+import { upgradeCookieToken, verifyAccessToken } from '../utils/socketAuth.js';
 import {
   VOICE_CLOSE_CAP_REACHED,
   VOICE_CLOSE_UNAUTHORIZED,
@@ -49,7 +48,7 @@ export class VoiceSessionController {
   handleSocket(ws: WebSocket, req: IncomingMessage): void {
     let live: LiveVoiceSession | null = null;
     let starting = false;
-    const cookieToken = isAllowedOrigin(req.headers.origin) ? readCookie(req.headers.cookie, 'token') : null;
+    const cookieToken = upgradeCookieToken(req);
 
     const send = (event: VoiceServerEvent) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(event));
@@ -143,7 +142,7 @@ export class VoiceSessionController {
     sink: VoiceSocketSink,
     fatal: (code: Extract<VoiceServerEvent, { type: 'error' }>['code'], message: string, closeCode: number) => void,
   ): Promise<LiveVoiceSession | null> {
-    const userId = verifyToken(typeof msg.token === 'string' && msg.token ? msg.token : cookieToken);
+    const userId = verifyAccessToken(typeof msg.token === 'string' && msg.token ? msg.token : cookieToken);
     if (!userId) {
       fatal('unauthorized', 'Please sign in again.', VOICE_CLOSE_UNAUTHORIZED);
       return null;
@@ -238,31 +237,4 @@ export class VoiceSessionController {
       handleControllerError(error, res, 'VoiceSessionController.usage');
     }
   }
-}
-
-/** The userId in a valid access token, or null. Mirrors authMiddleware.authenticateToken. */
-function verifyToken(token: string | null): string | null {
-  if (!token || !process.env.JWT_SECRET) return null;
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET) as { userId?: string };
-    return typeof decoded.userId === 'string' ? decoded.userId : null;
-  } catch {
-    return null;
-  }
-}
-
-/** One cookie's value from a raw Cookie header. */
-function readCookie(header: string | undefined, name: string): string | null {
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const [k, ...rest] = part.trim().split('=');
-    if (k === name) {
-      try {
-        return decodeURIComponent(rest.join('='));
-      } catch {
-        return null;
-      }
-    }
-  }
-  return null;
 }

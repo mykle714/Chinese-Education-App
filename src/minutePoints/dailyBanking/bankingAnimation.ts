@@ -99,7 +99,7 @@ export interface BankingFrame {
     /**
      * The minute carried by the most recent ember to LAND, or null before the first one
      * lands. The avatar's halo takes that minute's bracket colour, so it shifts from
-     * purple through blue to orange as the stream arrives (the drain runs high → low).
+     * purple through blue and orange to grey as the stream arrives (the drain runs high → low).
      */
     glowMinute: number | null;
     /** Embers currently in the air (landed and not-yet-launched ones are omitted). */

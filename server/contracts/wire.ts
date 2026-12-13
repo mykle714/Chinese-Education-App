@@ -2689,7 +2689,8 @@ export type WeatherResponse =
  *   penalty  0–2 min   below the streak threshold; the inactivity cron penalizes the day
  *   lit      3–9 min   streak kept — orange flame
  *   bright   10–19 min light-blue flame
- *   blazing  20+ min   purple flame
+ *   blazing  20–59 min purple flame
+ *   radiant  60+ min   golden flame
  *
  * PURELY VISUAL. The only band with a consequence is `penalty`, and that consequence is
  * the pre-existing streak threshold: `STREAK_RETENTION_MINUTES` below IS the `lit` floor,
@@ -2704,7 +2705,7 @@ export type WeatherResponse =
  * server/constants.ts + src/constants.ts (`RETENTION_MINUTES`).
  * Docs: docs/MINUTE_POINTS_SYSTEM.md § "Bracketed progress".
  */
-export type ProgressBracketId = 'penalty' | 'lit' | 'bright' | 'blazing';
+export type ProgressBracketId = 'penalty' | 'lit' | 'bright' | 'blazing' | 'radiant';
 
 /** The daily streak threshold: a day under this many minutes is penalized. Also the `lit` floor. */
 export const STREAK_RETENTION_MINUTES = 3;
@@ -2715,6 +2716,7 @@ export const PROGRESS_BRACKETS: readonly { id: ProgressBracketId; minMinutes: nu
   { id: 'lit', minMinutes: STREAK_RETENTION_MINUTES },
   { id: 'bright', minMinutes: 10 },
   { id: 'blazing', minMinutes: 20 },
+  { id: 'radiant', minMinutes: 60 },
 ];
 
 /** The band a day of `minutes` falls in. Non-finite or negative input counts as 0. */

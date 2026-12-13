@@ -197,17 +197,18 @@ export const FEATURE_FLAGS = {
   sentenceTiles: true,
 
   /**
-   * Imposter — the real-time social deduction word game (docs/IMPOSTER_GAME.md).
-   * DESIGN ONLY: nothing is built yet, so this flag gates nothing today. Once built it is to
-   * gate the game's router and real-time channel in server/server.ts, its routes in
-   * src/routes/routeMeta.ts (`FLAGGED_OFF_PATHS`) and its Menu popover row.
+   * Imposter — the real-time social deduction word game (docs/IMPOSTER_GAME.md). BUILT
+   * (phase 1). Gates: the game's WebSocket on `/api/imposter/socket` (attachImposterSocket in
+   * server/server.ts — the game has no REST router, so this is its only server chokepoint), the
+   * `/imposter` route (src/routes/routeMeta.ts → `FLAGGED_OFF_PATHS`) and its Menu popover row
+   * (menuDestinations.ts).
    *
-   * Planned as ON + TESTING-ONLY, the Sentence Tiles pattern: the service refuses accounts
-   * without `users.isFeatureTester`, and the client entry requires `useTestingFeatures()`.
+   * TESTING-ONLY when on, the Sentence Tiles pattern: ImposterService.connect refuses accounts
+   * without `users.isFeatureTester` (close 4403), and the Menu row requires `useTestingFeatures()`.
    *
-   * ⚠️ CURRENTLY OFF (not built).
+   * ON (owner, 2026-12-12) for the first playtest — feature testers only, via the two gates above.
    */
-  imposter: false,
+  imposter: true,
 
   /**
    * Verification codes — every one-time code the app SENDS: emailed codes (Resend) and texted

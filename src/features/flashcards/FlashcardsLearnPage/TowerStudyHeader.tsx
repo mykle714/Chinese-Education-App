@@ -4,6 +4,7 @@ import PageHeader, { HeaderIconButton } from "../../../components/PageHeader";
 import AudioModeChip from "../../../components/AudioModeChip";
 import { COLORS } from "../../../theme/colors";
 import type { LastMarkUndoSnapshot } from "../types";
+import { useTowerSkyFlameKeyline } from "./towerSkyFlameKeyline";
 
 /**
  * TowerStudyHeader — the flp's header. The flp runs only inside the Deck Tower, so this
@@ -58,7 +59,10 @@ const TowerStudyHeader: React.FC<TowerStudyHeaderProps> = ({
     onUndo,
     editMode,
     hidden,
-}) => (
+}) => {
+    // Only by day (towerSkyFlameKeyline.ts); MinutePointsFireBadge narrows it to blue.
+    const flameKeyline = useTowerSkyFlameKeyline();
+    return (
     // `display: contents` keeps PageHeader the flex child it always was; `visibility`
     // inherits through it.
     <Box className="tower-study-header" sx={{ display: "contents", visibility: hidden ? "hidden" : "visible" }}>
@@ -70,6 +74,12 @@ const TowerStudyHeader: React.FC<TowerStudyHeaderProps> = ({
         arrowDirection="left"
         size="dense"
         titleColor={ON_SKY_INK}
+        // The study header stands on the same sky: ring a blue flame in white by day.
+        flameKeyline={flameKeyline}
+        // The session's flame is the study gauge from its first frame: this header fades in
+        // during the dive, before the session claims the study surface at `studying`, and
+        // would otherwise show the off-study full flame and then jump to the partial one.
+        flameGauge
         rightContent={
             <>
                 <HeaderIconButton
@@ -88,6 +98,7 @@ const TowerStudyHeader: React.FC<TowerStudyHeaderProps> = ({
         }
     />
     </Box>
-);
+    );
+};
 
 export default TowerStudyHeader;

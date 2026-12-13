@@ -84,6 +84,12 @@ export function useMenuDestinations(): MenuDestinations {
         ...(isFeatureEnabled("sentenceTiles") && testingFeatures
             ? [routeDest("sentence-tiles", "/sentence-tiles", "Sentence Tiles", "grid_view", "moss")]
             : []),
+        // Imposter (docs/IMPOSTER_GAME.md § 6) — its ONLY entry point. Testing phase, like Sentence
+        // Tiles: testing features on (the server refuses non-testers regardless). `tea` is a hue no
+        // other Menu row wears; the game's buttons and turn marker use it (imposterStyles → GAME_HUE).
+        ...(isFeatureEnabled("imposter") && testingFeatures
+            ? [routeDest("imposter", "/imposter", "Imposter", "theater_comedy", "tea")]
+            : []),
     ];
 
     const gated: MenuDestination[] = [

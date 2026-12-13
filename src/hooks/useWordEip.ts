@@ -11,7 +11,7 @@ import type { Language, VocabEntry } from "../types";
  * Moved here from src/features/voice (was `useTranscriptEip`) on 2026-12-09 when Sentence Tiles'
  * More Info key needed the same thing. Users: the Voice transcript (docs/VOICE_ASSISTANT.md § 9,
  * "adding cards is UI, not a tool") and the Sentence Tiles info strip
- * (docs/SENTENCE_TILES_GAME.md § "Pages" → the tapped word).
+ * (docs/SENTENCE_TILES_GAME.md § "Pages" → the tapped word), and Imposter's shown words.
  *
  * `openWord(word)` looks the word up (the full det row, as the Dictionary page does) and opens
  * it as the root of an eip. The eip's Learning key for that ROOT word is this hook's own
@@ -24,7 +24,8 @@ import type { Language, VocabEntry } from "../types";
  * The same reach into src/features/flashcards for the eip that src/reading/useReaderWordActions
  * makes (useEipTabs / EipSheet live there; tracked in docs/DEFERRED_WORK.md).
  *
- * Layer: shared hook (src/hooks). Used by VoiceSessionSheet, VoiceReviewPage and SentenceTilesGamePage.
+ * Layer: shared hook (src/hooks). Used by VoiceSessionSheet, VoiceReviewPage, SentenceTilesGamePage and ImposterPage
+ * (the tap popup on every shown word, docs/IMPOSTER_GAME.md § 2b).
  */
 export function useWordEip(language: Language, onAdded?: (word: string) => void) {
     const tts = useTTS();

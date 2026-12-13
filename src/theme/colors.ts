@@ -333,6 +333,20 @@ export const COLORS = {
     fireBlueCore: "#8FE7FD",   // oklch(88% 0.09 215)
     firePurpleCore: "#F674D0", // oklch(74% 0.19 340)
     fireSpark: "#FFD12E",      // oklch(88% 0.17  90)
+    // The golden flame (60+ minutes, user 2026-12-12: "even more elaborate than the purple
+    // flame"). Outside the ramp like the other flames: the ramp's golds are a pale ground
+    // (`yel*`) and an ACTION metal (`gld`, the arena's one button), and a flame must not
+    // borrow either meaning. Gold at fireActive's 63% L turns brown, so the body sits
+    // lighter (81% L) and a bronze RIM (stroked round the silhouette) carries the edge on
+    // paper, where the body alone is 1.75:1; the rim is also the figure ink beside a gold
+    // flame (4.75:1 on paper). Hues sit yellow of orange (body 87°, rim 72°; user
+    // 2026-12-12: "a little less orange and a little more yellow"). The core is a pale
+    // butter and the heart is `white`: gold is the one flame that burns white-hot. The aura
+    // is the pale glow behind it.
+    fireGold: "#EFB805",       // oklch(81% 0.165 87)
+    fireGoldRim: "#9A6509",    // oklch(55% 0.115 72)
+    fireGoldCore: "#FFEC95",   // oklch(94% 0.11  98)
+    fireGoldAura: "#F5E19C",   // oklch(91% 0.09  94)
 
     // ── Provenance: AI-generated content ──────────────────────────
     // ALSO deliberately outside the ramp, and its OWN token rather than an alias.

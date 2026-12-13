@@ -24,5 +24,7 @@ router.post('/api/sentenceTiles/games/:id/pass', authenticateToken, handle(c.pas
 router.post('/api/sentenceTiles/games/:id/resign', authenticateToken, handle(c.resign, c));
 router.post('/api/sentenceTiles/games/:id/decline', authenticateToken, handle(c.decline, c));
 router.post('/api/sentenceTiles/games/:id/cancel', authenticateToken, handle(c.cancel, c));
+// Chat (migration 217): free text between the two players; never bumps the game's version.
+router.post('/api/sentenceTiles/games/:id/messages', authenticateToken, handle(c.sendMessage, c));
 
 export default router;

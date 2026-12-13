@@ -9,7 +9,7 @@ import { SIZE, WEIGHT } from "../theme/scale";
  * component: the `local_fire_department` flame (drawn by `BracketFlame` — the Material
  * Symbols Rounded glyph as an SVG) beside a mono tabular count, 4px apart. Without
  * `flameMinutes` both are in one tone; with it the flame wears that figure's progress
- * bracket (one, two or three tones, the top one burning) and the count stays in `tone`.
+ * bracket (one to four tones; purple burns, gold roars) and the count stays in `tone`.
  *
  * This is the design's `.hd .fire` treatment (docs/SHELF_REDESIGN.md) extracted out of
  * `MinutePointsFireBadge` so that a SECOND caller can show a minutes figure without
@@ -75,6 +75,32 @@ export const FIRE_COUNT_INK = {
  * progress onto this band, and a second copy of these numbers would drift.
  */
 export const INK_BOTTOM_PCT = 8;
+
+/**
+ * The gauge ghost's opacity on a scene ground, where it is drawn white (see `keyline`):
+ * strong enough to read as the vessel the level rises in on the sky, faint enough that the
+ * white keyline ring still reads as its edge.
+ */
+const GHOST_ON_SCENE_OPACITY = 0.5;
+
+/**
+ * The count's keyline: a white outline matching the flame's ring. Built from text-shadows
+ * (16 offsets round a 2px circle, plus a 1px inner ring to close the gaps between them)
+ * rather than `-webkit-text-stroke` + `paint-order`: a stroke is centred on the glyph's edge
+ * and eats into a medium-weight figure, and `paint-order` on HTML text is not reliable on
+ * the WebKit the iOS app ships (CLAUDE.md § Target Platforms). Shadows draw behind the fill
+ * everywhere.
+ */
+const COUNT_KEYLINE = (() => {
+    const ring = (radiusPx: number, steps: number) =>
+        Array.from({ length: steps }, (_, i) => {
+            const angle = (i / steps) * 2 * Math.PI;
+            const x = (Math.cos(angle) * radiusPx).toFixed(2);
+            const y = (Math.sin(angle) * radiusPx).toFixed(2);
+            return `${x}px ${y}px 0 ${COLORS.white}`;
+        });
+    return [...ring(2, 16), ...ring(1, 8)].join(", ");
+})();
 export const INK_TOP_PCT = 85;
 
 export interface FireCountProps {
@@ -84,8 +110,8 @@ export interface FireCountProps {
     tone?: string;
     /**
      * Draw the flame in the progress bracket of this many minutes (its tones and, at 20+,
-     * its burn) instead of flat `tone`. The numeral still takes `tone`, so the caller
-     * passes the bracket's flame colour there too. Omit for a one-tone flame — the idle
+     * its burn; at 60+ gold's roar and aura) instead of flat `tone`. The numeral still takes
+     * `tone`, so the caller passes the bracket's figure ink there (`figureInkFor`). Omit for a one-tone flame — the idle
      * grey, or a static figure that is not a day's progress.
      */
     flameMinutes?: number;
@@ -111,6 +137,14 @@ export interface FireCountProps {
     animateFill?: boolean;
     /** Strike the numeral through — "this is not counting". */
     struck?: boolean;
+    /**
+     * The readout stands on a coloured SCENE ground (the Deck Tower's day sky): ring the
+     * flame in white (BracketFlame's KEYLINE), outline the count to match (`COUNT_KEYLINE`)
+     * and, as a gauge, draw the ghost as a white silhouette instead of a faint copy of its
+     * own hue, which vanishes on a blue sky. Set only by MinutePointsFireBadge, which
+     * sets it only for the blue flame by day.
+     */
+    keyline?: boolean;
     /** Accessible name for the whole readout. */
     title?: string;
     className?: string;
@@ -127,6 +161,7 @@ const FireCount: React.FC<FireCountProps> = ({
     fillPct,
     animateFill = false,
     struck = false,
+    keyline = false,
     title,
     className,
     sx,
@@ -175,19 +210,47 @@ const FireCount: React.FC<FireCountProps> = ({
                     glyph's job is to be recognised at a glance. Faint ONLY as a gauge's
                     ground — a flat flame is drawn at full strength and is the whole
                     readout. */}
+                {/* Gold's aura sits behind everything and overflows the box, so a gauge
+                    draws it once, first, unclipped and at full strength (BracketFlame's
+                    `layers="aura"`); it draws nothing for any other bracket. A flat flame
+                    draws its own aura with `layers="all"`. */}
+                {isGauge && flameMinutes !== undefined && (
+                    <BracketFlame
+                        className="fire-count__aura"
+                        minutes={flameMinutes}
+                        size={glyphSize}
+                        layers="aura"
+                        sx={{ position: "absolute", left: 0, bottom: 0, pointerEvents: "none" }}
+                    />
+                )}
+                {/* A gauge's keyline is its own full-strength layer under the ghost: drawn
+                    on the ghost, it would fade with it. A flat flame rings itself. */}
+                {isGauge && keyline && (
+                    <BracketFlame
+                        className="fire-count__keyline"
+                        minutes={flameMinutes ?? 0}
+                        size={glyphSize}
+                        color={flameMinutes === undefined ? tone : undefined}
+                        layers="keyline"
+                        sx={{ position: "absolute", left: 0, bottom: 0 }}
+                    />
+                )}
                 <BracketFlame
                     className="fire-count__icon"
                     minutes={flameMinutes ?? 0}
                     size={glyphSize}
-                    // No bracket asked for → the one-tone glyph in `tone`.
-                    color={flameMinutes === undefined ? tone : undefined}
+                    // No bracket asked for → the one-tone glyph in `tone`. On a scene
+                    // ground a gauge's ghost is a white silhouette instead: a faint copy
+                    // of a blue flame on a blue sky is no ground at all.
+                    color={isGauge && keyline ? COLORS.white : flameMinutes === undefined ? tone : undefined}
                     // A gauge draws the sparks once, unclipped and at full strength, below.
                     layers={isGauge ? "flame" : "all"}
+                    keyline={keyline && !isGauge}
                     sx={{
                         position: "absolute",
                         left: 0,
                         bottom: 0,
-                        opacity: isGauge ? 0.24 : 1,
+                        opacity: isGauge ? (keyline ? GHOST_ON_SCENE_OPACITY : 0.24) : 1,
                         transition: "opacity 0.3s ease-out",
                     }}
                 />
@@ -260,6 +323,7 @@ const FireCount: React.FC<FireCountProps> = ({
                     color: tone,
                     lineHeight: 1,
                     textDecoration: struck ? "line-through" : "none",
+                    textShadow: keyline ? COUNT_KEYLINE : "none",
                 }}
             >
                 {value}

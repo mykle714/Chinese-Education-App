@@ -180,7 +180,11 @@ use the low-level `items` API, which `ForeignText` passes through untouched.
 - `positionPinyins()` in `src/components/CPCDRow.tsx` groups the cells into visual rows,
   measures, and calls `solvePinyinShift` / `pinyinSeparators` (`cpcdLayout.ts`) per row. It
   runs in a `useLayoutEffect` on every render and via a `ResizeObserver` on the chars
-  block (so pinyin reflows when the row wraps or the container resizes).
+  block (so pinyin reflows when the row wraps or the container resizes). The observer is
+  made once and calls the LATEST `positionPinyins` through `positionPinyinsRef`: calling the
+  closure it captured would use the first render's size, and a row whose size changed (the
+  imposter role reveal renders its word at xxs, then xl) had its pinyin re-hung by the old
+  size's pinyin band, far below the glyphs.
 - Text widths are measured with a `Range` over the live text node and divided by
   the ancestor scale factor (`safeScale`) so the math stays in unscaled px even
   when an ancestor applies a CSS `transform: scale()`.

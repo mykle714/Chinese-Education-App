@@ -1,4 +1,6 @@
 import {
+  SENTENCE_TILES_CHAT_MAX_CHARS,
+  SENTENCE_TILES_CHAT_MAX_MESSAGES,
   SENTENCE_TILES_DAILY_JUDGE_LIMIT,
   SENTENCE_TILES_FREE_WORDS,
   SENTENCE_TILES_GLOBAL_DAILY_JUDGE_LIMIT,
@@ -7,6 +9,7 @@ import {
   SENTENCE_TILES_TURNS_PER_PLAYER,
 } from '../contracts/sentenceTiles.js';
 import type {
+  SentenceTilesChatMessageView,
   SentenceTilesDirection,
   SentenceTilesGameSummary,
   SentenceTilesGameView,
@@ -22,6 +25,7 @@ import type {
   ISentenceTilesDAL,
   SentenceTilesGameRow,
   SentenceTilesGameState,
+  SentenceTilesMessageRow,
   SentenceTilesMoveRow,
   SentenceTilesVerdictRow,
 } from '../dal/interfaces/ISentenceTilesDAL.js';
@@ -145,12 +149,58 @@ export class SentenceTilesService {
   /**
    * The game as `userId` may see it. With `sinceVersion`, returns null when nothing changed —
    * the heartbeat poll's cheap path (the controller answers 204).
+   *
+   * `sinceChatId` (the newest chat message id on screen) widens "nothing changed" to the chat
+   * too: a message does not bump `version` (§ "Chat" — `version` is the moves' optimistic lock),
+   * so the poll also compares the thread's newest id. Omitted, only the version is compared.
    */
-  async getGame(userId: string, gameId: string, usageDate: string, sinceVersion?: number): Promise<SentenceTilesGameView | null> {
+  async getGame(
+    userId: string,
+    gameId: string,
+    usageDate: string,
+    sinceVersion?: number,
+    sinceChatId?: number
+  ): Promise<SentenceTilesGameView | null> {
     await this.assertTester(userId);
     const game = await this.loadParticipantGame(userId, gameId);
-    if (sinceVersion !== undefined && game.version === sinceVersion) return null;
+    if (sinceVersion !== undefined && game.version === sinceVersion) {
+      if (sinceChatId === undefined) return null;
+      if ((await this.dal.latestMessageId(game.id)) === sinceChatId) return null;
+    }
     return this.buildView(userId, game, usageDate);
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Chat (migration 217, docs/SENTENCE_TILES_GAME.md § "Chat")
+  // ───────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Post a free-text message to the game's thread. Either player, while the game is `draft`,
+   * `pending` or `active`; an ended game's thread is read-only.
+   *
+   * A DRAFT may carry messages (owner, 2026-12-12): the challenger writes alongside their opening,
+   * and the opponent reads them once the challenge arrives (a draft is invisible to them until
+   * then — loadParticipantGame). A draft that is never sent is hard-deleted (deleteDrafts), and its
+   * messages go with it (`sentence_tile_messages."gameId"` ON DELETE CASCADE).
+   * Returns the whole thread so the client can swap it in without touching the game state.
+   * Abuse bounds: the length cap, the per-game message cap, and the global writeLimiter.
+   */
+  async sendMessage(userId: string, gameId: string, rawBody: unknown): Promise<SentenceTilesChatMessageView[]> {
+    await this.assertTester(userId);
+    const game = await this.loadParticipantGame(userId, gameId);
+    if (!['draft', 'pending', 'active'].includes(game.status)) throw new ValidationError('This game is over');
+    const body = typeof rawBody === 'string' ? rawBody.trim() : '';
+    if (!body) throw new ValidationError('Message is empty');
+    if (body.length > SENTENCE_TILES_CHAT_MAX_CHARS) {
+      throw new ValidationError(`Messages can be at most ${SENTENCE_TILES_CHAT_MAX_CHARS} characters`);
+    }
+    // A COUNT then INSERT without a lock can overshoot by a message or two under a race; the cap
+    // only bounds storage, so that slack is harmless.
+    if ((await this.dal.countMessages(game.id)) >= SENTENCE_TILES_CHAT_MAX_MESSAGES) {
+      throw new ValidationError('This chat is full');
+    }
+    await this.dal.insertMessage(game.id, userId, body);
+    return (await this.dal.listMessages(game.id)).map(chatMessageView);
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -638,10 +688,11 @@ export class SentenceTilesService {
   private async buildView(userId: string, game: SentenceTilesGameRow, usageDate: string): Promise<SentenceTilesGameView> {
     const isA = game.playerAId === userId;
     const opponentId = isA ? game.playerBId : game.playerAId;
-    const [identities, moves, judgeUsedToday, info] = await Promise.all([
+    const [identities, moves, judgeUsedToday, messages, info] = await Promise.all([
       this.dal.getPlayerIdentities([userId, opponentId]),
       this.dal.listMoves(game.id),
       this.dal.getJudgeUsage(userId, usageDate),
+      this.dal.listMessages(game.id),
       this.wordInfo().catch(() => new Map<string, SentenceTilesWordInfo>()),
     ]);
     const identity = (id: string) => identities.find((p) => p.userId === id) ?? { userId: id, name: null, username: '' };
@@ -688,6 +739,7 @@ export class SentenceTilesService {
       moves: moveViews,
       winnerId: game.winnerId,
       words,
+      chat: messages.map(chatMessageView),
       createdAt: new Date(game.createdAt).toISOString(),
       updatedAt: new Date(game.updatedAt).toISOString(),
     };
@@ -695,6 +747,10 @@ export class SentenceTilesService {
 }
 
 // ── Pure helpers ──────────────────────────────────────────────────────────────
+
+function chatMessageView(m: SentenceTilesMessageRow): SentenceTilesChatMessageView {
+  return { id: m.id, userId: m.userId, body: m.body, createdAt: new Date(m.createdAt).toISOString() };
+}
 
 function otherPlayer(game: SentenceTilesGameRow, userId: string): string {
   return game.playerAId === userId ? game.playerBId : game.playerAId;

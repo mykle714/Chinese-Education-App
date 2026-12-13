@@ -44,8 +44,7 @@ import BracketFlame from "./BracketFlame";
  * card is two columns with a header-style title.
  *
  * Fetches its own summary on mount, like the sheet's library counts and velocity: the
- * sheet is mounted only while open, so every open is fresh. It does NOT call
- * `useMinutePoints` — that would start a second 1-second accrual tick.
+ * sheet is mounted only while open, so every open is fresh.
  *
  * Not tappable, so it carries the card hairline, not the button outline. Language-scoped
  * to `user.selectedLanguage`.
@@ -76,7 +75,7 @@ function BankBanner({ className }: { className?: string }) {
 
     const showToday = figures !== null && figures.today > 0;
     // The today column wears today's progress bracket (src/minutePoints/progressBracket.ts):
-    // orange under 10 minutes, light blue from 10, purple from 20 — ground, pill and ink.
+    // grey under 3 minutes, orange from 3, light blue from 10, purple from 20 — ground, pill and ink.
     const todayPaint = bracketPaintFor(figures?.today ?? 0);
 
     return (

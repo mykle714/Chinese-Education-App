@@ -1,10 +1,10 @@
 # Sentence Tiles
 
 > **STATUS: BUILT 2026-11-22, flag `sentenceTiles` ON, feature testers only. Deployed to PPE
-> 2026-11-23** (migration **204**; [DEPLOY_RUNBOOKS.md](./DEPLOY_RUNBOOKS.md)). **Not yet deployed:**
-> the free grammar tiles (§ 2a, code only), judge versioning (migration **208**, § 4) and judge v4
-> + the verdict popup (migration **209**, § 4 / § 9). 208 and 209 are additive and auto-run by
-> `migrate.sh`.
+> 2026-11-23** (migration **204**; [DEPLOY_RUNBOOKS.md](./DEPLOY_RUNBOOKS.md)); judge versioning
+> (migration **208**) and judge v4 + the verdict popup (migration **209**) deployed 2026-12-07.
+> **Not yet deployed:** the players' chat (migration **217**, § 9 "Chat"; additive, auto-run by
+> `migrate.sh`).
 > The backend needs the env var **`SENTENCE_TILES_AI_API_KEY`**. Without the key the game still
 > loads and cached lines still play; any new line answers "judging is unavailable".
 >
@@ -392,6 +392,7 @@ Worst case at the global ceiling is about $10/day (owner's estimate, Sonnet pric
 | `sentence_tile_moves` | Move log: `play`, `exchange` (old turn-ending swap), `swap` (the free swap, migration 212; not a turn), `pass`, `resign`, `rejected` (not a turn), with `turnNumber`, `placements`, `lineWords`, `points`, and `verdictId` (play / rejected: the verdict the move got, migration 209; NULL for older moves, which fall back to the newest verdict for their line, `ISentenceTilesDAL.findLatestVerdict`). The opponent's rejected attempts are never sent to a client |
 | `sentence_tile_verdicts` | Verdict per `(language, line, "judgeVersion")` (migration 208): `legal`, `reason`, `naturalPhrasing`, `grammarTip` (judge v4+, migration 209), `model`, `requestedBy`. Cache + training log |
 | `sentence_tile_judge_usage` | `(userId, usageDate)` → count: the per-player daily cap. `usageDate` is the 04:00-bounded local day (`utils/streakDate.ts` → `streakDateOf`), the dictionary AI cap's convention |
+| `sentence_tile_messages` | The players' chat (migration 217, § 9 "Chat"): `gameId`, `userId` (sender), `body` (1–300 chars, `SENTENCE_TILES_CHAT_MAX_CHARS`), `createdAt`; index (`gameId`, `id`). Does **not** bump the game's `version`. No read state: unread is per device |
 
 The current turn number is derived (completed moves + 1), not stored.
 
@@ -407,7 +408,8 @@ Every request may carry `tz` (query on GET, body on POST) for the judge budget's
 |---|---|---|
 | `GET /api/sentenceTiles/games` | — | `{ games: SentenceTilesGameSummary[] }` (never a draft; sweeps the caller's leftover drafts first) |
 | `POST /api/sentenceTiles/games` | `{ opponentId }` | `SentenceTilesGameView` (a draft; you move first) |
-| `GET /api/sentenceTiles/games/:id[?since=N]` | — | `SentenceTilesGameView`, or **204** while still at version N |
+| `GET /api/sentenceTiles/games/:id[?since=N[&chatSince=M]]` | — | `SentenceTilesGameView` (with `chat`, the thread), or **204** while still at version N — and, when `chatSince` is sent, while the newest chat message id is still M |
+| `POST …/:id/messages` | `{ body }` | `SentenceTilesChatResponse` (`{ chat }`, the whole thread). Draft / pending / active games only; 400 empty, too long, or the thread full (`SENTENCE_TILES_CHAT_MAX_MESSAGES`). `SentenceTilesService.sendMessage` |
 | `GET …/:id/moves/:moveId/verdict` | — | `SentenceTilesVerdictView` for one judged move (a play by either player, or **your own** rejection; anything else 404). `SentenceTilesService.getMoveVerdict` |
 | `POST …/:id/play` | `{ placements: [{tileId,row,col} \| {freeWord,row,col}], direction }` | `SentenceTilesMoveResponse` (`outcome` accepted / rejected, `verdict`: the popup's `SentenceTilesVerdictView`, `game`) |
 | `POST …/:id/exchange` | `{ tileIds }` | `SentenceTilesMoveResponse` |
@@ -435,7 +437,7 @@ other Menu row uses. `sentenceTilesStyles.ts` → `TILES_HUE`.
 - **No title** (owner, 2026-12-08): the header draws the Back arrow, the scores, and its right slot
   (NodePage `title=""`, also while loading or on a load error).
   The browser tab still reads "Sentence Tiles" (`usePageTitle`).
-- **Header right slot** (`headerExtraActions`): **History** (the History sheet, below), the **judge counter** (below, in every game state), then
+- **Header right slot** (`headerExtraActions`): **History** (the History sheet, below), **Chat** (`chat_bubble`, every state; the Chat sheet, § "Chat" below), the **judge counter** (below, in every game state), then
   **Pass** (`skip_next`, your turn, not in a draft) and the
   **forfeit flag** (`flag`): Resign in an active game, Decline a challenge you received, Withdraw
   your own draft/pending challenge (`forfeitMove`; on a draft, Withdraw just leaves the page, which discards it — § 3 "Challenge lifecycle"). A tap opens the **forfeit confirmation**
@@ -632,7 +634,8 @@ other Menu row uses. `sentenceTilesStyles.ts` → `TILES_HUE`.
   a rejection "<line> — rejected", the rest "Swapped N tiles" / "Passed" / "Resigned". The
   player's name stays in each row's aria-label.
 - **The judge counter** (`SentenceTilesJudgeCounter.tsx`; owner, 2026-12-08). The second item in
-  the header's right slot (after History): an outlined 36px pill with the filled `auto_awesome` glyph in
+  the header's right slot (after History): a borderless 36px-tall button (the outline was dropped to
+  save header width; owner, 2026-12-12) with the filled `auto_awesome` glyph in
   `COLORS.aiGenerated` and today's checks as used/limit (`judgeUsedToday` /
   `SENTENCE_TILES_DAILY_JUDGE_LIMIT`); both turn `dangerInk` at the cap. A tap toggles the
   **judge-limit popup** (`SentenceTilesJudgeLimitPopup.tsx`): "N AI checks left today", "U of L
@@ -655,13 +658,49 @@ other Menu row uses. `sentenceTilesStyles.ts` → `TILES_HUE`.
   (Today's judge usage and this turn's rejection count live in the judge counter and its popup.)
 - Leaf rules: `useBlockEdgeSwipe(true)`; load effects key on `user?.id`, never `token`.
 
+### Chat
+
+Owner, 2026-12-12. The two players' free-text chat for one game.
+
+- **Button.** `ChatButton` in `SentenceTilesGamePage.tsx`: a bare `chat_bubble` HeaderIconButton
+  after History, in every game state. A dot in the opponent's
+  hue (`PLAYER_HUE.opponent.mark`) marks an unread opponent message.
+- **Unread is per device** (owner's choice): `useChatUnread.ts` keeps the last-read message id in
+  localStorage (`sentenceTiles.chatRead.<gameId>`); an open sheet marks everything in it read. The
+  server stores no read state.
+- **Sheet.** `SentenceTilesChatSheet.tsx`: a modal SheetPanel titled "Chat" (the History sheet's
+  pattern). Bubbles wear the players' pale tints (`PLAYER_HUE.*.tint`, the score pills' fill) with
+  the 1px outline: yours on the right, the opponent's on the left; a faint time label heads the
+  thread and any message sent 15+ minutes after the one before. The composer (`InputBase`,
+  multiline up to 4 rows, Enter posts, Shift+Enter breaks a line) caps input at
+  `SENTENCE_TILES_CHAT_MAX_CHARS`; a failed send keeps the draft and shows the server's message.
+  On a finished / declined / cancelled game the composer becomes a read-only note.
+- **Delivery.** A send answers with the thread alone, which the page swaps into `game.chat`
+  (`adoptChat`) without replacing the rest of the game state. The opponent's messages arrive by
+  the heartbeat (below). **A message never bumps the game's `version`**: `version` is the moves'
+  optimistic lock (§ 5), so a message posted while the other player's line is with the judge
+  would otherwise 409 that play and waste a judge check. The poll sends `chatSince` (the newest
+  message id on screen) next to `since`, and the server answers 204 only when neither moved.
+- **Limits.** 300 characters a message, 300 messages a game (`SENTENCE_TILES_CHAT_MAX_MESSAGES`,
+  a storage bound; the COUNT-then-INSERT may overshoot by one under a race), plus the global
+  `writeLimiter`. No moderation: players are already friends (§ 1).
+- **Who can post.** Either player while the game is `draft`, `pending` or `active`
+  (`SentenceTilesService.sendMessage`).
+- **Messages on a draft** (owner, 2026-12-12). The challenger can write before sending the
+  opening move; the sheet says the opponent will see them once it's sent. The opponent can't see
+  a draft, so they read the messages when the challenge arrives. A draft that is never sent is
+  hard-deleted (`deleteDrafts`), and `sentence_tile_messages."gameId"` ON DELETE CASCADE removes
+  its messages with it. The thread rides every game view (`buildView` → `chat`),
+  so it stays readable after the game ends.
+
 ### Updates: a heartbeat, not a socket
 
 `src/features/sentenceTiles/useGameHeartbeat.ts`. The page loads the game once. Then, every
 **10 s while the tab is visible**, it calls `GET …/:id?since=<version>`; the server answers **204**
 (one row read) when nothing changed. It checks at once when the tab becomes visible again, pauses
 while a move is in flight (the move's response carries the new state), and stops once the game is
-over. A WebSocket was rejected: correspondence play doesn't need instant updates, and the app's one
+over. It also sends `chatSince` and adopts a response when either the version or the
+newest chat message id moved forward (§ "Chat"). A WebSocket was rejected: correspondence play doesn't need instant updates, and the app's one
 socket (voice) needs reconnect and auth handling this doesn't. The list page does not poll.
 
 ---

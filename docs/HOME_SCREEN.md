@@ -278,8 +278,8 @@ the background is always space. It replaced the cloud bed (2026-12-07 → 12-08)
   that looks like an atmosphere", then "make the light fade lighter and extend out twice as far"). A radial gradient from `ISO.globeGlow` at the horizon to clear
   `GLOW_PX` out, drawn in d3 space so the squash bends it round the limb. **A divergence**: the
   iso framework has no gradients.
-- **Outlines** (`OUTLINE_PX` 2; owner: "a small outline too to help distinguish them", then
-  "even more pronounced", up from 1). Every country is stroked in the land's right-wall tone
+- **Outlines** (`OUTLINE_PX` 1.25; owner: "a small outline too to help distinguish them", then
+  "even more pronounced" (1 → 2), then "thin the border lines" (2 → 1.25)). Every country is stroked in the land's right-wall tone
   after the fill, coasts and borders alike; a shared border is stroked by both countries, on the
   same pixels. Outlines are built from the rings (`HomeGlobe` → `draw`) in **screen** px and
   stroked without the squash, so a border keeps one width whichever way it runs. They are drawn

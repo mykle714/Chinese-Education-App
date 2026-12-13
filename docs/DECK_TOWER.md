@@ -1195,9 +1195,10 @@ a tap's concern: it settles on page entry (`SnowResetChip` re-settles it now, TO
 `DeckTowerPage.tsx` (inside `wrapHeader`); `TesterSharedRow.tsx` → `TesterSharedRow`,
 `TesterInlineContext`, `useTesterInline`; `TesterChipRow.tsx`; `LightningStrikeChips.tsx`;
 `TesterCycleChip.tsx` → `TesterCycleChip` (the multi-state toggle);
-`FlameBracketToggle.tsx` ("Flame:" Live → Empty → Orange → Blue → Purple: pins the header badge's flame bracket, or its unlit look — MINUTE_POINTS_SYSTEM.md § "Bracketed progress" → "Tester override");
+`FlameBracketToggle.tsx` ("Flame:" Live → Empty → Orange → Blue → Purple → Gold: pins the header badge's flame bracket, or its unlit look — MINUTE_POINTS_SYSTEM.md § "Bracketed progress" → "Tester override");
 `SnowResetChip.tsx`; `BalloonSpawnChip.tsx` ("🎈 Balloon": sends one red balloon across now, whatever the weather — ISO_ART_FRAMEWORK.md § IsoBalloon → "Tester spawn");
 `ShootingStarChip.tsx` ("☄️ Meteor": fires one burst of shooting stars now, whatever the time of day — § Time of day → "Shooting stars");
+`StickerTestChip.tsx` ("🔥 Sticker": plays the calendar sticker scene now for a random flame tier, saving nothing — CALENDAR_STICKERS.md § 3d);
 `LoaderPreviewChip.tsx` ("⏳ Loader": a toggle that holds `PawnLoader` up, with no delay, until tapped again — § "Loading feedback");
 `testerChipStyle.ts` → `testerChipSx`, `TESTER_ROW_SX`, `TESTER_GROUP_SX`;
 `TesterFeaturesToggle.tsx` → `TesterFeaturesToggle`.
@@ -1215,7 +1216,7 @@ each:
 |---|---|
 | `TesterSharedRow name="settings"` | `TimeOfDayToggle` │ `AuroraToggle` │ `FlameBracketToggle` │ `BankingAlwaysPlayToggle` │ `ForcedBreakPicker` (all `TesterCycleChip`s) |
 | own rows | `WeatherToggle` (family row, plus a variant row while a multi-look family is pinned) |
-| `TesterSharedRow name="actions"` | `LightningStrikeChips` │ `SnowResetChip` │ `BalloonSpawnChip` │ `ShootingStarChip` │ `LoaderPreviewChip` |
+| `TesterSharedRow name="actions"` | `LightningStrikeChips` │ `SnowResetChip` │ `BalloonSpawnChip` │ `ShootingStarChip` │ `StickerTestChip` │ `LoaderPreviewChip` |
 
 Settings (a chip that holds a value) and actions (a chip that fires something now) are kept on
 separate rows, so the whole stack is three rows plus Weather's optional variant row (user,

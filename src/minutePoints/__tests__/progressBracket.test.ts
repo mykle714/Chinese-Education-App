@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { progressBracketFor, PROGRESS_BRACKETS, STREAK_RETENTION_MINUTES } from '../../../server/contracts/wire';
-import { flameToneFor } from '../progressBracket';
+import { figureInkFor, flameToneFor } from '../progressBracket';
 import { COLORS } from '../../theme/colors';
 
 // Bracketed progress — docs/MINUTE_POINTS_SYSTEM.md § "Bracketed progress".
@@ -14,7 +14,9 @@ describe('progressBracketFor', () => {
     expect(progressBracketFor(10)).toBe('bright');
     expect(progressBracketFor(19)).toBe('bright');
     expect(progressBracketFor(20)).toBe('blazing');
-    expect(progressBracketFor(500)).toBe('blazing');
+    expect(progressBracketFor(59)).toBe('blazing');
+    expect(progressBracketFor(60)).toBe('radiant');
+    expect(progressBracketFor(500)).toBe('radiant');
   });
 
   it('treats junk input as an empty day', () => {
@@ -28,10 +30,24 @@ describe('progressBracketFor', () => {
 });
 
 describe('flameToneFor', () => {
-  it('splits a 20-minute day into 9 orange, 10 blue and 1 purple minute', () => {
+  it('splits a 20-minute day into 2 grey, 7 orange, 10 blue and 1 purple minute', () => {
     const tones = Array.from({ length: 20 }, (_, i) => flameToneFor(i + 1));
-    expect(tones.filter((t) => t === COLORS.fireActive)).toHaveLength(9);
+    expect(tones.filter((t) => t === COLORS.textSecondary)).toHaveLength(2);
+    expect(tones.filter((t) => t === COLORS.fireActive)).toHaveLength(7);
     expect(tones.filter((t) => t === COLORS.fireBlue)).toHaveLength(10);
     expect(tones.filter((t) => t === COLORS.firePurple)).toHaveLength(1);
+  });
+
+  it('turns gold at the 60th minute', () => {
+    const tones = Array.from({ length: 60 }, (_, i) => flameToneFor(i + 1));
+    expect(tones.filter((t) => t === COLORS.firePurple)).toHaveLength(40);
+    expect(tones.filter((t) => t === COLORS.fireGold)).toHaveLength(1);
+  });
+});
+
+describe('figureInkFor', () => {
+  it('is the flame colour, except gold figures take the bronze rim', () => {
+    expect(figureInkFor(20)).toBe(COLORS.firePurple);
+    expect(figureInkFor(60)).toBe(COLORS.fireGoldRim);
   });
 });

@@ -34,6 +34,7 @@ import {
 } from "../../../server/contracts/sentenceTiles";
 import type {
     SentenceTilesBoardTile,
+    SentenceTilesChatMessageView,
     SentenceTilesDirection,
     SentenceTilesGameView,
     SentenceTilesMoveResponse,
@@ -47,6 +48,8 @@ import { rackZoneRows, rackZoneTilePx } from "./rackZoneLayout";
 import GrammarTray from "./GrammarTray";
 import { TilePinyinProvider } from "./TilePinyinContext";
 import SentenceTilesHistorySheet from "./SentenceTilesHistorySheet";
+import SentenceTilesChatSheet from "./SentenceTilesChatSheet";
+import { useChatUnread } from "./useChatUnread";
 import SentenceTilesVerdictPopup from "./SentenceTilesVerdictPopup";
 import SentenceTilesJudgeCounter from "./SentenceTilesJudgeCounter";
 import SentenceTilesJudgeLimitPopup from "./SentenceTilesJudgeLimitPopup";
@@ -253,6 +256,9 @@ function SentenceTilesGamePage() {
     /** The History sheet (the move log) is mounted; it unmounts itself after its dismiss animation. */
     const [historyOpen, setHistoryOpen] = useState(false);
     const closeHistory = useCallback(() => setHistoryOpen(false), []);
+    // The Chat sheet (§ "Chat"): the players' thread, raised by the header's Chat button.
+    const [chatOpen, setChatOpen] = useState(false);
+    const closeChat = useCallback(() => setChatOpen(false), []);
 
     useEffect(() => {
         if (!user?.id || !gameId) return;
@@ -287,7 +293,13 @@ function SentenceTilesGamePage() {
     }, []);
 
     const live = game ? ["draft", "pending", "active"].includes(game.status) : false;
-    useGameHeartbeat(game?.id, game?.version, live, busy, adopt);
+    const latestChatId = game && game.chat.length > 0 ? game.chat[game.chat.length - 1].id : 0;
+    useGameHeartbeat(game?.id, game?.version, latestChatId, live, busy, adopt);
+    // A send answers with the thread alone: swap it in without touching the rest of the game.
+    const adoptChat = useCallback((chat: SentenceTilesChatMessageView[]) => {
+        setGame((g) => (g ? { ...g, chat } : g));
+    }, []);
+    const chatUnread = useChatUnread(game?.id, game?.chat, user?.id, chatOpen);
 
     const pendingIds = useMemo(() => new Set(pending.flatMap((p) => (p.tileId === null ? [] : [p.tileId]))), [pending]);
     // The rack keeps every tile's SLOT: a tile placed this turn leaves an empty spot rather than
@@ -701,6 +713,8 @@ function SentenceTilesGamePage() {
                 headerExtraActions={(
                     <>
                         <HeaderIconButton className="sentence-tiles-header__history" icon="history" label="History" onClick={() => setHistoryOpen(true)} />
+                        {/* Shown in every state: a draft's messages reach the opponent with the challenge. */}
+                        <ChatButton unread={chatUnread} onClick={() => setChatOpen(true)} />
                         <SentenceTilesJudgeCounter
                             ref={judgeCounterRef}
                             used={game.judgeUsedToday}
@@ -909,6 +923,7 @@ function SentenceTilesGamePage() {
                     />
                 )}
 
+                {chatOpen && <SentenceTilesChatSheet game={game} onChat={adoptChat} onClose={closeChat} />}
                 {historyOpen && (
                     <SentenceTilesHistorySheet game={game} onOpenVerdict={onOpenVerdict} loadingMoveId={loadingVerdictMoveId} onClose={closeHistory} />
                 )}
@@ -969,6 +984,40 @@ function SentenceTilesGamePage() {
  * (the History rows' colours), ink on top so it stays readable. Tabular figures so a score
  * changing width doesn't jiggle the divider.
  */
+/**
+ * The header's Chat button (§ "Chat"): the bare chat glyph, with a dot in the opponent's hue
+ * while their newest message is unread on this device (useChatUnread).
+ */
+function ChatButton({ unread, onClick }: { unread: boolean; onClick: () => void }) {
+    return (
+        <Box className="sentence-tiles-header__chat-wrap" sx={{ position: "relative", display: "flex" }}>
+            <HeaderIconButton
+                className="sentence-tiles-header__chat"
+                icon="chat_bubble"
+                label={unread ? "Chat, new message" : "Chat"}
+                onClick={onClick}
+            />
+            {unread && (
+                <Box
+                    className="sentence-tiles-header__chat-dot"
+                    aria-hidden
+                    sx={{
+                        position: "absolute",
+                        top: -2,
+                        right: -3,
+                        width: 9,
+                        height: 9,
+                        borderRadius: "50%",
+                        backgroundColor: PLAYER_HUE.opponent.mark,
+                        boxShadow: `0 0 0 1.5px ${COLORS.background}`,
+                        pointerEvents: "none",
+                    }}
+                />
+            )}
+        </Box>
+    );
+}
+
 function HeaderScores({ you, opponent }: { you: number; opponent: number }) {
     return (
         <Box className="sentence-tiles-scores" aria-label={`Score: you ${you}, opponent ${opponent}`} sx={{ display: "flex", alignItems: "center", gap: "8px" }}>

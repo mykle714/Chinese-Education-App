@@ -59,12 +59,14 @@ import { TOWER_WORLDS, WORLD_ORDER, type TowerWorldId } from "./towerWorlds";
 import { useTowerStudy } from "./useTowerStudy";
 import { litWorld, phaseSky } from "./timeOfDay";
 import { useHintPawnVisit } from "../flashcards/FlashcardsLearnPage/hintPawn/hintPawnVisit";
+import { TowerSkyFlameKeylineContext } from "../flashcards/FlashcardsLearnPage/towerSkyFlameKeyline";
 import { useTimeOfDay } from "./useTimeOfDay";
 import { useTowerWeather } from "./useTowerWeather";
 import { HAIL_ALPHA, HAIL_R, HAIL_SPEED, RAIN_ALPHA, RAIN_LEAN, RAIN_STROKE_PX, SNOW_ALPHA, SNOW_R, SNOW_SPEED, SNOW_SWAY, SNOW_SWAY_RATE, isEffectless, weatherCloudCount, weatherEffect } from "./towerWeather";
 import { useTowerSnow } from "./useTowerSnow";
 import { SNOW_COMPONENTS, type SnowComponent } from "./towerSnow";
 import BalloonSpawnChip from "./BalloonSpawnChip";
+import StickerTestChip from "./StickerTestChip";
 import LoaderPreviewChip from "./LoaderPreviewChip";
 import PawnLoader from "../../components/PawnLoader";
 import ShootingStarChip from "./ShootingStarChip";
@@ -740,6 +742,10 @@ const DeckTowerPage: React.FC = () => {
     const skyInk = light.wash(ISO.white);
     // The card view's one night switch (its mastery bar outline): night outweighs day.
     const cardViewNight = light.nightShare >= 0.5;
+    // The header flame's white keyline is a DAYTIME fix (the blue flame vanishes into the
+    // blue sky; the navy night sky sets it off unaided) — towerSkyFlameKeyline.ts. Same
+    // day/night split as the card view.
+    const skyFlameKeyline = light.nightShare < 0.5;
     // The browser's top-edge colour follows the settled world's sky. Without a claim it is
     // the paper default, and iOS Safari draws its scroll-edge effect behind the clock as a
     // paper-white fade over the sky (and the top of a tall tower). Keyed on the world's
@@ -1938,6 +1944,8 @@ const DeckTowerPage: React.FC = () => {
                 // top card. White, so it reads on the sky and on space.
                 title={world.title}
                 headerTitleColor={skyInk}
+                // The blue flame does not read on the day sky (1.39:1): ring it in white.
+                headerFlameKeyline={skyFlameKeyline}
                 headerTrailingActions={<DeckTowerAvatar />}
                 // The menu row's toggle, at the screen's horizontal centre on the header's row
                 // (passed as PageHeader `rightContent`, then absolutely placed — TowerMenuToggle
@@ -2006,6 +2014,7 @@ const DeckTowerPage: React.FC = () => {
                                         <SnowResetChip onReset={towerSnow.reset} />
                                         <BalloonSpawnChip onSpawn={spawnBalloon} />
                                         <ShootingStarChip onFire={fireShootingStars} />
+                                        <StickerTestChip />
                                         <LoaderPreviewChip shown={loaderPreview} onToggle={toggleLoaderPreview} />
                                     </TesterSharedRow>
                                     {loaderPreview && <PawnLoader delayMs={0} label="Loading (tester preview)" />}
@@ -2378,9 +2387,13 @@ const DeckTowerPage: React.FC = () => {
                                 (mounted even while parked) must not draw the run or become the
                                 embers' launch point — DailyBankingContext § OPT-OUT BOUNDARY. */}
                             <DailyBankingOptOut>
-                                <Suspense fallback={null}>
-                                    <StudySession tower={host} />
-                                </Suspense>
+                                {/* The session's study header and game break read this for
+                                    their flame's keyline (towerSkyFlameKeyline.ts). */}
+                                <TowerSkyFlameKeylineContext.Provider value={skyFlameKeyline}>
+                                    <Suspense fallback={null}>
+                                        <StudySession tower={host} />
+                                    </Suspense>
+                                </TowerSkyFlameKeylineContext.Provider>
                             </DailyBankingOptOut>
                         </Box>
                     ))}

@@ -251,8 +251,7 @@ interface PageHeaderProps {
     // own chrome row, beside the ✕, at every height (see SheetPanel's `showMinutePoints`),
     // which is strictly better than the merged header's copy: it answers "am I earning?"
     // while the sheet is half-open too, not only once the sheet has covered the page.
-    // Leaving the header's copy in as well would put two flames one row apart AND mount a
-    // second `useMinutePoints` accrual tick — see the ⚠️ on the right slot.
+    // Leaving the header's copy in as well would put two flames one row apart.
     showFlame?: boolean;
     // Rendered to the RIGHT of the flame — the one thing allowed past it. Exists for the
     // Deck Tower's profile picture (DeckTowerAvatar → HeaderAvatarButton), which the user
@@ -265,6 +264,17 @@ interface PageHeaderProps {
     // climbed, and its study header over that sky (white, `ISO.white`;
     // docs/DECK_TOWER.md § Layers, § "Studying the tower").
     titleColor?: string;
+    // Allow the minute-points flame (and its count) a white keyline (BracketFlame's KEYLINE),
+    // for a header over the Deck Tower's DAY sky, where the blue bracket flame is 1.39:1
+    // (user, 2026-12-12). The badge applies it to the blue flame only. Callers: DeckTowerPage
+    // (through MobileTabScreen's `headerFlameKeyline`) and TowerStudyHeader, both passing
+    // false at night (towerSkyFlameKeyline.ts).
+    flameKeyline?: boolean;
+    // Always draw the minute-points flame as the study GAUGE (partial fill), even before the
+    // page counts as a study surface (MinutePointsFireBadge → `gauge`). Caller:
+    // TowerStudyHeader, which is on screen through the dive and climb either side of the
+    // session's study-surface claim.
+    flameGauge?: boolean;
     // Render the title as a text field instead of static text (see
     // PageHeaderEditableTitle). `title` is ignored while this is set.
     editableTitle?: PageHeaderEditableTitle;
@@ -286,6 +296,8 @@ const PageHeader: React.FC<PageHeaderProps> = ({
     showFlame = true,
     trailingContent,
     titleColor,
+    flameKeyline = false,
+    flameGauge = false,
     editableTitle,
     leadingContent,
 }) => {
@@ -407,13 +419,10 @@ const PageHeader: React.FC<PageHeaderProps> = ({
                 the header. Per-page actions queue up to its LEFT and vary in number; if
                 the flame led the row, its screen position would move with them.
 
-                ⚠️ Exactly one `PageHeader` may be mounted at a time on a minute-EARNING
-                page. `useMinutePoints` runs a 1-second accrual tick per hook instance,
-                so two live headers on such a page would count every second twice. Today
-                nothing renders two (every call site is one page = one header, and the
-                branchy pages return them from mutually exclusive branches) — keep it
-                that way rather than adding a second header to a page. The rule is really
-                one mounted FLAME: an flp game break draws one outside any PageHeader
+                ONE MOUNTED FLAME per screen is a DESIGN rule (one place to look), no
+                longer a counting one: since 2026-12-12 the minute clock runs once in
+                MinutePointsProvider, so a second badge cannot count a second twice.
+                Every call site is still one page = one header: an flp game break draws one outside any PageHeader
                 (GameBreakChrome), so the flp hides its study header, flame included
                 (TowerStudyHeader `hidden`), for exactly the phases the break's area is up.
 
@@ -426,7 +435,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({
                 sx={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: `${spec.rightGap}px` }}
             >
                 {rightContent}
-                {showFlame && <MinutePointsFireBadge />}
+                {showFlame && <MinutePointsFireBadge keyline={flameKeyline} gauge={flameGauge} />}
                 {trailingContent}
             </Box>
         </Header>

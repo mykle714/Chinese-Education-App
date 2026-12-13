@@ -1,10 +1,18 @@
 import { useEffect, useCallback } from 'react';
+import { MINUTE_POINTS_ACTIVITY_EVENT } from '../minutePoints/activityPulse';
 
 interface UseActivityDetectionOptions {
     onActivity: () => void;
     isEnabled: boolean;
     events?: string[];
 }
+
+/**
+ * The default events. A module constant, not an inline default: the effect below depends on
+ * `events`, so a fresh array each render re-subscribed every listener on every render.
+ * `MINUTE_POINTS_ACTIVITY_EVENT` is a page's programmatic pulse (src/minutePoints/activityPulse.ts).
+ */
+const DEFAULT_ACTIVITY_EVENTS = ['click', 'keydown', 'touchstart', 'pointerdown', MINUTE_POINTS_ACTIVITY_EVENT];
 
 /**
  * Hook to detect user activity through various input events
@@ -22,7 +30,7 @@ interface UseActivityDetectionOptions {
 export const useActivityDetection = ({
     onActivity,
     isEnabled,
-    events = ['click', 'keydown', 'touchstart', 'pointerdown']
+    events = DEFAULT_ACTIVITY_EVENTS
 }: UseActivityDetectionOptions) => {
     
     // Memoized activity handler to prevent unnecessary re-renders

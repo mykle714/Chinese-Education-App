@@ -1,4 +1,5 @@
 import InfoCardSection from "./InfoCardSection";
+import type { SxProps, Theme } from "@mui/material";
 import EipTabStrip from "./EipTabStrip";
 import { useEipOverflowNotice } from "./useEipOverflowNotice";
 import type { useEipTabs } from "./useEipTabs";
@@ -70,10 +71,13 @@ interface EipSheetProps {
     // Open height (and the stop a downward drag/fling clips back to) as a fraction of the
     // frame — forwarded to SheetPanel's `defaultHeightRatio`. Omitted = 0.6. Dictionary: 0.8.
     defaultHeightRatio?: number;
+    // An overlay on the sheet's inside edge (SheetPanel `edgeOverlaySx`). Imposter passes its
+    // your-move glow while it is the player's move (docs/IMPOSTER_GAME.md § 2f).
+    edgeOverlaySx?: SxProps<Theme>;
 }
 
 const EipSheet: React.FC<EipSheetProps> = ({
-    eip, open, onClose, onSpeak, onSpeakSentence, speakingKey, showSynonymsRelated, showWordTools, showLearning, learningSkipsRoot, sharedLearning, depth = 0, defaultHeightRatio,
+    eip, open, onClose, onSpeak, onSpeakSentence, speakingKey, showSynonymsRelated, showWordTools, showLearning, learningSkipsRoot, sharedLearning, depth = 0, defaultHeightRatio, edgeOverlaySx,
 }) => {
     const { settings: learnSettings } = useFlashcardLearnSettings();
     const active = eip.activeTab;
@@ -149,6 +153,7 @@ const EipSheet: React.FC<EipSheetProps> = ({
                     onSwipeBack={eip.activeIndex > 0 ? () => eip.popTo(eip.activeIndex - 1) : undefined}
                     showMinutePoints
                     showSynonymsRelated={showSynonymsRelated}
+                    edgeOverlaySx={edgeOverlaySx}
                     definitionFooter={showWordTools && entryTab ? (
                         <WordToolsRail
                             className="eip-sheet__word-tools"

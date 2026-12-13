@@ -1173,3 +1173,13 @@ Code: `src/components/OverlayScrollbar.tsx` → `OverlayScrollbar`,
   forwarded to SheetPanel; acp passes 1 while its hidden skipped-cards sheet
   (`SkippedCardsSheet`, docs/SORT_CARDS_REQUIREMENTS.md §5.1a) is open, so an eip opened
   from a card in that sheet stacks above it
+
+## Edge overlay (`edgeOverlaySx`)
+SheetPanel takes an optional `edgeOverlaySx`: an overlay absolutely filling the sheet container
+above its content (`.sheet-panel__edge-overlay`; the sheet's radius, pointer events off,
+z-index 10). It exists because an inset box-shadow on the container itself is hidden under the
+content's own fills (the eip's upper panel and shelf), so a host that wants to draw on the
+sheet's inside edge draws on the overlay instead. The eip forwards it: `EipSheet` →
+`InfoCardSection` → `SheetPanel`. Only user: Imposter's your-move glow
+(`src/features/imposter/imposterStyles.ts` → `turnGlowSx`, docs/IMPOSTER_GAME.md § 2f).
+Code: `src/components/sheet/SheetPanel.tsx` → `edgeOverlaySx`.

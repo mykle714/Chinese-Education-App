@@ -3,10 +3,12 @@ import { SentenceTilesService } from '../services/SentenceTilesService.js';
 import { requireUserId, handleControllerError } from '../utils/controllerUtils.js';
 import { resolveTimezone, streakDateOf } from '../utils/streakDate.js';
 import type {
+  SentenceTilesChatResponse,
   SentenceTilesCreateBody,
   SentenceTilesExchangeBody,
   SentenceTilesListResponse,
   SentenceTilesPlayBody,
+  SentenceTilesSendMessageBody,
 } from '../contracts/sentenceTiles.js';
 
 /**
@@ -14,7 +16,9 @@ import type {
  *
  *   GET  /api/sentenceTiles/games                       → SentenceTilesListResponse
  *   POST /api/sentenceTiles/games {opponentId}          → SentenceTilesGameView (a draft; you move first)
- *   GET  /api/sentenceTiles/games/:id[?since=N]         → SentenceTilesGameView, or 204 when still at version N
+ *   GET  /api/sentenceTiles/games/:id[?since=N[&chatSince=M]] → SentenceTilesGameView, or 204 when still at
+ *                                                          version N (and, with chatSince, newest chat message M)
+ *   POST /api/sentenceTiles/games/:id/messages {body}   → SentenceTilesChatResponse (the whole thread)
  *   GET  /api/sentenceTiles/games/:id/moves/:moveId/verdict → SentenceTilesVerdictView (the moves log's popup)
  *   POST /api/sentenceTiles/games/:id/play              → SentenceTilesMoveResponse
  *   POST /api/sentenceTiles/games/:id/exchange          → SentenceTilesMoveResponse
@@ -67,7 +71,9 @@ export class SentenceTilesController {
       if (!userId) return;
       const sinceRaw = req.query.since;
       const since = typeof sinceRaw === 'string' && /^\d+$/.test(sinceRaw) ? Number(sinceRaw) : undefined;
-      const view = await this.service.getGame(userId, req.params.id, this.usageDate(req.query.tz), since);
+      const chatRaw = req.query.chatSince;
+      const chatSince = typeof chatRaw === 'string' && /^\d+$/.test(chatRaw) ? Number(chatRaw) : undefined;
+      const view = await this.service.getGame(userId, req.params.id, this.usageDate(req.query.tz), since, chatSince);
       if (!view) {
         res.status(204).end();
         return;
@@ -75,6 +81,19 @@ export class SentenceTilesController {
       res.json(view);
     } catch (error) {
       handleControllerError(error, res, 'SentenceTilesController.getGame');
+    }
+  }
+
+  /** Post a chat message; answers with the whole thread. */
+  async sendMessage(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      const body = (req.body ?? {}) as SentenceTilesSendMessageBody;
+      const out: SentenceTilesChatResponse = { chat: await this.service.sendMessage(userId, req.params.id, body.body) };
+      res.json(out);
+    } catch (error) {
+      handleControllerError(error, res, 'SentenceTilesController.sendMessage');
     }
   }
 

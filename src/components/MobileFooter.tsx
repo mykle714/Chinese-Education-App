@@ -15,6 +15,7 @@ import { SLAB_CAST_SHADOW_VAR } from "./footerCastShadow";
 import { footerVar } from "../theme/footerChrome";
 import { CARD_SURFACE_RADIUS } from "../theme/surfaces";
 import { roundedEdgeFillet, roundedEdgeRimLight } from "../theme/roundedEdge";
+import { silhouetteCenteredInsets } from "../theme/diagonalWall";
 import { registerDictionaryTabTap, requestDictionarySearchFocus } from "../features/dictionary/dictionarySearchFocus";
 
 // Footer geometry. There is ONE footer: the floating slab (Tower Style design, `.sx-flp
@@ -46,11 +47,16 @@ export const FOOTER_EXTRA_GAP = 16;
 // on a device whose home-indicator inset is larger the inset wins instead of the slab
 // sitting on the indicator.
 export const SLAB_FOOTER_BOTTOM = `max(26px, ${SAFE_BOTTOM})`;
-// Gap to the screen's left/right edges.
+// Gap to the screen's left/right edges a wall-less slab would have.
 const SLAB_FOOTER_SIDE_INSET = 16;
 // The slab's own height, and the lip it stands on — the card's thickness.
 const SLAB_FOOTER_HEIGHT = 64;
 const SLAB_FOOTER_LIP = 6;
+// The slab is centred by its whole silhouette — face + the diagonal lip to its right — not
+// by its face (theme/diagonalWall.ts): the face keeps its width and sits half a lip left of
+// centre, so the screen shows the same gap either side of the slab (13px each with the
+// 16px inset and 6px lip; it was 16px left vs 10px right until 2026-12-12).
+const SLAB_FOOTER_INSETS = silhouetteCenteredInsets(SLAB_FOOTER_SIDE_INSET, SLAB_FOOTER_LIP);
 // Corner radius: the app's card-sized-surface radius (theme/surfaces.ts → 15px, the same
 // curve as the cards, td's filter keys and the card stock). It used to be its own 22px,
 // which read rounder than everything else on screen (user call 2026-11-08).
@@ -144,8 +150,8 @@ export const ScrollPastSpacer: React.FC = () => (
 //   unset and the slab is the card stock above. It never follows the time of day.
 const SlabFooter = styled(Box)(() => ({
     position: "absolute",
-    left: SLAB_FOOTER_SIDE_INSET,
-    right: SLAB_FOOTER_SIDE_INSET,
+    left: SLAB_FOOTER_INSETS.left,
+    right: SLAB_FOOTER_INSETS.right,
     bottom: SLAB_FOOTER_BOTTOM,
     height: SLAB_FOOTER_HEIGHT,
     borderRadius: SLAB_FOOTER_RADIUS,

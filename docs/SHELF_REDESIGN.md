@@ -722,8 +722,8 @@ Hydra want for their in-header toggles (see entries 13 and 16).
   `headerTrailingActions`: `DeckTowerAvatar`, the profile picture that raises the
   AccountSheet, in the far corner). So on td alone the flame sits one control in from
   the edge.
-  Two consequences worth keeping in mind: exactly ONE `PageHeader` may be mounted at a
-  time on an earning page (`useMinutePoints` runs a 1s accrual tick per instance), and
+  Keep one `PageHeader` per page (one flame to look at; since 2026-12-12 the minute clock
+  runs once in `MinutePointsProvider`, so a second badge no longer double-counts), and
   the badge renders `null` when signed out.
   **One header may opt out (2026-09-05): `showFlame={false}`.** Its only caller is
   `SheetPanel`'s panel header, because a sheet now carries the flame in its own chrome

@@ -19,6 +19,7 @@ import {
 import { COLORS } from "../../../../theme/colors";
 import { FONTS } from "../../../../theme/fonts";
 import { LEADING, WEIGHT } from "../../../../theme/scale";
+import { useTowerSkyFlameKeyline } from "../towerSkyFlameKeyline";
 import { BREAK_AREA_MOTION, circleCoverDiameter, prefersReducedMotion } from "./breakMotion";
 
 /**
@@ -75,10 +76,10 @@ function offsetWithin(el: HTMLElement, ancestor: HTMLElement): { x: number; y: n
  * the white ground arrives under it; the shrink plays it backwards. Clip-path also clips
  * hit-testing, so a tap on the chip lands on whichever copy is showing there.
  *
- * ⚠️ THE FLAME IS DRAWN ONCE. Every `MinutePointsFireBadge` runs its own `useMinutePoints`
- * instance: its own 1-second accrual tick and its own `incrementMinutePoint` calls. A
- * second copy would count every second twice. It reads the same on sky and on white, so it
- * needs no swap. It may only exist while the study header's is unmounted: the flp hides
+ * THE FLAME IS DRAWN ONCE (one indicator on screen; the minute clock itself runs once in
+ * MinutePointsProvider, so a copy would no longer double-count). It needs no swap between sky and white: by
+ * day a blue flame carries its white keyline (BracketFlame's KEYLINE; towerSkyFlameKeyline.ts)
+ * throughout, which lifts it off the sky and simply vanishes into the white circle. It may only exist while the study header's is unmounted: the flp hides
  * that header for exactly the phases this row is mounted (`gameBreak.areaMounted`), and
  * both follow the same phase in one render, so the two never tick together.
  *
@@ -102,6 +103,8 @@ const GameBreakChrome: React.FC<{
     /** Receives the slot element for the game's own row controls (GameFrame `exitRowTrailing`). */
     onTrailingSlot: (el: HTMLElement | null) => void;
 }> = ({ title, showAudioChip, sideways, wave, areaRef, onLeave, onTrailingSlot }) => {
+    // By day only (towerSkyFlameKeyline.ts); the badge narrows it to the blue flame.
+    const flameKeyline = useTowerSkyFlameKeyline();
     const stage = useSidewaysStage();
     const stageRef = useRef<HTMLDivElement | null>(null);
     // The dark copies, clipped to the circle while it moves.
@@ -268,7 +271,7 @@ const GameBreakChrome: React.FC<{
                             </Box>
                         </Box>
                     )}
-                    <MinutePointsFireBadge />
+                    <MinutePointsFireBadge keyline={flameKeyline} />
                 </Box>
             </Box>
         </Box>

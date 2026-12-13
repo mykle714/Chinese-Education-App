@@ -34,8 +34,9 @@ export const API_BASE_URL = import.meta.env.MODE === 'production'
 // the flp, the acp, the Dictionary page and td's card view. Anything that later hosts the compare sheet from a
 // non-earning page would break that, so keep the two lists in step.
 //
-// Accrual still requires INTERACTION (`useActivityDetection`, 15s window): a card view or a
-// search page is easy to leave open, so neither is in MINUTE_POINTS_AUTO_ACTIVE_PAGES.
+// Every eligible page STARTS ACTIVE on entry (user, 2026-12-12; useMinutePoints), then
+// stays active only on interaction (`useActivityDetection`, 15s window): a page opened and
+// left untouched earns at most one window.
 //
 // ⚠️ NOT '/flashcards' — the study surfaces are named one at a time rather than by a
 // parent prefix, so a future browse screen under it does not silently start earning.
@@ -56,7 +57,11 @@ export const MINUTE_POINTS_ELIGIBLE_PAGES = [
   '/games/word-search',
   '/games/match-speed',
   // The Writing Notebook (docs/WRITING_NOTEBOOK.md) — handwriting practice, not a game.
-  '/flashcards/writing/notebook'
+  '/flashcards/writing/notebook',
+  // Imposter (docs/IMPOSTER_GAME.md § 6). Earns ONLY during an active game: ImposterPage holds
+  // setMinutePointsPaused(true) in the lobby, queue and open room, and pulses activity
+  // (minutePoints/activityPulse) during a game, where a player may only watch and read.
+  '/imposter'
 ];
 
 // Subset of eligible pages that should start accruing time on entry, WITHOUT
@@ -65,6 +70,10 @@ export const MINUTE_POINTS_ELIGIBLE_PAGES = [
 // first tap, so we mark the user active on mount. Non-game eligible pages
 // (flashcards, reader) still require an interaction to start, which avoids
 // farming minute points by merely opening a page and walking away.
+//
+// ⚠️ REDUNDANT since 2026-12-12: useMinutePoints now starts EVERY eligible page active on
+// entry, so this list no longer changes behaviour and nothing in the hook reads it. Kept
+// only until it is deleted along with eligibility.ts → isMinutePointsAutoActivePath.
 export const MINUTE_POINTS_AUTO_ACTIVE_PAGES = [
   '/games'
 ];

@@ -225,7 +225,7 @@ function AccountPane({ onClose }: AccountPaneProps) {
                         className="account-sheet__calendar-divider"
                         sx={{ margin: "19px 22px 0", height: "1px", backgroundColor: COLORS.rowBorder }}
                     />
-                    <MonthlyCalendar className="account-sheet__calendar" />
+                    <MonthlyCalendar className="account-sheet__calendar" monthNav />
 
                 {/* Goals — opt into the Reading / Writing mastery goals
                     (docs/MASTERY_REWORK.md). Recognition + Production are always pursued

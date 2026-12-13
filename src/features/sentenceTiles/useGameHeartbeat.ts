@@ -17,18 +17,25 @@ import type { SentenceTilesGameView } from "../../../server/contracts/sentenceTi
  *
  * The version and callback are read through refs so the interval is set up once per game and
  * never torn down on a re-render.
+ *
+ * CHAT. A chat message does not bump the game's `version` (it is the moves' optimistic lock —
+ * docs/SENTENCE_TILES_GAME.md § "Chat"), so the poll also sends the newest message id on
+ * screen (`chatId`) and a response is adopted when EITHER marker moved forward.
  */
 export function useGameHeartbeat(
     gameId: string | undefined,
     version: number | undefined,
+    chatId: number,
     enabled: boolean,
     paused: boolean,
     onUpdate: (game: SentenceTilesGameView) => void,
 ): void {
     const versionRef = useRef(version);
+    const chatIdRef = useRef(chatId);
     const pausedRef = useRef(paused);
     const onUpdateRef = useRef(onUpdate);
     versionRef.current = version;
+    chatIdRef.current = chatId;
     pausedRef.current = paused;
     onUpdateRef.current = onUpdate;
 
@@ -41,9 +48,12 @@ export function useGameHeartbeat(
             if (inFlight || pausedRef.current || document.hidden || versionRef.current === undefined) return;
             inFlight = true;
             try {
-                const next = await pollSentenceTilesGame(gameId, versionRef.current);
-                // Ignore a response that arrives after a newer state was set by a move.
-                if (!cancelled && next && next.version > (versionRef.current ?? 0)) onUpdateRef.current(next);
+                const next = await pollSentenceTilesGame(gameId, versionRef.current, chatIdRef.current);
+                // Ignore a response that arrives after a newer state was set by a move (or a send).
+                const v = versionRef.current ?? 0;
+                const nextChatId = next && next.chat.length > 0 ? next.chat[next.chat.length - 1].id : 0;
+                const moved = !!next && (next.version > v || (next.version === v && nextChatId > chatIdRef.current));
+                if (!cancelled && next && moved) onUpdateRef.current(next);
             } catch (err) {
                 // A missed beat is harmless; the next one retries.
                 console.warn("useGameHeartbeat: poll failed", err);

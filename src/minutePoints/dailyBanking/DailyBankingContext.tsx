@@ -4,6 +4,7 @@ import { useTestingFeatures } from "../../hooks/useTestingFeatures";
 import { fetchLanguageSummary, markBankingSeen } from "../minutePointsSync";
 import { planBankingRun, sampleBankingRun, type BankingFrame } from "./bankingAnimation";
 import { readBankingAlwaysPlay } from "./bankingAlwaysPlay";
+import { acquireStickerSceneLock } from "../../stickers/stickerSceneLock";
 
 /**
  * DailyBankingContext — owns the ONE running instance of the td daily banking animation
@@ -24,8 +25,8 @@ import { readBankingAlwaysPlay } from "./bankingAlwaysPlay";
  * the run and — the last to mount wins — steal the `flame` anchor, aiming the embers at
  * an invisible badge. DeckTowerPage wraps them in `DailyBankingOptOut`, which re-provides
  * "no provider" to its subtree.
- * This is deliberately NOT a second `useMinutePoints` instance: each of those runs its
- * own 1-second accrual tick (the ⚠️ on PageHeader's right slot).
+ * The run reads yesterday's figures from the server summary, not from `useMinutePoints`
+ * (the live clock knows only today).
  *
  * ── WHY AN EXTERNAL STORE, NOT STATE ─────────────────────────────────────────────────
  * The run is driven by requestAnimationFrame. Holding the frame in the provider's state
@@ -110,6 +111,8 @@ function useDailyBankingRun(store: FrameStore, held: boolean): void {
         if (!user?.id || held) return;
         let cancelled = false;
         let rafId = 0;
+        // The run locks the sticker scene while it plays (docs/CALENDAR_STICKERS.md § 3a).
+        let releaseStickerLock: (() => void) | null = null;
 
         (async () => {
             const summary = await fetchLanguageSummary(language, tokenRef.current);
@@ -142,11 +145,13 @@ function useDailyBankingRun(store: FrameStore, held: boolean): void {
                 if (frame.done) {
                     // Hand back to the live badge / plain avatar.
                     store.set(null);
+                    releaseStickerLock?.();
                     return;
                 }
                 store.set(frame);
                 rafId = requestAnimationFrame(step);
             };
+            releaseStickerLock = acquireStickerSceneLock();
             store.set(sampleBankingRun(plan, 0));
             rafId = requestAnimationFrame(step);
         })();
@@ -155,6 +160,7 @@ function useDailyBankingRun(store: FrameStore, held: boolean): void {
             cancelled = true;
             cancelAnimationFrame(rafId);
             store.set(null);
+            releaseStickerLock?.();
         };
         // Stable identities only: user id + language. A language switch re-checks, and
         // replays for the other language if its run is owed (Q3).

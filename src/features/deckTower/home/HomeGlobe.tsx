@@ -57,8 +57,8 @@ const GLOW_PX = 80;
  *  fade lighter" — was 0.55). */
 const GLOW_OPACITY = 0.4;
 /** The countries' outline, px (screen px, unsquashed). Owner, 2026-12-09: "make the surface
- *  border even more pronounced" (was 1). */
-const OUTLINE_PX = 2;
+ *  border even more pronounced" (1 → 2); 2026-12-12: "thin the border lines" (2 → 1.25). */
+const OUTLINE_PX = 1.25;
 /** Past the canvas's edges a polygon may still reach in, px (the outline's width, with room). */
 const CULL_PAD_PX = 24;
 /** Device pixels per CSS px, at most: a full-screen canvas redrawn every frame. */

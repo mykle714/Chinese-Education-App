@@ -156,9 +156,9 @@ and decay.
 | **Client view** | `src/minutePoints/BankBanner.tsx`, rendered by `AccountSheet` | § 6. |
 
 **Why the provider fetches its own summary.** The original plan was to surface
-`yesterdayMinutes` through `useMinutePoints`. But that hook's instance belongs to the badge
-inside `PageHeader`, so the host page could not read it, and a second instance would start a
-second 1-second accrual tick. So td makes one extra summary GET on mount.
+`yesterdayMinutes` through `useMinutePoints`. The live minute clock (one app-wide
+`MinutePointsProvider` since 2026-12-12) knows only today, so td makes one extra summary GET on
+mount.
 
 ## 6. The AccountSheet bank banner
 
@@ -206,7 +206,7 @@ flew into.
   it appears with the first minute of the day.
 - Both figures come from one `fetchLanguageSummary` call made when the banner mounts. The
   sheet is mounted only while open, so every open is fresh, like its library counts and
-  velocity. It does **not** call `useMinutePoints` (that would add a second accrual tick).
+  velocity. It does not read `useMinutePoints`: the banner shows a snapshot, not the live clock.
   The figures are a snapshot. The sheet opens only from td's avatar, which does not accrue, so
   they cannot go stale while it is open.
 - The banked figure only moves at the 04:00 rollover (or on a penalty).
@@ -219,7 +219,7 @@ Constraints:
 - Language-scoped to `user.selectedLanguage`, like every minute figure since migration 130.
 - The main figure's flame is `Icon name="local_fire_department"` in `COLORS.fireActive`; the
   today pill's flame is `BracketFlame` in today's progress bracket (one-tone orange,
-  two-tone blue, or three-tone burning purple — MINUTE_POINTS_SYSTEM.md § "Bracketed progress").
+  two-tone blue, three-tone burning purple, or four-tone roaring gold — MINUTE_POINTS_SYSTEM.md § "Bracketed progress").
 - Outline rule (CLAUDE.md "Buttons & cards") applies only if it is tappable.
 
 ## 7. Color & motion tokens
@@ -228,13 +228,15 @@ Constraints:
   ([MINUTE_POINTS_SYSTEM.md](./MINUTE_POINTS_SYSTEM.md) § "Bracketed progress";
   `src/minutePoints/progressBracket.ts` → `flameToneFor`). Each ember is one of yesterday's
   minutes (`EmberSample.minute`, counting down from `fromCount`) and takes that minute's
-  bracket: minutes 1–9 `fireActive` orange (the first three included, never grey), 10–19
-  `fireBlue`, 20+ `firePurple`. A 20-minute day therefore sends 1 purple, 10 blue and 9
-  orange embers. Embers are `BracketFlame`s drawn `still`: blue ones two-tone, purple ones
-  three-tone, but none sway (an ember is already moving). The header flame takes the
+  bracket: minutes 1–2 `textSecondary` grey (under the streak goal), 3–9 `fireActive`
+  orange, 10–19 `fireBlue`, 20–59 `firePurple`, 60+ `fireGold`. A 20-minute day therefore
+  sends 1 purple, 10 blue, 7 orange and 2 grey embers. Embers are `BracketFlame`s drawn
+  `still`: blue ones two-tone, purple ones three-tone, gold ones four-tone with their aura,
+  but none sway (an ember is already moving). The header flame takes the
   bracket of the `displayCount` it is showing (`FireCount`'s `flameMinutes`), so it steps
-  down purple → blue → orange while draining and back up during the count-up; while it is
-  purple it burns.
+  down gold → purple → blue → orange while draining and back up during the count-up; while
+  it is purple it burns, and while it is gold it roars. Its count takes the bracket's
+  figure ink (`figureInkFor`: gold's is the bronze rim).
 - Avatar glow: a halo (box-shadow at reduced alpha) in the colour of the **last ember to
   land** (`BankingFrame.glowMinute` → `flameToneFor`), so it shifts purple → blue → orange
   as the stream arrives. Q8 originally fixed it at flame orange; bracketed progress

@@ -9,6 +9,7 @@ import cookieParser from 'cookie-parser';
 // middleware, CORS, parsers, router mounts, listen.
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
+import stickerRoutes from './routes/stickerRoutes.js';
 import vocabEntryRoutes from './routes/vocabEntryRoutes.js';
 import flashcardRoutes from './routes/flashcardRoutes.js';
 import textRoutes from './routes/textRoutes.js';
@@ -36,6 +37,7 @@ import diagnosticsRoutes from './routes/diagnosticsRoutes.js';
 import metaRoutes from './routes/metaRoutes.js';
 import storyRoutes from './routes/storyRoutes.js';
 import voiceRoutes, { attachVoiceSocket } from './routes/voiceRoutes.js';
+import { attachImposterSocket } from './routes/imposterRoutes.js';
 import { isFeatureEnabled, isGameEnabled } from './contracts/featureFlags.js';
 import { writeLimiter } from './middleware/rateLimits.js';
 import { isAllowedOrigin } from './middleware/allowedOrigins.js';
@@ -100,6 +102,7 @@ app.use(writeLimiter);
 // mount order only matters where paths could overlap (they don't across files).
 app.use(authRoutes);
 app.use(userRoutes);
+app.use(stickerRoutes);
 app.use(vocabEntryRoutes);
 app.use(flashcardRoutes);
 app.use(textRoutes);
@@ -151,5 +154,8 @@ app.use(metaRoutes);
 const httpServer = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT} on all interfaces (0.0.0.0)`);
 });
-// The app's only WebSocket — the voice tutor's session (/api/voice/session), same flag as its router.
+// WebSockets, each behind its feature flag, all dispatched by one upgrade listener
+// (routes/socketUpgrade.ts): the voice tutor's session (/api/voice/session, same flag as its
+// router) and the Imposter game (/api/imposter/socket — its only server chokepoint, no REST).
 if (isFeatureEnabled('voiceAssistant')) attachVoiceSocket(httpServer);
+if (isFeatureEnabled('imposter')) attachImposterSocket(httpServer);

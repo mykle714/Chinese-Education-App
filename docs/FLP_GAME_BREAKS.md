@@ -457,9 +457,8 @@ The break's screen is split between the AREA and the game:
     easing — `circleCoverDiameter`, `BREAK_AREA_MOTION`). Each control turns dark where the
     white arrives under it; the shrink plays it backwards; a Leave mid-grow freezes it with the
     circle. Clip-path clips hit-testing too, so a tap lands on whichever copy is showing.
-  - ⚠️ **The flame is drawn once.** Every `MinutePointsFireBadge` runs its own accrual tick
-    and sends its own `incrementMinutePoint`, so a second copy would count every second twice.
-    It reads the same on sky and on white, so it needs no swap; and the study header (with its
+  - **The flame is drawn once** (one indicator on screen; the minute clock itself runs once in
+    `MinutePointsProvider`, so a copy would no longer double-count). It reads the same on sky and on white, so it needs no swap; and the study header (with its
     flame) is hidden for exactly the phases the row is mounted, switched in one render.
   - **What Leave does** (`gameBreakHost.ts`): while a Stage is mounted, the Stage's own
     `onExitRequest`, handed up by `GameBreakFrame` (`registerExit`); with none mounted (the

@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState, useLayoutEffect, useEffect, useImperativeHandle, forwardRef } from "react";
 import { createPortal } from "react-dom";
-import { Box } from "@mui/material";
+import { Box, type SxProps, type Theme } from "@mui/material";
 import { useDrag } from "@use-gesture/react";
 import { EicScrim, InfoSheetContainer, InfoSheetGrabber, SheetHeaderSlot } from "./sheetStyled";
 import PageHeader from "../PageHeader";
@@ -11,6 +11,7 @@ import { claimThemeColor } from "../../hooks/useThemeColor";
 import { frameOverlayHost, nearestOverlayHost } from "../overlayHost";
 import { useKeyboardInset } from "../../features/beginnerKeyboard/useKeyboardInset";
 import { directionalSnapTarget, nextSnapDirection, type SnapDirection } from "../../utils/directionalSnap";
+import { useLockStickerScene } from "../../stickers/stickerSceneLock";
 
 // Imperative handle exposing the gesture-root wrapper and the inner scrollable
 // container of whatever body a SheetPanel renders. SheetPanel attaches its
@@ -150,11 +151,8 @@ interface SheetPanelProps {
     // one indicator that says "your time is counting" disappears exactly while the
     // learner is reading a definition, which IS study time.
     //
-    // ⚠️ It mounts a second `useMinutePoints` (one accrual tick per instance) alongside
-    // the host page's header. That is the same cost the merge header used to pay for its
-    // own flame — which is now off (PageHeader `showFlame={false}` below), so the count of
-    // live flames on a study surface is unchanged. It cannot over-credit: the server
-    // claims each increment atomically under a 59s cooldown (UserDAL.claimMinutePointIncrement).
+    // A second badge is only a second READER: the minute clock runs once, in
+    // MinutePointsProvider (src/minutePoints/useMinutePoints.ts, since 2026-12-12).
     showMinutePoints?: boolean;
     // Title for the panel's HEADER — a real `PageHeader` (size "node"), present at every
     // height from the moment the sheet opens, so a panel says what it is whether it is a
@@ -199,6 +197,13 @@ interface SheetPanelProps {
     // the eip turns it on (2026-11-05). See writeTelescope and "Overstretch" in
     // docs/EIP_SHEET_GESTURES.md.
     squeezeOnOverstretch?: boolean;
+    // Styles for an OVERLAY painted over the whole sheet, above its content: absolutely
+    // filling the container, the sheet's own radius, pointer-events off, so it can draw on
+    // the sheet's inside edge (an inset box-shadow) where the content's own fills would
+    // cover a shadow on the container itself. Omitted = no overlay. First user: Imposter's
+    // your-move glow on its eip (src/features/imposter/imposterStyles.ts → turnGlowSx,
+    // docs/IMPOSTER_GAME.md § 2f).
+    edgeOverlaySx?: SxProps<Theme>;
 }
 
 // ---------------------------------------------------------------------------
@@ -371,6 +376,7 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
     showGrabber = true,
     edgePadding = true,
     squeezeOnOverstretch = false,
+    edgeOverlaySx,
 }, ref) => {
     const sheetContainerRef = useRef<HTMLDivElement | null>(null);
     const scrimRef = useRef<HTMLDivElement | null>(null);
@@ -387,6 +393,10 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
     const mergeClaimRef = useRef<(() => void) | null>(null);
     // The "unmerged" top padding, read through a ref so writeMergeChrome stays stable.
     const restTopPaddingRef = useRef(SHEET_TOP_PADDING_PX);
+    // An open sheet is a locked activity for the sticker scene: it waits until the sheet
+    // closes rather than stacking another layer on it (docs/CALENDAR_STICKERS.md § 3a).
+    // Mounted = open: no caller keeps a persistent (minHeight > 0) panel.
+    useLockStickerScene(true);
     restTopPaddingRef.current = edgePadding ? SHEET_TOP_PADDING_PX : 0;
 
     // ---- Where the scrim mounts -------------------------------------------
@@ -1256,7 +1266,7 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
     // (study surfaces only) then the ✕, so the ✕ is the corner control on every panel.
     // Only the ROOT panel carries the flame — a stacked child (e.g. an eip raised from
     // acp's skipped-cards sheet) covers its parent completely, so a second flame would be one
-    // indicator behind another, and a third `useMinutePoints` tick.
+    // indicator behind another.
     const closeCluster = (
         <>
             {showMinutePoints && depth === 0 && <MinutePointsFireBadge />}
@@ -1384,6 +1394,16 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
                     </SheetHeaderSlot>
                 )}
                 {typeof children === "function" ? children({ bindHeaderDrag, requestClose, dismiss }) : children}
+                {edgeOverlaySx && (
+                    <Box
+                        className="sheet-panel__edge-overlay"
+                        aria-hidden
+                        sx={[
+                            { position: "absolute", inset: 0, borderRadius: "inherit", pointerEvents: "none", zIndex: 10 },
+                            ...(Array.isArray(edgeOverlaySx) ? edgeOverlaySx : [edgeOverlaySx]),
+                        ]}
+                    />
+                )}
             </InfoSheetContainer>,
             scrimHost,
             )}

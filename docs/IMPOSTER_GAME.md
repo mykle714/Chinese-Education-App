@@ -1,12 +1,12 @@
 # Imposter
 
-> **STATUS: DESIGN / DRAFT — only the word list is built** (§ 4, 2026-12-09). Flag `imposter` exists and is **OFF**
-> (`server/contracts/featureFlags.ts` → `FEATURE_FLAGS.imposter`). When phase 1 is built it is
-> meant to go ON **for feature testers only**, the same two-gate pattern as Sentence Tiles
+> **STATUS: PHASE 1 BUILT 2026-12-12 (dev only; not deployed). Flag `imposter` is ON** (2026-12-12,
+> for the owner's playtest; `server/contracts/featureFlags.ts` → `FEATURE_FLAGS.imposter`), **for
+> feature testers only**, the same two-gate pattern as Sentence Tiles
 > ([FEATURE_FLAGS.md](./FEATURE_FLAGS.md) § 2k, § 2m): the server refuses any account without
-> `users."isFeatureTester"`, and the client entry shows only while `useTestingFeatures()` is true.
-> No route, component, service or table exists yet; the build is [DEFERRED_WORK.md](./DEFERRED_WORK.md)
-> § 69. Open questions: § 12.
+> `users."isFeatureTester"`, and the Menu row shows only while `useTestingFeatures()` is true.
+> Migration **216** (`imposter_queue_usage`) is expand-only, so a standard `/deploy` ships it.
+> **Bots** (§ 3b) were added to the design at build time. Open questions: § 12.
 >
 > "Imposter" and the name for non-imposters are **working names** (owner will choose later).
 > This doc says **crew** for non-imposters.
@@ -47,6 +47,7 @@ It is not a `GAME_REGISTRY` game (not an flp break), so it has a feature flag ra
 | 2026-12-08 | The game exists behind the `imposter` feature flag plus the feature-tester gate. Names are placeholders |
 | 2026-12-08 | **Matchmaking + queue**, not friends/room codes. Every game is **5 crew + 2 imposters** (7 players) |
 | 2026-12-08 | **2 rounds** of emitted words |
+| 2026-12-12 | The game opens on a **role reveal**: a solid page (strong teal for crew, deep salmon for an imposter) with your word, "You are …" and the dd, each randomly tilted and placed in a square box 40% of the page's width (§ 2a). Tuned in an artifact lab, not an app route |
 | 2026-12-08 | Imposters are told they are imposters **and** shown a **hint word**. Hint words are **AI-chosen** offline; **both imposters see the same one** |
 | 2026-12-09 | Each target has **a couple of hint words**: det entries **at a similar level**, **loosely related in concept**, and **far enough from the target not to give it away** |
 | 2026-12-08 | The target word is drawn from the **room's level** (HSK for zh). The players need not know it; they learn it during the game |
@@ -79,6 +80,15 @@ It is not a `GAME_REGISTRY` game (not an flp break), so it has a feature flag ra
 | 2026-12-09 | Metrics as `[ImposterEvent]` JSON log lines — OK. Real-time transport: **WebSocket**. A server restart **may end every room** |
 | 2026-12-09 | **No rewards**. Minute points are earned **only during an active game** — not while queued or in the open room |
 | 2026-12-08 | Entry point: a **Menu popover row**, like Sentence Tiles |
+| 2026-12-12 | **Bots**: once a queue wait passes a threshold, the empty seats are **filled with bots that never chat** (§ 3b). Real 7-human games still form first |
+| 2026-12-12 | **Bots are hidden**: Arena filler names, no label, and the snapshot never says which seats are bots (§ 3b) |
+| 2026-12-12 | **Play with bots**: a tester can skip the queue and play at once against 6 bots (§ 3b) |
+| 2026-12-12 | **Bot words**: a bot does not emit a word already emitted; a repeat is only the fallback (§ 3b) |
+| 2026-12-12 | **Bot voting**: a bot votes at random, then may switch to the most-voted player — at random among those tied for most votes (§ 3b) |
+| 2026-12-12 | Every shown word displays its **pinyin** (§ 2b) |
+| 2026-12-12 | Every shown word is **tappable**: the est popup with its dd, linked to the word's eip (§ 2b) |
+| 2026-12-12 | **Chat mode**: focusing the chat field raises the tray above the keyboard; on your move the tray **glows** (soft red, inside edge) so a chatting player notices their turn; the eip glows too (§ 2f) |
+| 2026-12-12 | **No footer** on `/imposter`; the chat is a **static tray** pinned to the bottom of the screen, always visible while you hold a seat (§ 2f) |
 
 ---
 
@@ -89,6 +99,55 @@ It is not a `GAME_REGISTRY` game (not an flp break), so it has a feature flag ra
 - Crew see the **target word**. Imposters see *"you are an imposter"* plus **one hint word**
   picked at random from the target's list (§ 4b). Both imposters see the same hint word.
 - The crew does not know who the imposters are.
+
+### The role reveal (owner, 2026-12-12)
+For the whole `roles` phase (`IMPOSTER_ROLES_MS`, 6 s) the page is covered by a solid card in
+the viewer's reveal fill (`imposterStyles.ts` → `REVEAL_FILL`): **strong teal** for crew (the tea
+ramp's strongest tier, `RAMP.tea.mid` / `teaM` #70FAFA) and **deep salmon** for an imposter
+(`COLORS.keywordInk` #E8604C — out of the ramp and already used for something else; see
+Q-reveal-salmon). It is drawn in NodePage's `overlay` slot, so it hides the header and the chat
+tray too, and fades out when the turns start. The role card in `ImposterStatus` stays below it
+for the rest of the game, still in `ROLE_HUE` (blue / red).
+
+- **Three pieces**: the viewer's word (the target for crew, the hint for an imposter) as a cpcd
+  row with pinyin, *"You are crew"* / *"You are an imposter"*, and the word's dd (`room.gloss`,
+  parentheses stripped). The word here is not tappable.
+- **Placement**: each piece gets a random tilt (± `maxTiltDeg`) and a random spot inside a
+  centred square box `boxShare` of the page's width (**40%**, owner). The box bounds all three;
+  no two overlap (their rotated bounding boxes stay `gapPx` apart). Rejection sampling; a piece
+  that already landed keeps its spot when a later one arrives (the dd or pinyin can come in a
+  later snapshot). The fallback, when no random layout fits, is a tilted vertical stack.
+- **Sizing**: every number is in `REVEAL_DEFAULTS` (`imposterRevealLayout.ts`). The word's cpcd
+  size is "auto": the largest whose columns fit `wordFitShare` of the box (100%). The role line
+  is `roleFontPx` 18 (= SIZE.subtitle) and the dd `ddFontPx` 16 (= SIZE.bodyLg), raised from
+  85% / 14 / 13 by the owner ("increase the font size of everything in the box"). A piece still
+  too large once tilted is scaled down.
+- **Fit at 40%** (a 393 px phone → a 157 px box): with these sizes the three pieces rarely fit
+  side by side. In a simulation on estimated sizes, a 1-character crew word still lands randomly
+  (≈ 4% stacked), but a 2-character word or any imposter card falls back to the tilted stack
+  almost every time, and the stack's squeeze shrinks the pieces back down (100% for an imposter:
+  "You are an imposter" at 18 px is wider than the box). Box size, text size and no-overlap pull
+  against each other; the lab's readout shows the real numbers.
+- **dd lengths** (scan of all 2,617 targets + hints, dev det, 2026-12-12): every word has a dd.
+  Targets: median 10 characters, p90 16, max 25 (单反相机 *single-lens reflex camera*). Hints:
+  median 9, p90 15, max 28 (性病 *sexually transmitted disease*). Only two dd exceed 20
+  characters.
+
+### The reveal lab
+An artifact, not an app route: **"Imposter reveal lab"** (claude.ai artifact, owner-private;
+slug `1bcec07d-fa61-477d-87b0-1b5cd3edddf4`). A standalone page with the reveal on an iPhone 16
+stage (393 × 852), sample words from the list (the two longest dd among them) plus a custom
+word, a knob for every `RevealTuning` field, colour pickers for both fills, and a readout of how
+often 500 fresh layouts of the current word fall back to the stack or shrink a piece. *Copy
+settings* produces the `REVEAL_DEFAULTS` and `REVEAL_FILL` literals to paste back.
+
+⚠️ The artifact carries its own **port** of `layoutRevealPieces` and of the cpcd sizes
+(`cpcdLayout.ts`) and tone colours (`toneColors.ts`). A change to any of them in the app must be
+ported to the artifact, or the lab stops predicting the game.
+
+Code: `src/features/imposter/ImposterRoleReveal.tsx`, `imposterRevealLayout.ts` →
+`REVEAL_DEFAULTS`, `layoutRevealPieces`, `randomTiltUnit`; `imposterStyles.ts` → `REVEAL_FILL`;
+mounted by `ImposterPage`. Tests: `src/features/imposter/__tests__/imposterRevealLayout.test.ts`.
 
 ### 2b. Emitted-word rounds (2)
 - The turn order is randomised at game start and stays fixed for the whole game.
@@ -117,6 +176,33 @@ It is not a `GAME_REGISTRY` game (not an flp break), so it has a feature flag ra
 | A dictionary word | **not required** (free text) | not required |
 | Unique | **not required** — repeats are allowed | not required |
 
+
+### Pinyin and gloss on shown words (owner, 2026-12-12)
+Every Chinese word the game shows (the role card's target or hint, the board's emitted words,
+the results' target / hint / guess) displays its pinyin, and is **tappable**: a tap floats the
+est's definition popup (`CpcdPopup`, in its linked form with the chevron) captioned with the
+word's dd, and a tap on the popup opens the word's eip (the deip, with Add) and dismisses the popup (it closes
+when the eip opens, and the word ignores the touch's trailing ghost click for `GHOST_TAP_MS`).
+
+The snapshot carries two maps holding only the words that recipient is shown:
+- `ImposterRoomView.pinyin` (word → tone-marked syllables): the det reading
+  (`resolveDefaultPronunciation`, no sense chosen), or — for an emitted word that is not a det
+  headword — each character's own reading; no reading if any character lacks one.
+- `ImposterRoomView.gloss` (word → dd): `resolveDisplayDefinition` on the default sense. Only
+  a det headword has one; a word without a gloss renders untappable (no caption, and no det row
+  for the eip).
+
+The server resolves each word once and caches both (`wordFactsCache`). A word not yet looked up
+is missing from both maps; the room is re-broadcast when the lookup lands.
+
+A tap on a board word never votes: `ImposterWord` stops propagation and forces
+`pointer-events: auto` (a disabled seat ButtonBase turns pointer events off for its subtree). The seat row renders as a `div` (`ImposterBoard` → `component="div"`): a disabled native `<button>` swallows clicks on its descendants, which left the board's words untappable outside a vote.
+
+Code: `server/services/imposter/ImposterService.ts` → `wordFactsFor`, `resolveWordFacts`;
+`ImposterRoom.viewFor` leaves both maps empty; `src/features/imposter/ImposterWord.tsx` renders
+every shown word (used by `ImposterBoard` and `ImposterStatus`); `ImposterPage` owns the eip
+(`useWordEip` + `EipSheet`) and provides `openWord` through `imposterWordContext.ts` →
+`ImposterOpenWordContext`.
 
 ### 2c. Discussion
 - Every seat's emitted words from both rounds are shown together, by player and round.
@@ -157,6 +243,29 @@ It is not a `GAME_REGISTRY` game (not an flp break), so it has a feature flag ra
   line of text shows near the chat box. It never blocks or asks for confirmation. Imposters
   never see it. Matching (planned): case-insensitive, whole words, parenthetical notes stripped
   from each gloss (`"cup (for tea)"` → `cup`).
+- **Placement: a static tray** pinned to the bottom of the screen (owner, 2026-12-12). `/imposter`
+  is footerless and does not scroll as a page: the game (status, word box, board) scrolls in its
+  own area above the tray, and the tray holds a fixed-height message list plus the composer. It
+  shows whenever you hold a seat (the game, the results, the open room), not in the lobby or
+  the queue. Code: `src/features/imposter/ImposterPage.tsx` (`.imposter-page__scroller`,
+  `showChat`), `src/features/imposter/ImposterChat.tsx` (`CHAT_LIST_HEIGHT`); the route's
+  missing `footerTab` in `src/routes/routeMeta.ts` is what removes the footer.
+- **The chat field's keyboard**: it opens on the OS keyboard with the Beginner Keyboard's
+  switch bar on top (`data-beginner-keyboard-default="os"`), so 写 / ā are one tap away; the
+  composer is a `keep` region, so Send leaves the keyboard up. (It used to opt out with
+  `data-beginner-keyboard="off"`, which raised nothing where there is no OS keyboard.)
+- **Chat mode** (owner, 2026-12-12): focusing the message field raises the tray above the
+  keyboard (bottom padding = `useKeyboardInset()`, so the game's area above shrinks) and scrolls
+  the list to its newest line, so the player sees what they type and the chat. The tray's
+  buttons keep focus on the field (`keepFieldFocus`), so sending does not drop the tray. **On
+  your move** (your emit turn or your guess) the tray's **inside edge glows** while in chat mode,
+  a reminder to play. The **eip** opened from a word (§ 2b) glows the same way on your move.
+  The glow is a soft, breathing inset ring in `RAMP.red.mid` (owner, 2026-12-12: "lighter and
+  red"; static under reduced motion). Code: `src/features/imposter/imposterStyles.ts` →
+  `turnGlowSx`, `TURN_GLOW_HUE`; `ImposterChat.tsx` (`focused`, `lift`); the eip's via
+  `EipSheet` → `InfoCardSection` → `SheetPanel` `edgeOverlaySx` (an overlay above the sheet's
+  content, since the content's own fills would cover an inset shadow on the sheet itself);
+  `ImposterPage` passes `myTurn || myGuess`.
 
 ### 2g. After the game: the open room
 - The room and its chat stay open while anyone is in it.
@@ -192,10 +301,21 @@ It is not a `GAME_REGISTRY` game (not an flp break), so it has a feature flag ra
   the player keeps waiting until they do or they leave the queue.
 - A Play-again refill (§ 2g) draws from the same queue, matched against the room's level.
 
+**Built** (`server/services/imposter/matchmaking.ts`, pure; `ImposterMatchmaker.ts`, the stateful
+queue, ticked once a second by `ImposterService`):
+- `allowedLevelGap` widens one level per **12 s** when this time-of-week slot expects enough
+  arrivals within 30 s to fill the room, down to one per **4 s** when it expects none, and is
+  "any level" (5) at 30 s.
+- `formRooms` tries each queued unit, oldest first, as an anchor and packs the oldest compatible
+  units in. A **unit** is a solo player or a Play-again **group** (never split, matched at its
+  room's level).
+- Room level = `roomLevel` over the **humans'** levels only (bots have none).
+
 ### 3a. Usage history (the one new table)
 
-**Approved 2026-12-09** (name and columns). Not created yet: it arrives as a migration with the
-build.
+**Approved 2026-12-09** (name and columns). **Migration 216**
+(`database/migrations/216-create-imposter-queue-usage.sql`; renumbered from 215, which Calendar
+Stickers had taken). Read/written by `ImposterMatchmaker` through `ImposterQueueUsageDAL`.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -207,6 +327,39 @@ build.
 Primary key (`language`, `"hourOfWeek"`) — at most 168 rows per language. The matchmaker counts
 joins in memory and folds each finished hour into its slot. Losing the in-memory count on a
 restart only loses part of one hour.
+
+### 3b. Bots (owner, 2026-12-12)
+
+- When the oldest member of a would-be room has waited **`DEFAULT_BOT_FILL_AFTER_MS` = 45 s**
+  (`matchmaking.ts`; env `IMPOSTER_BOT_FILL_AFTER_MS` overrides it, e.g. for dev testing), the room
+  forms with whoever is compatible and **bots fill the empty seats**. 45 s is past the 30 s target
+  on purpose: by then the gap is "any level", so every waiting human was offered a seat first.
+- Bots are **hidden** (owner, 2026-12-12: "a hidden concept"): each takes an ordinary name from
+  the **Arena's filler pool** (`server/services/arenaSynthetic.ts` → `SYNTHETIC_NAMES`, via
+  `ImposterService.ts` → `fillerNames`, never a name a human in the room has), there is **no
+  label or badge**, and the snapshot does not say which seats are bots (`ImposterSeatView` has no
+  `isBot`; the flag stays server-side on `ImposterRoom`'s seats). The queue screen shows the
+  bot-fill moment as "Starting within Ns" (`ImposterLobby.tsx`). Bots **never chat**. They play like an AFK seat with a
+  human-ish delay (`server/services/imposter/ImposterRoom.ts`):
+  - a bot's turn auto-emits a random **hint-list** word after 2.5–6 s — one **not already
+    emitted** this game; a repeat only as a fallback once every hint word is on the board, then
+    the least-used (owner, 2026-12-12; `ImposterRoom.ts` → `botWordChoices`). AFK and timeout
+    auto-emits are still any hint word;
+  - bots press **Ready to vote** 1–3 s after the first present human does (so they never cut a
+    discussion short), or at once when no human is present;
+  - **voting** (owner, 2026-12-12): each bot first votes for a **random** seat (4–14 s into the
+    vote), then reconsiders once (17–27 s): with a 50 % chance (`BOT_FOLLOW_CROWD_CHANCE`) it
+    switches to the **most-voted** seat, at random among seats **tied** for most votes
+    (`ImposterRoom.ts` → `mostVotedSeats`; its own vote is not counted). Never for itself, and an
+    imposter bot never for its partner. Following the crowd also lets runoffs settle;
+  - a caught imposter **bot cannot guess** → crew wins (`imposterAway`), like an AFK imposter.
+- Bots can be either role. They do not stay for Play again: the refill waits for humans, then
+  bots again after the threshold.
+
+**Play with bots** (owner, 2026-12-12): the lobby's second button. The client sends `playBots`;
+`ImposterService.startBotGame` seats the player with **6 bots at once**, no queue (not counted
+as a queue arrival). Testers only, like the whole game (the gate is `connect`). **Play again** in
+a bot game starts the next bot game at once instead of a refill (`ImposterService.botGames`).
 
 ---
 
@@ -280,34 +433,35 @@ branch `archive/night-market-immersive-world`), **revived and restyled for td**:
 
 ---
 
-## 6. Gating and minute points (planned)
+## 6. Gating and minute points
 
-| Layer | Site (planned) |
+| Layer | Site |
 |---|---|
-| Flag | `server/contracts/featureFlags.ts` → `FEATURE_FLAGS.imposter` (**exists**, OFF) |
-| Server mount | `server/server.ts` → `if (isFeatureEnabled('imposter')) …` around the game's router **and** its WebSocket (the second chokepoint, as `attachVoiceSocket` is for Voice) |
-| Server tester gate | the service refuses (403) any account without `users."isFeatureTester"`, on every endpoint and on socket connect |
-| Routes | `src/routes/routeMeta.ts` → the game's routes, removed via `FLAGGED_OFF_PATHS` when off |
-| Client entry | `src/components/menuPopover/menuDestinations.ts` → a Menu popover row behind `isFeatureEnabled("imposter") && testingFeatures` |
-| Minute points | the game route in `src/constants.ts` → `MINUTE_POINTS_ELIGIBLE_PAGES` **and** `MINUTE_POINTS_AUTO_ACTIVE_PAGES` (a player may only watch and chat for long stretches). Outside an active game (queue, open room) the page holds `src/minutePoints/minutePointsPause.ts` → `setMinutePointsPaused(true)`, the same switch the card-icon editor uses |
+| Flag | `server/contracts/featureFlags.ts` → `FEATURE_FLAGS.imposter` (ON since 2026-12-12, testers only) |
+| Server mount | `server/server.ts` → `if (isFeatureEnabled('imposter')) attachImposterSocket(httpServer)`. The game has **no REST router**: the socket is its only server entry point. Upgrades go through `server/routes/socketUpgrade.ts` → `registerSocketPath` (shared with Voice; an unregistered path is refused) |
+| Server tester gate | `ImposterService.connect` refuses (socket close **4403**) any account without `users."isFeatureTester"` |
+| Routes | `src/routes/routeMeta.ts` → `/imposter` (Menu node page), removed via `FLAGGED_OFF_PATHS` when off; `src/routes/registry.ts` |
+| Client entry | `src/components/menuPopover/menuDestinations.ts` → the Imposter row (`theater_comedy`, hue `tea`) behind `isFeatureEnabled("imposter") && testingFeatures` |
+| Minute points | `/imposter` is in `src/constants.ts` → `MINUTE_POINTS_ELIGIBLE_PAGES` (not `MINUTE_POINTS_AUTO_ACTIVE_PAGES`, which is redundant since 2026-12-12). `ImposterPage` holds `setMinutePointsPaused(true)` outside an active game (idle, queue, results, refill), and during one fires `src/minutePoints/activityPulse.ts` → `pulseMinutePointsActivity()` every 10 s while the tab is visible, because a player may only watch and read for longer than the 15 s idle window |
 
----
-
-## 7. Layering (planned)
+## 7. Layering
 
 | Layer | Piece |
 |---|---|
-| Contract | `server/contracts/imposter.ts` — phases, room view, client↔server socket messages |
-| Route / controller | a **WebSocket** (`ws`, like Voice) for queue, phases, emitted words, chat, votes and guesses; the handler only parses and forwards to the service |
-| Service | the **matchmaker** (queue + adaptive gap widening from usage history) and the **room state machine** (§ 8): role assignment, word pick, emitted-word checks (§ 2b), timeout auto-emit, AFK auto-emit, vote tally, guess check |
-| Data | `server/services/imposter/objectList.zh.ts` → `ZH_OBJECTS` — targets + hint words, generated, checked in (§ 4; **built**) |
-| DAL | player levels (via `estimateLevel`); read/upsert of the usage-history table (§ 3a). **No game tables** |
-| Logs | one `[ImposterEvent]` JSON line per game event, for metrics (§ 9) |
-| Client | `src/features/imposter/` — queue, emitted-word board, discussion, vote, guess, results, chat + warning line, quick dictionary |
+| Contract | `server/contracts/imposter.ts` — rule constants and timers, the shared word rules (`checkEmittedWord`, `checkGuess`), the warning matcher (`warningPhrasesFromGlosses`, `chatDraftMentionsTarget`), the snapshot (`ImposterView`) and the socket messages |
+| Route | `server/routes/imposterRoutes.ts` → `attachImposterSocket` (`ws`, path `IMPOSTER_SOCKET_PATH`) |
+| Controller | `server/controllers/ImposterController.ts` — `hello` auth (first-frame token or the upgrade cookie, `server/utils/socketAuth.ts`, shared with Voice), then parse + forward |
+| Service | `server/services/imposter/ImposterService.ts` — connections (one per account; a second tab closes the first with 4409), tester gate, queue ticks, room creation, AFK/rejoin, Play-again groups, per-player snapshots (coalesced per microtask), `[ImposterEvent]` logs. `ImposterMatchmaker.ts` (queue + usage history), `matchmaking.ts` (pure: gap, room forming, level, target draw, EWMA fold), `ImposterRoom.ts` (the pure state machine on an injected clock + RNG) |
+| Data | `server/services/imposter/objectList.zh.ts` → `ZH_OBJECTS` (§ 4) |
+| DAL | `server/dal/implementations/ImposterQueueUsageDAL.ts` (`IImposterQueueUsageDAL`) for migration 216. Player level via `StarterPacksService.estimateLevel`; display name + tester flag via `UserDAL.findById`; the target's glosses via `DictionaryDAL.findByWord1`. **No game tables** |
+| Client | `src/api/imposterSocket.ts`; `src/features/imposter/` — `ImposterPage` (the one route), `useImposterGame` (socket, snapshot, reconnect, server clock), `ImposterLobby`, `ImposterStatus` (role card, phase line, results), `ImposterBoard` (seats in turn order, words, live votes), `ImposterWordBox` (emit + guess), `ImposterQuickDictionary` + `ImposterLookupResults` (§ 5), `ImposterChat`, `imposterStyles` |
+| Tests | `server/__tests__/imposterRoom.test.ts` (state machine on a fake clock), `server/__tests__/imposterMatchmaking.test.ts` (matchmaking, word rules, warning) |
 
----
+The snapshot is **per recipient**: the server fills only what that player may see (crew: target +
+warning phrases; imposters: hint + the imposter channel + their partner), so no secret reaches a
+client that may not see it. Every server message is a full snapshot, so a reconnect needs no replay.
 
-## 8. Phase machine (draft)
+## 8. Phase machine
 
 ```
 queue ──7 matched (aim 30 s, no cap)──▶ rounds 1, 2 (fixed order, 30 s per turn, auto-emit on timeout / AFK)
@@ -320,6 +474,11 @@ results ──▶ open room ── everyone left pressed Play again ──▶ re
 ```
 
 Rooms live **in server memory only**. A server restart or deploy ends every room — accepted.
+
+Built as `ImposterPhase` (contract): `idle → queue → roles (6 s) → turns → discussion → vote → [guess] → results → [refill]`.
+The 6 s `roles` phase is a reading pause for the role reveal (§ 2a; not an owner number). `results` is the
+open room; `refill` is the open room after everyone left pressed Play again. The next game is a
+**new room**: the old chat does not carry over.
 
 ---
 
@@ -343,17 +502,23 @@ active game (§ 6).
 | Code | Section |
 |---|---|
 | `server/contracts/featureFlags.ts` → `FEATURE_FLAGS.imposter` | header, § 6 |
-| `server/services/StarterPacksService.ts` → `estimateLevel` (planned reader) | § 3 |
-| `server/contracts/wire.ts` → `DifficultyLevel` | § 4a |
-| `server/contracts/wire.ts` → `DictionarySearchRanking` (`english-first`, planned reader) | § 5 |
+| `server/contracts/imposter.ts` → constants, `checkEmittedWord`, `checkGuess`, `warningPhrasesFromGlosses`, `chatDraftMentionsTarget`, `ImposterView` | § 2, § 7, § 8 |
+| `server/services/imposter/ImposterRoom.ts` → `ImposterRoom`, `BOT_*` delays, `BOT_FOLLOW_CROWD_CHANCE`, `mostVotedSeats`, `botWordChoices` | § 2, § 3b, § 8 |
+| `server/services/imposter/ImposterService.ts` → `startBotGame`, `createBotRoom`, `botGames` (Play with bots) | § 3b |
+| `server/services/imposter/ImposterService.ts` → `wordFactsFor`, `resolveWordFacts`; `server/utils/definitions.ts` → `resolveDefaultPronunciation`, `resolveDisplayDefinition`; `src/features/imposter/ImposterWord.tsx` | § 2b (Pinyin and gloss) |
+| `server/services/imposter/matchmaking.ts` → `allowedLevelGap`, `formRooms`, `roomLevel`, `drawTarget`, `foldArrivals`, `DEFAULT_BOT_FILL_AFTER_MS` | § 3, § 3a, § 3b, § 4a |
+| `server/services/imposter/ImposterMatchmaker.ts`, `ImposterService.ts` | § 3, § 6, § 7, § 9 |
+| `server/controllers/ImposterController.ts`, `server/routes/imposterRoutes.ts`, `server/routes/socketUpgrade.ts`, `server/utils/socketAuth.ts` | § 6, § 7 |
+| `server/dal/implementations/ImposterQueueUsageDAL.ts`, `database/migrations/216-create-imposter-queue-usage.sql` | § 3a |
+| `server/services/StarterPacksService.ts` → `estimateLevel` | § 3 |
+| `server/contracts/wire.ts` → `DifficultyLevel`, `DictionarySearchRanking` (`english-first`) | § 4a, § 5 |
 | `server/services/imposter/objectList.zh.ts` → `ZH_OBJECTS`, `ImposterObject` (generated) | § 4 |
 | `server/scripts/analysis/imposterObjects/` → `classify-objects.mjs`, `pick-hints.mjs`, `review-list.mjs`, `export-object-list.mjs`; `lib.mjs` → `validHint`, `validCandidates` | § 4 |
-| `server/services/sentenceTiles/tileSet.zh.ts` (precedent for the checked-in word file) | § 4a |
-| `server/routes/voiceRoutes.ts` → `attachVoiceSocket` (precedent for the WebSocket) | § 6, § 7 |
-| `archive/night-market-immersive-world` → `src/features/immersiveworld/play/IWLookupResults.tsx`, `IWComposer.tsx` (to revive) | § 5 |
-| `src/hooks/useHorizontalScrollArrows.ts` (planned reader) | § 5 |
-| `src/constants.ts` → `MINUTE_POINTS_ELIGIBLE_PAGES`, `MINUTE_POINTS_AUTO_ACTIVE_PAGES` (planned entries) | § 6 |
-| `src/minutePoints/minutePointsPause.ts` → `setMinutePointsPaused` (planned caller) | § 6 |
+| `src/features/imposter/ImposterRoleReveal.tsx`, `imposterRevealLayout.ts` → `REVEAL_DEFAULTS`, `layoutRevealPieces`; `imposterStyles.ts` → `REVEAL_FILL` (ported into the "Imposter reveal lab" artifact) | § 2a (The role reveal, The reveal lab) |
+| `src/features/imposter/*`, `src/api/imposterSocket.ts` | § 2, § 5, § 7 |
+| `src/hooks/useHorizontalScrollArrows.ts` (read by `ImposterLookupResults`) | § 5 |
+| `src/constants.ts` → `MINUTE_POINTS_ELIGIBLE_PAGES`; `src/minutePoints/minutePointsPause.ts` → `setMinutePointsPaused`; `src/minutePoints/activityPulse.ts` | § 6 |
+| `src/routes/routeMeta.ts`, `src/routes/registry.ts`, `src/components/menuPopover/menuDestinations.ts` | § 6 |
 
 ---
 
@@ -374,3 +539,10 @@ Still open:
 | Id | Question | Answer |
 |---|---|---|
 | Q-es-cap | es: what replaces the 4-character cap? (Deferred with Spanish) | — |
+| Q-bot-words | Bots emit only **hint-list** words, so a bot-heavy board repeats the same 2–3 words and a crew bot's words look like an imposter's. Should crew bots draw from a separate "related to the target" list instead? | — |
+| Q-bot-fill | Is 45 s the right bot-fill threshold (§ 3b)? | — |
+| Q-pinyin | The role card, board and results show words **without pinyin**: the snapshot carries none. Add the target's / hint's / emitted words' pinyin to the snapshot? | **Yes** (owner, 2026-12-12): every shown word carries its pinyin, and a tap popup with its dd that opens the eip (§ 2b "Pinyin and gloss") |
+| Q-bot-tells | Bots are hidden (§ 3b), but three tells remain: they **never chat**; the queue's "N waiting" count can be lower than the 7 who then play; and the tester-only **Play with bots** button names them. Address any of these? | — |
+| Q-reveal-salmon | The imposter's reveal fill borrows `COLORS.keywordInk` (#E8604C), the app's one deep salmon. It is outside the ramp and already means "a button named in help copy". Mint a dedicated token (e.g. `COLORS.imposterSalmon`), or keep sharing? And should the role colours elsewhere (role card, results banner: `ROLE_HUE` blue / red) move to teal / salmon too? | — |
+| Q-glow-hue | The your-move glow is **red**, which is also the **imposter** role hue (`ROLE_HUE.imposter`). Could a crew player read the glow as "you are an imposter"? Keep red, or pick a hue no role uses (e.g. `org`, the app's attention hue)? | — |
+| Q-flag | Turn `imposter` ON for feature testers? | **ON** 2026-12-12 (owner: "enable it") |

@@ -2,6 +2,7 @@ import { Suspense, createElement, lazy } from "react";
 import { Box } from "@mui/material";
 import { Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./AuthContext";
+import { MinutePointsProvider } from "./minutePoints/useMinutePoints";
 import { ConfirmationProvider } from "./contexts/ConfirmationContext";
 import { ThemeContextProvider } from "./contexts/ThemeContext";
 import { VocabularyUpdateProvider } from "./contexts/VocabularyUpdateContext";
@@ -143,6 +144,9 @@ function App() {
     <ThemeContextProvider>
       <AuthProvider>
         <AppPrefetch />
+        {/* The app's ONE minute clock (src/minutePoints/useMinutePoints.ts): every fire
+            badge reads it; it raises the sticker scene's bracket signal. */}
+        <MinutePointsProvider>
         <VocabularyUpdateProvider>
           <ConfirmationProvider>
             {/*
@@ -172,6 +176,7 @@ function App() {
             </BeginnerKeyboardProvider>
           </ConfirmationProvider>
         </VocabularyUpdateProvider>
+        </MinutePointsProvider>
       </AuthProvider>
     </ThemeContextProvider>
   );

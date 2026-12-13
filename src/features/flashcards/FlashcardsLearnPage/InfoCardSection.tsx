@@ -1,5 +1,5 @@
 import { useRef, useEffect, forwardRef } from "react";
-import { Box } from "@mui/material";
+import { Box, type SxProps, type Theme } from "@mui/material";
 import SheetPanel, { type SheetPanelHandle, type SheetTelescopeHandle } from "../../../components/sheet/SheetPanel";
 import type { LearningToggleState } from "../../../hooks/useLearningToggle";
 import InfoCardPanelBody, { type InfoCardPanelBodyHandle } from "./InfoCardPanelBody";
@@ -67,6 +67,9 @@ interface InfoCardSectionProps {
     // (which uses this panel as its whole extra-info body) and by the Dictionary page's
     // eip (via EipSheet) — see InfoCardTabContent.
     showSynonymsRelated?: boolean;
+    // Forwarded to SheetPanel `edgeOverlaySx`: an overlay on the sheet's inside edge (Imposter's
+    // your-move glow, via EipSheet). Omitted = none.
+    edgeOverlaySx?: SxProps<Theme>;
     // Content pinned to the bottom of the definition tab (InfoCardTabContent
     // `definitionFooter`). Today: the Dictionary page eip's word-tools rail, via EipSheet.
     definitionFooter?: React.ReactNode;
@@ -148,6 +151,7 @@ const InfoCardSection = forwardRef<InfoCardSectionHandle, InfoCardSectionProps>(
     entryTabId,
     entryTabIndex,
     showSynonymsRelated,
+    edgeOverlaySx,
     definitionFooter,
     missingPinyinReason,
 }, ref) => {
@@ -244,6 +248,7 @@ const InfoCardSection = forwardRef<InfoCardSectionHandle, InfoCardSectionProps>(
             // Pulling past max squeezes the upper (colored) panel and lets the white
             // shelf ride up, rubber-banding back to max on release.
             squeezeOnOverstretch
+            edgeOverlaySx={edgeOverlaySx}
         >
             {({ bindHeaderDrag, dismiss }) => (
                 <>

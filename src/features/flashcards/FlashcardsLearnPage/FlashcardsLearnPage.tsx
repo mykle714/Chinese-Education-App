@@ -62,6 +62,7 @@ import { useTestingFeatures } from "../../../hooks/useTestingFeatures";
 import { useTTS } from "../../../hooks/useTTS";
 import { useFlashcardLearnSettings } from "../../../hooks/useFlashcardLearnSettings";
 import type { VocabEntry, SideOneLanguage } from "../types";
+import { useLockStickerScene } from "../../../stickers/stickerSceneLock";
 
 /**
  * The word-tools band's height (its 18px top margin + the pills) before it is first measured
@@ -523,6 +524,9 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // `chineseVisible` would wrongly count the answer face as "English" here.
     const narrateNow = readingMode ? isFlipped : chineseVisible;
     const breakUp = gameBreak.phase !== "cards";
+    // A game break is a locked activity for the sticker scene: a sticker earned mid-game
+    // waits for the break to end (docs/CALENDAR_STICKERS.md § 3a).
+    useLockStickerScene(breakUp);
     // The word-tools rail greys out (like `More Info`) rather than vanishing while the card
     // under it is not a word: a game break, the out-of-ready-cards card, or the moment the
     // loop's last card has just been passed (`frontVacated`). With no word on the front it

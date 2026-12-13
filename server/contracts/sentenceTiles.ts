@@ -163,6 +163,14 @@ export const SENTENCE_TILES_GLOBAL_DAILY_JUDGE_LIMIT = 1000;
 /** How often an open game page asks "has anything changed?" (ms). Paused while hidden. */
 export const SENTENCE_TILES_POLL_MS = 10_000;
 
+/**
+ * Chat (docs/SENTENCE_TILES_GAME.md § "Chat", migration 217). A message's longest length after
+ * trimming — mirrored by the table's CHECK — and the most messages one game's thread may hold,
+ * which bounds both storage and the thread every game read carries.
+ */
+export const SENTENCE_TILES_CHAT_MAX_CHARS = 300;
+export const SENTENCE_TILES_CHAT_MAX_MESSAGES = 300;
+
 // ── Wire types ───────────────────────────────────────────────────────────────
 
 export type SentenceTilesStatus = 'draft' | 'pending' | 'active' | 'finished' | 'declined' | 'cancelled';
@@ -234,6 +242,25 @@ export interface SentenceTilesMoveView {
   createdAt: string;
 }
 
+/** One chat message (migration 217). `id` grows with every message in the app, so it orders a thread. */
+export interface SentenceTilesChatMessageView {
+  id: number;
+  /** The sender: compare with `you.userId` to tell your messages from the opponent's. */
+  userId: string;
+  body: string;
+  createdAt: string;
+}
+
+/** POST /api/sentenceTiles/games/:id/messages */
+export interface SentenceTilesSendMessageBody {
+  body: string;
+}
+
+/** POST …/messages returns the thread alone, so a send never replaces the game state on screen. */
+export interface SentenceTilesChatResponse {
+  chat: SentenceTilesChatMessageView[];
+}
+
 /** GET /api/sentenceTiles/games/:id — the whole game as the caller may see it. */
 export interface SentenceTilesGameView {
   id: string;
@@ -260,6 +287,8 @@ export interface SentenceTilesGameView {
   winnerId: string | null;
   /** Pinyin + dd + points for every word on the board and in the caller's rack. */
   words: Record<string, SentenceTilesWordInfo>;
+  /** The players' chat thread, oldest first (§ "Chat"). Read-only once the game is over. */
+  chat: SentenceTilesChatMessageView[];
   createdAt: string;
   updatedAt: string;
 }

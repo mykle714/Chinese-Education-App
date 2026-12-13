@@ -133,7 +133,7 @@ gets its own section.
 
 | Component | Layer | Notes |
 |---|---|---|
-| `server/routes/voiceRoutes.ts` | Route | REST: `GET /api/voice/sessions`, `GET /api/voice/sessions/:id`, `POST /api/voice/speak`, `GET /api/voice/usage`. `attachVoiceSocket(server)` handles the HTTP upgrade on `/api/voice/session` (only that path; any other upgrade is refused). **This is the app's first WebSocket** (decided, Q3) |
+| `server/routes/voiceRoutes.ts` | Route | REST: `GET /api/voice/sessions`, `GET /api/voice/sessions/:id`, `POST /api/voice/speak`, `GET /api/voice/usage`. `attachVoiceSocket(server)` registers `/api/voice/session` with the shared upgrade dispatcher (`server/routes/socketUpgrade.ts` → `registerSocketPath`; an unregistered path is refused). **This was the app's first WebSocket** (decided, Q3); the Imposter game's is the second. The token/cookie helpers are shared: `server/utils/socketAuth.ts` |
 | `server/controllers/VoiceSessionController.ts` | Controller | Socket lifecycle + auth handshake (§ 3), REST handlers. Calls only the service |
 | `server/services/voice/VoiceSessionService.ts` | Service | Stateless half: availability, daily cap (§ 6.5), learner profile (§ 6.3), segmentation + card matching (§ 4.3), persistence, end card (§ 9.2), transcripts + replay (§ 9.3). Writes no SQL |
 | `server/services/voice/LiveVoiceSession.ts` | Service (orchestrator) | One per socket: the turn state machine (§ 4.1), Claude stream + tool loop, sentence → TTS pipeline, barge-in, timers. Persists through the service |

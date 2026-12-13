@@ -75,6 +75,15 @@ export interface SentenceTilesVerdictRow {
   judgeVersion: number;
 }
 
+/** One `sentence_tile_messages` row (migration 217). */
+export interface SentenceTilesMessageRow {
+  id: number;
+  gameId: string;
+  userId: string;
+  body: string;
+  createdAt: Date;
+}
+
 export interface SentenceTilesPlayerIdentity {
   userId: string;
   name: string | null;
@@ -183,4 +192,18 @@ export interface ISentenceTilesDAL {
   refundJudgeCall(userId: string, usageDate: string): Promise<void>;
 
   getJudgeUsage(userId: string, usageDate: string): Promise<number>;
+
+  // ── Chat (migration 217, docs/SENTENCE_TILES_GAME.md § "Chat") ──
+
+  /** Store one message (the service has already trimmed and validated `body`). */
+  insertMessage(gameId: string, userId: string, body: string): Promise<SentenceTilesMessageRow>;
+
+  /** A game's whole thread, oldest first. */
+  listMessages(gameId: string): Promise<SentenceTilesMessageRow[]>;
+
+  /** The newest message id in a game, or 0 when it has none — the heartbeat's chat marker. */
+  latestMessageId(gameId: string): Promise<number>;
+
+  /** How many messages a game holds (the per-game cap). */
+  countMessages(gameId: string): Promise<number>;
 }

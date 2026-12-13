@@ -12,6 +12,7 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { eraseSweep } from "./inkErase";
+import { useLockStickerScene } from "../../stickers/stickerSceneLock";
 import { COLORS } from "../../theme";
 import type { Ink, Stroke, WritingCanvasHandle } from "./types";
 
@@ -82,6 +83,9 @@ const WritingCanvas = forwardRef<WritingCanvasHandle, WritingCanvasProps>(functi
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // A drawable canvas on screen locks the sticker scene (docs/CALENDAR_STICKERS.md § 3a):
+  // every writing surface (wflp, Practice Writing, Writing Notebook, …) draws through here.
+  useLockStickerScene(true);
   // Completed strokes (source of truth). Current in-progress stroke is separate.
   const inkRef = useRef<Ink>(initialInk ? initialInk.map((s) => ({ ...s })) : []);
   const currentRef = useRef<Stroke | null>(null);

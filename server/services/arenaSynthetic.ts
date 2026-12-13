@@ -189,8 +189,11 @@ export function elapsedFraction(weekStartsAt: Date, closesAt: Date, now: Date): 
  * unremarkable stranger, which is exactly what a real arena is full of. Names
  * that are jokes, brands, or obviously generated ("Player_4471") are the one
  * part of this feature a user can spot as fake at a glance.
+ *
+ * Shared filler: Imposter's bots draw from this same pool (ImposterService → `fillerNames`,
+ * docs/IMPOSTER_GAME.md § 3b), so a bot is as unremarkable there as here.
  */
-const SYNTHETIC_NAMES = [
+export const SYNTHETIC_NAMES: readonly string[] = [
   'Mira', 'Tobias', 'Yara', 'Nils', 'Priya', 'Ezra', 'Lina', 'Cato',
   'Suri', 'Bram', 'Noor', 'Ivo', 'Tessa', 'Hugo', 'Anouk', 'Milo',
   'Zofia', 'Rune', 'Cleo', 'Otto', 'Sena', 'Kai', 'Iris', 'Emre',

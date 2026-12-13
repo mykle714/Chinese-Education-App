@@ -11,6 +11,7 @@
  */
 import { apiDelete, apiGet, apiPost } from "./http";
 import type {
+    SentenceTilesChatResponse,
     SentenceTilesDirection,
     SentenceTilesGameView,
     SentenceTilesListResponse,
@@ -43,11 +44,17 @@ export function fetchSentenceTilesGame(gameId: string): Promise<SentenceTilesGam
 }
 
 /**
- * The heartbeat: has the game moved past `version`? Resolves to the new state, or null when
- * the server answers 204 (unchanged) — http.ts parses an empty body as null.
+ * The heartbeat: has the game moved past `version`, or its chat past message `chatSince`?
+ * Resolves to the new state, or null when the server answers 204 (unchanged) — http.ts parses
+ * an empty body as null. A chat message does not bump `version` (§ "Chat"), hence the pair.
  */
-export function pollSentenceTilesGame(gameId: string, version: number): Promise<SentenceTilesGameView | null> {
-    return apiGet<SentenceTilesGameView | null>(`${BASE}/${gameId}`, { params: { since: version, tz: deviceTz() } });
+export function pollSentenceTilesGame(gameId: string, version: number, chatSince: number): Promise<SentenceTilesGameView | null> {
+    return apiGet<SentenceTilesGameView | null>(`${BASE}/${gameId}`, { params: { since: version, chatSince, tz: deviceTz() } });
+}
+
+/** Post a chat message (§ "Chat"); resolves to the whole thread. */
+export function sendSentenceTilesMessage(gameId: string, body: string): Promise<SentenceTilesChatResponse> {
+    return apiPost<SentenceTilesChatResponse>(`${BASE}/${gameId}/messages`, { body });
 }
 
 export function playSentenceTiles(

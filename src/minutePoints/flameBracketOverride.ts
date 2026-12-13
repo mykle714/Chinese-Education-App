@@ -34,7 +34,7 @@ export type FlameBracketPin = "live" | "empty" | Exclude<ProgressBracketId, "pen
 export type PinnedFlame = { kind: "bracket"; minutes: number } | { kind: "empty" };
 
 const STORAGE_KEY = "minutePoints.flameBracketPin";
-const PINS: readonly FlameBracketPin[] = ["live", "empty", "lit", "bright", "blazing"];
+const PINS: readonly FlameBracketPin[] = ["live", "empty", "lit", "bright", "blazing", "radiant"];
 
 const listeners = new Set<() => void>();
 

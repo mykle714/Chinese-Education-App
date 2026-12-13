@@ -132,9 +132,10 @@ function BankingEmbers() {
                     >
                         {/* Each ember is one of yesterday's minutes, coloured by the
                             progress bracket that minute fell in: a 20-minute day sends 1
-                            purple (the 20th), 10 blue (10th–19th) and 9 orange (1st–9th —
-                            the first three are orange too, not a grey penalty colour).
-                            Blue embers are two-tone and purple three-tone, as everywhere,
+                            purple (the 20th), 10 blue (10th–19th), 7 orange (3rd–9th) and
+                            2 grey (1st–2nd, under the streak goal).
+                            Blue embers are two-tone, purple three-tone and gold four-tone
+                            (with its aura), as everywhere,
                             but STILL: an ember is already moving, and a swaying flame on
                             a flying ember is noise. */}
                         <BracketFlame minutes={minute} size={EMBER_START_PX} still />

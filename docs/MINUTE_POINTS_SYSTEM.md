@@ -150,7 +150,7 @@ is global except the two rollups listed above.
 
 ### Client
 
-- `useMinutePoints` (hook) — local accumulating timer + reads the per-language server summary (`fetchLanguageSummary`). Scoped to `user.selectedLanguage`; re-seeds today/total/streak when the language changes. localStorage is keyed by `(userId, language)`. The timer runs only while `isActive`, which `useActivityDetection` sets on the first `click`/`keydown`/`touchstart`/`pointerdown` and holds for `ACTIVITY_TIMEOUT_MS` (15s) after the last interaction. **Auto-active on game entry:** for pages matching `MINUTE_POINTS_AUTO_ACTIVE_PAGES` (`/games/*`, see `src/constants.ts`) the hook calls `recordActivity()` on mount so accrual starts immediately, without waiting for the first tap; other eligible pages (flashcards, reader) still require an interaction.
+- `useMinutePoints` (hook) — local accumulating timer + reads the per-language server summary (`fetchLanguageSummary`). Scoped to `user.selectedLanguage`; re-seeds today/total/streak when the language changes. localStorage is keyed by `(userId, language)`. The timer runs only while `isActive`, which `useActivityDetection` sets on the first `click`/`keydown`/`touchstart`/`pointerdown` and holds for `ACTIVITY_TIMEOUT_MS` (15s) after the last interaction. **Every earning surface starts active (user, 2026-12-12):** on ENTERING any eligible surface (an eligible route, a move between two eligible routes, or a claimed study surface — td's flp session and card view) the hook calls `recordActivity()`, so accrual starts immediately instead of at the first tap. The 15s idle timeout still applies, so a page entered and left untouched earns at most one window. (Before this, only `MINUTE_POINTS_AUTO_ACTIVE_PAGES` started on entry; that list is now redundant — every eligible page behaves that way.) The entry auto-start is a **layout** effect and the hook's first state is **seeded synchronously from localStorage** (`initialMinutePointsState`), both so a freshly mounted or newly eligible badge paints its real figure and active colour on the first frame — a passive effect plus a 0-seeded state flashed an empty grey flame on every entry (2026-12-12).
 - **Sub-minute seconds survive leaving the page.** `incrementMinutePoint` only fires on a
   whole minute, so the server's `todayMinutes` is a floor and can never carry the 59
   seconds a learner banked before navigating away or closing the tab. Those milliseconds
@@ -169,7 +169,7 @@ is global except the two rollups listed above.
 - `authSync.notifyLogin` — fired from `AuthContext` after login and session restore; POSTs `{ tz }` to `/api/auth/onLogin` so `users.timezone` stays fresh even for users who don't earn points. Failures are logged via `authDebug.authError` rather than swallowed — the symptom they hide (a deadline rendered at the wrong hour) is untraceable otherwise.
 - `authSync.syncTimezoneIfChanged` — same POST, but only when the browser's zone differs from what this tab last sent. Wired to `visibilitychange` in `AuthContext` for the long-lived-tab case.
 - `utils/tokenRefresh.doRefresh` — sends `{ tz }` on `POST /api/auth/refresh`, piggybacking the ~15-minute rotation.
-- `MonthlyCalendar` (`src/components/MonthlyCalendar.tsx`) — this month's study days drawn as a BOARD in the Deck Tower's object style (user, 2026-12-10): a cream card-stock face (`cardFace`, beige `cardBeige` title strip) with an 18px radius, standing on a 6px diagonal `cardWall` wall, with ONE 2.5px ink outline traced round face and wall as a single silhouette (the selected card stock's ring), and no cast shadow. The board stays neutral because the cells carry the colour; it is not interactive yet. Inside, a gridline calendar runs edge to edge (no inner padding): each cell shows the day number top-left and a flame + minutes figure (goal met = the day's bracket flame (`BracketFlame`, one/two/three tone) on a tint in the day's progress bracket: `fireActive` on `orgTint` for 3–9m, `fireBlue` on `bluTint` for 10–19m, `firePurple` on `purTint` for 20m+, see § "Bracketed progress"; outlined grey flame = under goal; `−N` on `redTint` = penalty); today's number in an ink pill. "Today" and the month shown are the 04:00-bounded streak day (`streakDayLabel`, in both the component and `useCalendarMinutePoints`), so between midnight and 04:00 the new date is still a future day: no pill, no data. Hosted on the AccountSheet's Account tab (`AccountPane`, between the library panel and Goals) and on the tdp.
+- `MonthlyCalendar` (`src/components/MonthlyCalendar.tsx`) — this month's study days drawn as a BOARD in the Deck Tower's object style (user, 2026-12-10): a white face (`COLORS.white`, a `COLORS.header` grey title strip; white/grey since 2026-12-12, it was the card stock's cream + beige) with an 18px radius, FLAT — no wall (its diagonal wall was dropped 2026-12-12) — with one 4px outline round the face SEGMENTED in the four utcm band colours (`BAND_MARK` red → yellow → green → blue, ~72px each, back to back with no gaps, each colour BLENDING into the next (`blend`, 2026-12-12; hard-edged dashes before), no ink edge; drawn by `src/components/SegmentedOutline.tsx`, an SVG ring sized to hold whole colour cycles so it closes without a seam) and no cast shadow. The board stays neutral; the colour lives in the minutes figures. There is no legend (removed 2026-12-12). The grey title strip carries the month at the 22px `SIZE.title` step, left-set (16px in; the minutes key holds the right), at its foot, the weekday initials over each column (no cells or lines of their own). Below it, a gridline calendar runs edge to edge (no inner padding), and each cell shows ONE figure top-left: the date, or — while the **minutes key** (a latched 34px half keycap with a flame, rightmost in the title strip; not persisted, always opens on dates) is down — the day's minutes. Cells have NO background tint (dropped 2026-12-12), so a day's result shows only in minutes mode: goal met = minutes in the day's progress bracket colour (`fireActive` 3–9m, `fireBlue` 10–19m, `firePurple` 20–59m, the bronze `fireGoldRim` 60m+ (the gold flame's figure ink), see § "Bracketed progress"); under goal = grey minutes; penalty = the day's NET, minutes earned minus the minutes the inactivity penalty took that day (the cron stamps it on the missed day itself; 1–2m is still under goal, so a day can carry both): `−N` in `dangerInk` (ink), or grey if a floor-absorbed penalty leaves it ≥ 0; quiet / inactive days show no minutes. The key flips only today and earlier: future days keep their faint date in both modes (`isFuture` in the cell loop). Today's cell is outlined in a 2px ink ring drawn over its gridlines, where a side on the board's edge is left to the board outline so the two are one line (its number ink + bold, no pill). "Today" and the month shown are the 04:00-bounded streak day (`streakDayLabel`, in both the component and `useCalendarMinutePoints`), so between midnight and 04:00 the new date is still a future day: no outline, no data. Hosted on the AccountSheet's Account tab (`AccountPane`, between the library panel and Goals) and on the tdp. **Month nav** (`monthNav`, the AccountSheet's calendar only, 2026-12-12): ‹ › keys left of the minutes key step back to the month of the learner's first activity and forward to the current month, never a future one; each step swipes the whole board (it slides out, the month swaps, and the new board slides in from the other side, clipped at the host's edges); not remembered, reset by a language switch. Every render also draws the learner's placed **stickers** in one `StickerLayer` over the whole grid ([CALENDAR_STICKERS.md](./CALENDAR_STICKERS.md) § 5); props `yearMonth`, `stickers` and `stickerAnimations` exist for the sticker scene, and each day cell carries `data-day`.
 - `StreakCounter` / `LeaderboardPlaceholder` — tdp UI surfaces.
 - `FireCount` (`src/minutePoints/FireCount.tsx`) — the flame-and-number VISUAL, pure
   and presentational: the `local_fire_department` flame (`BracketFlame`) beside a mono
@@ -187,17 +187,19 @@ is global except the two rollups listed above.
     flat, solid flame beside the count, in today's progress-bracket colour (§ "Bracketed progress"). No ghost layer, no fill, no pulse —
     a gauge on a page that cannot move it only invites the learner to watch a frozen
     level.
-  - **Study** (`MINUTE_POINTS_ELIGIBLE_PAGES`): the ghost + fill treatment. Orange while
-    earning, grey when idle, struck-through count when paused. On a game's accent
+  - **Study** (`MINUTE_POINTS_ELIGIBLE_PAGES`): the ghost + fill treatment. Today's bracket
+    colour while earning, light grey (`textFaint`) when idle, struck-through count when paused. On a game's accent
     surface (every `GameLeafPage`) `gameSurfaceSx`
     overrides all of this: glyph AND count are ink. "Orange" in both modes means today's
-    progress-bracket flame colour: orange under 10 minutes, then light blue, then purple. Progress toward the next
+    progress-bracket flame colour: grey (`textSecondary`) under 3 minutes, orange from 3, then light blue from 10, then purple from 20, then gold from 60. Progress toward the next
     point (`progressToNextPoint`) is drawn as a rising fill inside the flame glyph rather
     than as a seconds number — see [SHELF_REDESIGN.md](./SHELF_REDESIGN.md) § the
     `.hd .fire` decisions. `liveSeconds` is
-  still consumed, but only for the badge's `title` text. Because it calls `useMinutePoints` internally, a page must never mount two
-  `PageHeader`s on an earning route — each hook instance runs its own 1-second accrual tick.
-  The rule is really one mounted **badge** at a time: an flp game break draws a badge outside
+  still consumed, but only for the badge's `title` text. **The minute clock runs ONCE**
+  (since 2026-12-12): `MinutePointsProvider` (`src/minutePoints/useMinutePoints.ts`, mounted in
+  `src/App.tsx`) owns the 1-second tick, the activity listeners and the increments, and
+  `useMinutePoints()` only reads it. Until then every hook caller ran its own clock, so two badges
+  counted twice. One mounted **badge** at a time remains a DESIGN rule (one place to look): an flp game break draws a badge outside
   any `PageHeader` (`src/features/flashcards/FlashcardsLearnPage/gameBreak/GameBreakChrome.tsx`,
   the break's header row, drawn ONCE even though its other controls are doubled for the ink
   swap), and the flp hands it off by hiding the study header, badge included, for exactly the
@@ -211,7 +213,7 @@ Accrual is decided by path, not by what a page does:
 | List | Match | Members |
 | --- | --- | --- |
 | `MINUTE_POINTS_ELIGIBLE_PAGES` | prefix (page + descendants) | **`/dictionary`** (prefix; matches only the search page), `/reader`, `/adventures` (the story pages — the list is under `/reader` since 2026-11-27; [CYOA_FEATURE.md](./CYOA_FEATURE.md) § 8; behind the `cyoa` flag), `/discover/sort`, `/games/{word-search,match-speed}`, `/flashcards/writing/notebook` ([WRITING_NOTEBOOK.md](./WRITING_NOTEBOOK.md)) |
-| `MINUTE_POINTS_AUTO_ACTIVE_PAGES` | prefix; subset that starts accruing on mount | `/games` |
+| `MINUTE_POINTS_AUTO_ACTIVE_PAGES` | prefix; **redundant since 2026-12-12** (every eligible page now starts accruing on entry; the hook no longer reads it) | `/games` |
 
 The `/games/*` entries (and the `/games` auto-active prefix) currently match nothing: the
 Games hub was deleted 2026-11-06 and the routed games' pages are not mounted while the
@@ -242,6 +244,13 @@ claimants (or a StrictMode double-mount) cannot release each other's claim. The
 one-PageHeader rule still holds: the tower page unmounts its own header while the session's
 is up.
 
+A claimed surface also **starts active** on entry like any eligible route (2026-12-12): the
+flp clock starts as the camera lands on the first card, not at the first tap.
+The session's header (`TowerStudyHeader`) is on screen through the dive and the climb, either
+side of that claim, so it passes `PageHeader` → `flameGauge` → `MinutePointsFireBadge` →
+`gauge`: the flame is the partial-fill gauge from its first frame (lit in today's bracket
+colour until the claim lands) instead of the off-study full flame jumping to the gauge.
+
 **td's card view claims it too (2026-11-23).** A saved card tapped in td's cards page opens
 in place over `/` (`features/deckTower/cardView/TowerCardView`, [DECK_TOWER.md](./DECK_TOWER.md)
 § "The card view"), so it earns the same way: `DeckTowerPage` calls
@@ -269,6 +278,19 @@ happens. It uses a counter, like study surfaces. Current user: the cyoa editors 
 system `abc` keyboard is up ([CYOA_FEATURE.md](./CYOA_FEATURE.md) § 8,
 `src/features/cyoa/useAbcTypingIsNotActivity.ts`).
 
+### Activity pulse (2026-12-12)
+
+`src/minutePoints/activityPulse.ts` → `pulseMinutePointsActivity`, `MINUTE_POINTS_ACTIVITY_EVENT`;
+listened for by `src/hooks/useActivityDetection.ts` (in its default event list, beside click /
+keydown / touchstart / pointerdown).
+
+The opposite of suppression: a page declares that the learner IS studying with no input, by
+dispatching a DOM event that refreshes the activity window like a tap. It passes through the
+same gates as a tap (eligible route, suppression, the pause flag). Current user: the Imposter
+game during an active game, every 10 s while the tab is visible, because a player may only watch
+the board and read chat ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md) § 6). The same page holds
+`setMinutePointsPaused(true)` outside an active game.
+
 ### The cdp, the dictionary, and Compare all earn (2026-09-04)
 
 > The cdp half now applies to **td's card view**, which replaced the routed cdp
@@ -293,10 +315,9 @@ surface that can open it does: the flp, the acp, the Dictionary page and td's ca
 future host that raises the compare sheet from a non-earning page would silently make
 Compare stop earning there, and nothing would report it.
 
-Accrual on these still requires **interaction** (`useActivityDetection`'s 15-second window).
-None of them is in `MINUTE_POINTS_AUTO_ACTIVE_PAGES`: a detail or search page is easy to
-leave open, and auto-active exists for game boards that are read for a few seconds before
-the first tap, not for pages a learner might walk away from.
+Like every eligible surface, these **start active on entry** (2026-12-12) and then stay active
+only on **interaction** (`useActivityDetection`'s 15-second window), so a detail or search page
+opened and walked away from earns at most one window.
 
 ⚠️ `/flashcards` is deliberately **not** listed — as a prefix it would admit every
 route under it, including any future browse screen there, so its earning children (the
@@ -317,31 +338,62 @@ about streaks, penalties or minute points. The only bracket with a consequence i
 
 | Bracket id | Minutes | Flame | Ground (tint / pill surface) |
 |---|---|---|---|
-| `penalty` | 0–2 | orange (`fireActive`)\*, one tone | — |
+| `penalty` | 0–2 | grey (`textSecondary`)\*, one tone | `iconBg` / `iconBg` |
 | `lit` | 3–9 | orange (`fireActive` #E65100), one tone | `orgTint` / `org` |
 | `bright` | 10–19 | **two tone**: light blue body (`fireBlue` #16A4E2) + pale core (`fireBlueCore` #8FE7FD); about once a second a yellow welding streak (`fireSpark`) shoots up and slightly out from somewhere along the core's upper edge (eight start points spread from flank to flank, each leaning toward its own side) and fades before its path turns over (`flameWeld`); the flame **simmers** (`flameMotion: "simmering"`): purple's sway, core flicker and swell on the same periods at about half the amplitude, with no pop | `bluTint` / `blu` |
-| `blazing` | 20+ | **three tone, burning**: purple body (`firePurple` #8C5EE8) + hot-pink core (`firePurpleCore` #F674D0) + a yellow heart inside the core (`flameHeart` = `fireSpark` #FFD12E), plus yellow sparks (`fireSpark`); the body sways and keeps swelling and popping as if about to burst, the core flickers, and sparks shoot off the flame's upper edge on arcs, fall well below where they started (the lowest to the flame's base), twinkle and burn out | `purTint` / `pur` |
+| `blazing` | 20–59 | **three tone, burning**: purple body (`firePurple` #8C5EE8) + hot-pink core (`firePurpleCore` #F674D0) + a yellow heart inside the core (`flameHeart` = `fireSpark` #FFD12E), plus yellow sparks (`fireSpark`); the body sways and keeps swelling and popping as if about to burst, the core flickers, and sparks shoot off the flame's upper edge on arcs, fall well below where they started (the lowest to the flame's base), twinkle and burn out | `purTint` / `pur` |
+| `radiant` | 60+ | **four tone, roaring** (user, 2026-12-12: "even more elaborate than the purple flame"): gold body (`fireGold` #EFB805) stroked with a bronze **rim** (`flameRim` = `fireGoldRim` #9A6509, `RIM_STROKE`), a butter core (`fireGoldCore` #FFEC95, purple's 24%-larger core) and a **white** heart (`COLORS.white`, purple's 70% heart) — the one flame that burns white-hot. Behind it an **aura** (`flameAura` = `fireGoldAura` #F5E19C): one soft glow (the halo, `AURA_HALO_R`, ~15% past the box's sides and ~20% below it) that breathes, a radial gradient fading to nothing at its rim (`HALO_STOPS`) so it reads as emitted light, not a disc. Nothing else: triangular rays (a top fan, then a full ring) and outward light pulses were tried and dropped on 2026-12-12 ("crusader-y"). A metal **glint** (`flameGlint` = `white`) sweeps across the body every 3.4s, clipped to the silhouette. It **roars** (`flameMotion: "roaring"`): purple's whole burn (sway, flicker, swell-and-pop) plus ten extra sparks (`EXTRA_SPARKS`), sixteen in all, some leaving as low as the body's widest point, each a **two-tone star** (`GOLD_SPARK_OUTER` / `GOLD_SPARK_INNER`): an eight-point star in the body gold rimmed in bronze so it holds its shape on paper, with a four-point twinkle in the butter core tone turned onto its diagonals (purple keeps its plain four-point `SPARK`); and it throws blue's weld arcs, in the streak orange (`fireActive`) since yellow vanishes on gold. Figures beside it (header count, calendar minutes) take the rim's bronze (`ink`), as the gold body is only 1.75:1 on paper (the rim's bronze is 4.75:1) | `yelTint` / `yel` |
 
 **Depth, not just colour (user, 2026-12-10).** A plain hue swap made an upgrade feel like a
 palette change, so each higher bracket gains a layer. The flame is therefore an inline SVG,
 `src/minutePoints/BracketFlame.tsx` → `BracketFlame`, not the Material Symbols ligature: it
 draws Google's Material Symbols Rounded paths in the font's own 960-unit em box, so the
 one-tone flame is the same shape as the glyph. The multi-tone flames fill the outer
-silhouette (no bite at the base) and lay the teardrop core over it; purple draws its core 24% larger and nests a 70%-size copy of the teardrop (its heart) inside it. Every moving (burning or simmering) flame
+silhouette (no bite at the base) and lay the teardrop core over it; purple and gold draw the core 24% larger and nest a 70%-size copy of the teardrop (the heart) inside it; gold also strokes the silhouette with its rim. Every moving (roaring, burning or simmering) flame
 keys its animation phase off the wall clock, so the header badge's ghost and fill layers
 sway together; calendar days offset theirs by day of month. All motion stops under
 `prefers-reduced-motion` and on `still` flames (banking embers), which keep all three
 tones in a rest pose (sparks drawn at the top of their arcs). The blue flame's welding arcs are
-a flash rather than a tone, so a still blue flame has none. Sparks and weld arcs fly up to ~25%
+a flash rather than a tone, so a still blue flame has none; gold's glint is a flash too, while its
+aura is a tone and stays (motionless). Sparks and weld arcs fly up to ~25%
 of the glyph's size outside its box (`overflow: visible`), so `BracketFlame` → `layers` can draw
 the flame and its sparks (arcs included) separately: FireCount's gauge draws the sparks once as their own
-unclipped layer, since its fill window clips. A flame forced to a single ink (`color`, e.g. the badge's idle grey)
+unclipped layer, since its fill window clips. Gold's aura overflows too but sits BEHIND the flame,
+so it is its own `layers="aura"`, which the gauge draws first, under its ghost (`"flame"` never
+includes it). The glint's silhouette `<clipPath>` takes a per-instance id from `useId`. A flame forced to a single ink (`color`, e.g. the badge's idle grey)
 drops its extra layers.
 
-\* `penalty` minutes are drawn **orange, not grey**: grey flames read badly, so the live
-badge before the third minute and the first three embers of a banking run are simply the
-start of the orange run. The calendar is the one exception: an already-finished day under
-the goal keeps its outlined grey flame (`MonthlyCalendar` → `dayTone`).
+**The sky keyline (user, 2026-12-12).** The blue flame (`fireBlue`) is 1.39:1 on the Deck
+Tower's day sky (`bluMk`), so there, and only there, a **blue** flame and its count carry a
+white **keyline**, like a sticker's die-cut edge. Orange, purple and the idle grey get none,
+and neither does any flame at night (the navy sky sets blue off unaided): "only during the
+blue flame during the daytime".
+- **Flame** — `BracketFlame` → `keyline`: a `COLORS.white` stroke of the silhouette
+  (`KEYLINE_STROKE`, ~2.5px visible at the header's 26px), unfilled, behind the body and inside
+  its sway/swell groups so it moves with the flame. As a gauge (`FireCount` → `keyline`) the
+  ring is its own full-strength layer (`layers="keyline"`), and the ghost becomes a white
+  silhouette at `GHOST_ON_SCENE_OPACITY` (0.5) instead of a 24% copy of its hue.
+- **Count** — `FireCount` → `COUNT_KEYLINE`: a white outline built from text-shadows (a 2px
+  ring of 16 plus a 1px ring of 8). Not `-webkit-text-stroke`/`paint-order`, which eat into the
+  figure or are unreliable on iOS WebKit.
+- **Blue only** — `MinutePointsFireBadge` → `isBlueBracket`: the badge passes `keyline` on only
+  while its lit flame (or the banking run's shown count) is in the `bright` bracket.
+- **Day only** — `DeckTowerPage` → `skyFlameKeyline` (`light.nightShare < 0.5`, the card view's
+  split) goes to its own header (`MobileTabScreen` → `headerFlameKeyline` → `PageHeader` →
+  `flameKeyline`) and, through `TowerSkyFlameKeylineContext`
+  (`src/features/flashcards/FlashcardsLearnPage/towerSkyFlameKeyline.ts`), to the two flame
+  hosts inside a study session: `TowerStudyHeader` and `GameBreakChrome` (whose ring simply
+  vanishes once the break's white circle is under it). No other surface sets it.
+
+\* `penalty` minutes are drawn **grey** (`textSecondary`; user, 2026-12-12, reversing the
+2026-12-10 "orange from the first minute" rule): a day with some study but under the
+3-minute goal is lit but not yet orange, so crossing the goal reads as the flame catching.
+This applies to the live badge before the third minute, the first two embers of a banking
+run, and the bank banner's today pill (neutral `iconBg` ground). The header badge's
+**idle / paused / unlit** flame is one step lighter, `textFaint`
+(`MinutePointsFireBadge` → `IDLE_FLAME_TONE`), so "earning, under goal" and "not earning
+right now" stay distinct. The calendar keeps its own under-goal treatment (grey minutes —
+`MonthlyCalendar` → `dayTone`).
 
 **Where the definition lives (by layer):**
 - **Contract** — `server/contracts/wire.ts` → `ProgressBracketId`, `PROGRESS_BRACKETS`
@@ -350,22 +402,27 @@ the goal keeps its outlined grey flame (`MonthlyCalendar` → `dayTone`).
   (`server/constants.ts`, `src/constants.ts`) read `STREAK_RETENTION_MINUTES`, so client and
   server cannot disagree. `database/cron/expire-stale-streaks.sql` still hard-codes 3.
 - **Client view-model** — `src/minutePoints/progressBracket.ts` → `bracketPaintFor`,
-  `flameToneFor`: the one place a bracket becomes colours (`flame`, `flameCore`,
-  `flameHeart`, `flameSpark`, `flameWeld`, `flameMotion`, `tint`, `surface`).
+  `flameToneFor`, `figureInkFor`: the one place a bracket becomes colours (`flame`, `ink`,
+  `flameRim`, `flameCore`, `flameHeart`, `flameSpark`, `flameAura`, `flameGlint`, `flameWeld`,
+  `flameMotion`, `tint`, `surface`). `ink` is the colour of a FIGURE printed in the band: the
+  flame colour, except gold's bronze rim. Text reads `figureInkFor`; glows and flames read
+  `flameToneFor`.
 - **Client view** — `src/minutePoints/BracketFlame.tsx` → `BracketFlame`: draws the layers.
   Read by `FireCount` (its `flameMinutes` prop), `BankingEmbers`, `BankBanner` and
   `MonthlyCalendar`. Tests:
   `src/minutePoints/__tests__/progressBracket.test.ts`.
-- **Theme** — `COLORS.fireBlue` / `COLORS.firePurple`, and the layer tones `fireBlueCore`,
-  `firePurpleCore`, `fireSpark` (`src/theme/colors.ts`), outside the
+- **Theme** — `COLORS.fireBlue` / `COLORS.firePurple` / `COLORS.fireGold`, and the layer tones
+  `fireBlueCore`, `firePurpleCore`, `fireSpark`, `fireGoldRim`, `fireGoldCore`, `fireGoldAura`
+  (`src/theme/colors.ts`), outside the
   ramp beside `fireActive`. They are matched to its OKLCH weight (63% L, 0.20 C) rather than
   taken from the ramp's mark tones (bluMk / purMk, ~83% L), which would make a higher bracket
-  look like a weaker day.
+  look like a weaker day. Gold is the exception to the weight match: at 63% L gold turns
+  brown, so its body sits at 76% L and the bronze rim (56% L) carries the edge and the ink.
 
 **Surfaces that show it:**
 - `MinutePointsFireBadge`: the flame takes **today's** bracket (`currentPoints`, today's
-  minutes) whenever it is lit (earning, or off-study), so it turns blue as today crosses 10
-  and purple at 20. Idle and paused stay grey (except under the tester override below).
+  minutes) whenever it is lit (earning, or off-study), so it turns blue as today crosses 10,
+  purple at 20 and gold at 60 (its count then in the bronze `ink`). Idle and paused stay grey (except under the tester override below).
 - Daily banking run (td): each ember is one of yesterday's minutes and takes **that minute's**
   bracket (`EmberSample.minute`), so a 20-minute day sends 1 purple (the 20th), 10 blue
   (10th–19th) and 9 orange (1st–9th). The header flame takes the bracket of the count it is
@@ -374,12 +431,12 @@ the goal keeps its outlined grey flame (`MonthlyCalendar` → `dayTone`).
   the last ember to land (`BankingFrame.glowMinute`). See
   [DAILY_MINUTE_BANKING.md](./DAILY_MINUTE_BANKING.md).
 - `BankBanner`: the today column's ground, pill and ink follow today's bracket.
-- `MonthlyCalendar`: a met day's flame and cell tint follow that day's bracket. The legend
-  lists one entry per lit bracket ("3m+", "10m+", "20m+"), built from `PROGRESS_BRACKETS`.
+- `MonthlyCalendar`: a met day's minutes ink (minutes mode) follows that day's bracket. (No legend
+  since 2026-12-12.)
 
 **Tester override.** Feature testers (`useTestingFeatures`) can pin the header badge's flame
 to one bracket, or to the empty (unlit) flame, from the Deck Tower's "Flame:" cycle chip —
-Live → Empty → Orange → Blue → Purple
+Live → Empty → Orange → Blue → Purple → Gold
 (`src/features/deckTower/FlameBracketToggle.tsx`; DECK_TOWER.md § "Feature-tester rows").
 The pin lives in `src/minutePoints/flameBracketOverride.ts` (`useFlameBracketPin`,
 `usePinnedFlame`; per device, `localStorage` `minutePoints.flameBracketPin`, behind a
@@ -470,6 +527,10 @@ Code: `server/services/UserMinutePointsService.ts` → `incrementMinutePoints`,
 - [DAILY_MINUTE_BANKING.md](./DAILY_MINUTE_BANKING.md) — **BUILT, on PPE since 2026-10-10 (migration 175)**: the
   once-per-streak-day td animation that re-enacts banking yesterday's minutes (flame
   drains, embers fly into the header avatar) and the AccountSheet bank banner.
+- [CALENDAR_STICKERS.md](./CALENDAR_STICKERS.md) — **BUILT on dev 2026-12-12 (migration 215), not
+  deployed**: crossing a progress bracket (3 / 10 / 20 m) earns a flame sticker the learner
+  places on the day's `MonthlyCalendar` cell in the sticker scene; the scene's lock and queue;
+  the minute clock's bracket signal (`useMinutePoints` → `noteStickersMaybeOwed`).
 
 - The leaderboard aggregate lives in `server/services/LeaderboardService.ts`. Every account
   is public since `users.isPublic` was dropped (migration 189, [LOGIN_REWORK.md](./LOGIN_REWORK.md)

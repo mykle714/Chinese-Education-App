@@ -400,6 +400,14 @@ const CPCDRow: React.FC<CPCDRowProps> = ({
         }
     };
 
+    // The latest positionPinyins, for the ResizeObserver below. The observer is made once,
+    // so calling the closure it captured would position with the FIRST render's props: a row
+    // that first rendered at another size (the imposter role reveal renders its word at xxs
+    // before it has measured the page, then at xl) had its pinyin re-hung by the old size's
+    // pinyin band whenever the observer fired, leaving it far below the glyphs.
+    const positionPinyinsRef = useRef(positionPinyins);
+    positionPinyinsRef.current = positionPinyins;
+
     useLayoutEffect(() => {
         positionPinyins();
     });
@@ -407,7 +415,7 @@ const CPCDRow: React.FC<CPCDRowProps> = ({
     useEffect(() => {
         const block = charsBlockRef.current;
         if (!block || typeof ResizeObserver === "undefined") return;
-        const ro = new ResizeObserver(() => positionPinyins());
+        const ro = new ResizeObserver(() => positionPinyinsRef.current());
         ro.observe(block);
         return () => ro.disconnect();
     }, []);

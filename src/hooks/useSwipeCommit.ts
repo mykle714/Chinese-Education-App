@@ -26,11 +26,15 @@ import type { PointerEvent as ReactPointerEvent } from "react";
  * A `pointercancel` never commits: it means the browser (or the OS) took the gesture away.
  *
  * Used by: `src/features/deckTower/DeckTowerPage.tsx` (the world swipe,
- * imperative `paint` mode, carrying the release momentum into the pan) and
+ * imperative `paint` mode, carrying the release momentum into the pan),
+ * `src/features/deckTower/home/HomeStage.tsx` (throwing the home platform away round the
+ * globe, imperative `paint` mode, axis-locked) and
  * `src/features/flashcards/FlashcardsLearnPage/gameBreak/BreakCardLayer.tsx` (swiping the
- * game-break results card away, unlocked, `paint` mode).
+ * game-break results card away, unlocked, `paint` mode) and
+ * `src/features/flashcards/FlashcardsLearnPage/ReadyOutCardLayer.tsx`.
  * (Quick Mark's `useQuickMarkGrid`, its first caller, was deleted 2026-11-14.)
- * Documented in: docs/DECK_TOWER.md § Worlds; docs/QUICK_MARK.md § 3 (history).
+ * Documented in: docs/DECK_TOWER.md § Worlds; docs/HOME_SCREEN.md § "Swiping the platform
+ * away"; docs/QUICK_MARK.md § 3 (history).
  */
 
 export type SwipeDirection = "left" | "right";

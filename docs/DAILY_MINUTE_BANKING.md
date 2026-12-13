@@ -70,7 +70,7 @@ Code: `src/minutePoints/dailyBanking/BankingEmbers.tsx` → `BankingEmbers`, `em
 
 | # | Phase | Flame badge | Avatar | Notes |
 |---|---|---|---|---|
-| 0 | **Rest-on-yesterday** | Shows yesterday's count, flame **full** (solid, in the bracket colour of the count shown — see § 7) | Normal | Held briefly so the eye can read the number before it moves. |
+| 0 | **Rest-on-yesterday** | Shows yesterday's count, flame **full** (solid, in yesterday's bracket colour, held through the drain — see § 7) | Normal | Held briefly so the eye can read the number before it moves. |
 | 1 | **Drain + flight** | Count ticks down to **0**; flame fill empties in step (bottom-anchored window from `FireCount`'s `fillPct`, top → 0). The badge stays at 1× throughout. | Each arriving ember adds charge: glow radius/opacity ramps toward `peakGlow` | **One ember per minute drained**, launched the instant the count drops by that minute, so the stream literally *is* the minutes. |
 | 2 | **Settle** | Empty flame at 0 | Glow holds a beat at peak, then decays to none | Yesterday is in the bank. |
 | 3 | **Count up** | Flame relights to solid while the count climbs 0 → **today's minutes** (`countUpMs`, 450–1200 ms, sized by today on the same log curve). With nothing earned today the count stays at 0 and the flame just relights (`relightOnlyMs`, 300 ms). | Normal | End state = exactly what the header would show with no animation. |
@@ -148,7 +148,7 @@ and decay.
 | **Service** | `UserMinutePointsService.markBankingSeen` | Resolves the streak date from the client's (timestamp, tz), clamped to server time like the increment path, then stamps the marker. |
 | **Controller / API** | `GET /api/users/minutePoints/summary`, `POST /api/users/minutePoints/bankingSeen` (`UserMinutePointsController.markBankingSeen`) | Summary fields are additive. The POST body is `{ language, timestamp, tz }`. `language` is **required** (400 otherwise), because stamping the wrong language would silently suppress that language's run. Returns 204. The client sends it when the run **starts**. |
 | **Client API** | `src/minutePoints/minutePointsSync.ts` → `fetchLanguageSummary`, `markBankingSeen` | `markBankingSeen` goes through `src/api/http.ts` (no token). |
-| **Client state** | `src/minutePoints/dailyBanking/DailyBankingContext.tsx` → `DailyBankingProvider`, `DailyBankingOptOut`, `useBankingFrame`, `useBankingAnchorRef`, `useBankingAnchors` | DeckTowerPage mounts the provider around its `MobileTabScreen`, `held` while td's launch screen is up, and then while the launch's home screen is up until the learner first leaves it (`DeckTowerPage` → `bankingHeld`; the run waits for them to go, since it is stamped seen as it starts — docs/LAUNCH_SCREEN.md, docs/HOME_SCREEN.md § What waits). On mount (once released) it fetches the summary itself and, if a run is owed, fires `markBankingSeen` (fire-and-forget) and drives the timeline with rAF. Frames go into a small external store read through `useSyncExternalStore`, so only the three leaf views re-render at 60 fps, never the tower scene. Outside the provider — or inside a `DailyBankingOptOut`, which td puts around its flp sessions so their own header flames neither draw the run nor steal the `flame` anchor — `useBankingFrame()` is always null. |
+| **Client state** | `src/minutePoints/dailyBanking/DailyBankingContext.tsx` → `DailyBankingProvider`, `DailyBankingOptOut`, `useBankingFrame`, `useBankingAnchorRef`, `useBankingAnchors` | DeckTowerPage mounts the provider around its `MobileTabScreen`, `held` while td's launch screen is up, and then while the launch's home screen is up until the learner first leaves it (`DeckTowerPage` → `bankingHeld`; the run waits for them to go, since it is stamped seen as it starts — docs/LAUNCH_SCREEN.md, docs/HOME_SCREEN.md § What waits). It works in two steps (`useDailyBankingRun`). **The plan**: on mount, *even while held*, it fetches the summary itself and, if a run is owed, puts the run's opening frame (yesterday's figure on a full flame) in the store and holds it, so the header flame is the run's flame from its first paint and never paints today's live flame first. **The clock**: once released, it fires `markBankingSeen` (fire-and-forget) and drives the timeline with rAF. Where no cover is up (a warm return to td), the fetch can still lose the race to the header's first paint. Frames go into a small external store read through `useSyncExternalStore`, so only the three leaf views re-render at 60 fps, never the tower scene. Outside the provider — or inside a `DailyBankingOptOut`, which td puts around its flp sessions so their own header flames neither draw the run nor steal the `flame` anchor — `useBankingFrame()` is always null. |
 | **Client view-model** | `src/minutePoints/dailyBanking/bankingAnimation.ts` → `BANKING_ANIMATION`, `bankingIntensity`, `planBankingRun`, `sampleBankingRun` | Pure maths for the timeline. Tests: `src/minutePoints/__tests__/bankingAnimation.test.ts`. |
 | **Client view** | `MinutePointsFireBadge` | While a frame is live, draws the run's `displayCount`, fill and scale instead of the live readout, and registers itself as the `flame` anchor. |
 | **Client view** | `HeaderAvatarButton` (`glowPx`, `buttonRef` props) + `src/minutePoints/dailyBanking/BankingAvatarButton.tsx` | `HeaderAvatarButton` draws a `glowColor` halo (default `fireActive`; `BankingAvatarButton` passes the last-landed ember's bracket colour) of `glowPx`, appended to any `restShadow`. `DeckTowerAvatar` renders the `BankingAvatarButton` wrapper (forwarding `sizePx` 40 and `SHADOW.float`), which subscribes to the run and registers the `avatar` anchor, so per-frame updates stay inside that leaf. |
@@ -232,11 +232,14 @@ Constraints:
   orange, 10–19 `fireBlue`, 20–59 `firePurple`, 60+ `fireGold`. A 20-minute day therefore
   sends 1 purple, 10 blue, 7 orange and 2 grey embers. Embers are `BracketFlame`s drawn
   `still`: blue ones two-tone, purple ones three-tone, gold ones four-tone with their aura,
-  but none sway (an ember is already moving). The header flame takes the
-  bracket of the `displayCount` it is showing (`FireCount`'s `flameMinutes`), so it steps
-  down gold → purple → blue → orange while draining and back up during the count-up; while
-  it is purple it burns, and while it is gold it roars. Its count takes the bracket's
-  figure ink (`figureInkFor`: gold's is the bronze rim).
+  but none sway (an ember is already moving). The header flame does
+  NOT follow the draining count: it holds the tier the learner earned
+  (`BankingFrame.flameMinutes`, fed to `FireCount`'s `flameMinutes`) — yesterday's bracket
+  through rest, drain and settle, then today's bracket for the count-up, which is the
+  bracket the live badge takes over in (user, 2026-12-13; it used to step down
+  gold → purple → blue → orange with the count). While it is purple it burns, and while it
+  is gold it roars. Its count takes the same bracket's figure ink (`figureInkFor`: gold's
+  is the bronze rim).
 - Avatar glow: a halo (box-shadow at reduced alpha) in the colour of the **last ember to
   land** (`BankingFrame.glowMinute` → `flameToneFor`), so it shifts purple → blue → orange
   as the stream arrives. Q8 originally fixed it at flame orange; bracketed progress

@@ -4,9 +4,9 @@ import { roundedEdgeFillet, roundedEdgeRimLight } from "./roundedEdge";
  * towerKeycap — the box-shadow of a td HTML keycap standing on the sky: a DIAGONAL wall,
  * a hard cast shadow on the ground, and the hairline rounded edge.
  *
- * Used by the shared filter keycaps (components/FilterKeycaps — td's cards page) and the
- * home screen's Dictionary key (home/HomeButtons), so every keycap on the tower's sky is
- * cut the same way.
+ * Used by the shared filter keycaps (components/FilterKeycaps — td's cards page), so every
+ * keycap on the tower's sky is cut the same way. (The home screen's Dictionary key used it
+ * until 2026-12-13; it is a floating plate now — theme/floatingPlate.ts.)
  *
  * The wall is DIAGONAL, like the mini cards' card stock: box-shadow cannot slant, so it is
  * the face's outline stepped 1px at a time along (1, 1), one copy per px of wall

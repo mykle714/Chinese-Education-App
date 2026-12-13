@@ -605,6 +605,28 @@ export const FLP_MARK_SURFACE = 'flp' as const;
 export type TypedMarkHistory = Partial<Record<MarkType, ReviewMark[]>>;
 
 /**
+ * The learner's unique cards seen on one streak day (the 4 AM-bounded local day,
+ * server/shared/streakDay.ts) in one language: every vet row with a mark written that day
+ * from any surface (flp or a game). Writing fan-out (`viaWord`) marks do not count.
+ * `day` is the streak day the count belongs to, so a client holding an earlier day's
+ * figure can tell that the count has reset.
+ *
+ * Served by `GET /api/flashcards/cardsSeenToday` and on an flp mark's response
+ * (`POST /api/flashcards/mark` when the request carries `tz`).
+ * Server: services/FlashcardMarkService.ts → `cardsSeenToday`.
+ * Client: src/features/flashcards/FlashcardsLearnPage/useCardsSeenMilestone.ts.
+ * Docs: docs/DECK_TOWER.md § "Cards seen today".
+ */
+export interface CardsSeenToday {
+  /** YYYY-MM-DD streak day. */
+  day: string;
+  count: number;
+}
+
+/** The flp celebrates every this-many unique cards seen in a day (docs/DECK_TOWER.md § "Cards seen today"). */
+export const CARDS_SEEN_MILESTONE = 25;
+
+/**
  * The up-to-three INDEPENDENT mastery bars a card carries (migration 143,
  * docs/MASTERY_REWORK.md § "Three bars").
  *

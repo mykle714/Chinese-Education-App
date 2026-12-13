@@ -78,7 +78,7 @@ function offsetWithin(el: HTMLElement, ancestor: HTMLElement): { x: number; y: n
  *
  * THE FLAME IS DRAWN ONCE (one indicator on screen; the minute clock itself runs once in
  * MinutePointsProvider, so a copy would no longer double-count). It needs no swap between sky and white: by
- * day a blue flame carries its white keyline (BracketFlame's KEYLINE; towerSkyFlameKeyline.ts)
+ * day a blue flame stands on its faint white glow (FireCount's SCENE GLOW; towerSkyFlameKeyline.ts)
  * throughout, which lifts it off the sky and simply vanishes into the white circle. It may only exist while the study header's is unmounted: the flp hides
  * that header for exactly the phases this row is mounted (`gameBreak.areaMounted`), and
  * both follow the same phase in one render, so the two never tick together.

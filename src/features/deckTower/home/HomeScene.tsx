@@ -11,13 +11,13 @@ import { HOME_EARTH_Z } from "./globeGeometry";
  * HomeScene — the home screen's platform (docs/HOME_SCREEN.md § "The platform").
  *
  * It IS td's platform: the same component (DeckTowerPlatform), the same layout
- * (towerPlatforms.ts → `TOWER_LAYOUT` — the 11 × 11 slab, the plate's spot),
+ * (towerPlatforms.ts → `TOWER_LAYOUT` — the 11 × 11 slab),
  * the same projector and the same framing, so it stands at exactly the size and on exactly
  * the spot td's platform does (HomeStage pins this svg the way td's scroller pins its scene:
  * full width, its bottom edge on the footer slab's top). Only what stands on it differs:
  * the learner's MAIN-world MASTERED deck as the tower (`masteredCount`; owner, 2026-12-07),
- * with the MASTERED deck plate on the floor (owner, 2026-12-07), both decorative — no tap.
- * No pawn (owner, 2026-12-07), no "0 cards" imprint, no focus lever, no corner fixture. Every card is drawn, as td draws its towers, so a big deck rises far above the
+ * decorative — no tap. No deck plate on the floor (it stood there 2026-12-07 → 12-13; owner
+ * removed it). No pawn (owner, 2026-12-07), no "0 cards" imprint, no focus lever, no corner fixture. Every card is drawn, as td draws its towers, so a big deck rises far above the
  * screen and the home stage scrolls to climb it (HomeStage § SCROLLING). With no Mastered
  * cards (or before the count arrives) the spot stands empty.
  *
@@ -35,7 +35,7 @@ import { HOME_EARTH_Z } from "./globeGeometry";
  * (its `layers` / `roam.obstacles` pairing).
  *
  * Layer: feature page view (src/features/deckTower/home). Rendered by HomeStage.
- * Depends on: DeckTowerPlatform.tsx (`plate` / `lever` optional for this caller),
+ * Depends on: DeckTowerPlatform.tsx (`plate` / `lever` optional — this caller passes neither),
  * towerPlatforms.ts, the iso kit. Docs: docs/HOME_SCREEN.md.
  */
 
@@ -79,13 +79,6 @@ interface HomeSceneProps {
 /** No pawn on the home platform (owner, 2026-12-07). */
 const HOME_PAWNS: SwapPawn[] = [];
 
-/** The plate on the home floor: the Mastered deck's, decorative (no tap — DeckTowerPlatform `plate`). */
-const HOME_PLATE = {
-    face: { text: TOWER_DECKS.mastered.label, band: TOWER_DECKS.mastered.band, wallSteps: TOWER_DECKS.mastered.plateWallSteps },
-    ariaLabel: TOWER_DECKS.mastered.title,
-    busy: false,
-};
-
 const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, masteredCount }) => {
     const cards = masteredCount ?? 0;
     // td's left edge, width and bottom edge; only the top is the home's own: HEADROOM_Z over
@@ -123,7 +116,6 @@ const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, mastere
                         ? { count: cards, progress: 1, label: TOWER_DECKS.mastered.label, bandColor: TOWER_DECKS.mastered.band, printOpacity: 1 }
                         : null
                 }
-                plate={HOME_PLATE}
                 showImprint={false}
                 stackFalling={false}
                 dropPx={0}

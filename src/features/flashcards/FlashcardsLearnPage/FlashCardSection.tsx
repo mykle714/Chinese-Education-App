@@ -46,6 +46,8 @@ export { ChineseBlock, EnglishBlock, CardFaceSide } from "../card/CardFace";
 import { CardFaceSide, ChineseBlock, EnglishBlock } from "../card/CardFace";
 import BreakCardLayer from "./gameBreak/BreakCardLayer";
 import ReadyOutCardLayer, { type ReadyOutKind } from "./ReadyOutCardLayer";
+import CardsSeenMilestoneBurst from "./CardsSeenMilestoneBurst";
+import type { StackMilestone } from "./useCardsSeenMilestone";
 import { cardThrowSteps } from "./cardThrow";
 import type { CardSlot, FlyOut } from "./useWorkingLoop";
 import { resolveCardLook } from "../../../cardIcons/cardLook";
@@ -168,6 +170,12 @@ interface FlashCardSectionProps {
     onReadyOutCardGone?: () => void;
     /** The `done` card's Exit plate (ReadyOutCardLayer `onExit`): the page's back-arrow exit. Must be stable (the memo). */
     onReadyOutCardExit?: () => void;
+    /**
+     * The every-25 cards-seen celebration to play over the stack, or null
+     * (CardsSeenMilestoneBurst; useCardsSeenMilestone, docs/DECK_TOWER.md § "Cards seen
+     * today"). A new `key` re-plays it. State, so its identity is stable for the memo.
+     */
+    milestoneBurst?: StackMilestone | null;
 }
 
 export type WritingFaceRenderer = (entry: VocabEntry, side: "front" | "back", role: "front" | "peek" | "flying") => React.ReactNode;
@@ -573,6 +581,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
     readyOutBacking = null,
     onReadyOutCardGone,
     onReadyOutCardExit,
+    milestoneBurst = null,
 }) => {
     const theme = useTheme();
     const fc = theme.palette.flashcard;
@@ -1061,6 +1070,11 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                     >
                         Tap to flip
                     </FlipHintLabel>
+                    {/* The every-25 celebration — over everything in the frame, the break's
+                        card included (a milestone can land as a break opens). Taps pass through. */}
+                    {milestoneBurst && (
+                        <CardsSeenMilestoneBurst key={milestoneBurst.key} count={milestoneBurst.count} />
+                    )}
                 </Box>
             </DraggableCardContainer>
         </Box>

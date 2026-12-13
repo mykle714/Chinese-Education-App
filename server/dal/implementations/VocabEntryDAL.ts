@@ -608,6 +608,39 @@ export class VocabEntryDAL extends BaseDAL<VocabEntry, VocabEntryCreateData, Voc
   }
 
   /**
+   * IVocabEntryDAL.countCardsMarkedSince. Scans one learner's rows in one language: each
+   * track array is unnested and the row counts once if any mark is new enough.
+   * Defensive on shape: a track that is not an array (never written that way, but the
+   * column is free jsonb) contributes nothing rather than failing the whole count.
+   * Docs: docs/DECK_TOWER.md § "Cards seen today".
+   */
+  async countCardsMarkedSince(userId: string, language: string, since: Date): Promise<number> {
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+    if (!language) {
+      throw new ValidationError('Language is required');
+    }
+    const sql = `
+      SELECT COUNT(*)::int AS count
+        FROM ${vetTableForLanguage(language)} ve
+       WHERE ve."userId" = $1
+         AND ve."language" = $2
+         AND EXISTS (
+           SELECT 1
+             FROM jsonb_each(COALESCE(ve."typedMarkHistory", '{}'::jsonb)) AS track(type, marks),
+                  jsonb_array_elements(
+                    CASE WHEN jsonb_typeof(track.marks) = 'array' THEN track.marks ELSE '[]'::jsonb END
+                  ) AS mark
+            WHERE (mark->>'timestamp')::timestamptz >= $3
+              AND COALESCE((mark->>'viaWord')::boolean, false) = false
+         )
+    `;
+    const rows = await this.runOn<{ count: number }>(undefined, sql, [userId, language, since.toISOString()]);
+    return rows[0]?.count ?? 0;
+  }
+
+  /**
    * Run one statement on the caller's transaction client when given, else on a pooled
    * client of its own (docs/BACKEND_LAYERING.md § 3 — the client moves up a layer, the
    * SQL never does).

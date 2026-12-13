@@ -131,3 +131,22 @@ describe('sampleBankingRun — ember minutes', () => {
     expect(sampleBankingRun(plan, plan.totalMs).glowMinute).toBe(1);
   });
 });
+
+describe('sampleBankingRun — the flame tier', () => {
+  // The header flame holds the EARNED tier instead of following the draining count:
+  // yesterday's through rest/drain/settle, today's through the count-up.
+  const plan = planBankingRun(45, 7);
+  const countUpStart = plan.restMs + plan.drainMs + plan.settleMs;
+
+  it("burns yesterday's tier until the count-up, whatever the count shows", () => {
+    for (let t = 0; t < countUpStart; t += 10) {
+      expect(sampleBankingRun(plan, t).flameMinutes).toBe(45);
+    }
+  });
+
+  it("burns today's tier through the count-up", () => {
+    for (let t = countUpStart; t <= plan.totalMs; t += 10) {
+      expect(sampleBankingRun(plan, t).flameMinutes).toBe(7);
+    }
+  });
+});

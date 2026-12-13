@@ -25,7 +25,9 @@ import {
 import { WRITING_LEVEL_COUNT, WRITING_MAX_CHARS, writingMarkCounts } from '../contracts/writingLevels.js';
 import { isMarkOnCooldown } from './cardQueueRanking.js';
 import { isFlpOnlyMark } from '../contracts/mastery.js';
-import { FLP_MARK_SURFACE } from '../contracts/wire.js';
+import { FLP_MARK_SURFACE, type CardsSeenToday } from '../contracts/wire.js';
+import { streakDateOf, resolveTimezone, STREAK_DAY_OFFSET_HOURS } from '../shared/streakDay.js';
+import { zonedWallClockToUtc } from '../shared/zonedTime.js';
 
 /**
  * FlashcardMarkService — the single owner of "a learner reviewed a card".
@@ -570,6 +572,25 @@ export class FlashcardMarkService {
         writing: { characters: outcomes },
       },
     };
+  }
+
+  /**
+   * The learner's unique cards seen on today's streak day in `language`
+   * (contracts/wire.ts → `CardsSeenToday`). `tz` is the caller's IANA zone, resolved
+   * defensively (an unknown zone falls back as everywhere else). The day starts at
+   * 04:00 local (`STREAK_DAY_OFFSET_HOURS`), the same boundary as the streak.
+   *
+   * Read-only and outside any transaction: it runs after a mark has committed, so the
+   * count already includes that mark.
+   * Docs: docs/DECK_TOWER.md § "Cards seen today".
+   */
+  async cardsSeenToday(userId: string, language: string, tz: unknown): Promise<CardsSeenToday> {
+    const zone = resolveTimezone(tz);
+    const day = streakDateOf(new Date(), zone);
+    const [year, month, date] = day.split('-').map(Number);
+    const dayStart = zonedWallClockToUtc(year, month, date, STREAK_DAY_OFFSET_HOURS, zone);
+    const count = await this.vocabEntryDAL.countCardsMarkedSince(userId, language, dayStart);
+    return { day, count };
   }
 
   /**

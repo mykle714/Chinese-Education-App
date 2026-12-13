@@ -5,7 +5,7 @@
 
 The screen the app opens on. It stands in **space** (td's space colour and stars, no weather)
 over a spinning **globe** (§ The globe) and shows the **home platform**: its own floating platform with the learner's Mastered tower
-and a MASTERED plate on it (no pawn), and the unlocks that will spawn there as they progress. Over it, the app's title (a placeholder
+on it (no deck plate, no pawn), and the unlocks that will spawn there as they progress. Over it, the app's title (a placeholder
 wordmark for now — § The title). Under the platform, in the footer row: the **Dictionary**
 key bottom left, and the words **"Swipe down to enter"** painted over the globe bottom right
 (§ The enter hint).
@@ -17,6 +17,8 @@ key bottom left, and the words **"Swipe down to enter"** painted over the globe 
   scrolls down the tower to the platform, slowing a little at the end.
 - **The home stands above the tower.** From td, a fresh pull up past the top of the deck goes
   back up to it (§ Back to home). Momentum stops at the top; only another swipe goes home.
+- **Swiping the platform away** — a left or right swipe throws the platform and its tower off
+  round the globe's curve; it stays gone until home comes up again (§ Swiping the platform away).
 
 ## Status
 
@@ -38,18 +40,25 @@ it up when the first real unlock arrives — § The platform). The pawn was remo
 | Page logic | `src/features/deckTower/home/useHomeEntrance.ts` → `useHomeEntrance`, `HomePhase`, `HomeShiftDirection`, `ShiftCarry`, `shiftFrameAt`, `descentTimeline` | The phases, both shifts' frames and the descent's speed profile (§ Enter, § Back to home) |
 | Shared logic | `src/features/deckTower/useWorldPan.ts` → `carriedOutPlan`, `outDistanceAt`, `OutPlan` | A dash's out phase continuing a gesture: the world swipe's `PanCarry` and the pull home's stretch (§ Back to home → "The release carries on") |
 | Page logic | `src/features/deckTower/home/useHomePull.ts` → `useHomePull` | The pull past the deck's top that goes back home: touch and wheel, armed only by a gesture that starts at the top (§ Back to home) |
+| Shared logic | `src/features/deckTower/swipeFeel.ts` → `WORLD_SWIPE_FRACTION`, `WORLD_SWIPE_MIN_PX`, `DRAG_FOLLOW`, `swipeCommitThreshold` | The horizontal swipe's sensitivity, shared with td's world swipe (§ Swiping the platform away) |
+| Shared logic | `src/hooks/useSwipeCommit.ts` → `useSwipeCommit` (axis-locked, `paint` mode) | The follow-the-finger left/right gesture under the platform swipe and td's world swipe |
 | Page view | `src/features/deckTower/home/HomeStage.tsx` → `HomeStage` | The layer over td: the title, the scroller and scene (§ Scrolling), the landing pan (§ The landing pan), the footer row, the enter swipe (`useEnterSwipe`) and its own shift offset |
-| Page view | `src/features/deckTower/home/HomeScene.tsx` → `HomeScene` | The iso scene: td's own `DeckTowerPlatform` in td's frame, with the all-languages core Mastered tower (`masteredCount`) and a decorative MASTERED plate, no pawn (§ The platform) |
-| Page view | `src/features/deckTower/home/HomeGlobe.tsx` → `HomeGlobe` (lazy) | The spinning globe under the platform: sea, flat land, outlines, the horizon's glow, the skirt's fade (§ The globe) |
-| Page logic | `src/features/deckTower/home/globeGeometry.ts` → `globeCamera`, `globeRotation`, `travelBasis`, `GLOBE_FLOW_SLOPE_DEG`, `d3RotateAngles`, `GLOBE_ORBIT`, `orbitFrame`, `globeLayout`, `GLOBE_ARC_DEG`, `HOME_EARTH_Z`, `boundingCap` | The globe's pure maths: td's camera basis, the orbit's rotation, the d3 angles, the layout (§ The globe) |
-| Page logic | `src/features/deckTower/home/globeData.ts` → `loadGlobeData`, `GlobePolygon`, `isCollapsed` | Natural Earth 50m countries (simplified to 25%), loaded on demand, collapsed rings dropped, and split into polygons with vertex buffers and caps (§ The globe → "The data") |
-| Shared view | `src/features/deckTower/DeckTowerPlatform.tsx` → `DeckTowerPlatform` (`plate` optional, its `onTap` optional — decorative; `lever` optional) | The platform itself, shared with td |
+| Page view | `src/features/deckTower/home/HomeScene.tsx` → `HomeScene` | The iso scene: td's own `DeckTowerPlatform` in td's frame, with the all-languages core Mastered tower (`masteredCount`) no deck plate, no pawn (§ The platform) |
+| Page view | `src/features/deckTower/home/HomeGlobe.tsx` → `HomeGlobe` (lazy) | The spinning globe under the platform: sea, flat land, Antarctica's ice, lakes, rivers, outlines, limb shading, labels, the horizon's glow, the skirt's fade (§ The globe) |
+| Page logic | `src/features/deckTower/home/globeGeometry.ts` → `globeCamera`, `globeRotation`, `travelBasis`, `GLOBE_FLOW_SLOPE_DEG`, `d3RotateAngles`, `GLOBE_ORBITS`, `orbitFrame`, `globeLayout`, `GLOBE_ARC_DEG`, `HOME_EARTH_Z`, `boundingCap`, `globeSlide` | The globe's pure maths: td's camera basis, the orbit's rotation, the d3 angles, the layout (§ The globe), the platform's slide over the surface (§ Swiping the platform away) |
+| Page logic | `src/features/deckTower/home/globeData.ts` → `loadGlobeData`, `GlobePolygon`, `GlobeLine`, `GlobeSurface`, `GlobeLabel`, `buildLabels`, `isCollapsed` | Natural Earth 50m countries (simplified to 25%) plus the surface asset (lakes, rivers) and the labels, loaded on demand, collapsed rings dropped, and split into polygons/lines with vertex buffers and caps (§ The globe → "The data", "Surface detail", "Labels") |
+| Page logic | `src/features/deckTower/home/globeLabels.ts` → `buildLabelSprites`, `drawLabels`, `LABEL_FONTS` | The place names: city pins and country names prerendered as sprites, each shown or hidden once as it comes on screen, by a look-ahead along the spin, so shown labels never overlap (§ The globe → "Labels") |
+| Page logic | `src/features/deckTower/home/globeCityBag.ts` → `drawCityBag`, `CITY_BAG_MIN_SEP_DEG` | The per-session random, sparse draw from the city bag (`CITY_BAG_BAG_SEP_DEG` sets the bag-to-bag spacing) (§ The globe → "Labels") |
+| Build script | `scripts/build-globe-surface.sh` | Regenerates `src/features/deckTower/home/globe-surface.json` (Natural Earth 50m lakes/rivers) and `globe-labels.json` (Natural Earth 110m countries, 50m places: always-shown cities, the bag, island cities) (§ The globe → "Surface detail", "Labels") |
+| Analysis script | `scripts/analyze-globe-city-bag.ts` | Lists the bag cities lost to a nearby always-shown city (never drawn, boxed out, rarely clear) and those on no preset path (§ The globe → "Labels") |
+| Build script | `scripts/score-globe-orbits.ts` | Scores candidate orbits by the labels shown in the spin's first 15 s; `GLOBE_ORBITS` is picked from its output (§ The globe → "The spin") |
+| Shared view | `src/features/deckTower/DeckTowerPlatform.tsx` → `DeckTowerPlatform` (`plate` and `lever` optional — the home passes neither) | The platform itself, shared with td |
 | Page logic | `src/features/deckTower/home/useHomePull.ts` → `usePullGesture`, `PullRelease`, `useHomePull`, `useEnterSwipe` | The one release-committed vertical gesture, read both ways: td → home and home → td (§ Back to home, § Enter) |
 | Shared logic | `src/hooks/useScrollEdgeBand.ts` → `useScrollEdgeBand` (`top: "band"`, `bottom: "off"`) | The rubber band past the top of the home's scroll (§ Scrolling), td's own |
-| Page view | `src/features/deckTower/home/HomeButtons.tsx` → `HomeButtons` | The Dictionary keycap, at the footer row's left end (§ The buttons) |
+| Page view | `src/features/deckTower/home/HomeButtons.tsx` → `HomeButtons` | The Dictionary floating plate, at the footer row's left end (§ The buttons) |
 | Page view | `src/features/deckTower/home/HomeEnterHint.tsx` → `HomeEnterHint` | The "Swipe down to enter" words, in the footer row's bottom-right corner (§ The enter hint) |
 | Page view | `src/features/deckTower/home/HomeTitle.tsx` → `HomeTitle` | The placeholder title wordmark (§ The title) |
-| Shared style | `src/theme/towerKeycap.ts` → `towerKeyShadow` | The diagonal-wall keycap shadow, shared with the filter keys (`src/components/FilterKeycaps.tsx` — td's cards page) |
+| Shared style | `src/theme/floatingPlate.ts` → `floatingPlateSx`, `plateCastPx` | The Dictionary key's floating-plate skin, shared with td's menu row (`TowerMenuRow`) and the Community keys |
 | Shared view | `src/features/deckTower/SpeedLines.tsx` → `SpeedLines` `axis="y"` | The world pan's streaks turned vertical, for the shift |
 | Host | `src/features/deckTower/DeckTowerPage.tsx` → `home`, `homeUp`, `towerHeld`, `cardsScrollRef`, `pullHome`, `pinnedPull`, `homeShifting`, `homeStageShown`, `altitudeAt`, `homeAltitudeY`, `bankingHeld`, `openDictionaryFromHome`, `homeWorld` | Mounts the stage, hides the chrome, holds td's events, owns the scroller |
 | Destination | `src/features/dictionary/DictionaryPage.tsx` → `readHomeBack`, `backToTower` | The back arrow shown only when the page was opened from home (§ Dictionary) |
@@ -215,16 +224,13 @@ td's frame, so every style, size and behaviour is td's own.
   saved count). Server: `GET /api/onDeck/masteredCounts/allLanguages` →
   `OnDeckVocabDAL.countCoreMasteredAllLanguages`, one sorted-cards count per vet table in
   `LANGUAGES`, Spanish included while Spanish work is paused (a read of the learner's own
-  cards, already right for the day it unpauses). One plain stack: no per-language bands, and
-  the plate still reads **MASTERED** (owner, 2026-12-08). Drawn
+  cards, already right for the day it unpauses). One plain stack: no per-language bands (owner, 2026-12-08). Drawn
   with td's own stack (`TOWER_DECKS.mastered` label and band), every card, at full height,
   standing still (`progress: 1`, no resize or sky drop). **Decorative**: no `onTap`, so no
   pointer cursor and nothing happens on a tap. With no count known (a return home with no saved
   count and a failed read), or at 0 cards, the spot stands empty. A tall deck runs far above the screen: the stage scrolls (§ Scrolling).
-- **The plate** (owner, 2026-12-07): td's deck plate on the floor, reading **MASTERED**
-  (`TOWER_DECKS.mastered` label, band and wall steps — `HomeScene` → `HOME_PLATE`). Decorative:
-  no `onTap`, so `DeckTowerPlatform` draws it as an image (`role="img"`), not a button: not
-  focusable, never presses.
+- **No deck plate** (owner, 2026-12-13): `HomeScene` passes no `plate`, so the floor is bare
+  where td's plate stands. (A decorative MASTERED plate stood there 2026-12-07 → 12-13.)
 - **No pawn** (owner, 2026-12-07): `HOME_PAWNS` is empty.
 - **What it leaves off**: no "0 cards" imprint and no focus lever, no corner fixture, no
   lightning, no cloud shadows.
@@ -250,26 +256,37 @@ the background is always space. It replaced the cloud bed (2026-12-07 → 12-08)
   the squash. td's world frame is mirror-handed on screen, so the globe's rotation maps geo
   coordinates straight to the view (`globeRotation`, tested not to mirror the map:
   `src/__tests__/globeGeometry.test.ts`).
-- **The spin** (`GLOBE_ORBIT`, `SPIN_PERIOD_MS`). The platform stays put and the globe turns under
-  it about one great circle's pole: **through Beijing, heading 95°** (a little west of north), a
-  near-polar circle: China → Mongolia → Siberia → Greenland → Canada → Guyana → Brazil → Bolivia →
-  Paraguay → Argentina → Antarctica → Australia → Indonesia. It is about 53% land, and its
-  longest open sea is about 38°. It was picked by scoring every heading through Beijing in 5° steps
-  against Natural Earth 50m land (owner: "tilted great circle"). The surface flows from the horizon
+- **The spin** (`GLOBE_ORBITS`, `HomeGlobe` → `sessionOrbit`, `SPIN_PERIOD_MS`). The platform
+  stays put and the globe turns under it about one great circle's pole. **The circle is one of 11
+  presets, picked at random once per session** (owner, 2026-12-13: "start in one of many preset
+  locations and trajectories. all of which should optimize to see more cities and countries
+  within the first 15 seconds of idling"): Europe, Middle East → Europe, Macaronesia → Europe, East Asia,
+  India → China, East Africa/Arabia, South-East Asia, two North Americas (one through the
+  Caribbean), southern Africa, South America. They are
+  GENERATED by `scripts/score-globe-orbits.ts` (run with `server/node_modules/.bin/tsx`): every start on a 4°
+  grid × every heading in 15° steps, scored by the labels actually PLACED (the same greedy
+  no-overlap rule, approximate label sizes, on screen above the footer, out of the horizon fade)
+  for at least 1 s of the first 15 s, averaged over three phone screens with the real camera and
+  rotation; the best, starts ≥ 30° apart, then hand-thinned per region. They showed ~10–20 labels (scored before the city bag split the old 68-city list — re-score pending)
+  in 15 s; the previous single orbit (through Beijing, heading 95°, chosen for ~53% land) showed
+  3. Only the first 15 s are optimised: after that the circle runs on wherever it goes (some
+  stretch over open sea). Re-run the script when the label set or `GLOBE_ARC_DEG` changes.
+  The surface flows from the horizon
   **down and to the left, `GLOBE_FLOW_SLOPE_DEG` (30°) below horizontal on screen** (owner: "one point
   travels diagonally downwards and to the left across the screen … at a 30 degree slope from
   horizontal"; measured as drawn, heights foreshortened). So the platform's heading draws up and to
   the right at 30°: `travelBasis` turns the "into the screen" direction toward screen-right until
   its image has that slope, and the orbit's pole goes to its left as seen. While the orbit heads
   north, north points up-right; past a pole the map runs the other way (a polar orbit's nature).
-  One revolution every **4 minutes** (owner: "noticeable", then slowed a little from 3; 1.5°/s).
-  The spin's clock is shared by the session (`spinEpoch`): the first home starts over China, and
+  One revolution every **5 minutes** (owner: "noticeable", then slowed a little from 3 to 4, then again to 5 on 2026-12-13; 1.2°/s).
+  The spin's clock and orbit are shared by the session (`spinEpoch`, `pickedOrbit`): the first home starts at the orbit's start, and
   a return home finds the globe turned on, not reset. Held still under reduced motion.
 - **A flat map** (owner, 2026-12-09: "let's do away with the entire raised countries thing.
   let's just draw a flat map"). Every country lies at sea level, filled with the land's top tone
   in one fill. This replaced raised slabs at 3 popularity tiers (a hand-curated tourism/fame
   table, `globeFame.ts`, with walls and a rim light above each step; before that, a DSatur
-  colouring of the border graph). Painter's order: glow, sea, land, outlines.
+  colouring of the border graph). Painter's order: glow, sea, land, Antarctica's ice, lakes,
+  rivers, outlines, limb shading, labels.
 - **Colours** (owner: "green land and blue ocean", picked in the globe colour lab; iso/palette.ts): `ISO.land` (`grnSky` top; its right
   wall tone, `shadeHex` 0.15, is the outline — the same flagged divergence as every wall tone), `ISO.ocean`
   (`bluMk`, flat), and `ISO.globeGlow` (`bluM`). All are washed for the hour, like the platform.
@@ -286,6 +303,102 @@ the background is always space. It replaced the cloud bed (2026-12-07 → 12-08)
   only between vertices in front of the horizon (the land's clipped edge along the limb carries
   no outline).
   **A divergence**: the iso framework draws no outlines (IsoSolid's outline option was removed).
+- **Surface detail** (owner, 2026-12-13: "polar ice (along with biome tints) and limb shading.
+  and lakes and big rivers"; `HomeGlobe` → `draw`, `RIVER_PX`, `LIMB_DEPTH_PX`, `LIMB_OPACITY`,
+  `LIMB_FADE`; `globeData.ts` → `buildSurface`). Flat, like the land, except the limb shading:
+  - **Polar ice**: **Antarctica** is `ISO.globeIce` (`white`) over its own country shape (world-atlas
+    id `010`, `GlobeData.antarctica`). Nothing else is tinted: biome tints (RESOLVE Ecoregions
+    forest/grass/desert/ice) were tried and **removed** the same day (owner: "too boxy and too
+    noisy", then, at three rounded classes, "i dont like the new colors"); the build script's git
+    history has them.
+  - **Lakes**: the 44 lakes over ~4,000 km² (salt lakes out), filled in the sea's colour and outlined
+    like a coast. **Rivers**: Natural Earth's great rivers (scalerank ≤ 2, ~50), stroked
+    `RIVER_PX` (1.25) in the sea's colour in screen px, under the outlines.
+  - **Limb shading**: a smooth `ink` fade over the last `LIMB_DEPTH_PX` (40) inside the horizon,
+    over sea and land alike: clear at its inner edge, eased (`LIMB_FADE`) up to `LIMB_OPACITY`
+    (= `SHADOW_GLAZE_OPACITY`) at the horizon. **A divergence**: a radial gradient (owner,
+    2026-12-13: "smoothen out the limb shading", replacing two flat steps), the second after the
+    glow. Built once per layout like the glow, and filled over only its ring, so a frame pays one
+    fill for it.
+  - **The asset** (`src/features/deckTower/home/globe-surface.json`, ~40 KB raw) is GENERATED by
+    `scripts/build-globe-surface.sh`: lakes and rivers simplified to 25% with spherical weights;
+    the script fails if any lake measures over a hemisphere (a ring wound the wrong way, which d3
+    reads as "everything but this polygon"). It loads alongside the countries; a failed surface
+    load leaves the plain map (`surface: null`).
+  - **Deferred**: night city lights and day sea glints (docs/DEFERRED_WORK.md item 70).
+- **Labels** (owner, 2026-12-13: "major cities and major countries labels" — English, major only,
+  cities first as "tiny iso tags", then as red pins; `globeLabels.ts` → `buildLabelSprites`, `drawLabels`; `globeData.ts` →
+  `buildLabels`; `HomeGlobe` → `labelDecisions`):
+  - **The set** (`src/features/deckTower/home/globe-labels.json`, ~13 KB, bundled into the lazy
+    globe chunk, not fetched; generated by the build script), each city carrying its country:
+    - **Always-shown cities** (`cities`, 31): Natural Earth 50m places of scalerank 0, plus a
+      rank-1 city over 9 M people (owner: "all the really major cities should be shown all the time").
+    - **The bag** (`bag`, ~267): the other rank-1 and rank-2 cities, plus a capital for every
+      country not yet covered (owner: "at least one city from every country in that bag";
+      `CAPITAL_FIX`, `NO_CITY` in the script). Each session `globeCityBag.ts` → `drawCityBag`
+      shuffles it and keeps a city only if it is ≥ `CITY_BAG_MIN_SEP_DEG` (4°) from every
+      always-shown city and ≥ `CITY_BAG_BAG_SEP_DEG` (7°) from every bag city kept before it
+      (owner: "selected to be shown randomly (but also make sure to not make any area too
+      dense)"; the bag-to-bag spacing was raised from 4° to 6° on "the cities are a little too
+      dense", then to 7° on "a little less dense please": ~138 → ~90 bag pins a session). The draw happens in `buildLabels`, once per
+      session (`loadGlobeData` caches it).
+    - **Island cities** (`islands`, 28, hand-picked `ISLAND_CITIES`): the bigger Pacific and
+      Atlantic/Caribbean island cities (owner: "since there is nothing there anyways").
+    - **Countries** (44): 110m admin-0, LABELRANK ≤ 2, plus LABELRANK 3 over 40 M people, at
+      Natural Earth's label point.
+    Placement order: always-shown cities → drawn bag cities → countries → island cities (islands
+    last, so they only fill empty ocean; the draw ignores them).
+    **Contested spots** (owner, 2026-12-13: "close proximity cities (even if theyre major) can
+    sometimes show the other, smaller city if they are fighting for a spot"): ~43 bag cities lie
+    within 4° of an always-shown city (Dhaka by Kolkata, Shenzhen by Hong Kong, Brussels by
+    Paris, …). Before the draw, `globeCityBag.ts` → `contestAlwaysCities` lets each always-shown
+    city with such rivals yield, with `CONTESTED_YIELD_CHANCE` (⅓), to one of them at random; the
+    rival is pinned with the major city's priority. A rival that is also within 4° of a second
+    always-shown city is skipped, so Philadelphia (New York and Washington) never shows and
+    Brussels and Amsterdam rarely do (~2% of sessions); the rest show in ~8–35% of sessions
+    (`scripts/analyze-globe-city-bag.ts` § 1, which runs the real draw 2000 times).
+    `scripts/score-globe-orbits.ts` scores the presets on the always-shown, country and island
+    labels only (the bag varies per session).
+  - **City pin** (owner, 2026-12-13: "3D labels that hover above the city and point down to it"
+    … "the red pin trope" … "the push pins. the red circle with a line", replacing a keycap-like
+    tag; then "redder … make the stem a simple line"): a red PUSH PIN stuck in the city, upright on
+    screen — a flat red ball head (`ISO.pinHead` = `COLORS.notificationRed`, washed; the balloon's
+    `redMk` read pink) with one soft glint up-left (the red mixed `PIN_GLINT_WHITE` toward
+    `COLORS.white`), on a plain 1.25 px `ink` line whose end is on the city, and an
+    ink glaze where the point meets the ground. The name floats beside the head on a flat
+    `ISO.paper` label (no wall; the rounded edge's rim light), in the plate print
+    (`TOWER_PLATE_PRINT`: UI sans, bold, upper-case, 0.08em) at `SIZE.micro` — the city, and under it its
+    country in the same print with its ink at 50% (owner, 2026-12-13: "add the country to the
+    city tag" … "can the countries be on the second line?"; `GlobeLabel.country`. A city-state
+    repeats its name — MACAU / MACAU, SINGAPORE / SINGAPORE — rather than dropping the line:
+    owner, 2026-12-13, "let it repeat"; the head is level with the city line) — its glaze shadow
+    cast down-right. Sizes: `PIN_HEAD_R_PX` (5), `PIN_NEEDLE_PX` (11).
+  - **Country name**: tracked capitals (0.22em) in the info-type face (`FONTS.label`), semibold,
+    `SIZE.caption`, `ISO.ink` at 50% — printed flat on the land, no plate.
+  - **Placement** (`drawLabels`, `LabelSpin`, `LabelDecisions`): labels stay UPRIGHT on screen
+    (not squashed or rotated with the surface). **Whether a label shows is decided once, when it
+    comes onto the screen, and kept until it leaves** (owner, 2026-12-13: "if it's shown, it
+    should stay shown. we need to determine if we want to show it before rendering it" — the
+    earlier per-frame greedy pass faded labels in and out as they slid across). The decision
+    looks ahead along the spin (0.5° steps, up to 100°, while the newcomer stays on screen): it
+    shows only if it never collides with a label already shown. Collide = boxes overlap (plus a
+    4 px gap), or two city pins closer than `CITY_PIN_SPACING_PX` (160 px; owner, 2026-12-13:
+    "still way too many cities being shown at once"). So shown labels never overlap, and a
+    rejected label stays hidden for its whole pass, never popping in mid-screen. Newcomers in
+    the same frame are decided in priority order (every city before any country, each by rank);
+    after that the label already shown keeps its spot, whatever its rank. On a still globe
+    (reduced motion) there is no look-ahead.
+    The pixel spacing is what sets the on-screen density: the bag's separations are in degrees,
+    which foreshorten to a few dozen px near the horizon, and the always-shown and island cities
+    are not thinned against each other. Measured through `drawLabels` (every preset, 390 px
+    screen): cities on screen avg 1.4 / p90 2 / max 4 (no spacing, per-frame placement: 3.8 / 7 / 11).
+    Decisions live in a ref, so a new hour's wash does not re-decide them; a new layout (resize)
+    does. The only fade left is toward the horizon (`HORIZON_FADE`), where a label rises over
+    the edge of the globe.
+  - **Cost**: every label is prerendered once (per wash, device-pixel ratio and font load) into its
+    own small canvas; a frame copies at most the handful on screen. Text is tracked glyph by
+    glyph (canvas `letterSpacing` is missing from older WebKit). The sprites are rebuilt once
+    `document.fonts.load` resolves for `LABEL_FONTS`, so they never keep a fallback face.
 - **Colour combos** are explored in a separate artifact (the "Globe colour lab"), not in the app.
 - **The data** (`loadGlobeData`). Natural Earth 1:50m admin-0 countries from `world-atlas`,
   **simplified to 25% of their vertices** (`src/features/deckTower/home/countries-50m-s25.json`,
@@ -363,6 +476,56 @@ one overflows upward.
   the Night Market's `unlocksForMinutes`, was removed with that feature on 2026-11-09 (archived —
   [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)). This is an open decision, not a plan.
 
+## Swiping the platform away
+
+Owner, 2026-12-13: "make the home screen tower and platform able to be swiped away either left
+or right … make the trajectory follow the globe's surface"; "it should just be dismissed. it'll
+be back on the next home page load"; follow the finger "with the sensitivity we have with our
+other swipes"; the globe stays put.
+
+- **The gesture** — `HomeStage` → `platformSwipe`, a `useSwipeCommit` (axis-locked, imperative
+  `paint` mode) on the scroller (`data-swipe-id="home-platform"`), so the whole scroll surface
+  takes it and a vertical drag still climbs the tower. The sensitivity is td's world swipe's,
+  shared through `swipeFeel.ts`: it commits past `swipeCommitThreshold` (18% of the stage's
+  width, min 48 px) of finger travel or on a flick, and the platform runs `DRAG_FOLLOW` (1.15) ×
+  the finger. Off while the stage is `busy`, before the landing pan has landed, while a release
+  is settling (`platformSettling`) and once the platform is gone.
+- **The trajectory** — `globeSlide` (globeGeometry.ts): a rigid turn of the platform about the
+  axis through the globe's centre ALONG THE VIEW RAY (`globeCamera` → `toward`). Any turn about
+  the centre keeps the platform on the sphere; this one is the only one a flat svg can draw
+  exactly: the view flattens the turn's axis to nothing and draws the plane across it at
+  (`scaleX`, `scaleY`), so the turned scene's drawing is one matrix, S · Rot · S⁻¹, about the
+  centre's image (`transform-origin` far below the svg), exact for every point, depth included,
+  and the same faces stay visible. (The first cut, 2026-12-13, turned about a horizontal axis:
+  it drew the slab's depth as height, a shear that grew bad on a tall tower; owner asked for the
+  fix the same day.) On screen the point under the platform runs along an ellipse concentric
+  with the drawn globe and squashed like it, so it follows the globe's visible curve, dipping
+  toward the horizon, and the tower leans the way it travels. The drag maps finger travel to the
+  angle by `asin` (`angleFor`), so the point under the platform stays under the finger.
+- **What moves** — the `home-stage__platform-slider` wrapper round HomeScene's svg: the platform,
+  its Mastered tower and its ground shadow. Not the globe (it keeps its idle spin), the title or
+  the footer row.
+- **The release** — under the threshold it springs back over `PLATFORM_SNAP_BACK_MS` (220 ms,
+  td's world swipe's snap-back); committed, it carries on round the globe until the point under
+  it is `PLATFORM_GONE_ACROSS_SHARE` (1.1) screen widths across, at the release's speed
+  (ease-out cubic, `PLATFORM_THROW_MIN_MS`–`PLATFORM_THROW_MAX_MS`, 220–520 ms;
+  `PLATFORM_THROW_REST_MS`, 420 ms, if the finger had stopped). Both are Web Animations sampled
+  every `SLIDE_KEYFRAME_MS` along the curve: a CSS transition between two matrices would cut
+  across the globe in a straight line. Reduced motion: a committed swipe removes it at once.
+- **Gone** — `platformGone` unmounts the scene, so the scene box collapses onto the footer line
+  and there is no tower to climb. It lives in `HomeStage`'s state, and the stage unmounts once
+  td takes over (DeckTowerPage → `homeStageShown`), so the platform is back the next time home
+  comes up (a pull back home or a cold start). Enter still works over the empty globe.
+- **Not also Enter** — `platformMoving` (from the drag's first painted frame until the platform
+  rests or is gone) disarms `useEnterSwipe`'s `canArm`, so a diagonal throw that also travels up
+  does not enter.
+- **No wheel/trackpad** — like td's world swipe, it is pointer-only; a horizontal trackpad
+  scroll does nothing.
+
+Code: `src/features/deckTower/home/HomeStage.tsx` → `platformSwipe`, `throwAway`, `springBack`,
+`slideTo`; `src/features/deckTower/home/globeGeometry.ts` → `globeSlide`;
+`src/features/deckTower/swipeFeel.ts`. Tested: `src/__tests__/globeGeometry.test.ts` → `globeSlide`.
+
 ## The title
 
 `HomeTitle`, centred `TITLE_TOP_PX` (56 px) under the top safe area (`HomeStage`), in the space
@@ -387,7 +550,7 @@ the **bottom-right corner**: the rest of the footer row, right of the Dictionary
 Mastered tower would cover. It scrolls with the scene, so climbing the tower takes it off
 the bottom of the screen (§ Scrolling).
 
-- **Look.** A cue in td's world-label family (`WorldIndicator`): `FONTS.cjk` bold, **white**
+- **Look.** A cue in td's sky-cue family (`CardsCue`): `FONTS.cjk` bold, **white**
   under the hour's wash like the title (`HomeStage` → `skyWhite`; owner, 2026-12-08). It stands
   on the globe, whose green land is light, so words and chevron throw one hard 2 px (1, 1) cast
   shadow (`HINT_CAST_PX`, a zero-blur `drop-shadow` filter on the float) in translucent ink
@@ -402,25 +565,28 @@ the bottom of the screen (§ Scrolling).
 
 ## The buttons
 
-One row (`HomeButtons`) in the hidden footer slab's footprint: the Dictionary keycap at the
+One row (`HomeButtons`) in the hidden footer slab's footprint: the Dictionary key at the
 row's **left end** (bottom-left corner), a third of the row wide (`KEY_WIDTH`; glyph over
 label, like the footer's tabs), then a `CAST_PX + 6` gap clearing its cast shadow, then the
 enter hint in the rest of the row (§ The enter hint).
 
-The keycap is 60 px tall, 15 px radius, in the hidden footer
-slab's footprint (`HomeStage`: its 16 px side insets, standing on `SLAB_FOOTER_BOTTOM`, its
-top on the slab's top line), cut exactly like td's cards-page filter keys: a diagonal 5 px wall, a hard cast
-shadow, the hairline rounded edge (`towerKeyShadow`) and the app's raised-key press
-(`keycapPressSx`, down the (1, 1) diagonal). Like the filter keys it carries **no outline**: on
-the sky a keycap's edge is its wall and cast shadow (the tower style's exception to CLAUDE.md's
-outline rule). The cast shadow is **translucent ink** (`HomeButtons` → `KEY_CAST_SHADOW`,
-owner 2026-12-07), not the opaque `--home-ground-shadow` the filter keys use: the key
-stands over the globe's land and sea, and a space-toned shadow would read as a smear on them. ⚠️ It borrows `COLORS.border` (`--line2`, ink at 16%): the framework has no
-translucent shadow token.
+The key is a **floating plate** (owner, 2026-12-13; `src/theme/floatingPlate.ts` →
+`floatingPlateSx`), the skin of td's menu row: 60 px tall, the card radius
+(`CARD_SURFACE_RADIUS`), in the hidden footer slab's footprint (`HomeStage`: its 16 px side
+insets, standing on `SLAB_FOOTER_BOTTOM`, its top on the slab's top line). A thin face with the
+app's 1 px `COLORS.border` outline as an inset ring, a 1 px diagonal wall, and a hard ink cast
+shadow **detached** below it (`plateCastPx()`), so the globe shows between plate and shadow.
+The snap press (`keycapPressSx`) slides the plate down the (1, 1) diagonal toward its shadow,
+as the menu row's keys do. No hairline rounded edge (floatingPlate.ts's exception). The label
+is in the tower's type (`TOWER_TYPE_SX`), like the menu row's. The cast shadow is translucent
+ink, so it darkens the globe's land or sea alike, and it deepens with the hour's
+`nightShare` (`DeckTowerPage` → `light.nightShare` → `HomeStage` → `HomeButtons`).
+(2026-12-07 → 12-13 it was a thick keycap cut like td's cards-page filter keys —
+`towerKeyShadow`, a 5 px wall.)
 
 | Key | Face / wall | Glyph |
 |---|---|---|
-| Dictionary (left) | `COLORS.cardFace` / `COLORS.cardWall`, the card stock of the slab footer | `translate` (the Dictionary tab's) |
+| Dictionary (left) | `COLORS.cardFace` (the card stock of the slab footer) / floatingPlate.ts's shade of it | `translate` (the Dictionary tab's) |
 
 The key and the words go dead once the shift starts.
 

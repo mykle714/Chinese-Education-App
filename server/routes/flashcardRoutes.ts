@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticateToken } from '../authMiddleware.js';
 import { onDeckVocabService, flashcardMarkService, focusModeService, cardAudioService } from '../dal/setup.js';
 import { FOCUS_ENDED_HEADER } from '../contracts/focusMode.js';
+import type { CardsSeenToday } from '../contracts/wire.js';
 import { parseFlpWorld, type CollectionFilter } from '../services/OnDeckVocabService.js';
 import { ReviewMark, MarkType, MARK_TYPES } from '../types/index.js';
 import { DALError } from '../types/dal.js';
@@ -56,7 +57,7 @@ router.post('/api/flashcards/mark', authenticateToken, handle(async (req, res) =
   const userId = (req as any).user?.userId;
   const {
     cardId, isCorrect, type: rawType, excludeIds: rawExcludeIds,
-    surface: rawSurface, writing: rawWriting,
+    surface: rawSurface, writing: rawWriting, tz: rawTz,
   } = req.body || {};
 
   if (!userId) {
@@ -99,12 +100,30 @@ router.post('/api/flashcards/mark', authenticateToken, handle(async (req, res) =
     displacedMark: markResult.displacedMark,
     writing: markResult.writing ?? null,
     newCard: null as any,
+    cardsSeenToday: null as CardsSeenToday | null,
+  };
+
+  // CARDS SEEN TODAY (docs/DECK_TOWER.md § "Cards seen today"): only a caller that sends
+  // its `tz` asks for the count (the flp, for its every-25 celebration). The games don't,
+  // so their marks skip the extra query. A suppressed mark changed no history, so the
+  // count cannot have moved. Degrades to null, never to an error: the mark has committed.
+  // STARTED HERE, AWAITED AT EACH REPLY: it runs alongside the refill pick below instead
+  // of in front of it (a scan of the learner's vet rows, tens of ms for a big deck).
+  const seenPromise: Promise<CardsSeenToday | null> = typeof rawTz === 'string' && !markResult.suppressed
+    ? flashcardMarkService.cardsSeenToday(userId, markResult.language, rawTz).catch((countError) => {
+      console.error(`Cards-seen-today count failed after a committed mark (card ${cardId}):`, countError);
+      return null;
+    })
+    : Promise.resolve(null);
+  const reply = async (body: typeof response) => {
+    body.cardsSeenToday = await seenPromise;
+    return res.status(200).json(body);
   };
 
   // A suppressed mark owes no refill: no history changed, so the loop is where it
   // was. An incorrect mark keeps its card in the loop, so it owes no refill either.
   if (markResult.suppressed || !isCorrect) {
-    return res.status(200).json(response);
+    return reply(response);
   }
 
   // The session's flp bar (studyMode.ts): a reading session's replacement is chosen by
@@ -149,7 +168,7 @@ router.post('/api/flashcards/mark', authenticateToken, handle(async (req, res) =
     );
   } catch (refillError) {
     console.error(`Replacement pick failed after a committed mark (card ${cardId}):`, refillError);
-    return res.status(200).json(response);
+    return reply(response);
   }
 
   // "No eligible replacement" is an expected end-of-pool state for EVERY kind of
@@ -164,7 +183,7 @@ router.post('/api/flashcards/mark', authenticateToken, handle(async (req, res) =
   // more: honoring the cooldown means an unrestricted session can legitimately run dry,
   // and a 404 would surface as "failed to save progress" even though the mark committed.
   if (!newCard) {
-    return res.status(200).json(response);
+    return reply(response);
   }
 
   // Pre-warm the TTS disk cache for the replacement card so its audio is a guaranteed
@@ -176,7 +195,27 @@ router.post('/api/flashcards/mark', authenticateToken, handle(async (req, res) =
     console.error(`TTS pre-warm failed for replacement card ${newCard.id}:`, prewarmError);
   }
 
-  return res.status(200).json({ ...response, newCard });
+  return reply({ ...response, newCard });
+}));
+
+// The learner's unique cards seen today in one language (docs/DECK_TOWER.md § "Cards seen
+// today"). The flp reads it when a game break's results card lands, since the game's own
+// marks don't report the count.
+router.get('/api/flashcards/cardsSeenToday', authenticateToken, handle(async (req, res) => {
+  const userId = (req as any).user?.userId;
+  if (!userId) {
+    return res.status(401).json({ error: 'Unauthorized', code: 'ERR_UNAUTHORIZED' });
+  }
+  const language = req.query.language;
+  if (typeof language !== 'string' || !language) {
+    return res.status(400).json({ error: 'language is required', code: 'ERR_INVALID_REQUEST' });
+  }
+  try {
+    const seen = await flashcardMarkService.cardsSeenToday(userId, language, req.query.tz);
+    return res.status(200).json(seen);
+  } catch (error: any) {
+    return sendServiceError(res, error, 'ERR_CARDS_SEEN_TODAY_FAILED');
+  }
 }));
 
 // Undo the most recently saved flashcard mark (protected route)

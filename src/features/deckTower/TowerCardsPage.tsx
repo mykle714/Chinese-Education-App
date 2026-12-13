@@ -24,7 +24,7 @@ import type { VocabEntry } from "../../types";
  * page"): the world's whole card library — page 1 of td's pager, one screen under the tower
  * page (towerPager.ts), in its own scroller.
  *
- *   ┌ title row ───────── "Cards"                  [↑] ┐  sticky: takes over as the page
+ *   ┌ title row ───────── "Cards"    ○▬○    [↑] ┐  sticky: takes over as the page
  *   │ [Learning] [Mastered]  (TowerFilterKeys)         │  header once it reaches the top
  *   │ [ Search your cards…         (sort) ]  [▦]       │  [▦] = card-size toggle
  *   │ ▢ ▢ ▢                                            │  the world's whole library, three
@@ -66,6 +66,13 @@ import type { VocabEntry } from "../../types";
  * 2026-11-04): the title and arrow float on the sky, and the cards are seen scrolling up
  * under them and off the screen's top.
  *
+ * At the top of the page, the title row's centre carries the world dots (○▬○ above), but
+ * they are NOT rendered here: DeckTowerPage puts an empty ANCHOR box in the cards scroller
+ * beside this page at this row's height, and the one WorldDots map (in the pager viewport)
+ * comes to rest on it — this page slides with a world pan and is keyed by world (WorldDots
+ * § ONE MAP, BOTH PAGES). They scroll away with the grid; only the title and the up arrow
+ * stick.
+ *
  * Only the title row sticks (decided 2026-11-04): the filter keys and the search bar scroll away
  * with the cards. Scrolling back up to reach them is the same gesture as reading.
  *
@@ -79,9 +86,10 @@ const TITLE_ROW_GAP_PX = 14;
 /**
  * The title row's content height: td's header avatar (DeckTowerAvatar, `sizePx` 40) is the
  * tallest thing in td's header, so the row matches it and the title lands on the same
- * line the old one stood on.
+ * line the old one stood on. Exported: DeckTowerPage centres the world dots' cards anchor
+ * on this row (WorldDots § ONE MAP, BOTH PAGES).
  */
-const TITLE_ROW_CONTENT_PX = 40;
+export const TITLE_ROW_CONTENT_PX = 40;
 /** Where this page's card-size setting is remembered (per device; useGridCardSize). */
 const CARD_SIZE_STORAGE_KEY = "deckTower.cardsPage.cardSize";
 /** The filter keys' and search field's column width — the card grid's (3 × 92 + 2 × 16 + 2 × 28). */
@@ -126,6 +134,11 @@ const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function 
             sx={{
                 width: "100%",
                 flexShrink: 0,
+                // Raised over the fog's spill (DeckTowerPage → TowerFogSpill, an absolute
+                // sibling at the scroller's top), so the fog veils only the sky behind the
+                // title row and the cards, never them.
+                position: "relative",
+                zIndex: 1,
                 // At least a screen tall: the page fills its scroller however few cards there are.
                 minHeight: "100%",
                 display: "flex",

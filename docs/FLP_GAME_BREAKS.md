@@ -366,6 +366,15 @@ unseen while the card is still shrinking back under the closing circle. Memory M
 It is the same celebration as the flp's "Done for the day!" card (ReadyOutCardLayer).
 Code: `GameBreakResultCard.tsx` (`landed`), `FlashcardsLearnPage.tsx` → `breakCardLanded`.
 
+**Cards-seen milestone.** When the learner's unique cards seen today crossed a multiple of 25
+while the game had the screen, the results card plays the same overlay as the card stack
+(`CardsSeenMilestoneBurst`: confetti and a centred "50 cards seen today!" that appears over
+the card and fades away), finished run or not. The milestone comes from `useCardsSeenMilestone`, which
+re-reads the count as the card lands, so the line can appear a moment late. A milestone
+reached on the card that OPENED the break celebrates over the stack first instead.
+See [DECK_TOWER.md](./DECK_TOWER.md) § "Cards seen today".
+Code: `GameBreakResultCard.tsx` (`milestone`), `FlashcardsLearnPage.tsx` → `cardsSeen.breakMilestone`.
+
 There is no game end popup in a break, so no Play Again and no cleanup board.
 
 `FlpBreakResults` is display strings plus the `tiers` value (`RunTiers | null`), so the card

@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAuth } from "../../AuthContext";
 import { useTestingFeatures } from "../../hooks/useTestingFeatures";
 import { fetchLanguageSummary, markBankingSeen } from "../minutePointsSync";
-import { planBankingRun, sampleBankingRun, type BankingFrame } from "./bankingAnimation";
+import { planBankingRun, sampleBankingRun, type BankingFrame, type BankingPlan } from "./bankingAnimation";
 import { readBankingAlwaysPlay } from "./bankingAlwaysPlay";
 import { acquireStickerSceneLock } from "../../stickers/stickerSceneLock";
 
@@ -93,6 +93,15 @@ const MAX_FRAME_GAP_MS = 100;
  * the provider so exactly one instance runs per td mount. The run outlives the header:
  * diving into a study unmounts td's header, and the run keeps its clock and finishes
  * unseen (the embers draw nothing once an anchor is gone; it is already stamped seen).
+ *
+ * ── TWO STEPS: THE PLAN, THEN THE CLOCK ──────────────────────────────────────────────
+ * 1. The PLAN is fetched as soon as the learner is known — even while `held` (td's launch
+ *    or home screen covers the header). An owed run puts its OPENING frame (yesterday's
+ *    figure on a full flame) in the store right away and holds it there. So the header's
+ *    flame is the run's flame from its first paint, and does not paint today's live flame
+ *    first and then snap to yesterday's once the summary answers (user, 2026-12-13).
+ * 2. The CLOCK starts once released. Only then is the run stamped seen
+ *    (`markBankingSeen`), so a run that is never uncovered is never lost for the day.
  */
 function useDailyBankingRun(store: FrameStore, held: boolean): void {
     const { user, token } = useAuth();
@@ -105,14 +114,15 @@ function useDailyBankingRun(store: FrameStore, held: boolean): void {
     const tokenRef = useRef(token);
     useEffect(() => { tokenRef.current = token; }, [token]);
 
+    // The owed run's plan, or null (none owed, or the summary has not answered yet).
+    const [plan, setPlan] = useState<BankingPlan | null>(null);
+    // The plan whose clock has started, so a later hold/release never replays it.
+    const startedPlanRef = useRef<BankingPlan | null>(null);
+
+    // Step 1 — THE PLAN. Not gated on `held`: see TWO STEPS above.
     useEffect(() => {
-        // Held (td's launch screen or home screen is up — docs/LAUNCH_SCREEN.md, docs/HOME_SCREEN.md § "What waits"): the run is
-        // stamped seen as it starts, so starting it unseen would lose it for the day.
-        if (!user?.id || held) return;
+        if (!user?.id) return;
         let cancelled = false;
-        let rafId = 0;
-        // The run locks the sticker scene while it plays (docs/CALENDAR_STICKERS.md § 3a).
-        let releaseStickerLock: (() => void) | null = null;
 
         (async () => {
             const summary = await fetchLanguageSummary(language, tokenRef.current);
@@ -125,46 +135,76 @@ function useDailyBankingRun(store: FrameStore, held: boolean): void {
             if (cancelled || !summary || summary.yesterdayMinutes <= 0) return;
             if (!summary.bankingPending && !forced) return;
 
-            // Mark it seen at the START (§ 5): a tab closed mid-run must not replay the
-            // run on another device. Fire-and-forget — the run is presentational, so a
-            // failed stamp only means it may play once more; it is never worth blocking on.
-            markBankingSeen(language).catch((err) => {
-                console.warn("[daily-banking] failed to mark the run seen", err);
-            });
-
-            const plan = planBankingRun(summary.yesterdayMinutes, summary.todayMinutes);
-            let elapsed = 0;
-            let last = performance.now();
-            const step = (now: number) => {
-                if (cancelled) return;
-                const gap = now - last;
-                last = now;
-                // Advance by the real frame time, except across a hidden-tab gap.
-                elapsed += gap > MAX_FRAME_GAP_MS ? 0 : gap;
-                const frame = sampleBankingRun(plan, elapsed);
-                if (frame.done) {
-                    // Hand back to the live badge / plain avatar.
-                    store.set(null);
-                    releaseStickerLock?.();
-                    return;
-                }
-                store.set(frame);
-                rafId = requestAnimationFrame(step);
-            };
-            releaseStickerLock = acquireStickerSceneLock();
-            store.set(sampleBankingRun(plan, 0));
-            rafId = requestAnimationFrame(step);
+            const next = planBankingRun(summary.yesterdayMinutes, summary.todayMinutes);
+            // Show the opening frame now, frozen until the clock starts (step 2).
+            store.set(sampleBankingRun(next, 0));
+            setPlan(next);
         })();
+
+        return () => {
+            cancelled = true;
+            setPlan(null);
+            store.set(null);
+        };
+        // Stable identities only: user id + language. A language switch re-checks, and
+        // replays for the other language if its run is owed (Q3).
+    }, [user?.id, testingFeatures, language, store]);
+
+    // Step 2 — THE CLOCK. Waits while held (td's launch screen or home screen is up —
+    // docs/LAUNCH_SCREEN.md, docs/HOME_SCREEN.md § "What waits"): the run is stamped seen as
+    // it starts, so starting it unseen would lose it for the day.
+    useEffect(() => {
+        if (!plan || held || startedPlanRef.current === plan) return;
+        startedPlanRef.current = plan;
+        let cancelled = false;
+        let rafId = 0;
+
+        // Mark it seen at the START (§ 5): a tab closed mid-run must not replay the
+        // run on another device. Fire-and-forget — the run is presentational, so a
+        // failed stamp only means it may play once more; it is never worth blocking on.
+        markBankingSeen(language).catch((err) => {
+            console.warn("[daily-banking] failed to mark the run seen", err);
+        });
+
+        // The run locks the sticker scene while it plays (docs/CALENDAR_STICKERS.md § 3a).
+        const releaseStickerLock = acquireStickerSceneLock();
+        let lockReleased = false;
+        const releaseLockOnce = () => {
+            if (lockReleased) return;
+            lockReleased = true;
+            releaseStickerLock();
+        };
+
+        let elapsed = 0;
+        let last = performance.now();
+        const step = (now: number) => {
+            if (cancelled) return;
+            const gap = now - last;
+            last = now;
+            // Advance by the real frame time, except across a hidden-tab gap.
+            elapsed += gap > MAX_FRAME_GAP_MS ? 0 : gap;
+            const frame = sampleBankingRun(plan, elapsed);
+            if (frame.done) {
+                // Hand back to the live badge / plain avatar.
+                store.set(null);
+                releaseLockOnce();
+                return;
+            }
+            store.set(frame);
+            rafId = requestAnimationFrame(step);
+        };
+        // The opening frame is already in the store (step 1); the first tick advances it.
+        rafId = requestAnimationFrame(step);
 
         return () => {
             cancelled = true;
             cancelAnimationFrame(rafId);
             store.set(null);
-            releaseStickerLock?.();
+            releaseLockOnce();
         };
-        // Stable identities only: user id + language. A language switch re-checks, and
-        // replays for the other language if its run is owed (Q3).
-    }, [user?.id, testingFeatures, language, store, held]);
+        // `language` is read only for the stamp; a language switch replaces `plan` (step 1).
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [plan, held, store]);
 }
 
 /**

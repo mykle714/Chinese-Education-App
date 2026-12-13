@@ -7,6 +7,7 @@ import type { FlpBreakPersonalBest, FlpBreakResults } from "../../../../games/fl
 import { COLORS } from "../../../../theme/colors";
 import { LEADING, SIZE, WEIGHT } from "../../../../theme/scale";
 import SidewaysCardFace from "./SidewaysCardFace";
+import CardsSeenMilestoneBurst from "../CardsSeenMilestoneBurst";
 
 /** Clear space between the panel's edge and the card's content (`GameBreakCard`'s). */
 const PANEL_PAD = "calc(var(--card-stock-inset, 0px) + 16px)";
@@ -31,6 +32,12 @@ const PANEL_PAD = "calc(var(--card-stock-inset, 0px) + 16px)";
  * would play unseen. The same moment as the flp's "Done for the day!" card
  * (ReadyOutCardLayer). An unfinished run gets none.
  *
+ * Cards-seen milestone (`milestone`, docs/DECK_TOWER.md § "Cards seen today"): when the
+ * learner's unique cards seen today crossed a multiple of 25 during the game, the same
+ * overlay as over the card stack plays on this card (CardsSeenMilestoneBurst: confetti and a
+ * centred "25 cards seen today!" that appears and fades away), finished run or not.
+ * Decided by useCardsSeenMilestone; it may arrive a moment after landing (a fresh read).
+ *
  * `sideways` (a landscape game's adapter, `FlpBreakGame.sideways`) turns the face 90° the
  * game's way, as the title card did: the learner is still holding the phone sideways when
  * the game closes onto this card.
@@ -40,7 +47,9 @@ const GameBreakResultCard: React.FC<{
     sideways?: boolean;
     /** The card has settled on the stack (the break's `results` phase): the confetti's cue. */
     landed?: boolean;
-}> = ({ results, sideways = false, landed = false }) => {
+    /** A cards-seen milestone (25, 50, …) reached during the game, or null. */
+    milestone?: number | null;
+}> = ({ results, sideways = false, landed = false, milestone = null }) => {
     const [personalBest, setPersonalBest] = useState<FlpBreakPersonalBest | null>(null);
     useEffect(() => {
         let live = true;
@@ -93,6 +102,9 @@ const GameBreakResultCard: React.FC<{
             {/* Mounts once the card lands, so the one-shot burst plays where it is seen.
                 Over the face; taps pass through to BreakCardLayer. */}
             {landed && results.tiers && <ConfettiBurst className="game-break-result-card__confetti" zIndex={1} />}
+            {/* The cards-seen milestone: the same one-shot overlay as over the stack, keyed so
+                a higher milestone arriving later replays it. */}
+            {landed && milestone !== null && <CardsSeenMilestoneBurst key={milestone} count={milestone} />}
         </Box>
         </SidewaysCardFace>
     );

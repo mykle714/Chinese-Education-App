@@ -11,16 +11,17 @@ import type { FooterTab } from "./MobileFooter";
  * `runFooterTabOverride` before navigating and skips its own navigation when a handler
  * ran.
  *
- * Today's one user: acp opened from the Deck Tower's sort platform. Its Flashcards tab leads back
- * to the tower anyway, so a tap on it plays the page's Back — the circle closing onto the
- * platform — instead of the footer's plain jump (NodePage `backOnFooterTab`).
+ * Users: acp and the Community page opened from the Deck Tower — their Flashcards tab leads back
+ * to the tower anyway, so a tap on it plays the page's Back instead of the footer's plain jump
+ * (NodePage `backOnFooterTab`); and the Deck Tower itself while its cards page is on screen —
+ * the Flashcards tab glides the pager up to the tower (DeckTowerPage → `useFooterTabOverride`).
  *
  * A module-level store, not a context: the footer and the pages sit under different
  * providers, and there is only ever one page on screen to claim a tab. Each handler is
  * removed on unmount, so a claim never outlives its page.
  *
  * Layer: shared component plumbing (src/components). Depended on by: MobileFooter.tsx,
- * NodePage.tsx.
+ * NodePage.tsx, DeckTowerPage.tsx.
  */
 
 const overrides = new Map<FooterTab, () => void>();

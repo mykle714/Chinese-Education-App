@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { Box } from "@mui/material";
-import FireCount, { HEADER_FIRE_COUNT_FONT_SIZE, HEADER_FIRE_GLYPH_PX, INK_BOTTOM_PCT, INK_TOP_PCT } from "./FireCount";
+import FireCount, { HEADER_FIRE_COUNT_FONT_SIZE, HEADER_FIRE_COUNT_MIN_CHARS, HEADER_FIRE_GLYPH_PX, INK_BOTTOM_PCT, INK_TOP_PCT } from "./FireCount";
 import { useMinutePoints } from "./useMinutePoints";
 import { useAuth } from "../AuthContext";
 import { useMinutePointsPaused } from "./minutePointsPause";
@@ -111,16 +111,18 @@ const SMOOTH_STEP_LIMIT_PCT = ((INK_TOP_PCT - INK_BOTTOM_PCT) / 60) * 1.6;
  * Under DeckTowerPage's `DailyBankingProvider`, the first td visit of a streak day plays a
  * banking run (docs/DAILY_MINUTE_BANKING.md): while a frame is live the badge draws the
  * RUN's count and fill instead of its own — yesterday's figure on a full flame, draining
- * to 0 while embers leave for the avatar, then counting up to today's figure. The
+ * to 0 while embers leave for the avatar, then counting up to today's figure. The flame
+ * holds yesterday's tier through the drain and today's through the count-up
+ * (`BankingFrame.flameMinutes`). The
  * badge also registers itself as the embers' `flame` anchor. Outside the provider the
  * frame is always null and none of this applies.
  */
 interface MinutePointsFireBadgeProps {
     /**
-     * The badge stands on the Deck Tower's DAY sky (towerSkyFlameKeyline.ts): ring the flame
-     * and its count in white (FireCount's `keyline`) — but only while the flame is BLUE, the
+     * The badge stands on the Deck Tower's DAY sky (towerSkyFlameKeyline.ts): stand the flame
+     * and its count on a faint white glow (FireCount's `keyline`) — but only while the flame is BLUE, the
      * one bracket that vanishes into that sky (user, 2026-12-12). Orange, purple and the idle
-     * grey stay unringed. Passed by PageHeader's `flameKeyline` and by GameBreakChrome.
+     * grey get no glow. Passed by PageHeader's `flameKeyline` and by GameBreakChrome.
      */
     keyline?: boolean;
     /**
@@ -142,7 +144,7 @@ interface MinutePointsFireBadgeProps {
  */
 const IDLE_FLAME_TONE = COLORS.textFaint;
 
-/** Whether a day of `minutes` burns the blue (`bright`) flame — the only one given a keyline. */
+/** Whether a day of `minutes` burns the blue (`bright`) flame — the only one given the sky glow. */
 const isBlueBracket = (minutes: number) => progressBracketFor(minutes) === "bright";
 
 const MinutePointsFireBadge: React.FC<MinutePointsFireBadgeProps> = ({ keyline = false, gauge = false }) => {
@@ -208,9 +210,9 @@ const MinutePointsFireBadge: React.FC<MinutePointsFireBadgeProps> = ({ keyline =
 
     if (banking) {
         // The run's frame replaces the live readout wholesale. Always lit (the run only
-        // plays on the off-study td), in the bracket of the count it is SHOWING — so a
-        // 20+ day opens purple and steps down to blue and orange as it drains, then climbs
-        // back through today's brackets on the count-up. Always a gauge (the fill IS the
+        // plays on the off-study td), in the bracket the learner EARNED (`flameMinutes`):
+        // yesterday's tier, held while the count drains (the embers carry the per-minute
+        // tiers), then today's tier for the count-up. Always a gauge (the fill IS the
         // drain), never the point-landing pulse (the drain and the embers are the motion).
         const bankingFillPct = banking.fillLevel <= 0
             ? 0
@@ -223,12 +225,13 @@ const MinutePointsFireBadge: React.FC<MinutePointsFireBadgeProps> = ({ keyline =
             >
                 <FireCount
                     value={banking.displayCount}
-                    tone={figureInkFor(banking.displayCount)}
-                    flameMinutes={banking.displayCount}
+                    tone={figureInkFor(banking.flameMinutes)}
+                    flameMinutes={banking.flameMinutes}
                     glyphSize={HEADER_FIRE_GLYPH_PX}
                     countFontSize={HEADER_FIRE_COUNT_FONT_SIZE}
+                    countMinChars={HEADER_FIRE_COUNT_MIN_CHARS}
                     fillPct={bankingFillPct}
-                    keyline={keyline && isBlueBracket(banking.displayCount)}
+                    keyline={keyline && isBlueBracket(banking.flameMinutes)}
                     title={`${banking.displayCount} minute points`}
                 />
             </Box>
@@ -260,7 +263,9 @@ const MinutePointsFireBadge: React.FC<MinutePointsFireBadgeProps> = ({ keyline =
                 // The bracket's layered flame only while lit; idle/paused grey is one tone.
                 flameMinutes={flameLit ? flameMinutes : undefined}
                 glyphSize={HEADER_FIRE_GLYPH_PX}
-                    countFontSize={HEADER_FIRE_COUNT_FONT_SIZE}
+                countFontSize={HEADER_FIRE_COUNT_FONT_SIZE}
+                // Pins the flame: the count grows into reserved space, not leftward.
+                countMinChars={HEADER_FIRE_COUNT_MIN_CHARS}
                 // Off-study there is no level to show — see OFF-STUDY MODE above.
                 // `undefined` is what tells `FireCount` to draw one flat solid flame.
                 // The empty pin drains the gauge (study pages only: off-study has none).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TILT_DEG, PIECE_GAP_PX, layoutRevealPieces, randomTilt, type PlacedPiece, type RevealPiece } from "../imposterRevealLayout";
+import { MAX_TILT_DEG, PIECE_GAP_PX, REVEAL_DEFAULTS, boundsOf, layoutRevealPieces, randomTilt, type PlacedPiece, type RevealPiece } from "../imposterRevealLayout";
 
 /** Seeded PRNG (mulberry32) so a failure reproduces. */
 function seeded(seed: number): () => number {
@@ -13,34 +13,41 @@ function seeded(seed: number): () => number {
 }
 
 function bounds(p: PlacedPiece) {
-    const rad = (p.angle * Math.PI) / 180;
-    const c = Math.abs(Math.cos(rad));
-    const s = Math.abs(Math.sin(rad));
-    return { W: (p.w * c + p.h * s) * p.scale, H: (p.w * s + p.h * c) * p.scale };
+    return boundsOf(p, p.scale);
 }
 
-// Roughly a phone: a 390px page → a 273px box. Sizes estimate the reveal's worst case: a
-// 4-character word (cpcd md), "You are an imposter", and the longest dd in the word list
-// ("sexually transmitted disease") wrapped onto two lines.
-const SIDE = 273;
+// An iPhone 16 page (393 × 852) → a 157 px centres' box. Base sizes estimate the reveal's worst
+// case: a 4-character word at cpcd xl, "You are an imposter" at 26 px, and the longest dd in the
+// word list ("sexually transmitted disease") wrapped onto two lines at 22 px.
+const AREA = { width: 393, height: 852, boxSide: 157 };
+const EDGE = REVEAL_DEFAULTS.edgePx;
 const piecesFor = (random: () => number): RevealPiece[] => [
-    { key: "word", w: 200, h: 75, angle: randomTilt(random) },
-    { key: "role", w: 210, h: 28, angle: randomTilt(random) },
-    { key: "dd", w: 205, h: 44, angle: randomTilt(random) },
+    { key: "word", w: 288, h: 102, angle: randomTilt(random) },
+    { key: "role", w: 250, h: 32, angle: randomTilt(random) },
+    { key: "dd", w: 240, h: 56, angle: randomTilt(random) },
 ];
 
 describe("layoutRevealPieces", () => {
-    it("keeps every piece inside the box, apart from the others, across many seeds", () => {
-        for (let seed = 1; seed <= 300; seed++) {
+    it("keeps every centre in the box, every piece on the page and apart, across many seeds", () => {
+        const boxLo = { x: (AREA.width - AREA.boxSide) / 2, y: (AREA.height - AREA.boxSide) / 2 };
+        for (let seed = 1; seed <= 200; seed++) {
             const random = seeded(seed);
-            const placed = layoutRevealPieces(piecesFor(random), SIDE, [], random);
+            const layout = layoutRevealPieces(piecesFor(random), AREA, null, random);
+            const placed = layout.pieces;
             expect(placed.map((p) => p.key)).toEqual(["word", "role", "dd"]);
             for (const p of placed) {
                 const { W, H } = bounds(p);
-                expect(p.cx - W / 2).toBeGreaterThanOrEqual(-0.01);
-                expect(p.cy - H / 2).toBeGreaterThanOrEqual(-0.01);
-                expect(p.cx + W / 2).toBeLessThanOrEqual(SIDE + 0.01);
-                expect(p.cy + H / 2).toBeLessThanOrEqual(SIDE + 0.01);
+                if (!layout.stacked) {
+                    expect(p.cx).toBeGreaterThanOrEqual(boxLo.x - 0.01);
+                    expect(p.cy).toBeGreaterThanOrEqual(boxLo.y - 0.01);
+                    expect(p.cx).toBeLessThanOrEqual(boxLo.x + AREA.boxSide + 0.01);
+                    expect(p.cy).toBeLessThanOrEqual(boxLo.y + AREA.boxSide + 0.01);
+                }
+                expect(p.cx - W / 2).toBeGreaterThanOrEqual(EDGE - 0.01);
+                expect(p.cy - H / 2).toBeGreaterThanOrEqual(EDGE - 0.01);
+                expect(p.cx + W / 2).toBeLessThanOrEqual(AREA.width - EDGE + 0.01);
+                expect(p.cy + H / 2).toBeLessThanOrEqual(AREA.height - EDGE + 0.01);
+                expect(p.scale).toBeLessThanOrEqual(layout.grow + 1e-9);
                 expect(Math.abs(p.angle)).toBeLessThanOrEqual(MAX_TILT_DEG);
             }
             for (let i = 0; i < placed.length; i++)
@@ -54,20 +61,28 @@ describe("layoutRevealPieces", () => {
         }
     });
 
-    it("keeps an unchanged piece's spot when a new piece arrives", () => {
-        const random = seeded(7);
-        const word: RevealPiece = { key: "word", w: 144, h: 100, angle: 5 };
-        const role: RevealPiece = { key: "role", w: 135, h: 28, angle: -8 };
-        const dd: RevealPiece = { key: "dd", w: 60, h: 22, angle: 3 };
-        const first = layoutRevealPieces([word, role], SIDE, [], random);
-        const second = layoutRevealPieces([word, role, dd], SIDE, first, random);
-        expect(second[0]).toEqual(first[0]);
-        expect(second[1]).toEqual(first[1]);
+    it("grows a lone small piece past its base size", () => {
+        const layout = layoutRevealPieces([{ key: "word", w: 72, h: 102, angle: 0 }], AREA, null, seeded(5));
+        expect(layout.grow).toBeGreaterThan(1);
+        expect(layout.pieces[0].scale).toBeGreaterThan(1);
     });
 
-    it("shrinks a piece wider than the box", () => {
-        const [placed] = layoutRevealPieces([{ key: "role", w: 400, h: 30, angle: 0 }], SIDE, [], seeded(3));
-        expect(placed.scale).toBeCloseTo(SIDE / 400);
+    it("keeps unchanged pieces' spots and grow when a new piece arrives and fits", () => {
+        const word: RevealPiece = { key: "word", w: 72, h: 102, angle: 5 };
+        const role: RevealPiece = { key: "role", w: 135, h: 28, angle: -8 };
+        const dd: RevealPiece = { key: "dd", w: 60, h: 22, angle: 3 };
+        // A small grow ceiling leaves room for the newcomer at the same grow.
+        const opts = { maxGrow: 0.6 };
+        const first = layoutRevealPieces([word, role], AREA, null, seeded(7), opts);
+        const second = layoutRevealPieces([word, role, dd], AREA, first, seeded(8), opts);
+        expect(second.grow).toBe(first.grow);
+        expect(second.pieces[0]).toEqual(first.pieces[0]);
+        expect(second.pieces[1]).toEqual(first.pieces[1]);
+    });
+
+    it("caps a piece wider than the page at the page", () => {
+        const layout = layoutRevealPieces([{ key: "role", w: 800, h: 30, angle: 0 }], AREA, null, seeded(3));
+        expect(layout.pieces[0].scale).toBeCloseTo((AREA.width - EDGE * 2) / 800);
     });
 
     it("exports a gap the test above relies on being positive", () => {

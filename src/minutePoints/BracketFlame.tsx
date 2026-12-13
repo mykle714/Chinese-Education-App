@@ -250,9 +250,10 @@ const WELD_STROKE = 38;
 
 /**
  * The keyline's stroke in em units. Half of it is hidden under the body, so the visible ring
- * is ~90 units: ~2.5px at the header badge's 26px (thickened from ~1.5px, user 2026-12-12).
+ * is ~37 units: 1px at the header badge's 26px (960 / 26 ≈ 37 units per px). Thinned to
+ * 1px on 2026-12-13 (user); it was ~2.5px from 2026-12-12, ~1.5px before that.
  */
-const KEYLINE_STROKE = 180;
+const KEYLINE_STROKE = 74;
 
 /** The share of the rest pose's sideways drift (a still spark is drawn at its peak). */
 const SPARK_REST_DRIFT = 0.4;

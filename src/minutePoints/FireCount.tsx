@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Box, Typography } from "@mui/material";
 import BracketFlame from "./BracketFlame";
 import { COLORS } from "../theme/colors";
@@ -50,6 +51,12 @@ export const HEADER_FIRE_GLYPH_PX = 26;
 // Count bumped 16px (bodyLg) → 18px (subtitle) on 2026-11-05 so the figure reads at a glance
 // beside the 26px glyph; the glyph itself is unchanged.
 export const HEADER_FIRE_COUNT_FONT_SIZE = SIZE.subtitle;
+/**
+ * Digits the HEADER count always reserves (FireCount → `countMinChars`), so the flame does
+ * not jump left when today's count goes from one digit to two. Two covers 0–99 minutes; a
+ * 100+ day widens the readout once more.
+ */
+export const HEADER_FIRE_COUNT_MIN_CHARS = 2;
 
 /**
  * The count's line weight: medium, one step over the design's regular. Bold with a
@@ -77,30 +84,26 @@ export const FIRE_COUNT_INK = {
 export const INK_BOTTOM_PCT = 8;
 
 /**
- * The gauge ghost's opacity on a scene ground, where it is drawn white (see `keyline`):
- * strong enough to read as the vessel the level rises in on the sky, faint enough that the
- * white keyline ring still reads as its edge.
+ * THE SCENE GLOW. On a coloured scene ground (the Deck Tower's day sky) the readout stands on
+ * a faint white glow: a soft radial wash behind the flame AND its count, so a blue flame and
+ * its blue figure read against the blue sky. It replaced the white keyline ring round the
+ * flame and the text-shadow outline round the count on 2026-12-13 (user).
+ *
+ * The layer is ALWAYS mounted and only its opacity moves, on a CSS transition, so the glow
+ * fades in and fades out on every change (a bracket crossing into or out of blue, day turning
+ * to night, the banking run's tier hand-off). On mount it starts at 0 and fades up too
+ * (`glowArmed`), so a header that mounts already glowing does not pop.
  */
-const GHOST_ON_SCENE_OPACITY = 0.5;
-
-/**
- * The count's keyline: a white outline matching the flame's ring. Built from text-shadows
- * (16 offsets round a 2px circle, plus a 1px inner ring to close the gaps between them)
- * rather than `-webkit-text-stroke` + `paint-order`: a stroke is centred on the glyph's edge
- * and eats into a medium-weight figure, and `paint-order` on HTML text is not reliable on
- * the WebKit the iOS app ships (CLAUDE.md § Target Platforms). Shadows draw behind the fill
- * everywhere.
- */
-const COUNT_KEYLINE = (() => {
-    const ring = (radiusPx: number, steps: number) =>
-        Array.from({ length: steps }, (_, i) => {
-            const angle = (i / steps) * 2 * Math.PI;
-            const x = (Math.cos(angle) * radiusPx).toFixed(2);
-            const y = (Math.sin(angle) * radiusPx).toFixed(2);
-            return `${x}px ${y}px 0 ${COLORS.white}`;
-        });
-    return [...ring(2, 16), ...ring(1, 8)].join(", ");
-})();
+/** The glow's peak strength (the layer's opacity at its centre). Faint by design. */
+const SCENE_GLOW_OPACITY = 0.55;
+/** How far the glow reaches past the readout's box, px: vertical, horizontal. */
+const SCENE_GLOW_BLEED_Y_PX = 16;
+const SCENE_GLOW_BLEED_X_PX = 24;
+/** The fade in and the fade out, both ways. */
+const SCENE_GLOW_FADE = "opacity 0.45s ease-in-out";
+/** `COLORS.white` with zero alpha (8-digit hex), the gradient's rim: fading to the keyword
+ *  `transparent` would interpolate through transparent BLACK on older WebKit. */
+const SCENE_GLOW_RIM = `${COLORS.white}00`;
 export const INK_TOP_PCT = 85;
 
 export interface FireCountProps {
@@ -138,11 +141,19 @@ export interface FireCountProps {
     /** Strike the numeral through — "this is not counting". */
     struck?: boolean;
     /**
-     * The readout stands on a coloured SCENE ground (the Deck Tower's day sky): ring the
-     * flame in white (BracketFlame's KEYLINE), outline the count to match (`COUNT_KEYLINE`)
-     * and, as a gauge, draw the ghost as a white silhouette instead of a faint copy of its
-     * own hue, which vanishes on a blue sky. Set only by MinutePointsFireBadge, which
-     * sets it only for the blue flame by day.
+     * Reserve this many digit widths for the count (left-aligned), so a count that grows
+     * from 9 to 10 widens into the reserved space instead of widening the readout. The
+     * header badge sits at the right end of a right-aligned cluster, so without this every
+     * extra digit pushed the FLAME left. `ch` is exact here: the count is monospace
+     * (`DATA_TYPE`) with tabular numerals. A longer count still grows past it.
+     * Set by MinutePointsFireBadge (`HEADER_FIRE_COUNT_MIN_CHARS`); omit to hug the figure.
+     */
+    countMinChars?: number;
+    /**
+     * The readout stands on a coloured SCENE ground (the Deck Tower's day sky): fade in a
+     * faint white glow behind the flame and its count (see THE SCENE GLOW). The name is from
+     * the white keyline ring this replaced. Set only by MinutePointsFireBadge, which sets it
+     * only for the blue flame by day.
      */
     keyline?: boolean;
     /** Accessible name for the whole readout. */
@@ -161,6 +172,7 @@ const FireCount: React.FC<FireCountProps> = ({
     fillPct,
     animateFill = false,
     struck = false,
+    countMinChars,
     keyline = false,
     title,
     className,
@@ -170,6 +182,12 @@ const FireCount: React.FC<FireCountProps> = ({
     // ghost with a clipped solid copy over it. The ghost only exists to be the GROUND
     // the level is read against, so without a level it would just dim the badge.
     const isGauge = fillPct !== undefined;
+    // Held false for the first frame so a glow present at mount still fades in (THE SCENE GLOW).
+    const [glowArmed, setGlowArmed] = useState(false);
+    useEffect(() => {
+        const id = requestAnimationFrame(() => setGlowArmed(true));
+        return () => cancelAnimationFrame(id);
+    }, []);
 
     return (
         <Box
@@ -182,6 +200,9 @@ const FireCount: React.FC<FireCountProps> = ({
                     // The design's 4px: tight enough that the glyph reads as the count's
                     // UNIT rather than as a separate icon that happens to sit nearby.
                     gap: "4px",
+                    // The scene glow sits behind the readout inside its own stacking context.
+                    position: "relative",
+                    isolation: "isolate",
                     ...DATA_TYPE,
                     color: tone,
                     // Fade rather than snap between tones. Chromium leaves a ghost
@@ -193,6 +214,20 @@ const FireCount: React.FC<FireCountProps> = ({
                 ...(Array.isArray(sx) ? sx : [sx]),
             ]}
         >
+            {/* THE SCENE GLOW: always mounted, faded by opacity only. */}
+            <Box
+                className="fire-count__scene-glow"
+                aria-hidden
+                sx={{
+                    position: "absolute",
+                    inset: `-${SCENE_GLOW_BLEED_Y_PX}px -${SCENE_GLOW_BLEED_X_PX}px`,
+                    zIndex: -1,
+                    pointerEvents: "none",
+                    background: `radial-gradient(closest-side, ${COLORS.white}, ${SCENE_GLOW_RIM})`,
+                    opacity: keyline && glowArmed ? SCENE_GLOW_OPACITY : 0,
+                    transition: SCENE_GLOW_FADE,
+                }}
+            />
             <Box
                 className="fire-count__flame"
                 sx={{
@@ -223,34 +258,20 @@ const FireCount: React.FC<FireCountProps> = ({
                         sx={{ position: "absolute", left: 0, bottom: 0, pointerEvents: "none" }}
                     />
                 )}
-                {/* A gauge's keyline is its own full-strength layer under the ghost: drawn
-                    on the ghost, it would fade with it. A flat flame rings itself. */}
-                {isGauge && keyline && (
-                    <BracketFlame
-                        className="fire-count__keyline"
-                        minutes={flameMinutes ?? 0}
-                        size={glyphSize}
-                        color={flameMinutes === undefined ? tone : undefined}
-                        layers="keyline"
-                        sx={{ position: "absolute", left: 0, bottom: 0 }}
-                    />
-                )}
                 <BracketFlame
                     className="fire-count__icon"
                     minutes={flameMinutes ?? 0}
                     size={glyphSize}
-                    // No bracket asked for → the one-tone glyph in `tone`. On a scene
-                    // ground a gauge's ghost is a white silhouette instead: a faint copy
-                    // of a blue flame on a blue sky is no ground at all.
-                    color={isGauge && keyline ? COLORS.white : flameMinutes === undefined ? tone : undefined}
+                    // No bracket asked for → the one-tone glyph in `tone`. On a scene ground the
+                    // ghost stays a faint copy of its own hue: the scene glow is its ground.
+                    color={flameMinutes === undefined ? tone : undefined}
                     // A gauge draws the sparks once, unclipped and at full strength, below.
                     layers={isGauge ? "flame" : "all"}
-                    keyline={keyline && !isGauge}
                     sx={{
                         position: "absolute",
                         left: 0,
                         bottom: 0,
-                        opacity: isGauge ? (keyline ? GHOST_ON_SCENE_OPACITY : 0.24) : 1,
+                        opacity: isGauge ? 0.24 : 1,
                         transition: "opacity 0.3s ease-out",
                     }}
                 />
@@ -322,8 +343,10 @@ const FireCount: React.FC<FireCountProps> = ({
                     fontVariantNumeric: "tabular-nums",
                     color: tone,
                     lineHeight: 1,
+                    // See `countMinChars`. Left-aligned so the figure stays against the flame.
+                    minWidth: countMinChars ? `${countMinChars}ch` : undefined,
+                    textAlign: "left",
                     textDecoration: struck ? "line-through" : "none",
-                    textShadow: keyline ? COUNT_KEYLINE : "none",
                 }}
             >
                 {value}

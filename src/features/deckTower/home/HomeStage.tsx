@@ -6,7 +6,7 @@ import type { ScreenPoint } from "../../../utils/pageTransition";
 import { SLAB_FOOTER_BOTTOM, SLAB_FOOTER_TOTAL_HEIGHT } from "../../../components/MobileFooter";
 import HomeScene, { homeSceneHeadroom, type HomeSceneFrame } from "./HomeScene";
 import StarField from "../StarField";
-import type { GlobeViewport } from "./globeGeometry";
+import { globeSlide, type GlobeSlide, type GlobeViewport } from "./globeGeometry";
 import HomeButtons from "./HomeButtons";
 import HomeTitle, { TITLE_CAST_PX, TITLE_FONT_PX } from "./HomeTitle";
 import { useEnterSwipe } from "./useHomePull";
@@ -14,13 +14,15 @@ import { COLORS } from "../../../theme/colors";
 import { prefersReducedMotion } from "../../../utils/pageTransition";
 import { landingTimeline } from "./useHomeEntrance";
 import { useScrollEdgeBand } from "../../../hooks/useScrollEdgeBand";
+import { useSwipeCommit, type SwipeDirection, type SwipeRelease } from "../../../hooks/useSwipeCommit";
+import { DRAG_FOLLOW, swipeCommitThreshold } from "../swipeFeel";
 
 // The globe and d3-geo load only with the home stage (HomeGlobe § "How it is drawn").
 const HomeGlobe = lazy(() => import("./HomeGlobe"));
 
 /**
  * HomeStage — the home screen the app opens on (docs/HOME_SCREEN.md): the app's title at the
- * top, the home platform (its Mastered tower and plate, no pawn), and under it the footer row: the Dictionary key
+ * top, the home platform (its Mastered tower, no plate, no pawn), and under it the footer row: the Dictionary key
  * (bottom left) and the "Swipe down to enter" hint (bottom right). The learner's Mastered deck stands on the platform as a tower, and
  * the stage scrolls up to climb it (§ SCROLLING, in the component). A swipe that scrolls
  * down toward the tower, once the stage is at its bottom, enters (`useEnterSwipe`); so does
@@ -61,6 +63,13 @@ const HomeGlobe = lazy(() => import("./HomeGlobe"));
  * footer row are away until it lands, then fade in. The stage takes no gesture meanwhile.
  * Read once at mount (`landing`), so a later return home never replays it. Only a tower of
  * more than LANDING_MIN_CARDS (150) Mastered cards pans; a shorter one opens at rest.
+ *
+ * THE PLATFORM SWIPE (docs/HOME_SCREEN.md § "Swiping the platform away"; owner, 2026-12-13). A
+ * left or right swipe throws the platform and its tower off the screen ALONG THE GLOBE'S
+ * SURFACE (globeGeometry → `globeSlide`): held, it follows the finger round the globe's curve,
+ * dipping and leaning as it goes; released past the world swipe's distance (swipeFeel), it
+ * carries on round and off the edge, else it springs back. Thrown away, it is gone until the
+ * stage mounts again (the next time home comes up). The globe stays put.
  *
  * `shiftY` is the shift's offset for this layer, in stage heights (0 at rest, −1 parked above
  * the screen — the home stands above the tower). One "stage height" here is the screen PLUS the
@@ -106,6 +115,8 @@ interface HomeStageProps {
     landing?: boolean;
     /** The landing pan may start (the launch circle has begun to open). */
     landingGo?: boolean;
+    /** Night's share of the hour's light (TowerLight.nightShare): the Dictionary plate's cast shadow deepens with it. */
+    nightShare: number;
     onDictionary: (at: ScreenPoint) => void;
     onEnter: () => void;
 }
@@ -134,8 +145,25 @@ const LANDING_MIN_CARDS = 150;
 const LANDING_KEYFRAME_MS = 16;
 /** The title and footer row's fade-in once the landing pan has landed, ms. */
 const LANDED_FADE_MS = 320;
+/**
+ * A thrown platform carries on round the globe until the point under it is this many screen
+ * widths across from where it rests (the slab's half-width and the tower's lean then have it
+ * clear of the screen's edge).
+ */
+const PLATFORM_GONE_ACROSS_SHARE = 1.1;
+/** The throw's duration bounds, ms: matched to the release speed between these… */
+const PLATFORM_THROW_MIN_MS = 220;
+const PLATFORM_THROW_MAX_MS = 520;
+/** …and this long when the finger had stopped before lifting. */
+const PLATFORM_THROW_REST_MS = 420;
+/** A released swipe that did not commit springs back over this long, ms (td's world swipe's snap-back). */
+const PLATFORM_SNAP_BACK_MS = 220;
+/** The slide animations' keyframe spacing, ms (each keyframe a point on the globe's curve). */
+const SLIDE_KEYFRAME_MS = 16;
+const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+const matrixCss = (m: readonly number[]) => `matrix(${m.map((v) => v.toFixed(5)).join(",")},0,0)`;
 
-const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, shiftY, busy, masteredCount, landing = false, landingGo = true, onDictionary, onEnter }) => {
+const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, shiftY, busy, masteredCount, landing = false, landingGo = true, nightShare, onDictionary, onEnter }) => {
     const stageRef = useRef<HTMLDivElement>(null);
     // The landing pan: "pending" (its first frame, waiting for the circle) → "panning" → "landed".
     // Under reduced motion the stage opens at rest.
@@ -272,10 +300,122 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, 
         stageRef,
         enabled: !stageBusy,
         canArm: () => {
+            // Not while the platform is being swiped (a diagonal throw is not also Enter).
+            if (platformMoving.current) return false;
             const el = scrollerRef.current;
             return el === null || atBottom(el);
         },
         onEnter,
+    });
+    // ── THE PLATFORM SWIPE (docs/HOME_SCREEN.md § "Swiping the platform away") ────────
+    // The slider (`home-stage__platform-slider`) wraps the scene's svg — the platform, its
+    // tower and its shadow on the globe — but not the globe or the footer row, and is turned
+    // about the globe's centre by a CSS matrix (globeSlide). The drag paints it per frame;
+    // the release's spring-back and throw are Web Animations sampled along the curve (a plain
+    // transition between two matrices would cut across the globe in a straight line).
+    const sliderRef = useRef<HTMLDivElement>(null);
+    // Thrown away: the scene is not drawn until the stage mounts again.
+    const [platformGone, setPlatformGone] = useState(false);
+    // A release's spring-back or throw is playing: no new press.
+    const [platformSettling, setPlatformSettling] = useState(false);
+    // From the drag's first painted frame until the platform rests again or is gone. Read by
+    // Enter's swipe, so a diagonal throw does not ALSO enter.
+    const platformMoving = useRef(false);
+    // The slide's current angle (radians, + = toward the right), where a release starts from.
+    const slideAngle = useRef(0);
+    const slideAnim = useRef<Animation | null>(null);
+    useEffect(() => () => slideAnim.current?.cancel(), []);
+    const slideFor = (el: HTMLElement): GlobeSlide => globeSlide(proj, frame, el.clientWidth);
+    /** Holds the slider at `angle`, turned about the globe's centre. */
+    const poseSlider = (el: HTMLElement, slide: GlobeSlide, angle: number) => {
+        slideAngle.current = angle;
+        el.style.transformOrigin = `${slide.originXPx.toFixed(2)}px calc(100% + ${slide.originBelowPx.toFixed(2)}px)`;
+        el.style.transform = matrixCss(slide.matrixAt(angle));
+        el.style.willChange = "transform";
+    };
+    /**
+     * Plays the slider from its angle to `to` over `durationMs` (ease-out), then `onDone` with
+     * the finished animation, still holding its last frame (`fill: forwards`): the caller drops
+     * it — or leaves it to the unmount, so a thrown platform never flashes back for a frame.
+     */
+    const slideTo = (to: number, durationMs: number, onDone: (anim?: Animation) => void) => {
+        const el = sliderRef.current;
+        if (!el || typeof el.animate !== "function") {
+            onDone();
+            return;
+        }
+        const slide = slideFor(el);
+        const from = slideAngle.current;
+        poseSlider(el, slide, from);
+        const steps = Math.max(1, Math.ceil(durationMs / SLIDE_KEYFRAME_MS));
+        const keyframes = Array.from({ length: steps + 1 }, (_, i) => ({
+            transform: matrixCss(slide.matrixAt(from + (to - from) * easeOutCubic(i / steps))),
+        }));
+        setPlatformSettling(true);
+        const anim = el.animate(keyframes, { duration: durationMs, easing: "linear", fill: "forwards" });
+        slideAnim.current = anim;
+        anim.onfinish = () => {
+            slideAnim.current = null;
+            slideAngle.current = to;
+            onDone(anim);
+            setPlatformSettling(false);
+        };
+    };
+    /** Back to rest: the inline pose and the animation dropped together. */
+    const springBack = () =>
+        slideTo(0, PLATFORM_SNAP_BACK_MS, (anim) => {
+            const el = sliderRef.current;
+            if (el) {
+                el.style.transform = "";
+                el.style.transformOrigin = "";
+                el.style.willChange = "";
+            }
+            anim?.cancel();
+            platformMoving.current = false;
+        });
+    /** The throw: on round the globe from the release, at the release's speed, and off the screen. */
+    const throwAway = (direction: SwipeDirection, release: SwipeRelease) => {
+        platformMoving.current = true;
+        const gone = () => {
+            // Unmounting the scene drops the slider's frozen last frame with it.
+            setPlatformGone(true);
+            platformMoving.current = false;
+        };
+        const el = sliderRef.current;
+        if (!el || prefersReducedMotion()) {
+            gone();
+            return;
+        }
+        const slide = slideFor(el);
+        const sign = direction === "right" ? 1 : -1;
+        const to = sign * slide.angleFor(el.clientWidth * PLATFORM_GONE_ACROSS_SHARE);
+        const from = slideAngle.current;
+        // The release's angular speed (the drag's px/ms carried through the curve's slope at
+        // `from`); an ease-out cubic starts at 3× its mean speed, so that sets the duration.
+        const across = slide.acrossPx * Math.max(0.2, Math.cos(from));
+        const omega = Math.max(0, (sign * release.vx * DRAG_FOLLOW) / across);
+        const span = Math.abs(to - from);
+        const durationMs = omega > 0 ? Math.min(PLATFORM_THROW_MAX_MS, Math.max(PLATFORM_THROW_MIN_MS, (3 * span) / omega)) : PLATFORM_THROW_REST_MS;
+        slideTo(to, durationMs, gone);
+    };
+    const platformSwipe = useSwipeCommit({
+        // Inside the vertical scroller: a vertical drag still climbs the tower.
+        axisLock: true,
+        disabled: stageBusy || platformGone || platformSettling,
+        threshold: () => swipeCommitThreshold(stageRef.current?.clientWidth ?? 0),
+        onCommit: (_id, direction, release) => throwAway(direction, release),
+        paint: (_scroller, dx, commit) => {
+            const el = sliderRef.current;
+            if (!el) return;
+            if (dx !== null) {
+                platformMoving.current = true;
+                const slide = slideFor(el);
+                poseSlider(el, slide, slide.angleFor(dx * DRAG_FOLLOW));
+                return;
+            }
+            // Released: a commit throws it (`onCommit`, next); anything else springs back.
+            if (commit === undefined && platformMoving.current) springBack();
+        },
     });
     // ── THE SKIRT (docs/HOME_SCREEN.md § "The globe" → "The skirt") ──────────────────
     // Space and the globe run on SKIRT_SHARE of a screen past its bottom, fading out, so Enter's
@@ -331,6 +471,9 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, 
                 ref={scrollerRef}
                 className="home-stage__scroller"
                 onScroll={onScroll}
+                // The platform swipe, anywhere on the scroll surface (§ THE PLATFORM SWIPE).
+                data-swipe-id="home-platform"
+                {...platformSwipe.handlers}
                 sx={{
                     position: "absolute",
                     top: 0,
@@ -377,7 +520,14 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, 
                             <HomeGlobe proj={proj} frame={frame} viewport={viewport} skirtPx={skirtPx} wash={wash} />
                         </Suspense>
                     )}
-                    <HomeScene proj={proj} frame={frame} world={world} wash={wash} masteredCount={masteredCount} />
+                    {/* The platform, its tower and its shadow, turned over the globe by the
+                        platform swipe (§ THE PLATFORM SWIPE); gone once thrown away. Over the globe
+                        (z-index 1 vs 0). */}
+                    {!platformGone && (
+                        <Box ref={sliderRef} className="home-stage__platform-slider" sx={{ position: "relative", zIndex: 1 }}>
+                            <HomeScene proj={proj} frame={frame} world={world} wash={wash} masteredCount={masteredCount} />
+                        </Box>
+                    )}
                     {/* THE FOOTER ROW: hung off the scene box's bottom, in the footer margin it
                         stands on, so it scrolls WITH the scene (owner, 2026-12-07): at rest it is in
                         the footer slab's footprint (its side insets, its bottom gap, tops on its
@@ -386,7 +536,7 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, 
                         className="home-stage__keys"
                         sx={{ position: "absolute", left: "16px", right: "16px", top: "100%", height: `calc(${SLAB_FOOTER_TOTAL_HEIGHT} - ${SLAB_FOOTER_BOTTOM})`, opacity: landed ? 1 : 0, transition: `opacity ${LANDED_FADE_MS}ms ease-out` }}
                     >
-                        <HomeButtons onDictionary={onDictionary} onEnter={onEnter} hintPaint={skyWhite} disabled={stageBusy} />
+                        <HomeButtons onDictionary={onDictionary} onEnter={onEnter} hintPaint={skyWhite} disabled={stageBusy} nightShare={nightShare} />
                     </Box>
                 </Box>
                 {/* Under the screen's bottom: room for the globe's fade (§ THE SKIRT). */}

@@ -24,9 +24,10 @@
  *
  * See docs/CORRECTNESS_AND_PERFORMANCE_REVIEW.md finding 3.
  */
-import { apiPost } from './http';
+import { apiGet, apiPost } from './http';
 import type { MarkType, ReviewMark, VocabEntry } from '../types';
-import type { FLP_MARK_SURFACE } from '../../server/contracts/wire';
+import type { CardsSeenToday, FLP_MARK_SURFACE } from '../../server/contracts/wire';
+import { getBrowserTimezone } from '../utils/browserTimezone';
 import type { FlpWorld } from '../../server/contracts/studyMode';
 
 /**
@@ -99,6 +100,13 @@ export interface MarkFlashcardRequest {
      * should be every(perChar).
      */
     writing?: { level: number; perChar: boolean[] };
+    /**
+     * flp working-loop only: ask for the learner's unique cards seen today
+     * (`cardsSeenToday` on the response, docs/DECK_TOWER.md § "Cards seen today"). The
+     * browser's zone is sent, since the day turns at 04:00 local. The games leave it off,
+     * so their marks skip the server's extra count query.
+     */
+    wantCardsSeenToday?: boolean;
 }
 
 export interface MarkFlashcardResponse {
@@ -128,6 +136,12 @@ export interface MarkFlashcardResponse {
      * track, then another correct) writes two marks — docs/MASTERY_REWORK.md § 6.
      */
     displacedMarks: ReviewMark[];
+    /**
+     * The learner's unique cards seen today, this mark included. Null unless the request
+     * set `wantCardsSeenToday`, when the mark was suppressed (nothing changed), or when
+     * the server's count failed (it never fails the mark).
+     */
+    cardsSeenToday: CardsSeenToday | null;
 }
 
 /**
@@ -136,9 +150,9 @@ export interface MarkFlashcardResponse {
  * Note on `x-user-timezone`: three of the five original call sites sent this header
  * and two did not. It is NOT sent here, because no server code reads it — a grep for
  * the name across `server/` returns zero hits outside these client files. It was
- * dropped rather than standardized so the header does not read as load-bearing. If a
- * future streak/day-attribution change needs the caller's tz, add it here once, where
- * every caller picks it up.
+ * dropped rather than standardized so the header does not read as load-bearing. The tz
+ * that IS load-bearing travels in the body as `tz`, sent only with `wantCardsSeenToday`
+ * (the day the cards-seen count belongs to turns at 04:00 local).
  */
 export async function markFlashcard(
     request: MarkFlashcardRequest
@@ -152,6 +166,7 @@ export async function markFlashcard(
         lend: request.lend,
         surface: request.surface,
         writing: request.writing,
+        tz: request.wantCardsSeenToday ? getBrowserTimezone() : undefined,
     });
 
     // A SUPPRESSED mark is a legitimate success with no timestamp (see the field's
@@ -173,7 +188,30 @@ export async function markFlashcard(
         // Prefer the server's echo; fall back to what we asked for.
         markType: data.markType ?? request.type,
         displacedMarks: Array.isArray(data.displacedMarks) ? data.displacedMarks : [],
+        cardsSeenToday: parseCardsSeenToday(data.cardsSeenToday),
     };
+}
+
+/** A well-formed `CardsSeenToday`, or null: the celebration must never fire on junk. */
+function parseCardsSeenToday(raw: unknown): CardsSeenToday | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const { day, count } = raw as Partial<CardsSeenToday>;
+    return typeof day === 'string' && typeof count === 'number' && Number.isFinite(count)
+        ? { day, count }
+        : null;
+}
+
+/**
+ * The learner's unique cards seen today in `language` (docs/DECK_TOWER.md § "Cards seen
+ * today"): every card marked today from any surface. The flp reads it when a game break's
+ * results card lands, since the game's own marks don't carry the count. Null on a
+ * malformed reply.
+ */
+export async function fetchCardsSeenToday(language: string): Promise<CardsSeenToday | null> {
+    const data = await apiGet<unknown>('/api/flashcards/cardsSeenToday', {
+        params: { language, tz: getBrowserTimezone() },
+    });
+    return parseCardsSeenToday(data);
 }
 
 /** Payload for reverting the most recent mark on a card. */

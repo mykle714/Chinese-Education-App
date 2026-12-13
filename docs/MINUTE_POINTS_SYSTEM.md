@@ -181,7 +181,11 @@ is global except the two rollups listed above.
   (`FriendExpandedDetail`) shows somebody else's banked balance with it.
 - `MinutePointsFireBadge` — the app's earning indicator. Rendered by `PageHeader` itself,
   last in the right slot, on **every** header; pages do not pass it. `null` when signed
-  out. It draws in one of two **modes**, keyed on `isEligiblePage` (not on `isActive`):
+  out. The count always reserves two digit widths (`HEADER_FIRE_COUNT_MIN_CHARS` →
+  `FireCount`'s `countMinChars`, left-aligned), so the flame stays where it is when the
+  count goes from 9 to 10: the badge sits at the right of a right-aligned cluster, and a
+  wider count would otherwise push the flame left. A 100+ day still widens it once more.
+  It draws in one of two **modes**, keyed on `isEligiblePage` (not on `isActive`):
   - **Off-study** (any page that cannot accrue — the hubs, the deck/collection browsers,
     the mastery centers; **not** the cdps or the dictionary, which earn since 2026-09-04): one
     flat, solid flame beside the count, in today's progress-bracket colour (§ "Bracketed progress"). No ghost layer, no fill, no pulse —
@@ -363,26 +367,28 @@ so it is its own `layers="aura"`, which the gauge draws first, under its ghost (
 includes it). The glint's silhouette `<clipPath>` takes a per-instance id from `useId`. A flame forced to a single ink (`color`, e.g. the badge's idle grey)
 drops its extra layers.
 
-**The sky keyline (user, 2026-12-12).** The blue flame (`fireBlue`) is 1.39:1 on the Deck
-Tower's day sky (`bluMk`), so there, and only there, a **blue** flame and its count carry a
-white **keyline**, like a sticker's die-cut edge. Orange, purple and the idle grey get none,
-and neither does any flame at night (the navy sky sets blue off unaided): "only during the
-blue flame during the daytime".
-- **Flame** — `BracketFlame` → `keyline`: a `COLORS.white` stroke of the silhouette
-  (`KEYLINE_STROKE`, ~2.5px visible at the header's 26px), unfilled, behind the body and inside
-  its sway/swell groups so it moves with the flame. As a gauge (`FireCount` → `keyline`) the
-  ring is its own full-strength layer (`layers="keyline"`), and the ghost becomes a white
-  silhouette at `GHOST_ON_SCENE_OPACITY` (0.5) instead of a 24% copy of its hue.
-- **Count** — `FireCount` → `COUNT_KEYLINE`: a white outline built from text-shadows (a 2px
-  ring of 16 plus a 1px ring of 8). Not `-webkit-text-stroke`/`paint-order`, which eat into the
-  figure or are unreliable on iOS WebKit.
+**The sky glow (user, 2026-12-12; a glow since 2026-12-13).** The blue flame (`fireBlue`) is
+1.39:1 on the Deck Tower's day sky (`bluMk`), so there, and only there, a **blue** flame and
+its count stand on a faint white **glow**. Orange, purple and the idle grey get none, and
+neither does any flame at night (the navy sky sets blue off unaided): "only during the blue
+flame during the daytime". Until 2026-12-13 this was a white keyline ring round the flame and
+a text-shadow outline round the count; the user replaced both with the glow. The wiring still
+carries the old name (`keyline`, `flameKeyline`, `skyFlameKeyline`).
+- **The glow** — `FireCount` → `fire-count__scene-glow` (`SCENE_GLOW_OPACITY`,
+  `SCENE_GLOW_BLEED_Y_PX` / `_X_PX`, `SCENE_GLOW_FADE`): one radial `COLORS.white` wash behind
+  the flame and the count, bleeding a little past the readout. It is always mounted and only
+  its opacity moves, so it **fades in and out** on every change (a bracket crossing, day to
+  night, the banking run's tier hand-off). It also fades up on mount (`glowArmed`). The gauge's
+  ghost stays its normal 24% copy of its own hue: the glow is its ground.
+- **Leftover:** `BracketFlame` still has its `keyline` prop / `layers="keyline"` /
+  `KEYLINE_STROKE` ring, but no caller asks for it any more.
 - **Blue only** — `MinutePointsFireBadge` → `isBlueBracket`: the badge passes `keyline` on only
-  while its lit flame (or the banking run's shown count) is in the `bright` bracket.
+  while its lit flame (or the banking run's flame tier, `BankingFrame.flameMinutes`) is in the `bright` bracket.
 - **Day only** — `DeckTowerPage` → `skyFlameKeyline` (`light.nightShare < 0.5`, the card view's
   split) goes to its own header (`MobileTabScreen` → `headerFlameKeyline` → `PageHeader` →
   `flameKeyline`) and, through `TowerSkyFlameKeylineContext`
   (`src/features/flashcards/FlashcardsLearnPage/towerSkyFlameKeyline.ts`), to the two flame
-  hosts inside a study session: `TowerStudyHeader` and `GameBreakChrome` (whose ring simply
+  hosts inside a study session: `TowerStudyHeader` and `GameBreakChrome` (whose glow simply
   vanishes once the break's white circle is under it). No other surface sets it.
 
 \* `penalty` minutes are drawn **grey** (`textSecondary`; user, 2026-12-12, reversing the

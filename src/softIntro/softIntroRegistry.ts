@@ -47,6 +47,17 @@ export const SOFT_INTROS = {
         description: "td snow: text on the plate, floor prints and top card stays readable (intro) → snow covers it (graduated)",
     },
     /**
+     * td's cards cue (CardsCue, bottom-right corner of the tower page). Intro: "Swipe down /
+     * to see your cards!" over a bobbing down chevron (a tap still glides to the cards
+     * page). Graduated: not rendered — the swipe alone leads down. A visit is one td mount
+     * (CardsCue lives as long as DeckTowerPage).
+     */
+    towerCardsCue: {
+        minVisits: 6,
+        minDays: 3,
+        description: 'td cards cue: "Swipe down / to see your cards!" + bobbing chevron (intro) → nothing (graduated)',
+    },
+    /**
      * The hint pawn's "Tap / to / dismiss" cue (PawnHintBody `DismissCue`, flp hint bubble).
      * Intro: the three-line cue in the bubble's bottom-right corner. Graduated: no cue, and it
      * takes no space — the line (text variant) or the cpcd words (cpcd variant) get its

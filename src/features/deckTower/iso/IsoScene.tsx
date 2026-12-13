@@ -29,16 +29,18 @@ interface IsoSceneProps {
     style?: React.CSSProperties;
     /** The ambient wash over every palette colour. Keep its identity stable between renders (it re-washes the palette when it changes). */
     wash?: IsoWash;
+    /** A ref to the <svg> itself (e.g. for a caller that writes its transform per frame). */
+    svgRef?: React.Ref<SVGSVGElement>;
     children?: React.ReactNode;
 }
 
-const IsoScene: React.FC<IsoSceneProps> = ({ proj, viewBox, preserveAspectRatio = "xMidYMid meet", className, style, wash = NO_WASH, children }) => {
+const IsoScene: React.FC<IsoSceneProps> = ({ proj, viewBox, preserveAspectRatio = "xMidYMid meet", className, style, wash = NO_WASH, svgRef, children }) => {
     const palette = useMemo(() => washPalette(wash), [wash]);
     return (
         <IsoSceneContext.Provider value={proj}>
             <IsoWashContext.Provider value={wash}>
                 <IsoPaletteContext.Provider value={palette}>
-                    <svg className={className} viewBox={viewBox} preserveAspectRatio={preserveAspectRatio} style={style}>
+                    <svg ref={svgRef} className={className} viewBox={viewBox} preserveAspectRatio={preserveAspectRatio} style={style}>
                         {children}
                     </svg>
                 </IsoPaletteContext.Provider>

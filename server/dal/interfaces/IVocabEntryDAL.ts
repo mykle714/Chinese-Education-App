@@ -74,6 +74,16 @@ export interface IVocabEntryDAL extends IBaseDAL<VocabEntry, VocabEntryCreateDat
   ): Promise<VetMarkState | null>;
 
   /**
+   * How many of the learner's vet rows in `language` carry a mark written at or after
+   * `since`: the "unique cards seen today" count (docs/DECK_TOWER.md § "Cards seen
+   * today"). Derived from `typedMarkHistory`, not a log: a card marked since `since`
+   * always has that mark among its newest per track, so no window can drop it.
+   * Writing fan-out marks (`viaWord`) do not count, because the learner saw the word,
+   * not the character's own card. Undo removes its mark, so it takes the card back out.
+   */
+  countCardsMarkedSince(userId: string, language: string, since: Date): Promise<number>;
+
+  /**
    * The writing fan-out's read (docs/WRITING_PRACTICE_REWORK.md § 3a): ensure every
    * character in `chars` has a single-character zh vet row for this user — creating a
    * HIDDEN one (`starterPackBucket = 'tracked'`, migration 203 — never lent) where the

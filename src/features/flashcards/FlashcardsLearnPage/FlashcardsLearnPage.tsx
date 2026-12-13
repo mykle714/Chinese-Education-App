@@ -36,6 +36,8 @@ import { useForcedBreak } from "./gameBreak/forcedBreak";
 import GameBreakArea from "./gameBreak/GameBreakArea";
 import GameBreakCard from "./gameBreak/GameBreakCard";
 import GameBreakResultCard from "./gameBreak/GameBreakResultCard";
+import { useCardsSeenMilestone } from "./useCardsSeenMilestone";
+import type { CardsSeenToday } from "../../../../server/contracts/wire";
 import { flpBreakGameFor } from "../../../games/flpBreak";
 import { useWritingFlashcard } from "./useWritingFlashcard";
 import HintPawn from "./hintPawn/HintPawn";
@@ -142,6 +144,9 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         dismissed: () => {},
         undone: () => {},
     });
+    // And for the cards-seen milestone (useCardsSeenMilestone, docs/DECK_TOWER.md § "Cards
+    // seen today"): it reads the break's phase, so it too runs after useGameBreak.
+    const cardsSeenSinkRef = useRef<(seen: CardsSeenToday) => void>(() => {});
 
     // Working-loop domain: fetch, card-stack state machine, mark/undo, side-one
     // language. See useWorkingLoop for the full state machine + retry logic.
@@ -179,6 +184,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
             tower.onUndone(wasCorrect, lent);
         },
         onMarked: tower.onMarked,
+        onCardsSeenToday: (seen) => cardsSeenSinkRef.current(seen),
     });
 
     // A tower session tells its host whether its deal is in and holds a card: the host
@@ -329,6 +335,13 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         forcedKey: forcedBreakKey,
     });
     breakCountersRef.current = { dismissed: gameBreak.noteDismissed, undone: gameBreak.noteUndone };
+    // The every-25 celebration: over the stack, or on the break's results card when the
+    // game had the screen (useCardsSeenMilestone).
+    const cardsSeen = useCardsSeenMilestone({
+        language: user?.selectedLanguage ?? "zh",
+        breakPhase: gameBreak.phase,
+    });
+    cardsSeenSinkRef.current = cardsSeen.noteSeen;
     // Undo stays live only on the break's card itself (it cancels the break). Past that
     // the break is under way: undo would edit a card the learner can't see.
     // The break's card on top is one more card in the stack, so everything the session does
@@ -850,6 +863,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                 results={breakResults}
                 sideways={plannedBreak ? flpBreakGameFor(plannedBreak.candidate.game.gameId)?.sideways === true : false}
                 landed={breakCardLanded}
+                milestone={cardsSeen.breakMilestone}
             />
         ) : plannedBreak ? (
             <GameBreakCard
@@ -859,7 +873,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                 playPending={breakPlayPending}
             />
         ) : null),
-        [breakResults, breakCardLanded, plannedBreak?.candidate, leaveBreak, playBreak, breakPlayPending], // eslint-disable-line react-hooks/exhaustive-deps
+        [breakResults, breakCardLanded, cardsSeen.breakMilestone, plannedBreak?.candidate, leaveBreak, playBreak, breakPlayPending], // eslint-disable-line react-hooks/exhaustive-deps
     );
 
     // Phone-frame sizing comes from MobileDemoFrame via Layout.tsx
@@ -1132,6 +1146,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     // "Done for the day!"'s Exit plate — the back arrow's exit, so a
                     // session that borrowed cards still gets the sort offer first.
                     onReadyOutCardExit={handleBack}
+                    milestoneBurst={cardsSeen.stackMilestone}
                     showPinyinColor={showPinyinColor}
                     readingMode={readingMode}
                     sideOneLanguage={currentSideOneLanguage}

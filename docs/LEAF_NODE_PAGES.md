@@ -353,8 +353,10 @@ runs the page's handler and the footer does not navigate. The claim is dropped o
 Back (`exit(onBack, exitCircleTo)`, or the dash with `exitDash`), so a page whose Back leads where the tab does leaves the
 same way either way. Today **acp and the Community page, opened from the Deck Tower**, set it (`"deck"`), so
 the Flashcards tab dashes back onto the tower rather than jumping
-([DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). Every other tap, and every other page, navigates as
-before.
+([DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). The Deck Tower claims `"deck"` itself while its
+cards page is on screen (`DeckTowerPage` → `useFooterTabOverride`): the tap glides the pager up to
+the tower ([DECK_TOWER.md](./DECK_TOWER.md) § "Scrolling: two pages"). Every other tap, and every
+other page, navigates as before.
 
 ## Footer (animated independently)
 

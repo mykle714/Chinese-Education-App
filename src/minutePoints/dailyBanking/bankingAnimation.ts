@@ -94,6 +94,15 @@ export interface BankingFrame {
     displayCount: number;
     /** How full the flame is, 0–1 (1 = solid). The badge maps this onto the ink band. */
     fillLevel: number;
+    /**
+     * The minutes whose progress bracket the header flame (and its count) is drawn in.
+     * FIXED per phase, never `displayCount` (user, 2026-12-13): the flame keeps the tier the
+     * learner EARNED while its count drains, rather than stepping down through every bracket.
+     * Yesterday's total (`fromCount`) through phases 0–2; today's (`toCount`) through the
+     * count-up, so the hand-back to the live badge (which burns today's bracket) changes
+     * nothing. The embers stay tiered per minute (`EmberSample.minute`).
+     */
+    flameMinutes: number;
     /** Avatar halo blur, px. 0 = no glow. */
     glowPx: number;
     /**
@@ -177,6 +186,8 @@ export function sampleBankingRun(plan: BankingPlan, elapsedMs: number): BankingF
     // ── Flame: count, fill ─────────────────────────────────────────────────────
     let fillLevel = 1;
     let displayCount = plan.fromCount;
+    // The tier the flame burns in — see `BankingFrame.flameMinutes`.
+    let flameMinutes = plan.fromCount;
     if (t < drainStart) {
         // Phase 0 — rest on yesterday, full.
     } else if (t < settleStart) {
@@ -195,6 +206,7 @@ export function sampleBankingRun(plan: BankingPlan, elapsedMs: number): BankingF
         const up = easeOutCubic(clamp01((t - countUpStart) / plan.countUpMs));
         fillLevel = up;
         displayCount = Math.round(lerp(0, plan.toCount, up));
+        flameMinutes = plan.toCount;
     }
 
     // ── Embers + avatar charge ─────────────────────────────────────────────────
@@ -220,6 +232,7 @@ export function sampleBankingRun(plan: BankingPlan, elapsedMs: number): BankingF
     return {
         displayCount,
         fillLevel,
+        flameMinutes,
         glowPx: charge * plan.peakGlowPx,
         // Embers launch (and so land) in index order, so the last one landed is index
         // `landed − 1`.

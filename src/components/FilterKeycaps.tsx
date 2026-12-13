@@ -145,7 +145,7 @@ const FilterKeycaps = memo(function FilterKeycaps({ entries, activeKey, onToggle
                         />
                         <Box
                             className={`${classPrefix}__line`}
-                            sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "8px", minWidth: 0 }}
+                            sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "4px", minWidth: 0 }}
                         >
                             <Box
                                 component="b"
@@ -176,8 +176,9 @@ const FilterKeycaps = memo(function FilterKeycaps({ entries, activeKey, onToggle
                                         fontVariantNumeric: "tabular-nums",
                                     }}
                                 >
-                                    {/* An em dash while loading — 0 is a real answer. */}
-                                    {entry.figure.value === undefined ? "—" : entry.figure.value.toLocaleString()}
+                                    {/* An em dash while loading — 0 is a real answer. Plain digits, no thousands
+                                        separator: the key is narrow and "1204" reads as a count. */}
+                                    {entry.figure.value === undefined ? "—" : String(entry.figure.value)}
                                 </Box>
                             )}
                         </Box>

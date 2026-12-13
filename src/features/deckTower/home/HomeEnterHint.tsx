@@ -18,7 +18,7 @@ import { FLOAT_MS, floatPhaseDelay } from "../skyCueFloat";
  * it does not scroll with the Mastered tower (HomeStage § SCROLLING), so a tall tower never
  * stands in front of it.
  *
- * LOOK. A cue in td's sky-cue family (WorldIndicator's world labels): `FONTS.cjk`, bold, WHITE
+ * LOOK. A cue in td's sky-cue family (CardsCue's label): `FONTS.cjk`, bold, WHITE
  * under the hour's wash (`paint`) like the title (owner, 2026-12-08). It stands on the globe,
  * whose green land is light, so words and chevron throw a hard cast shadow down the (1, 1)
  * diagonal (`HINT_CAST_PX`, the title's own) in translucent ink (`HINT_CAST_SHADOW`), which
@@ -36,7 +36,7 @@ import { FLOAT_MS, floatPhaseDelay } from "../skyCueFloat";
  * Depends on: theme/fonts, theme/scale, skyCueFloat.ts. Docs: docs/HOME_SCREEN.md § "The enter hint".
  */
 
-/** The chevron, px — WorldIndicator's 32 px scaled with the words (16 → 22). */
+/** The chevron, px — the removed WorldIndicator's 32 px chevron scaled with the words (16 → 22). */
 const CHEVRON_PX = 44;
 /** The words' and chevron's cast shadow down the (1, 1) diagonal, px (HomeTitle's `TITLE_CAST_PX`). */
 const HINT_CAST_PX = 2;
@@ -46,7 +46,7 @@ const HINT_CAST_PX = 2;
  * on the light green land.
  */
 const HINT_CAST_SHADOW = COLORS.modalScrim;
-/** How far (px) the cue drifts down at the top of its float — WorldIndicator's `FLOAT_PX`. */
+/** How far (px) the cue drifts down at the top of its float — the sky cues' 4 px (once WorldIndicator's `FLOAT_PX`). */
 const FLOAT_PX = 4;
 
 const floatDown = keyframes`

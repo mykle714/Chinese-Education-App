@@ -17,7 +17,7 @@ import type {
 // Face steering — which language Side 1 shows, and which mark type that face writes.
 // Pure util so the weaker-track rule can be tested without the hook.
 import { markTypeForSideOne, sideOneForCard } from "../../../utils/flpFaceSteering";
-import { FLP_MARK_SURFACE } from "../../../../server/contracts/wire";
+import { FLP_MARK_SURFACE, type CardsSeenToday } from "../../../../server/contracts/wire";
 import { appendTypedMark } from "../../../../server/contracts/mastery";
 import type { WritingAttempt } from "../../../components/handwriting/types";
 
@@ -105,6 +105,13 @@ interface UseWorkingLoopArgs {
      * (docs/DECK_TOWER.md § "Studying the tower").
      */
     onMarked?: (isCorrect: boolean, lent: boolean) => void;
+    /**
+     * Fired with the server's count of unique cards seen today after each mark it
+     * RECORDED (never a suppressed one, never a failed count). The flp's every-25
+     * celebration reads it (useCardsSeenMilestone, docs/DECK_TOWER.md § "Cards seen
+     * today"). Read through the same ref as the counters.
+     */
+    onCardsSeenToday?: (seen: CardsSeenToday) => void;
 }
 
 export interface UseWorkingLoopReturn {
@@ -187,10 +194,11 @@ export function useWorkingLoop({
     onDismissed,
     onUndone,
     onMarked,
+    onCardsSeenToday,
 }: UseWorkingLoopArgs): UseWorkingLoopReturn {
     // Latest-ref for the counter callbacks (see UseWorkingLoopArgs.onDismissed).
-    const countersRef = useRef({ onDismissed, onUndone, onMarked });
-    countersRef.current = { onDismissed, onUndone, onMarked };
+    const countersRef = useRef({ onDismissed, onUndone, onMarked, onCardsSeenToday });
+    countersRef.current = { onDismissed, onUndone, onMarked, onCardsSeenToday };
     // The session's lend switch. Owned here, with the loop it governs — NOT by the Deck
     // Tower, whose count is a separate figure (docs/DECK_TOWER.md § "Running out of ready
     // cards"). Flipping it re-runs the deal effect below, so the loop is re-dealt under the
@@ -383,7 +391,11 @@ export function useWorkingLoop({
                 // records know marks ONLY from this surface (docs/MASTERY_REWORK.md § 6).
                 surface: FLP_MARK_SURFACE,
                 writing,
+                // The every-25 celebration's count (docs/DECK_TOWER.md § "Cards seen today").
+                wantCardsSeenToday: true,
             });
+
+            if (data.cardsSeenToday) countersRef.current.onCardsSeenToday?.(data.cardsSeenToday);
 
             // A SUPPRESSED mark (the card's know clock had not finished cooling —
             // docs/FLASHCARD_REVIEW_HISTORY_IMPLEMENTATION.md § "Cooldown is a hard next-markable-at") wrote nothing, so there is no timestamp and

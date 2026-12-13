@@ -1,15 +1,18 @@
 import React, { useRef } from "react";
 import { useIsoProjector } from "./sceneContext";
 import { BOB_HEIGHT, BOB_PERIOD_MS } from "./levitation";
+import { clockSyncedDelayMs, useMountEpoch } from "./clockSync";
 
 /**
  * IsoLevitate — makes an object float (docs/ISO_ART_FRAMEWORK.md § "Levitation").
  *
  * Renders the object's `shadow` where it is (on the ground below), then the object's
  * drawing (`children`) in a group that bobs up and down. The two run separate CSS
- * animations with the SAME duration, easing and start (both mount together), so they
- * stay in lockstep without a shared clock: as the object rises the shadow shrinks toward
- * its centre and fades, and as it sinks the shadow grows back.
+ * animations with the SAME duration, easing and start, so they stay in lockstep: as the
+ * object rises the shadow shrinks toward its centre and fades, and as it sinks the shadow
+ * grows back. The start is the page's CLOCK, not the mount (clockSync.ts): every
+ * IsoLevitate on the page bobs in step, so a second drawing of something riding the bob
+ * (the Deck Tower's fog spill on its cards page) lines up with the first.
  *
  * `--iso-bob` is the rise in screen px, set inline because it depends on the scene's
  * unit. Both animations stop under prefers-reduced-motion, leaving the object still at
@@ -48,16 +51,19 @@ interface IsoLevitateProps {
 
 const IsoLevitate: React.FC<IsoLevitateProps> = ({ shadow, children, paused = false }) => {
     const proj = useIsoProjector();
+    const epochMs = useMountEpoch();
     // The rise in px, from the scene's unit — but frozen with the bob: a moving camera
     // changes `unit` every frame, and the paused animation's offset is a share of this
     // var, so letting it follow would slide the frozen object off where it stopped.
     const bobPx = useRef(BOB_HEIGHT * proj.heightUnit);
     if (!paused) bobPx.current = BOB_HEIGHT * proj.heightUnit;
+    // One full bob is BOB_PERIOD_MS (each half-cycle alternates), so the clock is taken mod that.
+    const animationDelay = `${clockSyncedDelayMs(BOB_PERIOD_MS, epochMs).toFixed(0)}ms`;
     return (
         <g className={paused ? "iso-levitate iso-levitate--paused" : "iso-levitate"}>
             <style>{LEVITATE_CSS}</style>
-            <g className="iso-levitate__shadow">{shadow}</g>
-            <g className="iso-levitate__body" style={{ "--iso-bob": `${bobPx.current}px` } as React.CSSProperties}>
+            <g className="iso-levitate__shadow" style={{ animationDelay }}>{shadow}</g>
+            <g className="iso-levitate__body" style={{ "--iso-bob": `${bobPx.current}px`, animationDelay } as React.CSSProperties}>
                 {children}
             </g>
         </g>

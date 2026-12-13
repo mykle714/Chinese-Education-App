@@ -895,6 +895,18 @@ below lost its last caller in that pass, but was outside what the owner approved
 | **Trigger** | (a) WebKit ships `corner-shape` (re-check `CSS.supports("corner-shape", "squircle")` in Safari), or iOS users report the mismatch. (b) any work on those four components |
 | **References** | `src/theme/corners.ts` → `HTML_CORNERS_ARE_G2`, `HTML_CORNER_EXPONENT`; `src/index.css` (the `@supports (corner-shape …)` block) |
 
+### 70. The home globe's time-of-day touches: night city lights and day sea glints
+
+**What:** two additions to the home globe (`src/features/deckTower/home/HomeGlobe.tsx`,
+docs/HOME_SCREEN.md § "The globe"), both keyed to the hour's wash: warm dots at major
+cities when the hour is in its night range, and a few short-lived sparkles on the sea by
+day. **Why deferred:** owner, 2026-12-13, asked for both "but later", after the globe's
+polar ice, limb shading, lakes and rivers (biome tints were tried and removed the same day).
+The city lights would sit at the city labels' pins (`globe-labels.json`, `globeLabels.ts`).
+**Cost to leave:** none; the globe
+reads the hour through the wash alone. **Trigger:** the owner signs off on the 2026-12-13
+surface detail and asks for these next.
+
 ## Recently closed
 
 ### 69. Build the Imposter game (phase 1) (closed 2026-12-12 — built)

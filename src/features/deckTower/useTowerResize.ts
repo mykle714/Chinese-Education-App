@@ -97,6 +97,17 @@ export interface TowerResizeView {
     /** The lever hold's moved cards' faces (`FocusSetResponse.setAside`), for `play`; null otherwise. */
     holdFaces: FocusCardFace[] | null;
     busy: boolean;
+    /**
+     * `busy` minus an UNBIDDEN sky drop (`play(…, { unbidden: true })`): one the learner did
+     * not ask for — a cooldown release, or cards that came off cooldown while they were away
+     * (opening at the last height, back from Add Cards or another tab). Such a drop must not
+     * hold the learner on this world: td's world changes and its move to the cards page read
+     * this, not `busy`, and the drop plays on (unseen, off screen) while the learner is away
+     * (docs/DECK_TOWER.md § "Tower resizes" → "What a resize locks"). Everything the learner
+     * started — a lever pull's launch and drop, a deck swap's new tower, the shrinks — and
+     * every hold still lock.
+     */
+    locksNavigation: boolean;
     /** A resize has been asked for at least once (the page stops animating build-ups for count changes). */
     everResized: boolean;
 }
@@ -109,8 +120,10 @@ export interface TowerResizeControls {
     /**
      * Play a planned resize (a no-op under reduced motion, or when the counts do not change).
      * `faces`: what the cards of a sweep / launch print while in flight, in flight order.
+     * `unbidden`: a sky drop the learner did not ask for, which leaves navigation free
+     * (`locksNavigation`). Ignored for any other plan.
      */
-    play: (plan: TowerResizePlan, faces?: FocusCardFace[] | null) => void;
+    play: (plan: TowerResizePlan, faces?: FocusCardFace[] | null, opts?: { unbidden?: boolean }) => void;
 }
 
 interface HoldOptions {
@@ -120,7 +133,7 @@ interface HoldOptions {
     faces?: FocusCardFace[];
 }
 
-type Playing = { key: number; startedAt: number; plan: TowerResizePlan; faces: FocusCardFace[] | null };
+type Playing = { key: number; startedAt: number; plan: TowerResizePlan; faces: FocusCardFace[] | null; unbidden: boolean };
 
 /** A sky drop's frames (the clock only re-renders when the frame changes). */
 const DROP_LAUNCH = -1;
@@ -151,7 +164,7 @@ export function useTowerResize(): TowerResizeView & TowerResizeControls {
 
     const release = useCallback(() => setHeld(null), []);
 
-    const play = useCallback((plan: TowerResizePlan, faces?: FocusCardFace[] | null) => {
+    const play = useCallback((plan: TowerResizePlan, faces?: FocusCardFace[] | null, opts?: { unbidden?: boolean }) => {
         setHeld(null);
         if (busyRef.current) return;
         setEverResized(true);
@@ -166,7 +179,14 @@ export function useTowerResize(): TowerResizeView & TowerResizeControls {
                     : DROP_CAMERA
         );
         setLeverCount(0);
-        setPlaying({ key: nextKey.current++, startedAt: performance.now(), plan, faces: faces ?? null });
+        setPlaying({
+            key: nextKey.current++,
+            startedAt: performance.now(),
+            plan,
+            faces: faces ?? null,
+            // Only a sky drop can be unbidden (a launch is always the lever's, so never).
+            unbidden: (opts?.unbidden ?? false) && plan.kind === "sky-drop" && !plan.launch,
+        });
     }, []);
 
     // The resize's clock: one rAF loop per plan, ending it (the new count takes over) at its end.
@@ -234,6 +254,9 @@ export function useTowerResize(): TowerResizeView & TowerResizeControls {
         holdFromLever: held?.fromLever ?? false,
         holdFaces: held?.faces ?? null,
         busy: playing !== null || held !== null,
+        // An unbidden sky drop is the only resize that leaves navigation free. (`play` clears
+        // the hold, so a playing drop is never also a hold.)
+        locksNavigation: held !== null || (playing !== null && !playing.unbidden),
         everResized,
         hold,
         release,

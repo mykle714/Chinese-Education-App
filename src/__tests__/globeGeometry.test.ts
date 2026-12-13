@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { geoRotation } from "d3-geo";
 import { makeProjector } from "../features/deckTower/iso/geometry";
+import { TOWER_LAYOUT } from "../features/deckTower/towerPlatforms";
 import {
     GLOBE_FLOW_SLOPE_DEG,
-    GLOBE_ORBIT,
+    GLOBE_ORBITS,
     applyMat3,
     boundingCap,
     cross,
@@ -12,6 +13,8 @@ import {
     geoVector,
     globeCamera,
     globeRotation,
+    globeSlide,
+    HOME_EARTH_Z,
     orbitFrame,
     type Mat3,
     type Vec3,
@@ -21,7 +24,7 @@ import {
 
 const proj = makeProjector(20, 0, 0);
 const cam = globeCamera(proj);
-const orbit = orbitFrame(GLOBE_ORBIT);
+const orbit = orbitFrame(GLOBE_ORBITS[0]);
 
 const det = (m: Mat3) => dot(m[0], cross(m[1], m[2]));
 const close = (a: Vec3, b: Vec3) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 9));
@@ -103,5 +106,71 @@ describe("boundingCap", () => {
         const pts = [geoVector(10, 10), geoVector(20, 5), geoVector(15, 25)];
         const cap = boundingCap(pts.flat());
         for (const p of pts) expect(Math.acos(Math.min(1, dot(cap.center, p)))).toBeLessThanOrEqual(cap.angle + 1e-12);
+    });
+});
+
+describe("globeSlide", () => {
+    // A frame 400 svg units wide drawn 400 px wide (1 px per unit), bottom at y = 100.
+    const frame = { minX: -200, width: 400, maxY: 100 };
+    const slide = globeSlide(proj, frame, 400);
+    // td's world → the svg's px, y measured DOWN from the svg's bottom edge.
+    const px = (w: Vec3): [number, number] => {
+        const p = proj.project(...w);
+        return [p.x - frame.minX, p.y - frame.maxY];
+    };
+    // Rodrigues: v turned by `a` about the unit axis k.
+    const turn = (v: Vec3, k: Vec3, a: number): Vec3 => {
+        const kv = cross(k, v);
+        const kd = dot(k, v) * (1 - Math.cos(a));
+        return [0, 1, 2].map((i) => v[i] * Math.cos(a) + kv[i] * Math.sin(a) + k[i] * kd) as Vec3;
+    };
+    const pl = TOWER_LAYOUT.platform;
+    const cx = pl.x + pl.w / 2;
+    const cy = pl.y + pl.d / 2;
+    // The pivot's world height, read off its screen place (straight under the platform's centre).
+    const pivotZ = (() => {
+        const top = px([cx, cy, 0]);
+        const one = px([cx, cy, 1]);
+        return (slide.originBelowPx - top[1]) / (one[1] - top[1]);
+    })();
+    const pivot: Vec3 = [cx, cy, pivotZ];
+    // The turn's sign: the one that carries the point under the platform to the RIGHT for a > 0.
+    const sideOf = (a: number) => px(turn([0, 0, -pivotZ], cam.toward, a).map((v, i) => v + pivot[i]) as Vec3)[0];
+    const sign = sideOf(0.1) > px(pivot)[0] ? 1 : -1;
+
+    it("draws a turn about the view ray through the globe's centre exactly, depth included", () => {
+        expect(px(pivot)[0]).toBeCloseTo(slide.originXPx, 6);
+        // Points on the platform's floor, off its centre in DEPTH as well as across, and high up a tower.
+        const points: Vec3[] = [
+            [cx, cy, 0],
+            [pl.x, pl.y, 0],
+            [pl.x + pl.w, pl.y, -1],
+            [pl.x, pl.y + pl.d, 0],
+            [cx + 1, cy - 1, 400],
+        ];
+        for (const angle of [0.1, -0.25, 0.4]) {
+            const m = slide.matrixAt(angle);
+            for (const w of points) {
+                const rel: Vec3 = [w[0] - pivot[0], w[1] - pivot[1], w[2] - pivot[2]];
+                const t = turn(rel, cam.toward, sign * angle);
+                const want = px([t[0] + pivot[0], t[1] + pivot[1], t[2] + pivot[2]]);
+                const from = px(w);
+                const dx = from[0] - slide.originXPx;
+                const dy = from[1] - slide.originBelowPx;
+                expect(slide.originXPx + m[0] * dx + m[2] * dy).toBeCloseTo(want[0], 6);
+                expect(slide.originBelowPx + m[1] * dx + m[3] * dy).toBeCloseTo(want[1], 6);
+            }
+        }
+    });
+
+    it("moves right for a positive angle, and keeps the point under the platform under the finger", () => {
+        const m = slide.matrixAt(0.2);
+        const under = px([cx, cy, HOME_EARTH_Z]);
+        const dy = under[1] - slide.originBelowPx;
+        expect(m[2] * dy).toBeGreaterThan(0);
+        const angle = slide.angleFor(120);
+        expect(slide.acrossPx * Math.sin(angle)).toBeCloseTo(120, 6);
+        expect(m[2] * dy).toBeCloseTo(slide.acrossPx * Math.sin(0.2), 6);
+        expect(slide.angleFor(-1e6)).toBeCloseTo(-Math.PI / 2, 9);
     });
 });

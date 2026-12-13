@@ -4,6 +4,7 @@ import type { FogCloud } from "./fogClouds";
 import { ISO } from "./palette";
 import { useIsoProjector } from "./sceneContext";
 import { prefersReducedMotion } from "./skyTraffic";
+import { clockSyncedDelayMs, useMountEpoch } from "./clockSync";
 
 /**
  * IsoFog — fog clouds rolling through a scene, lying flat in the world XY plane and
@@ -41,13 +42,17 @@ import { prefersReducedMotion } from "./skyTraffic";
  * The projection is affine, so a world crossing is a fixed screen translate: one linear CSS
  * animation per cloud (no JS per frame). Each cloud starts at its own `phase` of the loop
  * (a negative animation-delay), so the screen is already foggy when fog switches on. The
+ * delay also carries the page's clock (clockSync.ts), so two IsoFogs drawing one plan —
+ * the Deck Tower's scene and its spill over the cards page — roll in step wherever and
+ * whenever each mounted. The
  * mask sits on the LEVEL's group, outside the moving clouds, so the cut-out stays on the
  * tower while the fog rolls under it. Under prefers-reduced-motion each cloud is parked,
  * fully opaque, at its `phase`.
  *
  * Depends on: fogClouds.ts (`FogCloud`), geometry.ts (`flatPath`, `prism`), palette.ts
- * (`ISO.fog`), skyTraffic.ts (`prefersReducedMotion`).
- * Depended on by: src/features/deckTower/DeckTowerPlatform.tsx.
+ * (`ISO.fog`), skyTraffic.ts (`prefersReducedMotion`), clockSync.ts.
+ * Depended on by: src/features/deckTower/DeckTowerPlatform.tsx,
+ * src/features/deckTower/TowerFogSpill.tsx.
  */
 
 export interface IsoFogPiercer {
@@ -84,6 +89,8 @@ const FOG_CSS = `
 const IsoFog: React.FC<IsoFogProps> = ({ clouds, opacity, piercers = NO_PIERCERS }) => {
     const proj = useIsoProjector();
     const reduced = prefersReducedMotion();
+    // Read once at mount: the roll's delays are taken against it (clockSync.ts).
+    const epochMs = useMountEpoch();
     // useId gives "«r1»"-style ids; strip the punctuation so url(#…) always resolves (as IsoSolid does).
     const idBase = `iso-fog-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
@@ -139,8 +146,12 @@ const IsoFog: React.FC<IsoFogProps> = ({ clouds, opacity, piercers = NO_PIERCERS
                                     : ({
                                           "--fog-dx": `${c.dx.toFixed(2)}px`,
                                           "--fog-dy": `${c.dy.toFixed(2)}px`,
-                                          // Linear, like a cloud's crossing; the negative delay starts it mid-loop.
-                                          animation: `iso-fog-roll ${c.periodS.toFixed(1)}s linear ${(-c.phase * c.periodS).toFixed(2)}s infinite`,
+                                          // Linear, like a cloud's crossing; the negative delay starts it mid-loop,
+                                          // at its phase on the page's clock. Duration and delay share one
+                                          // rounding (0.01 s), so the loop the delay is taken mod is the one CSS runs.
+                                          animation: `iso-fog-roll ${c.periodS.toFixed(2)}s linear ${(
+                                              clockSyncedDelayMs(Math.round(c.periodS * 100) * 10, epochMs, c.phase * c.periodS * 1000) / 1000
+                                          ).toFixed(2)}s infinite`,
                                       } as React.CSSProperties)
                             }
                         >

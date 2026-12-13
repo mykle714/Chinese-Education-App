@@ -1,12 +1,12 @@
 /**
- * skyCueFloat — the shared float clock of td's white sky cues: the two WorldIndicators
- * (drifting outward) and the CardsCue (bobbing down). One period, one page clock, so
+ * skyCueFloat — the shared float clock of td's white sky cues: the CardsCue (bobbing
+ * down) here, and the globe's enter hint (home/HomeEnterHint). One period, one page clock, so
  * every cue moves in step however far apart they mounted.
  *
- * Lives in its own module so WorldIndicator.tsx and CardsCue.tsx export only components
+ * Lives in its own module so the cue components export only components
  * (react-refresh/only-export-components).
  *
- * Depended on by: WorldIndicator.tsx, CardsCue.tsx. Docs: docs/DECK_TOWER.md § "Worlds",
+ * Depended on by: CardsCue.tsx, home/HomeEnterHint.tsx. Docs: docs/DECK_TOWER.md § "Worlds",
  * § "The cards page" → "The cards cue".
  */
 

@@ -51,7 +51,7 @@ The exemption covers iso scenes only; it is not a precedent for UI chrome.
 
 | Layer | File | Role |
 |---|---|---|
-| Scene | `IsoScene.tsx` → `IsoScene`, `sceneContext.ts` → `useIsoProjector` | The `<svg>` root and the context that hands the projector to every component inside it |
+| Scene | `IsoScene.tsx` → `IsoScene`, `sceneContext.ts` → `useIsoProjector`, `clockSync.ts` → `useMountEpoch`, `clockSyncedDelayMs` | The `<svg>` root and the context that hands the projector to every component inside it |
 | Primitive | `IsoSolid.tsx` → `IsoSolid` | Paints one prism in three-tone shading. Takes ready-made geometry, so it needs no context. Optional `roundedEdge` (the hairline rounded edge). Draws no outline (the framework has none) |
 | Primitive | `IsoShadow.tsx` → `IsoShadow` | The only shadow drawer |
 | Primitive | `IsoSpacedText.tsx` → `IsoSpacedText` | Centred letter-spaced text that anchors the same in every engine (§ Objects → IsoSpacedText) |
@@ -157,7 +157,8 @@ a moving camera changes for the objects:
 ## The scene
 
 `IsoScene` takes a `proj` (from `makeProjector(unit)`, or a `makeCameraProjector` camera), a `viewBox` and an optional
-`preserveAspectRatio` (default centred; `"xMidYMax meet"` pins the scene to the bottom). Every object
+`preserveAspectRatio` (default centred; `"xMidYMax meet"` pins the scene to the bottom), and an optional
+`svgRef` to the `<svg>` itself (for a caller that writes its style per frame). Every object
 inside reads the projector from context (`useIsoProjector`, which throws outside a scene),
 so objects take world positions only and never a `proj` prop. The page fits the viewBox to
 its settled content, so the scene scales to any box.
@@ -392,7 +393,9 @@ children rise `BOB_HEIGHT` world units and sink back once per `BOB_PERIOD_MS`. T
 shrinks toward its centre and fades as they rise.
 
 The two are separate CSS animations (`LEVITATE_CSS`) with the same duration, easing and
-start, so they need no shared clock. Both stop under `prefers-reduced-motion`, leaving the
+start. The start is the page's clock, not the mount (§ Clock-synced loops), so EVERY
+IsoLevitate on a page bobs in step — a second drawing of something riding a bob, in another
+svg, lines up with the first (the Deck Tower's fog spill, `TowerFogSpill`). Both stop under `prefers-reduced-motion`, leaving the
 object at its lowest point, where its shadow was computed. A caller fitting a viewBox must
 allow `BOB_HEIGHT` of headroom.
 
@@ -402,6 +405,18 @@ moving camera changes `unit` every frame. `IsoPlatform` passes it through as `bo
 `levitation.ts` → `frozenBobOffsetPx(root)` reads back the screen-y offset a paused bob
 stopped at (the computed transform of the first `.iso-levitate__body` under `root`), so
 a camera can aim at where the object actually stands (the Deck Tower's study camera).
+
+### Clock-synced loops
+
+`iso/clockSync.ts` → `useMountEpoch`, `clockSyncedDelayMs(periodMs, epochMs, offsetMs?)`. A
+CSS loop starts when its element first gets the style, so two copies of one drawing that
+mount at different moments run out of step. A copy instead takes the negative delay
+`-(epoch + offset) mod period`, with `epoch` = `performance.now()` read ONCE at mount (the
+document timeline's clock): at time t its progress is ≡ t + offset, the same in every copy.
+Never re-read the clock per render — a changed delay under a running animation jumps it.
+Used by IsoLevitate (the bob) and IsoFog (the roll). A paused loop (`IsoLevitate`'s
+`paused`) drifts off the clock by however long it was frozen; copies paused together stay
+together.
 
 ## Objects
 
@@ -1319,8 +1334,10 @@ different heights do stack, so the fog reads thicker where they cross.
 scheduler. The motion is one linear CSS animation of the projected crossing vector per
 cloud. That is exact because the projection is affine, and it needs no JS per frame. Each
 cloud starts at its own `phase` (a negative animation-delay), so the screen is already
-foggy when fog switches on. Under reduced motion each cloud is parked, fully opaque, at its
-`phase`.
+foggy when fog switches on. The delay is taken on the page's clock (§ Clock-synced loops),
+so two IsoFogs drawing one plan roll in step whenever each mounted — the Deck Tower draws a
+second copy over its cards page's top (DECK_TOWER.md § Weather → "The fog spills onto the
+cards page"). Under reduced motion each cloud is parked, fully opaque, at its `phase`.
 
 **Depth.** A flat layer at height h can't sit at one place in the painter's order against a
 solid that rises through it. The layer veils the solid's base in front of it, but the solid

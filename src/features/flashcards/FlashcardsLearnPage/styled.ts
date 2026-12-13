@@ -2,7 +2,8 @@ import { Box, Card, Typography } from "@mui/material";
 import { styled, alpha, keyframes } from "@mui/material/styles";
 import { CORRECT_LABEL, INCORRECT_LABEL, FC_FONT } from "../constants";
 import { FONTS } from "../../../theme/fonts";
-import { SIZE, WEIGHT } from "../../../theme/scale";
+import { LEADING, SIZE, WEIGHT } from "../../../theme/scale";
+import { COLORS } from "../../../theme/colors";
 import { SAFE_BOTTOM } from "../../../theme/safeArea";
 import { towerPlateSx } from "../../../theme/towerPlate";
 import type { PlateTones } from "./flpTowerHost";
@@ -462,6 +463,29 @@ export const LastCardLabel = styled(Box, {
     zIndex: 10,
     whiteSpace: "nowrap",
 }));
+
+// "25 cards seen today!" — the every-25 milestone label (CardsSeenMilestoneBurst;
+// docs/DECK_TOWER.md § "Cards seen today"). A child of the FRAME, centred on the card where
+// the "Done for the day!" title sits (ReadyOutCardLayer → `flp-ready-out-card__title`), in
+// that title's type (heading, bold, tight, ink), so the two confetti moments read as one.
+// Starts invisible; the burst's one-shot animation fades it in and out. Over the break's
+// card too (BreakCardLayer), since a milestone can land as a break opens.
+export const MilestoneLabel = styled(Box)({
+    position: "absolute",
+    top: "50%",
+    left: "50%",
+    width: `calc(100% - 2 * (var(--card-stock-inset, 0px) + 16px))`,
+    textAlign: "center",
+    fontSize: SIZE.heading,
+    fontWeight: WEIGHT.bold,
+    lineHeight: LEADING.tight,
+    color: COLORS.onSurface,
+    opacity: 0,
+    transform: "translate(-50%, -50%)",
+    pointerEvents: "none",
+    userSelect: "none",
+    zIndex: 11,
+});
 
 // alpha is available for consumers of this module.
 export { alpha };

@@ -281,8 +281,9 @@ interface DeckTowerPlatformProps {
     /** A swap's old towers are still on screen: an INCOMING pawn is not startled by them. */
     swapOutgoing: boolean;
     /**
-     * The deck plate on the floor. Undefined: none. td always passes a pressable one; the home
-     * screen's platform (home/HomeScene.tsx) passes a decorative one (no `onTap`).
+     * The deck plate on the floor. Undefined: none (the home screen's platform,
+     * home/HomeScene.tsx). td always passes a pressable one; a plate with no `onTap` is drawn
+     * as a decorative image (no caller does so since the home's plate went, 2026-12-13).
      */
     plate?: {
         /** The deck it names. Switching decks swaps it in one frame — a hard cut, no animation. */

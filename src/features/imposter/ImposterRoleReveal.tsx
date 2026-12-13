@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Box, Typography } from "@mui/material";
-import ForeignText, { type CPCDSize } from "../../components/ForeignText";
-import { COLUMN_WIDTH } from "../../components/cpcdLayout";
+import ForeignText from "../../components/ForeignText";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
 import { LEADING, WEIGHT } from "../../theme/scale";
@@ -12,7 +11,7 @@ import {
     REVEAL_DEFAULTS,
     layoutRevealPieces,
     randomTiltUnit,
-    type PlacedPiece,
+    type RevealLayout,
     type RevealPiece,
     type RevealTuning,
 } from "./imposterRevealLayout";
@@ -25,16 +24,18 @@ import {
  * A solid page in your role's reveal fill (imposterStyles → REVEAL_FILL: strong teal for crew,
  * deep salmon for an imposter) holding three pieces: YOUR WORD (the target for crew, the hint
  * for an imposter) as a cpcd row with pinyin, "You are crew" / "You are an imposter", and the
- * word's English dd. Each piece gets a random tilt and a random spot inside a centred SQUARE box
- * (`boxShare` of the page's width); the box bounds all three, and no two overlap
- * (imposterRevealLayout → layoutRevealPieces).
+ * word's English dd. Each piece gets a random tilt and a random CENTRE inside a centred square
+ * box (`boxShare` of the page's width); the box bounds the centres only, so a piece reaches out
+ * of it as far as the page's edge. The pieces grow together to the largest size at which no two
+ * overlap (imposterRevealLayout → layoutRevealPieces).
  *
  * Every size, the tilt and the gap come from imposterRevealLayout → REVEAL_DEFAULTS, tuned in
  * the "Imposter reveal lab" artifact (a standalone page that ports layoutRevealPieces; § 2a
  * "The reveal lab"). A tilt is drawn once per piece as a unit value and scaled by `maxTiltDeg`.
  *
- * Measure-then-place: the pieces render hidden, their sizes are read in a layout effect, and
- * only then do they appear at their spots. A piece whose content changes (the dd or pinyin can
+ * Measure-then-place: the pieces render hidden at their BASE sizes, those are read in a layout
+ * effect, and only then do they appear at their spots, scaled by the layout's grow (a transform,
+ * so a size change never re-wraps the dd: it wraps in em). A piece whose content changes (the dd or pinyin can
  * land in a later snapshot, when the server's word-facts lookup misses its cache) is
  * re-measured; the others keep their spots unless the newcomer cannot fit.
  *
@@ -55,15 +56,6 @@ export interface ImposterRoleRevealProps {
 const FADE_OUT_MS = 320;
 /** Pieces pop in this far apart, ms. */
 const STAGGER_MS = 110;
-/** cpcd sizes "auto" picks from, largest first. */
-const AUTO_SIZES: readonly CPCDSize[] = ["xl", "lg", "md", "smd", "sm", "xs"];
-
-/** The largest cpcd size whose columns fit `share` of the box. */
-function autoWordSize(word: string, side: number, share: number): CPCDSize {
-    const chars = Math.max(1, Array.from(word).length);
-    return AUTO_SIZES.find((size) => chars * COLUMN_WIDTH[size] <= side * share) ?? "xxs";
-}
-
 const ROLE_LINE: Record<ImposterRole, string> = { crew: "You are crew", imposter: "You are an imposter" };
 
 type PieceKey = "word" | "role" | "dd";
@@ -104,18 +96,18 @@ function RevealCard({ open, room }: ImposterRoleRevealProps) {
     const pieceRefs = useRef<Partial<Record<PieceKey, HTMLDivElement | null>>>({});
     // One tilt per piece for the life of the reveal: a re-layout must not wobble it.
     const tiltUnits = useRef<Record<PieceKey, number>>({ word: randomTiltUnit(), role: randomTiltUnit(), dd: randomTiltUnit() });
-    const [pageWidth, setPageWidth] = useState(0);
-    const [placed, setPlaced] = useState<PlacedPiece[]>([]);
+    const [page, setPage] = useState({ width: 0, height: 0 });
+    const [layout, setLayout] = useState<RevealLayout | null>(null);
     // The last layout, so unchanged pieces keep their spots when the effect re-runs.
-    const placedRef = useRef<PlacedPiece[]>([]);
-    const side = Math.round(pageWidth * tuning.boxShare);
-    const wordSize = tuning.wordSize === "auto" ? autoWordSize(word, side, tuning.wordFitShare) : tuning.wordSize;
+    const layoutRef = useRef<{ layout: RevealLayout; areaKey: string } | null>(null);
+    // The square the pieces' CENTRES fall in; the pieces themselves may reach the page's edge.
+    const side = Math.round(page.width * tuning.boxShare);
 
-    // The box tracks the page's width.
+    // The layout tracks the page's size (both axes: a piece may reach the top and bottom edges).
     useLayoutEffect(() => {
         const root = rootRef.current;
         if (!root) return;
-        const measure = () => setPageWidth(root.clientWidth);
+        const measure = () => setPage((prev) => (prev.width === root.clientWidth && prev.height === root.clientHeight ? prev : { width: root.clientWidth, height: root.clientHeight }));
         measure();
         const observer = new ResizeObserver(measure);
         observer.observe(root);
@@ -126,8 +118,8 @@ function RevealCard({ open, room }: ImposterRoleRevealProps) {
     const pieces: PieceSpec[] = [
         {
             key: "word",
-            signature: `${word}|${pinyin ?? ""}|${wordSize}`,
-            node: <ForeignText text={word} pronunciation={pinyin} language="zh" size={wordSize} />,
+            signature: `${word}|${pinyin ?? ""}|${tuning.wordSize}`,
+            node: <ForeignText text={word} pronunciation={pinyin} language="zh" size={tuning.wordSize} />,
         },
         {
             key: "role",
@@ -138,30 +130,40 @@ function RevealCard({ open, room }: ImposterRoleRevealProps) {
     if (dd) {
         pieces.push({
             key: "dd",
-            signature: `${dd}|${tuning.ddFontPx}|${tuning.ddMaxShare}|${side}`,
+            signature: `${dd}|${tuning.ddFontPx}|${tuning.ddMaxEm}`,
             node: (
-                <Typography sx={{ ...textSx, fontSize: tuning.ddFontPx, fontWeight: WEIGHT.medium, textAlign: "center", maxWidth: side * tuning.ddMaxShare }}>
+                // Wraps in em, not px, so it breaks the same lines whatever the grow.
+                <Typography sx={{ ...textSx, fontSize: tuning.ddFontPx, fontWeight: WEIGHT.medium, textAlign: "center", maxWidth: `${tuning.ddMaxEm}em` }}>
                     {dd}
                 </Typography>
             ),
         });
     }
     const signatures = pieces.map((p) => `${p.key}:${p.signature}`).join("¦");
-    const layoutKey = `${signatures}¦${side}¦${tuning.maxTiltDeg}¦${tuning.gapPx}¦${tuning.allowOverlap}`;
+    const layoutKey = `${signatures}¦${page.width}x${page.height}¦${side}¦${tuning.maxTiltDeg}¦${tuning.gapPx}¦${tuning.edgePx}¦${tuning.allowOverlap}¦${tuning.maxGrow}¦${tuning.minGrow}`;
 
-    // Measure every piece, then place them. Runs when the box resizes, any piece's content
-    // changes; unchanged pieces keep their spots (`previous`).
+    // Measure every piece, then place them. Runs when the page resizes or any piece's content
+    // changes; unchanged pieces keep their spots and grow (`previous`).
     useLayoutEffect(() => {
-        if (side <= 0) return;
+        if (side <= 0 || page.height <= 0) return;
         const measured: RevealPiece[] = [];
         for (const { key } of pieces) {
             const el = pieceRefs.current[key];
             if (!el) return;
             measured.push({ key, w: el.offsetWidth, h: el.offsetHeight, angle: tiltUnits.current[key] * tuning.maxTiltDeg });
         }
-        const next = layoutRevealPieces(measured, side, placedRef.current, Math.random, { gapPx: tuning.gapPx, allowOverlap: tuning.allowOverlap });
-        placedRef.current = next;
-        setPlaced(next);
+        const area = { width: page.width, height: page.height, boxSide: side };
+        // A resize re-lays everything: the old spots were for another page.
+        const previous = layoutRef.current && layoutRef.current.areaKey === `${page.width}x${page.height}` ? layoutRef.current.layout : null;
+        const next = layoutRevealPieces(measured, area, previous, Math.random, {
+            gapPx: tuning.gapPx,
+            edgePx: tuning.edgePx,
+            allowOverlap: tuning.allowOverlap,
+            maxGrow: tuning.maxGrow,
+            minGrow: tuning.minGrow,
+        });
+        layoutRef.current = { layout: next, areaKey: `${page.width}x${page.height}` };
+        setLayout(next);
         // `pieces` is rebuilt every render; `layoutKey` is their content.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [layoutKey]);
@@ -178,21 +180,18 @@ function RevealCard({ open, room }: ImposterRoleRevealProps) {
                 // Above the header, the scroll area and the chat tray (NodePage's overlay slot).
                 zIndex: 20,
                 backgroundColor: REVEAL_FILL[room.myRole],
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
+                overflow: "hidden",
                 opacity: open ? 1 : 0,
                 transition: `opacity ${FADE_OUT_MS}ms ease`,
                 pointerEvents: open ? "auto" : "none",
                 touchAction: "none",
             }}
         >
-            <Box
-                className="imposter-reveal__box"
-                sx={{ position: "relative", width: side, height: side }}
-            >
+            {/* Spots are page coordinates, so the pieces sit on a full-page stage; the centres'
+                box is geometry only and draws nothing. */}
+            <Box className="imposter-reveal__stage" sx={{ position: "absolute", inset: 0 }}>
                 {pieces.map(({ key, node }, order) => {
-                    const spot = placed.find((p) => p.key === key);
+                    const spot = layout?.pieces.find((p) => p.key === key);
                     return (
                         <Box
                             key={key}
@@ -204,8 +203,7 @@ function RevealCard({ open, room }: ImposterRoleRevealProps) {
                                 position: "absolute",
                                 left: 0,
                                 top: 0,
-                                // The layout shrinks a piece that does not fit once tilted.
-                                maxWidth: side,
+                                // Measured unconstrained at its base size; the layout scales it.
                                 width: "max-content",
                                 visibility: spot ? "visible" : "hidden",
                                 // Centre the piece on its spot, then tilt and scale about its centre.

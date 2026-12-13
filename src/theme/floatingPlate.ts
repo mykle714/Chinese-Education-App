@@ -37,8 +37,10 @@ const POP_EASING = KEYCAP_POP_TRANSITION.slice(KEYCAP_POP_TRANSITION.indexOf(" "
  *
  * Layer: shared theme recipe (src/theme). Pure; no React.
  * Depended on by: features/deckTower/TowerMenuRow.tsx (`floatingPlateSx`, the snap press),
- * features/community/CommunityPlateKey.tsx (`floatingPlateSquishParts` + `playFloatingPlateSquish`).
- * Docs: docs/DECK_TOWER.md § "The menu row", docs/COMMUNITY_PAGE.md § Look.
+ * features/community/CommunityPlateKey.tsx (`floatingPlateSquishParts` + `playFloatingPlateSquish`),
+ * features/deckTower/home/HomeButtons.tsx (the home screen's Dictionary key; `floatingPlateSx`).
+ * Docs: docs/DECK_TOWER.md § "The menu row", docs/COMMUNITY_PAGE.md § Look,
+ * docs/HOME_SCREEN.md § "The buttons".
  */
 
 /** The plate's thickness: its diagonal wall down-right of the face, px (owner, 2026-12-08: "a very small thickness"). */

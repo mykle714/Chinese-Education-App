@@ -182,6 +182,13 @@ export const ISO = {
      * ramp's mid tier, fading out into space.
      */
     globeGlow: COLORS.bluM,
+    /**
+     * Antarctica's ice on the globe (HomeGlobe → THE SURFACE; owner, 2026-12-13): white, washed
+     * for the hour like the clouds. The globe's other surface tones are `land`, `ocean` (lakes and
+     * rivers too), the `ink` glaze (the limb shading), and `paper` + `ink` + `pinHead` (the city pins and
+     * country names, home/globeLabels.ts). The forest/desert biome tints were removed the same day.
+     */
+    globeIce: COLORS.white,
 
     /**
      * The rare red balloon (IsoBalloon) that sometimes drifts by in place of a cloud:
@@ -190,6 +197,13 @@ export const ISO = {
      * Its string is `ink`.
      */
     balloon: material(COLORS.redMk, 0.1, 0.22),
+
+    /**
+     * The head of the home globe's city push pins (home/globeLabels.ts; owner, 2026-12-13: "the
+     * push pins … the pin should be redder"): `notificationRed`, the app's one true red (the
+     * balloon's `redMk` read pink). The pin's needle is `ink`.
+     */
+    pinHead: COLORS.notificationRed,
 
     /** Wind gusts (IsoWind): flat white strokes, softened by IsoWind's own opacity. */
     wind: COLORS.white,

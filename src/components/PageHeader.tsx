@@ -264,7 +264,7 @@ interface PageHeaderProps {
     // climbed, and its study header over that sky (white, `ISO.white`;
     // docs/DECK_TOWER.md § Layers, § "Studying the tower").
     titleColor?: string;
-    // Allow the minute-points flame (and its count) a white keyline (BracketFlame's KEYLINE),
+    // Allow the minute-points flame (and its count) a faint white glow (FireCount's SCENE GLOW),
     // for a header over the Deck Tower's DAY sky, where the blue bracket flame is 1.39:1
     // (user, 2026-12-12). The badge applies it to the blue flame only. Callers: DeckTowerPage
     // (through MobileTabScreen's `headerFlameKeyline`) and TowerStudyHeader, both passing

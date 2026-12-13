@@ -47,7 +47,7 @@ It is not a `GAME_REGISTRY` game (not an flp break), so it has a feature flag ra
 | 2026-12-08 | The game exists behind the `imposter` feature flag plus the feature-tester gate. Names are placeholders |
 | 2026-12-08 | **Matchmaking + queue**, not friends/room codes. Every game is **5 crew + 2 imposters** (7 players) |
 | 2026-12-08 | **2 rounds** of emitted words |
-| 2026-12-12 | The game opens on a **role reveal**: a solid page (strong teal for crew, deep salmon for an imposter) with your word, "You are …" and the dd, each randomly tilted and placed in a square box 40% of the page's width (§ 2a). Tuned in an artifact lab, not an app route |
+| 2026-12-12 | The game opens on a **role reveal**: a solid page (strong teal for crew, deep salmon for an imposter) with your word, "You are …" and the dd, each randomly tilted and placed in a square box 40% of the page's width (§ 2a; since 2026-12-13 the box holds the pieces' centres and the pieces grow to fill the page). Tuned in an artifact lab, not an app route |
 | 2026-12-08 | Imposters are told they are imposters **and** shown a **hint word**. Hint words are **AI-chosen** offline; **both imposters see the same one** |
 | 2026-12-09 | Each target has **a couple of hint words**: det entries **at a similar level**, **loosely related in concept**, and **far enough from the target not to give it away** |
 | 2026-12-08 | The target word is drawn from the **room's level** (HSK for zh). The players need not know it; they learn it during the game |
@@ -112,22 +112,25 @@ for the rest of the game, still in `ROLE_HUE` (blue / red).
 - **Three pieces**: the viewer's word (the target for crew, the hint for an imposter) as a cpcd
   row with pinyin, *"You are crew"* / *"You are an imposter"*, and the word's dd (`room.gloss`,
   parentheses stripped). The word here is not tappable.
-- **Placement**: each piece gets a random tilt (± `maxTiltDeg`) and a random spot inside a
-  centred square box `boxShare` of the page's width (**40%**, owner). The box bounds all three;
-  no two overlap (their rotated bounding boxes stay `gapPx` apart). Rejection sampling; a piece
-  that already landed keeps its spot when a later one arrives (the dd or pinyin can come in a
-  later snapshot). The fallback, when no random layout fits, is a tilted vertical stack.
-- **Sizing**: every number is in `REVEAL_DEFAULTS` (`imposterRevealLayout.ts`). The word's cpcd
-  size is "auto": the largest whose columns fit `wordFitShare` of the box (100%). The role line
-  is `roleFontPx` 18 (= SIZE.subtitle) and the dd `ddFontPx` 16 (= SIZE.bodyLg), raised from
-  85% / 14 / 13 by the owner ("increase the font size of everything in the box"). A piece still
-  too large once tilted is scaled down.
-- **Fit at 40%** (a 393 px phone → a 157 px box): with these sizes the three pieces rarely fit
-  side by side. In a simulation on estimated sizes, a 1-character crew word still lands randomly
-  (≈ 4% stacked), but a 2-character word or any imposter card falls back to the tilted stack
-  almost every time, and the stack's squeeze shrinks the pieces back down (100% for an imposter:
-  "You are an imposter" at 18 px is wider than the box). Box size, text size and no-overlap pull
-  against each other; the lab's readout shows the real numbers.
+- **Placement** (owner, 2026-12-13): each piece gets a random tilt (± `maxTiltDeg`) and a random
+  **centre** inside a centred square box `boxShare` of the page's width (**40%**, owner). The box
+  bounds the centres (spawn points) only; a piece may reach out of it as far as the page's edge
+  less `edgePx`. No two overlap (their rotated bounding boxes stay `gapPx` apart). Rejection
+  sampling; a piece that already landed keeps its spot and size when a later one arrives (the dd
+  or pinyin can come in a later snapshot) unless the newcomer cannot fit, which re-lays them all.
+  The fallback, below `minGrow`, is a vertical stack down the page's middle.
+- **Sizing** (owner, 2026-12-13: "drastically increase the font size to use up all the space"):
+  the pieces are measured at BASE sizes (word cpcd `xl`, role `roleFontPx` 26, dd `ddFontPx` 22,
+  wrapping at `ddMaxEm` 11 em so the lines do not change with scale) and then share one **grow**
+  factor, searched down from `maxGrow` (4) by 7% steps; the first grow at which a random layout
+  fits wins, applied as a CSS scale. A piece wider than the page at that grow is capped at the
+  page, so the long imposter line does not hold the others back. Every number is in
+  `REVEAL_DEFAULTS` (`imposterRevealLayout.ts`).
+- **Fit at 40%** (an iPhone 16 page, 393 × 852 → a 157 px centres' box; simulation on estimated
+  base sizes, 2026-12-13): the box's height is what limits the grow, because the three centres
+  must stack inside 157 px. Median grow ≈ 1.25 for a 1-character crew word, ≈ 0.94 for 2
+  characters, ≈ 0.70 for a 4-character imposter card with the longest dd; never stacked. At
+  `boxShare` 0.6 or more the grow mostly reaches the page-width caps. Layout cost ≈ 5–9 ms.
 - **dd lengths** (scan of all 2,617 targets + hints, dev det, 2026-12-12): every word has a dd.
   Targets: median 10 characters, p90 16, max 25 (单反相机 *single-lens reflex camera*). Hints:
   median 9, p90 15, max 28 (性病 *sexually transmitted disease*). Only two dd exceed 20
@@ -144,6 +147,9 @@ settings* produces the `REVEAL_DEFAULTS` and `REVEAL_FILL` literals to paste bac
 ⚠️ The artifact carries its own **port** of `layoutRevealPieces` and of the cpcd sizes
 (`cpcdLayout.ts`) and tone colours (`toneColors.ts`). A change to any of them in the app must be
 ported to the artifact, or the lab stops predicting the game.
+
+⚠️ **The lab is behind the app since 2026-12-13**: it still ports the old model (box bounds the
+pieces, "auto" word size, `wordFitShare` / `ddMaxShare`), not the centres' box + grow search.
 
 Code: `src/features/imposter/ImposterRoleReveal.tsx`, `imposterRevealLayout.ts` →
 `REVEAL_DEFAULTS`, `layoutRevealPieces`, `randomTiltUnit`; `imposterStyles.ts` → `REVEAL_FILL`;

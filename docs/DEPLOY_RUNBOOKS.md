@@ -16,7 +16,7 @@ CLAUDE.md § "Nonstandard deploys need a temp runbook"; the deploy procedure its
 > `schema_migrations` and `migrate.sh --dry-run`, and treat any disagreement as this
 > file (or the runbook banner) being stale.
 
-PPE is current through migration **217** (2026-12-12). Latest code deploy: `67245cc` (2026-12-13, no migrations).
+PPE is current through migration **218** (2026-12-13). Latest code deploy: `122a87d` (2026-12-13, migration 218).
 
 ## Open runbooks
 
@@ -35,6 +35,8 @@ PPE is current through migration **217** (2026-12-12). Latest code deploy: `6724
 | [GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md](./GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md) | Gloss phase-2 half B, the runtime guard (**no migration**) | Deployed 2026-08-24; infrastructure checks passed | Someone must open a real game board and confirm it fills rather than coming back short (the one over-blocking symptom the checks cannot see) |
 
 ## Deploy history and lessons
+
+Deployed 2026-12-13 (`122a87d`), migration **218** (additive `owed_stickers` table, applied by hand before the rebuild and recorded in `schema_migrations`), no runbook. Ships the never-lapsing owed-sticker queue (docs/CALENDAR_STICKERS.md § 3b; the queue starts empty, not backfilled), the due-today target/prompt replacing deck-fill notices, the Gravity Lab removal and Deck Tower polish. Health passed, all three containers are healthy, `to_regclass('owed_stickers')` resolves, and `install-timers.sh` was re-run. No new env vars.
 
 Deployed 2026-12-13 (`67245cc`), **no migrations**, no runbook. Ships the flp's cards-seen-today milestone (every 25 unique cards per streak day; new `GET /api/flashcards/cardsSeenToday`, plus the count on flp marks that send `tz`), the home globe's labels/surface data, WorldDots (replaces WorldIndicator) and TowerFogSpill. Health passed, all three containers are healthy, and the new endpoint answers 401 unauthenticated. No new env vars.
 

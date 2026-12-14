@@ -9,7 +9,7 @@
  * world's sky (its weather sky by day, that sky turned to night), derived from the tower's
  * own recipe so the two cannot drift. Only the ground, the shadows cast on it, and the ink drawn straight on it
  * change between phases. Night adds the tower's stars and shooting stars on it (`stars`, `shootingStars`). The ink goes light and the page's keycaps (level pill,
- * undo, skip) go slate. The cards themselves never change — they are the same cream stock
+ * undo, skip) go slate — switched at the sun event, not blended (see KEY_KEYS). The cards themselves never change — they are the same cream stock
  * in every phase.
  *
  * Weather: acp honours the weather's HUE but draws none of its effects (no rain, snow,
@@ -33,7 +33,7 @@
 import { mixHex, shadowTone, type IsoWash } from "../deckTower/iso";
 import { phaseSky, towerLight } from "../deckTower/timeOfDay";
 import { TOWER_WORLDS } from "../deckTower/towerWorlds";
-import type { DayPhase, TimeOfDay } from "../../timeOfDay/dayPhase";
+import { snappedPhase, type DayPhase, type TimeOfDay } from "../../timeOfDay/dayPhase";
 import { COLORS } from "../../theme/colors";
 
 /** Everything acp paints with for one time of day. */
@@ -103,7 +103,17 @@ const PHASE_LOOK: Record<DayPhase, PhaseLook> = {
     },
 };
 
-const LOOK_KEYS = Object.keys(PHASE_LOOK.day) as (keyof PhaseLook)[];
+/**
+ * The keycap colours. These SNAP at the sun event (`snappedPhase`) instead of blending:
+ * the face runs light → dark while its ink runs dark → light, so a blend crosses them
+ * mid-twilight (both ≈ #8x8x8x) and the keys read as greyed out / disabled. Keys are
+ * objects in the scene, not light, so a clean swap reads naturally (user call 2026-12-13).
+ */
+const KEY_KEYS = ["keyFace", "keyWall", "keyInk"] as const satisfies readonly (keyof PhaseLook)[];
+/** Everything else (ground, ground ink) blends across the twilight like the tower's sky. */
+const LOOK_KEYS = (Object.keys(PHASE_LOOK.day) as (keyof PhaseLook)[]).filter(
+    (key) => !(KEY_KEYS as readonly string[]).includes(key),
+);
 
 /** A phase's look under main's weather day sky: the day and night grounds are the tower's skies. */
 function lookFor(phase: DayPhase, mainDaySky: string): PhaseLook {
@@ -112,8 +122,8 @@ function lookFor(phase: DayPhase, mainDaySky: string): PhaseLook {
 
 /**
  * acp's look at `time` — the two bracketing phases blended by `t`, like the tower's sky
- * (`towerLight` → `skyOf`). A blend into night therefore fades every colour, ink
- * included, rather than flipping at a threshold. `mainDaySky` is main's weather day sky
+ * (`towerLight` → `skyOf`). A blend into night therefore fades the ground and its ink
+ * rather than flipping at a threshold; the keycaps alone snap at the sun event (KEY_KEYS). `mainDaySky` is main's weather day sky
  * (`weatherDaySky`); it defaults to the static `TOWER_WORLDS.core.sky` (bluMk, clear).
  */
 export function sortLookAt(time: TimeOfDay, mainDaySky: string = TOWER_WORLDS.core.sky): SortLook {
@@ -121,6 +131,8 @@ export function sortLookAt(time: TimeOfDay, mainDaySky: string = TOWER_WORLDS.co
     const to = lookFor(time.to, mainDaySky);
     const mixed = {} as PhaseLook;
     for (const key of LOOK_KEYS) mixed[key] = time.t <= 0 ? from[key] : mixHex(from[key], to[key], time.t);
+    const keyPhase = PHASE_LOOK[snappedPhase(time)];
+    for (const key of KEY_KEYS) mixed[key] = keyPhase[key];
     const { wash, groundStars, shootingStars, nightShare } = towerLight(time);
     return { ...mixed, groundShadow: shadowTone(mixed.ground), wash, stars: groundStars, shootingStars, nightShare };
 }

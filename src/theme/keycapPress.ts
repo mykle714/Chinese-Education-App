@@ -25,8 +25,7 @@
 // Reader's keys). A new raised key
 // should spread `keycapPressSx`, not re-type the press.
 //
-// NOT covered: the Deck Tower's in-scene plates (usePlatePress, rAF-animated iso art, not
-// HTML buttons) and the flat, lipless PinyinKeypad keys (a brightness press, no sink).
+// NOT covered: the flat, lipless PinyinKeypad keys (a brightness press, no sink).
 //
 // Docs: docs/EIP_SHEET_GESTURES.md § Add key; docs/DECK_TOWER.md § "Studying the tower".
 
@@ -53,7 +52,7 @@ export const KEYCAP_MARKER_PROPERTY = "--keycap-press";
 export const KEYCAP_MIN_HELD_MS = 100;
 
 /**
- * The tower plate's overshoot timing (usePlatePress `POP_MS` 220, ease-out-back). NO
+ * A springy overshoot timing (220 ms, ease-out-back; once the Deck Tower plate's pop). NO
  * LONGER a key press — keys snap. Kept for non-press motion that wants the plate's
  * springy feel: today the acp's drop-target bin grow (features/discover/SortBins.tsx) and
  * the release of the Community keys' squish (its curve only — floatingPlate.ts → `POP_EASING`).

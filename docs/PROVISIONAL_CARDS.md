@@ -181,6 +181,10 @@ discoverable word gets `shortfall > 0` and a smaller round. Never a block screen
 is correct for *minting* a new row, but it made minting the **only** thing lending
 ever did, so every unfilled slot grew the provisional holding by one row forever.
 
+`findCandidates` also never mints a word on `ACP_EXCLUDED_WORDS`
+(`server/utils/sortPackRules.ts`): a lent card is promoted by sorting it in acp, and acp
+never offers those grammatical words (docs/DISCOVER_FLOW.md § "Card supply gate").
+
 Every lend is now two steps, in order:
 
 1. **Re-lend** — hand back provisional rows the learner **already holds**, nearest the

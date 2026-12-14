@@ -48,7 +48,6 @@ import {
     type SnowTrail,
     type IsoSurface,
     type FogCloud,
-    type PawnEntranceFrame,
     type PawnStep,
     type WorldRect,
 } from "./iso";
@@ -58,8 +57,6 @@ import type { PlateWallSteps } from "./towerDecks";
 import type { TowerWorld } from "./towerWorlds";
 import type { ScreenPoint } from "../../utils/pageTransition";
 import type { PlatformLightning } from "./towerLightning";
-import type { SwapPawn } from "./useDeckSwap";
-import { usePlatePress } from "./usePlatePress";
 import { IMPACT_MS, type TowerDrop } from "./towerResizes";
 import { COLORS } from "../../theme/colors";
 import type { TowerCollapse, TowerLaunch, TowerSweep } from "./useTowerResize";
@@ -72,19 +69,17 @@ import { useSoftIntro } from "../../softIntro/useSoftIntro";
  * § "Worlds").
  *
  * Layer: page view (feature module `src/features/deckTower`). DeckTowerPage renders one,
- * for the world on screen (towerWorlds.ts), and drives it from that world's own swap
- * (useDeckSwap.ts). The page keys it by world, so arriving in another world mounts a
- * fresh platform (and pawn). It owns only its pawns' depth slots; every number it draws
- * is handed in.
+ * for the world on screen (towerWorlds.ts). The page keys it by world, so arriving in
+ * another world mounts a fresh platform (and pawn). It owns only its pawns' depth slots;
+ * every number it draws is handed in.
  *
  * Draw order inside the platform (IsoPlatform):
  *   decals    the cards' imprint under the stack ("0 cards", IsoCardImprint — drawn
  *             whenever the count has loaded, so whatever clears the floor finds it
  *             already there; `showImprint`), lightning's burn marks, the corner
  *             fixture's si floor print (IsoFloorPrint, `fixturePrint` — intro state only), then
- *             the floor plate (part of the floor, slightly raised as a push button —
- *             usePlatePress.ts — so it swings with the trap door; pawns step up onto it,
- *             IsoPawn `steps`, and sink with it when it is pressed);
+ *             the floor plate (a decorative label, part of the floor and slightly raised;
+ *             pawns step up onto it, IsoPawn `steps`);
  *   children  `behind` (sky travellers on the tower's back sides) → the stack, the
  *             focus lever and, on the writing world, a corner fixture — the
  *             notebook's paper stack
@@ -108,10 +103,9 @@ import { useSoftIntro } from "../../softIntro/useSoftIntro";
  *
  * Settled snow (`snow`, docs/TOWER_SNOW.md): each object draws its own (the top card, the
  * lever's ball, the corner fixture's top); the floor's sheet and the pawn's trail are a
- * floor decal over the imprint, the burns, the si print AND the plate (buried; pressing it
- * brushes a hole over it — `plateDrift` — and until then the trail ploughs through its drift
- * too, the pawn sinking in it as on the floor), sliding off the trap door as it swings
- * (`floorSlide`). While it lies (`snowLying`) the tower and corner fixtures are banked in
+ * floor decal over the imprint, the burns, the si print AND the plate (buried under a drift,
+ * `plateDrift`, that the trail ploughs through, the pawn sinking in it as on the floor).
+ * While it lies (`snowLying`) the tower and corner fixtures are banked in
  * at their base (IsoSnowSkirt), the pawns wade sunk in with no shadow (IsoPawn `snowDepth`), and shadows
  * fall on the snow's top (`shadowReceiverFor`, `shadowGround`).
  */
@@ -129,22 +123,12 @@ const PLATFORM_SINK_CSS = `
     100% { transform: translateY(0); }
 }
 /*
- * Falling things lose their floor shadows (the floor is gone from under them). Targets the
- * shadow paths' own classes: the pawn's shadow GROUP has its opacity written inline every
- * frame, which a class can't beat. A falling floor fixture (the lever) leaves its hatch
- * behind: the lift top, hole and flaps belong to the swung-away floor, so only the fixture
- * itself drops. (Lived in DeckTowerPage until 2026-11-20; moved here, beside the code that
- * sets the class, so any host of this component — /gravity-lab too — gets it.)
+ * A sky drop's falling cards lose their floor shadows while in the air (the drop draws its
+ * own, fading in from the impact — dropShadowStyle). Targets the shadow paths' own classes.
  */
 .deck-tower-page__falling .iso-card-stack__shadow,
 .deck-tower-page__falling .iso-paper-stack__shadow,
-.deck-tower-page__falling .iso-sort-platform__shadow,
-.deck-tower-page__falling .iso-pawn__shadow,
-.deck-tower-page__falling .iso-pawn__decal-anchor,
-.deck-tower-page__falling .iso-hatch__shadow { opacity: 0; transition: opacity 120ms ease-out; }
-.deck-tower-page__falling .iso-hatch__lift-top,
-.deck-tower-page__falling .iso-hatch__hole,
-.deck-tower-page__falling .iso-hatch__flap { display: none; }
+.deck-tower-page__falling .iso-sort-platform__shadow { opacity: 0; transition: opacity 120ms ease-out; }
 /* The sky drop's fall; its easing is the plan's own (TowerDrop.fallEase — src/theme/gravity.ts → fallEasing). */
 @keyframes deck-tower-drop-fall { from { transform: translateY(calc(-1 * var(--lift))); } to { transform: translateY(0); } }
 @keyframes deck-tower-drop-shadow-in { from { opacity: 0; } to { opacity: 1; } }
@@ -160,8 +144,7 @@ function dropShadowStyle(drop: TowerDrop): React.CSSProperties {
  * The deck size, in cards ON the tower, at which a pawn is startled by how tall its
  * tower has grown: it leans back to look up, leaps away, a "!" pops over its head, it
  * stares for a few seconds and then goes back to wandering (IsoPawn `startled`).
- * Crossed during the build-up, so a bigger deck startles it partway up. Only a GROW
- * past it counts (a swap's build-up, a resize's sky drop): a tower that loads in already
+ * Only a GROW past it counts (a resize's sky drop): a tower that loads in already
  * past it is the pawn's baseline (`towerCountKnown`).
  */
 const STARTLE_AT_CARDS = 50;
@@ -193,11 +176,14 @@ export interface PlateFace {
     wallSteps?: PlateWallSteps;
 }
 
+/** A pawn on the platform. `key` is its React key and its lightning / depth-slot id. */
+export interface TowerPawn {
+    key: number;
+}
+
 interface DeckTowerPlatformProps {
     /** The world it stands in: its platform, floor and ground colours. */
     world: TowerWorld;
-    /** IsoPlatform `hingeAngle` (the trap door). 0 = shut. */
-    hingeAngle: number;
     /**
      * The tower, or null while this platform has none. `collapse` replaces it with a
      * ghost-collapse shrink; `drop` stands a sky-drop grow on top of it, whose top card
@@ -221,8 +207,8 @@ interface DeckTowerPlatformProps {
         dropFigure?: number;
         /**
          * Tapping the tower starts studying it (DeckTowerPage `onStackTap` → the world's
-         * flp). Undefined while it may not be tapped — not Learning, or a swap / pan /
-         * resize is running: no pointer cursor, not focusable.
+         * flp). Undefined while it may not be tapped — a pan / resize / study is running,
+         * or the count has not loaded: no pointer cursor, not focusable.
          */
         onTap?: () => void;
         /** The top card's print opacity (IsoCard `printOpacity`) — 0 while the study camera is down on the card (TowerCoverCard has the print then). */
@@ -255,12 +241,8 @@ interface DeckTowerPlatformProps {
      * empty-stack hit path below takes the tap). Default "count".
      */
     imprintVariant?: "count" | "retry";
-    /** The stack is falling with the trap door. */
-    stackFalling: boolean;
-    /** How far the falling things have dropped, in viewBox px (world −z is screen +y). */
-    dropPx: number;
     /** Every pawn to draw. */
-    pawns: SwapPawn[];
+    pawns: TowerPawn[];
     /** Cards standing on this tower right now: the startle threshold reads it. */
     cardsOnTower: number;
     /**
@@ -278,26 +260,15 @@ interface DeckTowerPlatformProps {
     summitHeld: boolean;
     /** Kept at where the pawn stands on the tower's top (null when it is not there). */
     summitSpot: React.MutableRefObject<{ x: number; y: number } | null>;
-    /** A swap's old towers are still on screen: an INCOMING pawn is not startled by them. */
-    swapOutgoing: boolean;
     /**
-     * The deck plate on the floor. Undefined: none (the home screen's platform,
-     * home/HomeScene.tsx). td always passes a pressable one; a plate with no `onTap` is drawn
-     * as a decorative image (no caller does so since the home's plate went, 2026-12-13).
+     * The deck plate on the floor: a decorative label naming the deck (`role="img"`, no
+     * taps — it was the deck switch until 2026-12-13). Undefined: none (the home screen's
+     * platform, home/HomeScene.tsx).
      */
     plate?: {
-        /** The deck it names. Switching decks swaps it in one frame — a hard cut, no animation. */
+        /** The deck it names. */
         face: PlateFace;
         ariaLabel: string;
-        /**
-         * Fired when the pressed plate is RELEASED (usePlatePress). Absent: a DECORATIVE plate —
-         * not a button (no role, not focusable, no pointer cursor) and it never presses.
-         */
-        onTap?: () => void;
-        /** Fired as a press goes down (the page brushes the snow off the plate). */
-        onPress?: () => void;
-        /** Taps are ignored (a swap is running): no pointer cursor, and it will not press. */
-        busy: boolean;
     };
     /**
      * The focus lever in the floor's left corner (IsoLever, docs/FOCUS_MODE.md § 5): its
@@ -309,32 +280,29 @@ interface DeckTowerPlatformProps {
         pull: number;
         sink: number;
         hatch: number;
-        /** A sky-fall entrance (useLeverMotion `skyFall`): "waiting" draws nothing yet. */
-        skyFall: PawnEntranceFrame | "waiting" | null;
         /** Focus mode is on: the ball is the world's `leverKnobFocus` (green) instead of its `leverKnob` (red). */
         focusOn: boolean;
         ariaLabel: string;
         onTap: () => void;
-        /** Taps are ignored (a popup is up, a swap is running, or it is sinking). */
+        /** Taps are ignored (a popup is up, a pan / resize / study is running, or it is sinking). */
         busy: boolean;
         /** Cards a focus-on sweep has put into it so far: each arrival flinches it (IsoLever `flinch`). */
         flinch?: number;
     };
     /**
      * The Writing Notebook's paper stack in the floor's right corner (writing world, while
-     * the Learning tower is drawn; docs/DECK_TOWER.md § "The notebook stack"). It moves
-     * with the tower: it falls with it on the trap door (`stackFalling`) and builds up with
-     * it (`progress`, the tower's own). Tapping it opens the notebook. Undefined: none, and
+     * the Learning tower is drawn; docs/DECK_TOWER.md § "The notebook stack"). It builds up
+     * with the tower (`progress`, the tower's own). Tapping it opens the notebook. Undefined: none, and
      * the pawn roams the platform without it.
      */
     notebook?: {
         sheets: number;
-        /** The tower's build-up (its `stack.progress`, frozen while it falls). */
+        /** The tower's build-up (its `stack.progress`). */
         progress: number;
         ariaLabel: string;
         /** `at` is the stack's centre on screen (viewport px): the circle transition grows from it. */
         onTap: (at: ScreenPoint) => void;
-        /** Taps are ignored (a swap, pan, resize or study is running). */
+        /** Taps are ignored (a pan, resize or study is running). */
         busy: boolean;
     };
     /** Drawn before the tower (sky travellers on its back sides). */
@@ -391,34 +359,26 @@ interface DeckTowerPlatformProps {
         trail: SnowTrail;
         /** The tower's top's footprints, through its cap. */
         towerTrail: SnowTrail;
-        /** A deck swap is running: the floor's snow slides off the opening trap door, and stays gone until it ends. */
-        swapping: boolean;
     };
 }
 
-/** The snow drift over the plate, and its hole once pressed (IsoFloorSnow `drift`): the plate and a small margin round it. */
+/** The snow drift over the plate (IsoFloorSnow `drift`): the plate and a small margin round it. */
 const PLATE_DRIFT_RECT = insetRect(layout.labelPlate, -0.12);
 
-/** The door angle by which the floor's snow has slid wholly off (the trap door opens to 86°). */
-const SNOW_SLID_OFF_ANGLE = (75 * Math.PI) / 180;
-
-const noop = () => {};
+/** The plate stands fully raised (IsoFloorLabel `raised`): a thin slab, `RAISED_HEIGHT` tall. */
+const PLATE_RAISED = 1;
 
 const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     world,
-    hingeAngle,
     stack,
     showImprint,
     imprintVariant = "count",
-    stackFalling,
-    dropPx,
     pawns,
     cardsOnTower,
     towerCountKnown,
     summitCards,
     summitHeld,
     summitSpot,
-    swapOutgoing,
     plate,
     lever,
     notebook,
@@ -453,24 +413,16 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     const coverText = snow?.coverText ?? false;
     const textOverSnow = floorSnow !== undefined && !coverText;
     // The plate lies UNDER the floor's snow, buried (the sheet is deeper than the plate
-    // stands). Pressing it brushes the snow over it off (`covers.plate` shedding), and the
-    // sheet keeps a hole over it from then until the trap door clears the floor.
+    // stands) while its own cover lies (`covers.plate`, not shed).
     const plateCover = covers.plate;
     const plateBuried = floorSnow !== undefined && plateCover !== undefined && !plateCover.shed;
     // Everything standing on a snowy floor casts its shadow onto snow.
     const ground: IsoSurface = floorSnow ? { ...floor, color: palette.snow } : floor;
     // The snow's top, where the imprint printed over it (si intro) lies — FLOOR_SNOW_DEPTH up.
     const snowTop: IsoSurface = { ...ground, z: floor.z + FLOOR_SNOW_DEPTH };
-    // The floor's snow sliding off the opening trap door: the widest the door has swung during
-    // this swap, so it never slides back on as the door closes (the page clears it when the
-    // swap ends). A ref written in render: idempotent, it only ever ratchets up within a swap.
-    const slideMax = useRef(0);
-    if (!snow?.swapping) slideMax.current = 0;
-    else slideMax.current = Math.max(slideMax.current, Math.min(1, hingeAngle / SNOW_SLID_OFF_ANGLE));
-    const floorSlide = slideMax.current;
-    // The floor's snow lying (not sliding off a trap door): what stands in it is banked in
-    // (IsoSnowSkirt), the pawns wade sunk in with no shadow (IsoPawn `snowDepth`), and other shadows fall on its top.
-    const snowLying = floorSnow !== undefined && floorSlide <= 0;
+    // The floor's snow lying: what stands in it is banked in (IsoSnowSkirt), the pawns wade
+    // sunk in with no shadow (IsoPawn `snowDepth`), and other shadows fall on its top.
+    const snowLying = floorSnow !== undefined;
     // Where an object of this height casts its shadow: on the snow's top while it stands out
     // of the snow, nowhere while it is buried in it, and on the floor without snow.
     const shadowReceiverFor = (height: number): IsoSurface | null | undefined => (!snowLying ? undefined : height > FLOOR_SNOW_DEPTH ? snowTop : null);
@@ -486,7 +438,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     // cannot graduate it.
     const notebookIntro = useSoftIntro("towerNotebookLabel", { enabled: notebook !== undefined });
     // The print rides its fixture: shown only while the fixture is, fading in with its
-    // build-up (the fixture's `progress`). On the trap door it swings away with the floor.
+    // build-up (the fixture's `progress`).
     const fixturePrint =
         notebook && notebookIntro === "intro"
             ? { at: layout.notebookLabelAt, ...FIXTURE_PRINT.notebook, progress: notebook.progress }
@@ -496,7 +448,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     // (IsoPawn `decals`) — otherwise the shadow paints over the letters it crosses.
     // The print lies on the floor UNDER any snow, even during the snow si (owner's call
     // 2026-11-09: only the "0 cards" imprint shows through): the lit print is drawn under the
-    // sheet, so it shows again as the sheet slides off a trap door; its shaded copy (drawn
+    // sheet, so it shows again once the sheet is cleared; its shaded copy (drawn
     // over everything, inside the pawn's shadow) only on a snowless floor.
     const fixturePrintInk = wash(COLORS.white);
     const renderFixturePrint = (shaded: boolean) =>
@@ -516,14 +468,14 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
                 opacity={Math.min(1, Math.max(0, fixturePrint.progress))}
             />
         );
-    const pawnKey = (p: SwapPawn) => String(p.key);
+    const pawnKey = (p: TowerPawn) => String(p.key);
 
-    // Each pawn's depth slot among the obstacles, by pawn key (mid-swap there are two).
+    // Each pawn's depth slot among the obstacles, by pawn key.
     const [pawnDepthRanks, setPawnDepthRanks] = useState<Record<string, number>>({});
     // The pawn on the tower's top, by key. It keeps out of the study fade (see `wrapped`).
     const [summitPawn, setSummitPawn] = useState<string | null>(null);
     // A pawn reports its depth slot under its own key; keys of pawns no longer drawn are
-    // dropped as the next report comes in, so the record never outgrows two entries.
+    // dropped as the next report comes in.
     const livePawnKeys = useRef<string[]>([]);
     livePawnKeys.current = pawns.map(pawnKey);
     const reportRank = (key: string) => (rank: number) =>
@@ -534,17 +486,9 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
             return next;
         });
 
-    // Things falling with the old tower: dropped straight down the screen, with their floor
-    // shadows faded out (the `.deck-tower-page__falling` rule in PLATFORM_SINK_CSS). Pawns take only
-    // the class (their shadow fade): they follow the drop themselves (IsoPawn `floorDrop`).
-    const fallSx = (falling: boolean) =>
-        falling && dropPx > 0
-            ? { className: "deck-tower-page__falling", transform: `translate(0 ${dropPx.toFixed(2)})` }
-            : { className: "deck-tower-page__standing" };
-
     // The cards' imprint ("0 cards"). Over the snow (si intro) it is printed on the sheet.
     const imprint = showImprint ? <IsoCardImprint rect={layout.card} surface={textOverSnow ? snowTop : floor} variant={imprintVariant} /> : null;
-    // The walkers the snow's trails follow (snowChannel.ts): each live (not falling) pawn's
+    // The walkers the snow's trails follow (snowChannel.ts): each pawn's
     // ground point on the floor, and the one summit spot on the tower's top. Recorded only
     // while that snow lies.
     // Each pawn's airborne flag (IsoPawn `airborne`), by key: the trails skip a pawn in the air.
@@ -559,41 +503,28 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
         return r;
     };
     for (const k of [...airborneRefs.current.keys()]) if (!pawns.some((p) => String(p.key) === k)) airborneRefs.current.delete(k);
-    const livePawns = pawns.filter((p) => !p.outgoing);
     const trailWalkers: SnowWalker[] = lightning
-        ? livePawns.map((p) => ({ key: String(p.key), spot: lightning.pawnSpot(p.key), airborne: airborneFor(String(p.key)) }))
+        ? pawns.map((p) => ({ key: String(p.key), spot: lightning.pawnSpot(p.key), airborne: airborneFor(String(p.key)) }))
         : [];
     useSnowTrailRecorder(snow?.trail, trailWalkers, snowLying);
     const towerSnowLying = covers.tower !== undefined && !covers.tower.shed;
-    // The summit spot is the live (incoming) pawn's (`summitSpot` is passed to it alone).
-    const summitPawnKey = livePawns.length ? String(livePawns[0].key) : undefined;
+    // The summit spot is the first pawn's.
+    const summitPawnKey = pawns.length ? String(pawns[0].key) : undefined;
     const summitWalkers: SnowWalker[] = summitPawnKey ? [{ key: "summit", spot: summitSpot, airborne: airborneFor(summitPawnKey) }] : [];
     useSnowTrailRecorder(snow?.towerTrail, summitWalkers, towerSnowLying);
 
-    // The plate is a push button: raised at rest, flush while held, and the deck switch
-    // fires on RELEASE — its face cuts straight to the other deck as it pops back up.
-    // (Called unconditionally — a hook — and simply never pressed when there is no plate.)
-    const platePressable = plate?.onTap !== undefined;
-    const platePress = usePlatePress({ enabled: platePressable && !plate?.busy, onRelease: plate?.onTap ?? noop, onPress: plate?.onPress });
-    // The plate's snow stands proud of the sheet by the plate's own live height (a drift),
-    // offset from the floor's snow as the plate is from the floor.
-    const plateDrift = plate && floorSnow ? { rect: PLATE_DRIFT_RECT, rise: Math.max(0, platePress.raised) * RAISED_HEIGHT, cover: plateCover } : undefined;
-    const plateButton = plate && (
-        <g
-            className="deck-tower-page__plate-button"
-            {...(platePressable
-                ? { role: "button", tabIndex: 0, "aria-label": plate.ariaLabel, ...platePress.handlers }
-                : { role: "img", "aria-label": plate.ariaLabel })}
-            style={{ cursor: platePressable && !plate.busy ? "pointer" : "default", outline: "none" }}
-        >
-            <path className="deck-tower-page__plate-hit" d={flatPath(proj, layout.labelPlateHit, floor.z)} fill="transparent" />
+    // The plate's snow stands proud of the sheet by the plate's height (a drift), offset from
+    // the floor's snow as the plate is from the floor.
+    const plateDrift = plate && floorSnow ? { rect: PLATE_DRIFT_RECT, rise: PLATE_RAISED * RAISED_HEIGHT, cover: plateCover } : undefined;
+    const plateLabel = plate && (
+        <g className="deck-tower-page__plate" role="img" aria-label={plate.ariaLabel}>
             <IsoFloorLabel
                 rect={layout.labelPlate}
                 surface={ground}
                 text={plate.face.text}
                 bandColor={plateBand}
                 wallSteps={plate.face.wallSteps}
-                raised={platePress.raised}
+                raised={PLATE_RAISED}
             />
         </g>
     );
@@ -621,22 +552,21 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
                     bandColor={plateBand}
                     wallSteps={plate.face.wallSteps}
                     shaded
-                    raised={platePress.raised}
+                    raised={PLATE_RAISED}
                 />
             )}
         </>
     );
 
-    // The plate as a step the pawns walk up onto, at its live height (sinking when pressed,
-    // springing back past RAISED_HEIGHT as it pops up).
+    // The plate as a step the pawns walk up onto.
     // And the tower's top as the summit (usePawnMotion's SUMMIT), at its live height. With
     // no cards left it closes, so a pawn never stays inside the tower's footprint (not
     // during a study: the pawn is away on the count card, and comes back with it).
     // With no plate its step is flush with the floor (height 0), which is no step at all.
     const pawnSteps: PawnStep[] = [
-        // Bare once pressed clear (its hole in the floor's snow): the pawn stands on it unsunk.
-        // Until then the floor's snow, lifted with it (its drift).
-        { rect: layout.labelPlate, height: plate ? Math.max(0, platePress.raised) * RAISED_HEIGHT : 0, snowDepth: plateBuried ? undefined : 0 },
+        // Bare once its cover is shed: the pawn stands on it unsunk. Until then the floor's
+        // snow, lifted with it (its drift).
+        { rect: layout.labelPlate, height: plate ? PLATE_RAISED * RAISED_HEIGHT : 0, snowDepth: plateBuried ? undefined : 0 },
         {
             rect: layout.card,
             height: summitCards * CARD_THICKNESS,
@@ -649,34 +579,29 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     // Ids the precipitation mask points at (`precipMask` below): each pawn's silhouette and
     // each layer's wrapper. `url(#…)` needs a plain id; React's useId wraps its ids in colons.
     const maskUid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-    const pawnSilhouetteId = (p: SwapPawn) => `deck-tower-pawn-silhouette-${maskUid}-${String(pawnKey(p)).replace(/[^a-zA-Z0-9_-]/g, "")}`;
+    const pawnSilhouetteId = (p: TowerPawn) => `deck-tower-pawn-silhouette-${maskUid}-${String(pawnKey(p)).replace(/[^a-zA-Z0-9_-]/g, "")}`;
     const layerId = (key: React.Key) => `deck-tower-layer-${maskUid}-${String(key).replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
-    const renderPawn = (p: SwapPawn) => (
-        <g key={`pawn-${pawnKey(p)}`} className={p.outgoing && dropPx > 0 ? "deck-tower-page__falling" : "deck-tower-page__standing"}>
+    const renderPawn = (p: TowerPawn) => (
+        <g key={`pawn-${pawnKey(p)}`} className="deck-tower-page__standing">
             <IsoPawn
                 at={layout.pawnAt}
                 surface={ground}
                 snowDepth={snowLying ? FLOOR_SNOW_DEPTH : undefined}
                 roam={roam}
                 startledBy={layout.card}
-                // The trap door's drop, in world units: the old pawn falls with it on its own,
-                // out of the air if the plate just launched it.
-                floorDrop={p.outgoing ? dropPx / proj.heightUnit : 0}
                 onDepthRankChange={reportRank(pawnKey(p))}
-                // The incoming pawn is only startled by the NEW tower: never while the old
-                // one is still on screen (it is in the air then anyway). Unknown (null) while
-                // the count loads, so loading in past the threshold is a baseline, not a grow.
-                startled={towerCountKnown ? (p.outgoing || !swapOutgoing) && cardsOnTower >= STARTLE_AT_CARDS : null}
+                // Unknown (null) while the count loads, so loading in past the threshold is a
+                // baseline, not a grow.
+                startled={towerCountKnown ? cardsOnTower >= STARTLE_AT_CARDS : null}
                 decals={floorDecalsShaded}
                 steps={pawnSteps}
-                entrance={p.entrance}
-                tappable={!p.outgoing}
+                tappable
                 onSummitChange={(on) => setSummitPawn((k) => (on ? pawnKey(p) : k === pawnKey(p) ? null : k))}
-                summitSpot={p.outgoing ? undefined : summitSpot}
-                // Lightning (towerLightning.ts): an outgoing pawn is falling, never struck.
-                floorSpot={p.outgoing ? undefined : lightning?.pawnSpot(p.key)}
-                airborne={p.outgoing ? undefined : airborneFor(pawnKey(p))}
+                summitSpot={summitSpot}
+                // Lightning (towerLightning.ts).
+                floorSpot={lightning?.pawnSpot(p.key)}
+                airborne={airborneFor(pawnKey(p))}
                 shockId={lightning?.shockIds[p.key]}
                 crispy={lightning?.crispyPawns.includes(p.key) ?? false}
                 silhouetteId={pawnSilhouetteId(p)}
@@ -686,8 +611,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
 
     // Back to front: the stack, with each pawn slotted in just before the first obstacle it
     // stands behind (`depthRankAmong`). Keyed, so moving a pawn reorders it without remounting (its
-    // motion state lives on) — and the fall wrapper is part of the keyed element, so
-    // starting to fall does not remount it either.
+    // motion state lives on).
     const layers: React.ReactElement[] = [];
     // A sky drop lands on the standing tower's top (the floor when it has none).
     const drop = stack?.drop ?? null;
@@ -700,7 +624,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
         deckEl = (
             <g
                 key="stack"
-                {...fallSx(stackFalling)}
+                className="deck-tower-page__standing"
                 role={stack.onTap ? "button" : undefined}
                 aria-label={stack.onTap ? (imprintVariant === "retry" ? "Couldn't load your cards. Retry" : "Start studying") : undefined}
                 tabIndex={stack.onTap ? 0 : undefined}
@@ -803,7 +727,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     layers.push(deckEl ?? <g key="stack" />);
     // The lever: obstacle 1, in front of the tower's front-left face. With none, its slot is
     // held by a placeholder (the stack's rule above).
-    const leverTappable = lever !== undefined && !lever.busy && lever.sink < 0.05 && lever.skyFall === null;
+    const leverTappable = lever !== undefined && !lever.busy && lever.sink < 0.05;
     const onLeverKey = (e: React.KeyboardEvent<SVGGElement>) => {
         if (e.key !== "Enter" && e.key !== " ") return;
         e.preventDefault();
@@ -821,25 +745,17 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
             onKeyDown={onLeverKey}
             style={{ cursor: leverTappable ? "pointer" : "default", outline: "none" }}
         >
-            {/* It falls with the old tower when a trap-door swap leaves Learning; arriving,
-                it drops in from the sky instead, and must not ride the old tower's fall
-                (DeckTowerPage → `leverArgs`). */}
-            {lever.skyFall !== "waiting" && (
-                <g {...fallSx(stackFalling && lever.skyFall === null)}>
-                    <IsoLever
-                        at={layout.leverAt}
-                        surface={ground}
-                        inside={world.platform.material}
-                        pull={lever.pull}
-                        sink={lever.sink}
-                        hatch={lever.hatch}
-                        air={lever.skyFall ?? undefined}
-                        knob={lever.focusOn ? world.leverKnobFocus : world.leverKnob}
-                        flinch={lever.flinch}
-                        snow={covers.lever}
-                    />
-                </g>
-            )}
+            <IsoLever
+                at={layout.leverAt}
+                surface={ground}
+                inside={world.platform.material}
+                pull={lever.pull}
+                sink={lever.sink}
+                hatch={lever.hatch}
+                knob={lever.focusOn ? world.leverKnobFocus : world.leverKnob}
+                flinch={lever.flinch}
+                snow={covers.lever}
+            />
             {/* A generous tap target over the standing lever (the stick is only a few px wide). */}
             {leverTappable && (
                 <path
@@ -851,9 +767,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
         </g>
     );
 
-    // A corner fixture as a button: obstacle 2. Its art rides `fallSx` — the trap door's
-    // fall, which also hides its shadow (the same DeckTowerPage rule as the tower's). A tap
-    // reports the art's centre on screen (`artSelector`), not the grown tap target's, so
+    // A corner fixture as a button: obstacle 2. A tap reports the art's centre on screen (`artSelector`), not the grown tap target's, so
     // the circle transition grows from the object itself.
     const cornerButton = (fixture: {
         key: string;
@@ -883,8 +797,8 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
                 }}
                 style={{ cursor: fixture.tappable ? "pointer" : "default", outline: "none" }}
             >
-                <g {...fallSx(stackFalling)}>{fixture.art}</g>
-                {fixture.tappable && !stackFalling && (
+                {fixture.art}
+                {fixture.tappable && (
                     <path className={`deck-tower-page__${fixture.key}-hit`} d={fixture.hitPath} fill="transparent" />
                 )}
             </g>
@@ -971,8 +885,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
         );
     });
 
-    // The fog's piercer: the standing tower, up to its current top. Not while it falls with
-    // the trap door (it is leaving the floor), and none for an empty floor. Memoised on the
+    // The fog's piercer: the standing tower, up to its current top, and none for an empty floor. Memoised on the
     // numbers, so IsoFog's sheet geometry only rebuilds when the tower's height changes.
     // The corner fixture (the notebook stack) pierces it too, by the same rules.
     // The focus lever's moved cards as the iso kit prints them (IsoCardWord), for the sweep's /
@@ -983,8 +896,8 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
         () => leverFaces?.map((f) => ({ word: f.word, pinyin: f.pinyin, gloss: f.gloss, iconHref: f.iconId ? iconImageUrl(f.iconId) : null })) ?? null,
         [leverFaces]
     );
-    const towerTopZ = stack && !stackFalling && cardsOnTower > 0 ? floor.z + cardsOnTower * CARD_THICKNESS : null;
-    const notebookPierceZ = notebook && !stackFalling ? floor.z + paperStackHeight(notebook.sheets, notebook.progress) : null;
+    const towerTopZ = stack && cardsOnTower > 0 ? floor.z + cardsOnTower * CARD_THICKNESS : null;
+    const notebookPierceZ = notebook ? floor.z + paperStackHeight(notebook.sheets, notebook.progress) : null;
     const fogPiercers = useMemo(() => {
         const out = towerTopZ === null ? [] : [{ rect: layout.card, zTop: towerTopZ }];
         if (notebookPierceZ !== null) out.push({ rect: layout.notebook, zTop: notebookPierceZ });
@@ -1019,7 +932,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     // the camera reorders), so that cut-out never draws today.
     // Depends on: IsoPawn `silhouetteId`. Docs: docs/ISO_ART_FRAMEWORK.md § "IsoRain" → "Never over a pawn".
     const hasPrecipitation = !!(rain || snowFall || hailFall);
-    const pawnByKey = new Map<string, SwapPawn>(pawns.map((p) => [`pawn-${pawnKey(p)}`, p]));
+    const pawnByKey = new Map<string, TowerPawn>(pawns.map((p) => [`pawn-${pawnKey(p)}`, p]));
     // The solids that are really standing (the stack's and notebook's slots can hold empty placeholders).
     const solidKeys = new Set<string>();
     if (deckEl) solidKeys.add("stack");
@@ -1104,22 +1017,17 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
                 ground={world.ground}
                 tone={world.platform}
                 floating
-                hingeAngle={hingeAngle}
                 decals={
                     <>
                         {!textOverSnow && imprint}
                         {/* Lightning's scorches: floor decals, under everything standing on it. */}
                         {renderBurns(false)}
                         {renderFixturePrint(false)}
-                        {/* The plate, under the floor's snow when there is any (its press handlers
-                            still take taps: the snow lets pointer events through). */}
-                        {plateButton}
-                        {/* The floor's snow and the channel ploughed through it, sliding off the opening
-                            trap door, with the plate's hole once it is pressed; then (si intro) the
-                            text printed over it. */}
-                        {floorSnow && (
-                            <IsoFloorSnow rect={layout.platform} z={floor.z} slide={floorSlide} trail={snow?.trail} drift={plateDrift} />
-                        )}
+                        {/* The plate, under the floor's snow when there is any. */}
+                        {plateLabel}
+                        {/* The floor's snow and the channel ploughed through it, with the plate's
+                            drift; then (si intro) the text printed over it. */}
+                        {floorSnow && <IsoFloorSnow rect={layout.platform} z={floor.z} trail={snow?.trail} drift={plateDrift} />}
                         {textOverSnow && imprint}
                         {/* Passing cloud shade, over the print and the plate (a glaze, so both
                             still read) and under everything standing on the floor. */}

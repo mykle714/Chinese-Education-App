@@ -5,7 +5,6 @@ import { flatPath, insetRect, prism, toPath, type WorldRect } from "./geometry";
 import { hatchFootprint, openingSweepPath } from "./hatchGeometry";
 import type { IsoSurface } from "./light";
 import { floorSlabMaterial, holeTone, mixHex, shadeHex, type Material } from "./palette";
-import type { PawnEntranceFrame } from "./pawnEntrances";
 import { useIsoProjector } from "./sceneContext";
 
 /**
@@ -29,13 +28,6 @@ import { useIsoProjector } from "./sceneContext";
  *          shut's spring overshoots below 0, which still draws them, flat).
  *
  * `children(standZ)` draws the fixture standing at world z `standZ` (the lift's top).
- *
- * `air` poses a STANDING fixture in mid-entrance (a pawn entrance's frame, pawnEntrances.ts —
- * the Deck Tower drops it from the sky on the pawn's sky fall, `fallFromSky`): its body is lifted `hop` units
- * and squashed / stretched about its feet, and its shadow (`shadowFootprint`, cast on the
- * floor) stays under the landing spot, scaled and faded by the frame like the pawn's. The
- * hatch is not drawn at all meanwhile (its floor may still be moving under it), so it lands
- * on plain floor.
  *
  * The parts of the fixture below the floor are hidden by a clip: the hole's opening swept
  * straight up the screen (hatchGeometry.ts → `openingSweepPath`). Anything under the floor projects BELOW the opening's outline
@@ -70,15 +62,13 @@ interface IsoHatchProps {
     sinkDepth: number;
     /** The fixture's footprint, for its contact shadow while it stands. */
     shadowFootprint: WorldRect;
-    /** A standing fixture's mid-entrance pose (lifted, squashed); omitted = resting on its lift. */
-    air?: PawnEntranceFrame;
     /** The root group's class (the fixture's own name). */
     className?: string;
     /** The fixture, standing at world z `standZ`. */
     children: (standZ: number) => React.ReactNode;
 }
 
-const IsoHatch: React.FC<IsoHatchProps> = ({ at, w, d = w, surface, inside, sink, hatch, sinkDepth, shadowFootprint, air, className, children }) => {
+const IsoHatch: React.FC<IsoHatchProps> = ({ at, w, d = w, surface, inside, sink, hatch, sinkDepth, shadowFootprint, className, children }) => {
     const proj = useIsoProjector();
     const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
     const clipId = `iso-hatch-clip-${uid}`;
@@ -117,20 +107,7 @@ const IsoHatch: React.FC<IsoHatchProps> = ({ at, w, d = w, surface, inside, sink
     const holeFill = holeTone(surface.color, inside);
     const standing = sink < 0.02;
     // Flaps resting shut are just floor: draw them only while the hatch is (or springs) open.
-    // Mid-entrance (`air`), no part of the hatch is drawn: the floor it sits in may still be
-    // swinging (the Deck Tower's trap door shuts as the fixture lands), and a hatch drawn at
-    // the shut floor's height would float there as a pale patch. It lands on plain floor.
-    const hatchShown = !air;
-    const flapsShown = hatchShown && hatch !== 0;
-    // The entrance pose: lifted `hop` units (straight up the screen) and scaled about the feet.
-    const feet = proj.project(at.x, at.y, floorZ);
-    const airTransform = air
-        ? `translate(${feet.x.toFixed(2)} ${(feet.y - air.hop * proj.heightUnit).toFixed(2)}) scale(${air.sx.toFixed(4)} ${air.sy.toFixed(4)}) translate(${(-feet.x).toFixed(2)} ${(-feet.y).toFixed(2)})`
-        : undefined;
-    // Its floor shadow stays under the landing spot, shrunk and faded while it is high.
-    const shadowStyle: React.CSSProperties | undefined = air
-        ? { transformBox: "fill-box", transformOrigin: "center", transform: `scale(${air.shadowScale.toFixed(4)})`, opacity: air.shadowOpacity }
-        : undefined;
+    const flapsShown = hatch !== 0;
 
     return (
         <g className={className ? `iso-hatch ${className}` : "iso-hatch"}>
@@ -145,7 +122,7 @@ const IsoHatch: React.FC<IsoHatchProps> = ({ at, w, d = w, surface, inside, sink
                 </clipPath>
             </defs>
             {/* The open hole (unseen under shut flaps). */}
-            {hatchShown && hatch > 0.01 && <path className="iso-hatch__hole" d={flatPath(proj, hole, floorZ)} fill={holeFill} />}
+            {hatch > 0.01 && <path className="iso-hatch__hole" d={flatPath(proj, hole, floorZ)} fill={holeFill} />}
             {flapsShown && (
                 <>
                     {/* The far flap (hinged on the back x edge) hangs behind the fixture. */}
@@ -163,17 +140,13 @@ const IsoHatch: React.FC<IsoHatchProps> = ({ at, w, d = w, surface, inside, sink
                     <IsoSolid className="iso-hatch__lift" geometry={liftGeometry} material={liftMaterial} />
                 </g>
             )}
-            {hatchShown && sink <= 0 && <path className="iso-hatch__lift-top" d={flatPath(proj, insetRect(hole, -0.03), floorZ)} fill={surface.color} />}
+            {sink <= 0 && <path className="iso-hatch__lift-top" d={flatPath(proj, insetRect(hole, -0.03), floorZ)} fill={surface.color} />}
             {sink < 0.999 && (
                 <g className="iso-hatch__body" clipPath={sink > 0.001 ? `url(#${clipId})` : undefined}>
                     {standing && (
-                        <g className="iso-hatch__shadow-group" style={shadowStyle}>
-                            <IsoShadow footprint={shadowFootprint} casterZ={floorZ} receiver={surface} className="iso-hatch__shadow" />
-                        </g>
+                        <IsoShadow footprint={shadowFootprint} casterZ={floorZ} receiver={surface} className="iso-hatch__shadow" />
                     )}
-                    <g className="iso-hatch__pose" transform={airTransform}>
-                        {children(liftTop)}
-                    </g>
+                    {children(liftTop)}
                 </g>
             )}
         </g>

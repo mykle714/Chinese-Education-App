@@ -56,7 +56,7 @@ Rules:
 * The popup debt is in **localStorage on the device that flipped the goal**
   (`focusAutoOnNotice:<userId>:<language>`), not a column: another device never shows it.
 * The popup ("Focus mode is on", one "Got it" button) waits for a settled visit: the world on
-  screen, no swap / pan / resize / study running, and the counts reporting `focusOn`. A debt
+  screen, no pan / resize / study running, and the counts reporting `focusOn`. A debt
   that never meets focus on (e.g. auto-off before the visit) stays dormant and is forgiven
   the next time the lever is flipped by hand.
 
@@ -121,7 +121,7 @@ set everywhere at once: every candidate query narrows to the ids, and every lend
 | `POST /api/flashcards/mark` (refill) | body `world` | resolved after the mark commits, so the card just marked correct is already out |
 | `GET /api/onDeck/gamePool` | `worldForMarkType(markType)` | baseline top-up skipped; a short pool is a smaller board. With `?flpBreak=1` the round is inverted instead (§ 4a) |
 | `GET /api/onDeck/wordSearchGrid` | its mark type's world | no lending escalation. With `?flpBreak=1` the round is inverted instead (§ 4a) |
-| `GET /api/onDeck/flpReadyCounts` | `?world=` | counts only the remaining set; response adds `focusOn`. `&ignoreFocus=1` skips focus entirely (whole deck, `focusOn: false`, no focus-ended header) — acp's deck-fill notices ([SORT_CARDS_REQUIREMENTS.md](./SORT_CARDS_REQUIREMENTS.md) § 5.4) |
+| `GET /api/onDeck/flpReadyCounts` | `?world=` | counts only the remaining set; response adds `focusOn`. `&ignoreFocus=1` skips focus entirely (whole deck, `focusOn: false`, no focus-ended header) — acp's due-today prompt ([SORT_CARDS_REQUIREMENTS.md](./SORT_CARDS_REQUIREMENTS.md) § 5.4) |
 
 **Not narrowed:** Study Challenge boards, Memory Map (its own `MemoryMapService` pool) and a Writing Grid deal
 without `?flpBreak=1` (its own DAL). Writing Grid is break-only, so in practice its deals do apply § 4a: `WritingGridController.deal`
@@ -187,7 +187,7 @@ Search's raw fetch calls it itself).
 
 **The lever's life:**
 
-* **Appears** (on the Learning deck only): the hatch's flaps swing down, then the lever rises
+* **Appears**: the hatch's flaps swing down, then the lever rises
   on its lift, which stops flush with the floor. The floor under a standing lever is solid, with no seam.
   Sunk and shut, the hatch is not drawn at all: the corner is plain, flush floor, and the flaps
   appear only while they swing (`IsoLever` → `flapsShown`).
@@ -195,21 +195,8 @@ Search's raw fetch calls it itself).
   at the Deck Tower (it remounts on every return to `/`), the counts' first landing puts a lever
   that should stand up already standing, unanimated (`useFocusLever` → `firstLoad`, passed as
   `useLeverMotion` `instant`; `usePopUpMotion` → `snap` carries a one-render `instant` to the tweens).
-* **Deck swaps** (the trap door, [DECK_TOWER_TRANSITIONS.md](./DECK_TOWER_TRANSITIONS.md)): the
-  lever never animates on an open door. Leaving Learning, a standing lever stays up and falls
-  off the screen with the old tower (`DeckTowerPlatform` wraps it in `fallSx`; its hatch, lift
-  top and shadow are hidden while it falls). Once the old tower clears it is put away sunk and
-  shut with no animation (`useLeverMotion` `instant`). Arriving at Learning, it does not come up
-  through the hatch: it **falls from the sky** on the incoming pawn's entrance animation
-  (`fallFromSky`, the same height, gravity, stretch, landing squash and growing shadow),
-  its cue shifted `LEVER_LANDS_AFTER_PAWN_MS` (500 ms) later so it lands a beat after the pawn
-  (which lands on the trap door's slam) ([DECK_TOWER.md](./DECK_TOWER.md) § Floor fixtures).
-  It is mounted from transition t = 0
-  and draws nothing until its fall starts (`useLeverMotion` → `skyFall` `"waiting"`), and it
-  falls already standing (sink 0, hatch 1, the hatch hidden under its flush lift), so after
-  landing it is in the ordinary standing state. The hatch rise remains the entrance for
-  every in-place appearance (crossing the threshold, focus switched off). The rule lives in
-  `DeckTowerPage` → `leverArgs`.
+  The hatch rise is its only entrance (crossing the threshold, focus switched off). Until
+  2026-12-13 it could also fall from the sky behind the pawn on a deck swap; that swap is gone.
 * **Tap while off** → it pulls toward the viewer and "Turn on focus mode?" opens. *No* → it
   springs back. *Yes* → focus goes on and the lever **stays pulled**; the tower re-reads its
   counts and **shrinks** to today's set (at most the world's cap) with a shrink from the tower-resize
@@ -230,7 +217,6 @@ Search's raw fetch calls it itself).
   over, never under the launching cards (`useFocusLever` → `keepUp`, the world's resize busy). (While focus is on the
   counts are narrowed to today's set, so `useFocusLever` holds the lever up until the re-read
   full counts arrive, rather than sinking it on the stale narrowed figure.)
-* Switching to the Mastered deck sinks it.
 * **The knob shows the state:** red while focus is off, green while it is on. It keys on focus
   actually being on (`useFocusLever` → `focusOn`, a just-confirmed flip included), not on the
   lever being pulled, so the turn-on popup holding it down leaves it red until *Yes*. The colour

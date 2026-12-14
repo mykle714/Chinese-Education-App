@@ -59,7 +59,7 @@ The exemption covers iso scenes only; it is not a precedent for UI chrome.
 | Behaviour | `usePawnMotion.ts` → `usePawnMotion`, `depthRankAmong`, `pointInFrontOfRect`, `backToFront`, `PawnEntranceCue`, `PawnTapReaction`, `PawnActiveIdle` | The pawn's entrance, wander and startle, its idles and tap reactions, and depth-sorting a moving object among obstacles |
 | Behaviour | `pawnIdles.ts` → `PawnIdleKind`, `PawnIdleCue`, `LASTING_IDLES`, `idlePose`, `flinchPose`, `SNEEZE_SNAP_MS`, `KNIT_CLICK_MS` | The idle animations' and the tap flinch's pose curves, pure (§ IsoPawn → "Idles and the flinch") |
 | Math | `pawnFigure.ts` → `pawnFigure`, `pawnVest`, `circleHullPath`, `HEAD_CENTRE` (also read by the flp hint pawn's bubble tail) | The pawn's body as a projected 3D capsule + sphere (§ IsoPawn → "View"); bent along a curved spine by `arch` (§ IsoPawn → "Back stretch"); the optional night vest (§ IsoPawn → "Vest") |
-| Behaviour | `pawnEntrances.ts` → `PawnEntrance`, `fallFromSky`, `PAWN_ENTRANCES`, `pickPawnEntrance`, `entranceStartFor` | How a pawn arrives, as pure pose timelines timed by their landing ([DECK_TOWER_TRANSITIONS.md](./DECK_TOWER_TRANSITIONS.md) § Pawn entrances) |
+| Behaviour | `pawnEntrances.ts` → `PawnEntrance`, `PawnEntranceFrame`, `fallFromHeight` | How a pawn arrives, as pure pose timelines timed by their landing (§ Pawn entrances) |
 | Behaviour | `skyTraffic.ts` → `planSidePath`, `useSkyTraffic`, `createAltitudeWander`, `useAltitudeWander`, `SkyRegion`, `SkySide`, `prefersReducedMotion` | What clouds and wind share: the path along a tower's side, the wait → cross → wait slot scheduler, and the wandering spawn altitude (§ Sky traffic) |
 | Behaviour | `useCloudDrifts.ts` → `useCloudDrifts`, `CloudDrift`, `CloudSky`, `sortCloudsBackToFront` | Schedules the clouds drifting past the tower: shapes, speed, timing, mid-sky openers |
 | Behaviour | `fogClouds.ts` → `planFogClouds`, `FogCloud`, `FogUnit`, `FogBridge`, `FogCover`, `FOG_LEVELS` | Shapes the fog clouds (staggered, bridged units) and plans their lanes across a screen box (§ IsoFog) |
@@ -114,19 +114,10 @@ World +x runs down-right, +y down-left and +z up. Screen coordinates are
   whose radius leaves no straight side (a square cloud puff, r = w/2 = d/2) stays a circle
   (`cornerExponentFor`). Every outline has the same point count whatever its radius.
   App-wide rule: docs/designGuidelines.md § "G2 corners".
-- **Affine maps** (`Affine`, `affineFrom3`, `invertAffine`, `composeAffine`, `affineToSvg`).
-  A flat thing that tilts out of the XY plane is still flat, and the projection is affine,
-  so a tilted plane is redrawn with one SVG `matrix(…)` instead of re-projecting its paths.
-- **Hinges** (`Hinge`, `hingePoint`, `hingedOutline`, `hingedPrism`, `hingedPlaneTransform`,
-  `hingedPlaneAffine`). A door swinging about a world-y edge. A positive angle sends the +x
-  side down. `hingedPrism` is `prism` for the swung solid. `hingedPlaneTransform` carries
-  anything already drawn flat at height z onto the swung plane. It is exact for flat things
-  only. `hingedPlaneAffine` is the same map as an `Affine`, so it can be composed or
-  inverted. Used by `IsoPlatform`'s `hingeAngle` and IsoFloorLabel's raised plate.
-- **`posedPrism`.** `prism` for a solid carried rigidly through space by any `place`
-  function (world point → where it is now): a rigid motion keeps the solid convex, so the
-  silhouette is still the hull of the two placed outlines. `hingedPrism` is `posedPrism`
-  with `hingePoint` (its only caller today).
+- **Affine maps** (`Affine`, `affineToSvg`). The projection of a flat plane is affine, so a
+  print laid on one (`faceAffine`) is one SVG `matrix(…)`. (The trap door's hinge maps —
+  `Hinge`, `hingedPrism`, `hingedPlaneAffine`, `posedPrism`, `invertAffine`, `composeAffine` —
+  were deleted with the deck swap on 2026-12-13.)
 
 ## The camera
 
@@ -147,12 +138,11 @@ a moving camera changes for the objects:
   recomputes each frame the camera moves.
 - Screen-px sizes use `scaleAt` (§ Geometry → `Projector`).
 - Prints use `faceTransform` with their centre (§ Geometry).
-- The CSS screen-y slides (the bob, a sky drop's fall, the platform sink, the swap fall)
+- The CSS screen-y slides (the bob, a sky drop's fall, the platform sink)
   are only "up/down" under the fixed view. The bob is paused while the camera is away
   (§ Levitation); the others belong to animations that only play in the fixed view.
 - The pawn is a projected 3D figure, so it looks right from any angle (§ IsoPawn → "View").
-- Hinged planes (`hingedPlaneAffine`) and the sky traffic's planned paths still assume
-  the fixed view.
+- The sky traffic's planned paths still assume the fixed view.
 
 ## The scene
 
@@ -233,9 +223,7 @@ from what it falls on.
   back edges stay tucked under the object. Rejected on 2026-11-04: growing every side
   (bottom band too heavy, rims on the back edges) and growing +x only (bottom sliver too thin).
   The spread does not grow with height, and it scales down with `contactLift` for a caster
-  thinner than a sheet of paper. The `solid` form pushes each landed vertex past the landing's
-  centre by `spread` on that axis, so a closing door hands over to the footprint shadow without
-  a jump. The pawn's roam check (`usePawnMotion.ts` → `onFloor`) holds its shadow's centre
+  thinner than a sheet of paper. The pawn's roam check (`usePawnMotion.ts` → `onFloor`) holds its shadow's centre
   `spread` further from the roam area's +x and +y edges, so the stretched shadow stays on the floor.
 - **Very short casters may scale it further.** `IsoShadow` takes an optional `casterHeight`;
   with it, the sliver is `min(CONTACT_LIFT, 2.5 · casterHeight)` (`contactLift`,
@@ -275,10 +263,6 @@ from what it falls on.
 - **Wind casts no shadow.** `IsoWind` is the only standing exception.
 - **Draw order.** Each object draws its shadow first, then itself, so it covers the hidden
   part of its own shadow.
-- **Tilted casters.** A caster that is not level (the platform swung open on its hinge)
-  passes `IsoShadow` a `solid` (its world vertices) instead of a footprint. Each vertex
-  slides by the same rule for its own height, and the shadow is the hull of where they
-  land. With every vertex at one height this is the footprint case.
 
 | Caster | Footprint | `casterZ` | Receiver |
 |---|---|---|---|
@@ -422,7 +406,7 @@ together.
 
 ### IsoPlatform
 
-`{ rect, thickness, ground?, floating?, hingeAngle?, decals?, groundDecals?, children, tone?, bodyClassName?, bodyStyle?, bobPaused?, fadeStyle?, fadeChildren? }`. A slab whose top,
+`{ rect, thickness, ground?, floating?, decals?, groundDecals?, children, tone?, bodyClassName?, bodyStyle?, bobPaused?, fadeStyle?, fadeChildren? }`. A slab whose top,
 the floor, is at z = 0 and which extends down to −thickness. `tone` (a `PlatformTone`,
 from `platformTone(base)`) paints it in any hue; it defaults to the gold `ISO.platform` /
 `ISO.platformRim`. The Deck Tower gives each world its own (towerWorlds.ts).
@@ -453,21 +437,6 @@ over the faded group (the old `overlay` prop, removed 2026-10-30) painted it ove
 everything. The Deck Tower fades its platform out on the study dive and keeps its deck this
 way ([DECK_TOWER.md](./DECK_TOWER.md) § Studying the tower → "Hiding the
 platform").
-
-**Trap door.** `hingeAngle` (radians, 0 = shut) swings the slab open on its back-left
-top edge (`hingedPrism`).
-
-- **Floor and decals** swing with the slab through one `hingedPlaneTransform`. A decal with
-  height (a raised `IsoFloorLabel`) is not flat, so the open hinge is also handed to the
-  decals through `IsoDeckHingeContext` (`sceneContext.ts`), null while shut.
-- **Shade.** A veil of the tone's right-wall colour (`ISO.platform.right` for gold) darkens the top as it turns to face the way
-  the right walls do, up to `SWING_SHADE_MAX` (0.7).
-- **Shadow.** The ground shadow comes from `IsoShadow`'s `solid` form. It fades as the door's
-  lowest point descends toward the `ground` (opacity `1 − drop / gap`, where `gap` is the
-  underside-to-ground distance), gone before the door would pass through the surface its
-  shadow is painted on, and fades back in as the door shuts.
-- **Children do not swing.** They stand on the door, so making them fall is the scene's
-  job. See [DECK_TOWER_TRANSITIONS.md](./DECK_TOWER_TRANSITIONS.md) § Trap door.
 
 ### IsoCard
 
@@ -571,8 +540,8 @@ here it is the whole message.
 
 The caller draws it under the stack whenever the deck's count is known, not only for an
 empty deck (the Deck Tower hides it only while the count loads): the stack
-covers it, and anything that clears the floor (a collapse to 0, the trap door's fall, an
-empty deck) reveals it already in place. Code: `IsoCardImprint.tsx` → `IsoCardImprint`;
+covers it, and anything that clears the floor (a collapse to 0, an empty deck) reveals it
+already in place. Code: `IsoCardImprint.tsx` → `IsoCardImprint`;
 used by `DeckTowerPlatform.tsx` → `DeckTowerPlatform` (`decals`).
 
 ### IsoFloorPrint
@@ -720,8 +689,8 @@ card's head band. Plate and text are drawn in world units inside one `faceTransf
 plate's top. The text is an `IsoSpacedText` (spacing 0.06), not a bare `letterSpacing` `<text>` — see § IsoSpacedText. Text runs along +x. By default (`raised` 0) it is part of its surface like a carpet: zero height,
 no shadow, and pawns walk over it (it is not a `PawnRoam` obstacle).
 
-`raised` (0 → 1, briefly above 1 on a spring overshoot) stands the plate up as a thin slab
-of `RAISED_HEIGHT` (0.25 units, ~5 px at the Deck Tower's scale) so it reads as a button:
+`raised` (0 → 1) stands the plate up as a thin slab of `RAISED_HEIGHT` (0.25 units, ~5 px
+at the Deck Tower's scale; the Deck Tower's plate stands at 1 and is decorative):
 an `IsoSolid` whose walls are the band shaded by the platform's own steps (`plateMaterial`, built on palette.ts → `bandMaterial`:
 `shadeHex` 0.07 / 0.15 — the same flagged wall-tone divergence as the rest of the palette;
 `wallSteps` `{ left, right }` overrides the two steps for a band whose default walls read too
@@ -731,13 +700,7 @@ the hairline rounded edge (§ The rounded edge; the plate's face is drawn as the
 plus an `IsoShadow` contact shadow whose opacity follows `raised`, so it fades as the plate
 sinks flush. It stays a floor decal at this height: pawns still walk over it.
 
-On an open trap door (`IsoDeckHingeContext` non-null) the platform's flat decal transform
-would squash the raised slab's walls into the door's plane. A raised plate there cancels
-that transform (`invertAffine` of the door's `hingedPlaneAffine` at the hinge height) and
-draws itself swung for real: walls by `hingedPrism`, its face by the door's
-`hingedPlaneAffine` at the face height composed with `faceAffine`. Its contact shadow is flat,
-so it stays under the platform's transform. The Deck Tower's door opens to at most 86° (its
-bounce swings back toward shut, never past), well short of the 3π/4 at which it would turn edge-on, so the inverse always exists. Draw it before anything standing on the floor,
+Draw it before anything standing on the floor,
 outside any depth sort. `shaded` draws it as it looks in shadow (plate and print each through
 `shadowTone`, walls included); pass that copy, at the same `raised`, to a pawn's `decals` so
 the pawn's shadow darkens it. The shaded copy draws no contact shadow — the pawn's shadow
@@ -771,7 +734,7 @@ plate), while Chrome centres it.
 *Code: `src/features/deckTower/iso/IsoHatch.tsx`, `iso/hatchGeometry.ts` (`hatchFootprint`).
 Used by `IsoLever`; animated by the Deck Tower's `usePopUpMotion`.*
 
-`{ at, w, d?, surface, sink, hatch, sinkDepth, shadowFootprint, air?, className?, children }`.
+`{ at, w, d?, surface, sink, hatch, sinkDepth, shadowFootprint, className?, children }`.
 A rectangular (`w` across x by `d` along y; square when `d` is omitted) trapdoor in a floor that a fixture rises out of and sinks back into. It draws the
 hatch and frames the fixture; the fixture's body is `children(standZ)`, drawn standing at
 world z `standZ` (the lift's top). The hatch is two trapdoor flaps hinged on the hole's two x
@@ -784,18 +747,13 @@ unbroken, with no seam.
 lift never rises proud of the floor) and `hatch` (0 = flaps shut flush; 1 = hanging open). At
 exactly `hatch = 0` the flaps are not drawn at all, so a sunk, shut fixture leaves the floor
 unbroken with no outline; the flaps (and their seams) exist only while they swing, including a
-shut's spring overshoot below 0. An optional `air` (a `PawnEntranceFrame`, pawnEntrances.ts)
-poses a standing fixture mid-entrance: the body is lifted `hop` units and scaled `sx`/`sy`
-about its feet, and its shadow (`shadowFootprint`) stays under the landing spot, scaled by
-`shadowScale` and faded by `shadowOpacity`. No part of the hatch (hole, flaps, lift top) is
-drawn while `air` is set, because the floor under it may still be moving; the Deck Tower drops
-its fixtures in on the sky fall (`fallFromSky`) ([FOCUS_MODE.md](./FOCUS_MODE.md) § 5). Below-floor parts
+shut's spring overshoot below 0. (An `air` pose that dropped a standing fixture in from the
+sky, on a deck swap, was deleted 2026-12-13.) Below-floor parts
 are hidden by clips: the lift always, and the fixture while `sink > 0`, by the hole's opening
 swept up the screen (`hatchGeometry.ts` → `openingSweepPath`); the flaps by the opening itself (a hanging near flap is hidden under the
 floor's front edge). Standing, the fixture is unclipped, so one that overhangs the hole's
 column must pull itself in while it passes through (IsoLever stands its stick upright).
-Scenes may target `iso-hatch__hole`, `__flap`, `__lift-top` and `__shadow` (the Deck Tower
-hides them on a fixture falling away with its floor). `inside` (a `Material`, optional) is the
+`inside` (a `Material`, optional) is the
 body under the floor — the Deck Tower passes its world's `platform.material` (through IsoLever
 `inside`) — and lines the hole: the open hole is palette.ts → `holeTone` (that body's darker,
 right wall tone — the hole's far walls face the viewer as the slab's outer walls do), and the
@@ -807,11 +765,11 @@ lift's walls are `floorSlabMaterial` (the floor's colour on top, the body's wall
 *Code: `src/features/deckTower/iso/IsoLever.tsx`, `iso/hatchGeometry.ts` (`leverFootprint`,
 `LEVER_HOLE`, `LEVER_BASE_HEIGHT`, `LEVER_INTAKE_Z`). Used by the Deck Tower's focus lever ([FOCUS_MODE.md](./FOCUS_MODE.md) § 5).*
 
-`{ at, surface, pull, sink, hatch, air?, knob?, flinch?, snow? }`. A floor lever standing in an `IsoHatch` (1.0-unit
+`{ at, surface, pull, sink, hatch, knob?, flinch?, snow? }`. A floor lever standing in an `IsoHatch` (1.0-unit
 opening). A cream base box (`ISO.leverBase`, card stock's tones) with a dark pivot slot on its
 top, a short, thick ink stick pivoting there in the world x–z plane, and a plain red ball
 (`ISO.leverKnob` = `redMk` by default, flat, no outline or highlight; the optional `knob` prop recolours it — the Deck Tower passes `towerWorlds.ts` → `TowerWorld.leverKnob`, currently the default red in every world, or `TowerWorld.leverKnobFocus` (`ISO.leverKnobFocus` = `grnMk`) while focus mode is on). `pull` is 0 leaning back toward −x
-and 1 pulled toward the viewer (may overshoot); `sink`, `hatch` and `air` are the hatch's.
+and 1 pulled toward the viewer (may overshoot); `sink` and `hatch` are the hatch's.
 Standing, the leaning ball overhangs the hole's column, so the stick stands upright from a
 third of the way down and a sinking or rising ball stays inside the clip. Its footprint is an
 obstacle among the standing things.
@@ -840,7 +798,7 @@ of the landing. Hidden under reduced motion.
 
 ### IsoPawn
 
-`{ at, surface, startled?, roam?, startledBy?, floorDrop?, onDepthRankChange?, decals?, entrance?, steps?, tappable?, floorSpot?, shockId?, crispy?, castsShadow?, stretch? }`. `castsShadow={false}` drops its floor shadow (the flp hint pawn, whose shadow clashed with its tiny slab; the motion refs stay mounted, empty). A featureless ink
+`{ at, surface, startled?, roam?, startledBy?, onDepthRankChange?, decals?, entrance?, steps?, tappable?, floorSpot?, shockId?, crispy?, castsShadow?, stretch? }`. `castsShadow={false}` drops its floor shadow (the flp hint pawn, whose shadow clashed with its tiny slab; the motion refs stay mounted, empty). A featureless ink
 worker: a pill body and a ball head — a 3D capsule and sphere projected through the scene's
 camera (§ "View") — standing at a world point. Its shadow is a round world footprint cast through `IsoShadow`, like every other shadow.
 
@@ -899,9 +857,9 @@ mount), the pawn ARRIVES instead of standing there from the start.
   `hop`, `pose` and the shadow from each frame.
 - **Then idle.** It takes the idle wander's opening pause.
 - **Startles are dropped** mid-entrance.
-- **Timed by landing.** Entrances are scheduled by their landing: start at
-  `entranceStartFor(entrance, landAt)`. Remount the pawn (new key) to play another.
-  See [DECK_TOWER_TRANSITIONS.md](./DECK_TOWER_TRANSITIONS.md) § Pawn entrances.
+- **Timed by landing.** Entrances are scheduled by their landing: to land at `landAt`,
+  start at `landAt − entrance.landMs`. Remount the pawn (new key) to play another.
+  See § Pawn entrances.
 
 **Idle: wander.** With `roam` (`PawnRoam { area, obstacles }`) it loops through pause →
 walk → land:
@@ -932,12 +890,13 @@ walk → land:
   shows when a walk is cut short (a `held` summit).
 
 **Steps.** `steps` (`PawnStep[]`, `{ rect, height }`) are raised floor regions it walks
-ONTO, not around — e.g. a raised `IsoFloorLabel` at its current `raised · RAISED_HEIGHT`.
+ONTO, not around — e.g. a raised `IsoFloorLabel` at `raised · RAISED_HEIGHT`, or the
+Deck Tower's summit.
 While the foot centre is inside one (`usePawnMotion.ts` → `stepUnder`, rounded corners
 honoured; the highest wins on overlap), the `travel` slide is projected at that height, so
 body, shadow and the shaded-decal clip all sit on the step's top face (the decal anchor still
 undoes the whole slide, so the decals stay put). On the same step the lift tracks the live
-height exactly, so a pawn on a pressed plate sinks with it and rides its spring back up.
+height exactly, so a pawn on a moving step moves with it.
 - **Edge hop.** A walk HOPS on and off a step, from a standstill, rather than ramping
   (`usePawnMotion.ts` → the `edgeHop` mode, `EdgeHopMode`). Each frame the walk looks `HOP_LEAD`
   ahead (about the body's half width, clamped to the walk's end so a walk that stops short
@@ -953,29 +912,20 @@ height exactly, so a pawn on a pressed plate sinks with it and rides its spring 
      `HOP_LAND_SQUASH` squash eases out over `HOP_SQUASH_MS`, and it stands the rest of the
      beat before walking on toward the same target from feet-down, the rest cut to whole
      steps (or pausing, if less than one step is left).
-  A plate pressed flush (rise under `HOP_MIN_RISE`) is walked over without a hop.
+  A rise under `HOP_MIN_RISE` is walked over without a hop.
 - **Fallback ease.** Any other edge crossing — a startle leap landing on the step, an entrance,
   a hop cut short by a startle (the startle effect hands the lift over mid-glide) — eases the
   lift over `STEP_MS` instead.
 - **Feet physics.** On top of `lift` (the surface, carrying the shadow) the feet have their own
   height and vertical speed (`feetZ`, `feetV`) under `GRAVITY` — the pawn's gravity,
-  which is the sky fall's (`src/theme/gravity.ts` → `pawnGravity`, 110 u/s² by default, read every
-  frame — [GRAVITY_LAB.md](./GRAVITY_LAB.md)) — so the pawn reacts to its step
-  moving under it (the Deck Tower plate being pressed and released, docs/DECK_TOWER_TRANSITIONS.md
-  § "The plate button"):
-  - **Pressed** — the plate's ease-out sink drops away faster than gravity can follow at
-    first, so the pawn FALLS onto it (~67 ms for the full 0.25-unit press) instead of
-    snapping down with it, landing in a small bounce.
-  - **Released** — a step that sank under the feet (`launchArmed`) and then rises into them
-    launches them at `plateLaunchSpeed(g)` (derived from `PLATE_LAUNCH_APEX` = 2.4 units, the
-    pawn's own full height): they ride the plate up (no gravity while it is still pushing
-    faster than that — in practice they leave it at once, the launch being ~23 u/s), peak
-    `plateLaunchApexMs()` (~209 ms at 110) after the release, and — when the floor is still there —
-    land in shrinking bounces (`BOUNCE_RESTITUTION`: ~0.5 then ~0.1 units, settling under
-    `BOUNCE_MIN_SPEED`). The Deck Tower's swap holds its trap door at least
-    `plateLaunchApexMs()`, so in practice the floor drops away while the pawn is coming back
-    down (**Floor drop** below). On a quick tap the plate rises while the pawn is still
-    falling; the launch fires when they meet.
+  which is the sky fall's (`src/theme/gravity.ts` → `pawnGravity`, 110 u/s²):
+  - A surface dropping out from under them leaves the pawn to FALL onto it rather than
+    snap down with it.
+  - A throw (a poke, a summit jolt) flies it up; it lands in shrinking bounces
+    (`BOUNCE_RESTITUTION`: ~0.5 then ~0.1 units, settling under `BOUNCE_MIN_SPEED`). A
+    rising surface still pushing the feet faster than their speed carries them (no gravity
+    until it slows). (The plate launch — a pressed plate's release throwing the pawn — went
+    with the plate's press on 2026-12-13.)
   - Each impact squashes (`IMPACT_SQUASH_PER_SPEED`, capped at `IMPACT_SQUASH_MAX`, over
     `IMPACT_MS`). While airborne this way the pawn does not step-bounce, waddle, start a walk or
     start an edge hop; the flight is added to a startle's arc. An entrance or an edge hop places
@@ -984,18 +934,6 @@ height exactly, so a pawn on a pressed plate sinks with it and rides its spring 
 Heights are read from a latest-value ref, so passing a fresh array every render does not
 restart the loop. Known gap: a pawn standing on the floor just BEHIND a raised step is still
 drawn over it (steps are decals, outside the depth sort), so the step never hides its feet.
-
-**Floor drop.** `floorDrop` (world units, read live from a latest-value ref) is how far the
-pawn's floor itself has fallen away — the Deck Tower's trap door. Above 0 the pawn has no
-surface and falls ON ITS OWN, so its wrapper must NOT also be translated by the drop
-(`usePawnMotion.ts` → FLOOR DROP, the `fall` state): its feet fly free under `GRAVITY`; once
-they are no longer rising (a plate launch reaches its apex first) the fall starts, its `!`
-bubble pops (the startle's bubble alone: emote `leanSign: 0`, no lean, no leap), and its
-height blends over `FALL_BLEND_MS` from that free fall into `lift − floorDrop` (where it would
-be standing on the falling floor — a launched pawn catches up rather than trailing by its
-launch height), so it falls out of the air and then keeps pace with the floor. Mid edge hop
-it falls from where the arc had it (walking on, legs still); mid entrance it ignores the drop. Below its surface
-the shadow does not grow (`air` is clamped at 0) — the page fades it out instead.
 
 **Startle.** When `startled` turns true, from wherever it is (a pawn that MOUNTS with
 `startled` already true does not startle — only a change it watches counts;
@@ -1184,6 +1122,33 @@ the tower yet in front of the lever, and a count of 1 drew it over the tower). A
 `onDepthRankChange` when it changes, and the caller renders the pawn after that many
 obstacles. Children must be keyed, so the reorder moves the pawn's DOM node instead of
 remounting it and losing its motion state.
+
+### Pawn entrances
+
+*Code: `src/features/deckTower/iso/pawnEntrances.ts` → `PawnEntrance`, `PawnEntranceFrame`,
+`fallFromHeight`; played by `usePawnMotion.ts` (the `entrance` mode, `PawnEntranceCue`).
+Used by the flp's hint pawn (`HintPawn.tsx` → `hintPawnDrop`, [HINT_PAWN.md](./HINT_PAWN.md)).*
+
+How a pawn ARRIVES, instead of standing in place from its first frame (§ IsoPawn →
+"Entrance").
+
+- **The contract.** A `PawnEntrance` is a pure timeline: `frame(t)` gives the pose
+  (`PawnEntranceFrame`: `hop` — the feet's height — `sx`/`sy` squash and stretch about the
+  feet, `shadowScale`, `shadowOpacity`) for `0 ≤ t ≤ durationMs`. `landMs` is when the feet
+  first rest on the floor; `durationMs − landMs` is the landing's follow-through.
+- **Timed by landing.** An entrance is scheduled by its landing, not its start: a scene
+  that wants the pawn down at `landAt` mounts it with `entrance: { animation, startAt:
+  landAt − animation.landMs }`.
+- **`fallFromHeight(height, id?)`** — the one entrance. A fall from `height` world units
+  under the `skyFall` physics (`src/theme/gravity.ts` → `fallParams("skyFall")`, whose
+  gravity is also the pawn's own, `pawnGravity`): stretched along the fall, its shadow a
+  faint dot that grows to full size and tone over the last `SKY_FALL_SHADOW_REACH` (12)
+  units, then a hard `SKY_FALL_SQUASH` landing over `SKY_FALL_SQUASH_MS`. The hint pawn
+  measures `height` per arrival, from the top of the screen down to its slab. The launch
+  screen's falling pawn copies the same stretched pose (`LaunchScreen.tsx`).
+- **History.** The Deck Tower's deck swap dropped its new pawn (and the focus lever) from a
+  fixed sky height through a registry of entrances (`fallFromSky`, `PAWN_ENTRANCES`); the swap
+  and the registry were deleted on 2026-12-13.
 
 ### IsoCloud
 
@@ -1430,15 +1395,14 @@ snowy. While the snow is being brushed off, it carries `shed: { id, delayMs }`.
 - **`IsoBallSnow`** `{ cx, cy, r, cover }`: a dome standing proud of a ball's top, with a
   scalloped lower edge, in screen space. A lip under it (the outline dropped a little, in
   the snow's right-wall tone) gives it thickness. Used by `IsoLever` `snow` on the knob.
-- **`IsoFloorSnow`** `{ rect, z, slide?, trail?, drift? }`: a `SnowSlab` of
+- **`IsoFloorSnow`** `{ rect, z, trail?, drift? }`: a `SnowSlab` of
   `FLOOR_SNOW_DEPTH` (0.4, ~8 px) over a platform's whole floor, out to
-  its outer edge (rim bevel buried; the snow's walls stand flush on the platform's). It is passed as a floor decal, so it swings with a trap door, and
-  whatever decal is drawn before it lies buried under it. `slide` 0 → 1 slides it toward
-  the door's free edge (+x, accelerating) and fades it. `drift` `{ rect, rise, cover? }` is the
+  its outer edge (rim bevel buried; the snow's walls stand flush on the platform's). It is passed as a floor decal, and
+  whatever decal is drawn before it lies buried under it. `drift` `{ rect, rise, cover? }` is the
   snow over something raised buried under it (the Deck Tower's plate): lying, a slab `rise`
   tall on the sheet's top, ploughing the same `trail` down to the region's top
-  (`channelFloorZ`); shedding, a hole through the sheet with the drift and the sheet
-  under it playing the brush-off over it (`IsoSnowShed`); with no cover, just the hole.
+  (`channelFloorZ`); otherwise a hole through the sheet (a legacy plate cleared while it was
+  a button; nothing brushes the drift off since 2026-12-13).
 - **`IsoSnowSkirt`** `{ rect, z, height, shadow?, casterHeight? }`: the floor's snow banked
   round the base of an object standing in it, drawn right after the object. It paints the
   prism's walls from `z` up to `z + min(FLOOR_SNOW_DEPTH, height)` (hull minus top face,
@@ -1477,7 +1441,7 @@ snowy. While the snow is being brushed off, it carries `shed: { id, delayMs }`.
   figure is clipped to everything above it in front of it (`pawnFigure.ts` →
   `pawnSnowClip`, the near half of the body's circle at the snow's top, levelled out past
   its side points), so its bottom is hidden in the snow, and it casts no shadow (nor shows
-  its shaded decals). Off while the floor drops.
+  its shaded decals).
 
 ### IsoLightningBolt
 

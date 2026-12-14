@@ -14,7 +14,8 @@ import type { FooterTab } from "./MobileFooter";
  * Users: acp and the Community page opened from the Deck Tower — their Flashcards tab leads back
  * to the tower anyway, so a tap on it plays the page's Back instead of the footer's plain jump
  * (NodePage `backOnFooterTab`); and the Deck Tower itself while its cards page is on screen —
- * the Flashcards tab glides the pager up to the tower (DeckTowerPage → `useFooterTabOverride`).
+ * the Flashcards tab climbs one stop like the cards page's up arrow — to the grid's top, then up to
+ * the tower (DeckTowerPage → `useFooterTabOverride`, towerPager.ts → `up`).
  *
  * A module-level store, not a context: the footer and the pages sit under different
  * providers, and there is only ever one page on screen to claim a tab. Each handler is

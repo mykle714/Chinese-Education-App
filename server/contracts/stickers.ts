@@ -77,10 +77,3 @@ export const STICKER_PLACEMENT = {
   /** A one-finger placement's random tilt is within ±this many degrees. */
   RANDOM_ANGLE_BOUND_DEG: 20,
 } as const;
-
-/**
- * How many streak days back the server looks for an unplaced flame (today included).
- * Two = today and yesterday: a flame earned just before 04:00, or earned while the scene
- * was locked and the app then closed, is still offered on the next visit. Older ones lapse.
- */
-export const PENDING_LOOKBACK_DAYS = 2;

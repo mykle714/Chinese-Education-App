@@ -97,11 +97,10 @@ written by `src/features/deckTower/home/useHomeMasteredCount.ts`; read by `DeckT
   user only — a language switch does not change the home's tower. (The per-language key
   `deckTower.savedMasteredCount.<userId>.<language>` it replaced is no longer read; a device
   that only has the old key skips the home on its first launch after the change.)
-- **Refreshed by every successful server read** of `useHomeMasteredCount` (td's mount, the Mastered
-  retry), so it is at most one session behind.
+- **Refreshed by every successful server read** of `useHomeMasteredCount` (td's mount), so it is at most one session behind.
 - **The home's tower** (`homeTowerCount`) is the **saved** count until the learner first leaves
   the launch's home (`homeLeftOnce`), even after the server's answer is in, so the tower never
-  jumps under the learner. From then on (td's own Mastered tower, every return home) it is the
+  jumps under the learner. From then on (every return home) it is the
   live count, falling back to the saved one while the live one is unknown.
 
 **Behind the launch screen.** The launch screen ([LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md)) is the
@@ -218,7 +217,7 @@ td's frame, so every style, size and behaviour is td's own.
   tower's top). So Enter lands td's platform exactly where the home's stood.
 - **The Mastered tower** (owner, 2026-12-07; all languages since 2026-12-08). The deck on the
   home platform is the learner's **core-bar Mastered cards summed over every language**, not
-  just the selected one — unlike td's own Mastered decks, which stay per-language.
+  just the selected one — unlike the cards page's Mastered key, which stays per-language.
   `HomeScene` `masteredCount`, fed by `DeckTowerPage` → `homeTowerCount` (the device's saved
   count until the launch's home is left, then `useHomeMasteredCount`'s live figure — § The
   saved count). Server: `GET /api/onDeck/masteredCounts/allLanguages` →
@@ -661,7 +660,7 @@ counts only when the gesture **started** with the scroller already at the top
 | Wheel / trackpad | a wheel **gesture** that starts at the top. Gestures are read by the shared `src/utils/wheelInput.ts` → `createWheelGestureReader`, the same reading as td's page boundaries (docs/DECK_TOWER.md § "Scrolling: two pages"): a new one starts on a quiet 240 ms gap, a change of direction, or a speed that rises again after slowing (a finger back on the trackpad while momentum still streams) | at once, after `WHEEL_PULL_PX` (120 px) of upward travel. Any downward delta disarms it. A trackpad's momentum tail is not a new gesture, so a fling that coasts into the top stops there; the next swipe does it, even one made before the momentum dies away. Tested: `src/__tests__/wheelGesture.test.ts` |
 | Notched mouse wheel (`isNotchedWheel`: Firefox line mode, or a legacy `wheelDeltaY` that is a multiple of 120 and not a trackpad's `-3 × deltaY`) | the first notch that finds the scroller at the top, **even mid-stream** (a mouse wheel has no momentum) | after `WHEEL_NOTCH_PULL` (3) notches counted from that one: the learner just keeps spinning past the top (owner, 2026-12-07). Trackpads keep the fresh-gesture rule above. Tested: `src/__tests__/homePullWheel.test.ts` |
 
-Not while anything else moves the camera (`enabled: !panBlocked && !cardViewUp`: a pan, a deck swap, a
+Not while anything else moves the camera (`enabled: !panBlocked && !cardViewUp`: a pan, a
 resize, a study, the launch cover or the home move itself, or td's card view being open). Deep in the cards page the scroller is never at the
 top, so nothing there can trigger it.
 

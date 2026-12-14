@@ -15,9 +15,11 @@ import StickerScene from "./StickerScene";
  * LAYER: client feature host (src/stickers). Mounted once, inside the phone frame
  * (src/components/MobileDemoFrame.tsx), so the scene fills the frame like a sheet.
  *
- * It checks the server for owed stickers:
+ * It reads the server's owed queue (`owed_stickers`, migration 218 — a sticker waits there,
+ * never lapsing, until it is placed):
  *   • on sign-in and on a language switch (a sticker earned before the app closed, or on
- *     another device, is still owed — the server derives it from the day ledger), and
+ *     another device, is still queued),
+ *   • when the app returns to the foreground (`visibilitychange` → visible), and
  *   • whenever the owed signal bumps (the minute clock crossed a bracket floor).
  * A check that comes due while the scene is LOCKED waits, and runs the moment the lock
  * clears (owner, 2026-12-12: "the queue scene plays as soon as the user leaves the locked
@@ -47,7 +49,7 @@ export default function StickerSceneHost() {
     const locked = useIsStickerSceneLocked() || onOpenRoute || !user?.id;
     const owedSignal = useStickersOwedSignal();
 
-    // A check is due: set on sign-in / language switch / owed signal, cleared once it runs.
+    // A check is due: set on sign-in / language switch / foreground / owed signal, cleared once it runs.
     const [checkDue, setCheckDue] = useState(false);
     const [scene, setScene] = useState<{ pending: PendingSticker[]; language: string; rehearsal: boolean } | null>(null);
     const inFlight = useRef(false);
@@ -55,6 +57,17 @@ export default function StickerSceneHost() {
     useEffect(() => {
         if (user?.id) setCheckDue(true);
     }, [user?.id, language, owedSignal]);
+
+    // Back in the foreground: something may have been earned elsewhere, or a lock that was
+    // up when the app was left (e.g. a stuck press) has since cleared.
+    useEffect(() => {
+        if (!user?.id) return;
+        const onVisible = () => {
+            if (document.visibilityState === "visible") setCheckDue(true);
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => document.removeEventListener("visibilitychange", onVisible);
+    }, [user?.id]);
 
     useEffect(() => {
         if (!checkDue || locked || scene || inFlight.current) return;

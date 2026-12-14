@@ -4,6 +4,7 @@ import type {
 import { dbManager as defaultDbManager, DatabaseManager } from '../base/DatabaseManager.js';
 import { dictTableForLanguage, discoverSupplyGate } from '../shared/dictTable.js';
 import { vetTableForLanguage, CORE_CATEGORY_EXPR, vetSortedClause } from '../shared/vetTable.js';
+import { acpExcludedWords } from '../../utils/sortPackRules.js';
 
 /**
  * The det columns behind a discover card (DiscoverDetRow), aliased `de`.
@@ -24,6 +25,18 @@ const DISCOVER_COLS = `
  */
 const LEVEL_EXPR = `de."difficulty"`;
 const VALID_LEVEL = `de."difficulty" BETWEEN 1 AND 6`;
+
+/**
+ * Keep acp's never-offered words (`ACP_EXCLUDED_WORDS`, server/utils/sortPackRules.ts —
+ * grammatical words whose dd is grammar jargon) out of a machine-chosen supply read.
+ * Pushes the word list onto `params` and returns the bound predicate, so it composes
+ * with each query's own positional parameters. Authored packs are deliberately NOT
+ * filtered (the validator forbids these words in them instead).
+ */
+function acpExclusionFilter(language: string, params: unknown[], alias = 'de.'): string {
+  params.push(acpExcludedWords(language));
+  return `${alias}word1 <> ALL($${params.length}::text[])`;
+}
 
 /**
  * Data access for the discover / add-cards flow — see IStarterPacksDAL.
@@ -87,6 +100,7 @@ export class StarterPacksDAL implements IStarterPacksDAL {
     // $1 language, $2 userId, $3 level (for the nearest-first distance ordering),
     // then optional excludeIds, then optional exactLevel, then the limit.
     const params: unknown[] = [language, userId, level];
+    const acpExclusion = acpExclusionFilter(language, params);
     let excludeFilter = '';
     if (excludeIds.length > 0) {
       params.push(excludeIds);
@@ -121,6 +135,7 @@ export class StarterPacksDAL implements IStarterPacksDAL {
       WHERE de.language = $1
         AND ${discoverSupplyGate()}
         AND ${VALID_LEVEL}
+        AND ${acpExclusion}
         AND NOT EXISTS (
           SELECT 1 FROM ${vetTableForLanguage(language)} ve
           WHERE ve."userId" = $2 AND ve."entryKey" = de.word1 AND ve.language = de.language
@@ -144,8 +159,10 @@ export class StarterPacksDAL implements IStarterPacksDAL {
     cursor: { score: number | null; id: number } | null,
     limit: number
   ): Promise<DiscoverDetRow[]> {
-    // $1 language, $2 userId, $3 level, then optional cursor score+id, then limit.
+    // $1 language, $2 userId, $3 level, then the acp exclusion list, then optional
+    // cursor score+id, then limit.
     const params: unknown[] = [language, userId, level];
+    const acpExclusion = acpExclusionFilter(language, params);
     let cursorFilter = '';
     if (cursor) {
       params.push(cursor.score); // may be null (the NULL-score tail)
@@ -177,6 +194,7 @@ export class StarterPacksDAL implements IStarterPacksDAL {
         AND ${discoverSupplyGate()}
         AND ${VALID_LEVEL}
         AND ${LEVEL_EXPR} = $3
+        AND ${acpExclusion}
         AND NOT EXISTS (
           SELECT 1 FROM ${vetTableForLanguage(language)} ve
           WHERE ve."userId" = $2 AND ve."entryKey" = de.word1 AND ve.language = de.language
@@ -190,11 +208,15 @@ export class StarterPacksDAL implements IStarterPacksDAL {
   }
 
   async countDiscoverable(language: string): Promise<number> {
+    // The progress bar's total counts only words acp can actually offer, so the bar can
+    // still reach 100% with the excluded words never sorted.
+    const params: unknown[] = [language];
+    const acpExclusion = acpExclusionFilter(language, params, '');
     const rows = await this.rows<{ count: string }>(`
       SELECT COUNT(*) AS count
       FROM ${dictTableForLanguage(language)}
-      WHERE language = $1 AND ${discoverSupplyGate('')}
-    `, [language]);
+      WHERE language = $1 AND ${discoverSupplyGate('')} AND ${acpExclusion}
+    `, params);
     return parseInt(rows[0]?.count ?? '0', 10);
   }
 
@@ -232,13 +254,19 @@ export class StarterPacksDAL implements IStarterPacksDAL {
 
   async findDiscoverableByWords(words: string[], language: string): Promise<DiscoverDetRow[]> {
     if (words.length === 0) return [];
+    // The provisional "sort these cards" hand-off renders in acp, so it drops the
+    // never-offered words too (lending already skips them; this covers cards lent
+    // before a word joined the list).
+    const params: unknown[] = [words, language];
+    const acpExclusion = acpExclusionFilter(language, params);
     return this.rows<DiscoverDetRow>(`
       SELECT ${DISCOVER_COLS}
       FROM ${dictTableForLanguage(language)} de
       WHERE de.word1 = ANY($1::text[]) AND de.language = $2
         AND ${discoverSupplyGate()}
+        AND ${acpExclusion}
       ORDER BY array_position($1::text[], de.word1)
-    `, [words, language]);
+    `, params);
   }
 
   async findCardsWithPackState(ids: number[], userId: string, language: string): Promise<PackCardRow[]> {

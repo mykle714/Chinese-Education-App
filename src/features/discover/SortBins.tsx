@@ -28,6 +28,7 @@ import { useFontLoadEpoch } from "../../hooks/useFontLoadEpoch";
 import { measureAdvance } from "../../utils/canvasText";
 import type { DiscoverCard } from "../../types";
 import { stripParentheses } from "../../utils/definitionUtils";
+import ToyPlatformDrag from "./ToyPlatformDrag";
 
 /**
  * SortBins — acp's four drop targets, one per utcm band, drawn as iso decks on floating
@@ -62,10 +63,11 @@ import { stripParentheses } from "../../utils/definitionUtils";
  * follows the iso diamonds rather than their overlapping screen boxes.
  *
  * Each bin sits in a `.sort-bins__bin-slot--<index>` group the page animates for its
- * per-platform entrance; `--sort-bins-units-per-px` (useUnitsPerScreenPx) lets that
+ * per-platform entrance; inside it a ToyPlatformDrag group lets the learner tug the
+ * platform a little and springs it back (§ 5.3 "Toy drag"); `--sort-bins-units-per-px` (useUnitsPerScreenPx) lets that
  * animation cover a true screen distance inside the scaled SVG.
  *
- * Depends on: deckTower/iso, sortTimeOfDay.ts. Depended on by: AddCardsPage.tsx.
+ * Depends on: deckTower/iso, sortTimeOfDay.ts, ToyPlatformDrag.tsx. Depended on by: AddCardsPage.tsx.
  */
 
 /**
@@ -872,14 +874,20 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, cl
                                 attribute, and the bin's <g> below owns the active-scale
                                 transform. */}
                             <g className={`sort-bins__bin-slot sort-bins__bin-slot--${i}`}>
-                                <SortBin
-                                    spec={spec}
-                                    number={i + 1}
-                                    cards={decks[spec.id] ?? NO_CARDS}
-                                    active={activeBinId === spec.id}
-                                    hoverCard={activeBinId === spec.id ? hover.card : null}
-                                    look={look}
-                                />
+                                {/* The toy layer: grab the platform and it gives a
+                                    little (rubber band), then springs back on release.
+                                    Between the slot (entrance) and the bin (active scale)
+                                    so its offset composes with both (ToyPlatformDrag). */}
+                                <ToyPlatformDrag className="sort-bins__toy">
+                                    <SortBin
+                                        spec={spec}
+                                        number={i + 1}
+                                        cards={decks[spec.id] ?? NO_CARDS}
+                                        active={activeBinId === spec.id}
+                                        hoverCard={activeBinId === spec.id ? hover.card : null}
+                                        look={look}
+                                    />
+                                </ToyPlatformDrag>
                             </g>
                         </g>
                     );

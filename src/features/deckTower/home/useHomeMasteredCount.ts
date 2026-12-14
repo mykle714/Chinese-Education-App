@@ -12,15 +12,14 @@ import { saveHomeMasteredCount } from "../../../utils/savedMasteredCount";
  * (utils/savedMasteredCount.ts), which the next launch's home stands on.
  *
  * Separate from useMasteredCounts on purpose: that hook is the SELECTED language's three bars
- * (td's own Mastered decks); this figure ignores the selected language.
- *
- * `refreshKey` re-reads on demand (DeckTowerPage passes the same key as its Mastered retry).
+ * (the cards page's Mastered key); this figure ignores the selected language. Read once per
+ * mount (td remounts on every return to `/`).
  * Keyed on `isAuthenticated`, never `token` (CLAUDE.md § "Never reload/reset a page on a silent
  * token refresh"); `userId` is read, not a dep — it is known whenever isAuthenticated is.
  *
  * Layer: feature hook (features/deckTower/home), used only by DeckTowerPage.
  */
-export function useHomeMasteredCount(refreshKey = 0): number | undefined {
+export function useHomeMasteredCount(): number | undefined {
     const { isAuthenticated, user } = useAuth();
     const userId = user?.id;
     const [count, setCount] = useState<number | undefined>(undefined);
@@ -39,7 +38,7 @@ export function useHomeMasteredCount(refreshKey = 0): number | undefined {
             .catch((err) => console.error("Error fetching the all-languages mastered count:", err));
         return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `userId` deliberately not a dep (above)
-    }, [isAuthenticated, refreshKey]);
+    }, [isAuthenticated]);
 
     return count;
 }

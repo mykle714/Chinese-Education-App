@@ -96,6 +96,11 @@ const SLAB_CAST_PX = SLAB_FOOTER_LIP + SLAB_CAST_REACH;
 // this, as a CSS string because it carries the safe area. The cast shadow is excluded:
 // it falls on sky and may overlap the scene.
 export const SLAB_FOOTER_TOTAL_HEIGHT = `calc(${SLAB_FOOTER_BOTTOM} + ${SLAB_FOOTER_HEIGHT + SLAB_FOOTER_LIP}px)`;
+// The band from the screen's bottom edge to the slab FACE's visible top edge. The lip hangs
+// BELOW (and right of) the face, inside SLAB_FOOTER_BOTTOM, so it adds nothing above the
+// face: this is SLAB_FOOTER_TOTAL_HEIGHT less the lip. Use it to measure a visual gap to the
+// footer's top (components/FloatingCornerPlate.tsx's floor, on td's cards page).
+export const SLAB_FOOTER_FACE_TOP = `calc(${SLAB_FOOTER_BOTTOM} + ${SLAB_FOOTER_HEIGHT}px)`;
 // Same, for a scroll reservation: the footprint plus FOOTER_EXTRA_GAP, so a list's last
 // row clears the slab with 16px of slack.
 export const SLAB_FOOTER_TOTAL_CLEARANCE = `calc(${SLAB_FOOTER_TOTAL_HEIGHT} + ${FOOTER_EXTRA_GAP}px)`;

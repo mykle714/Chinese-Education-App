@@ -78,7 +78,7 @@ export const SOFT_INTROS = {
     sortRatePrompt: {
         minVisits: 12,
         minDays: 12,
-        description: 'acp sky prompt: "Rate each card 1–4 on how well you know it" (intro) → no prompt (graduated)',
+        description: 'acp sky prompt: "Rate each card 1–4 on how well you know it" (intro) → the due-today line, else the same rate prompt (graduated)',
     },
 } as const satisfies Record<string, SoftIntroSpec>;
 

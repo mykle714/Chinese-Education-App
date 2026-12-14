@@ -95,13 +95,6 @@ export interface MiniCardProps extends Omit<BoxProps, "children"> {
      * in miniCardFace.ts; the contents re-lay per size via MINI_CARD_CONTENT_LAYOUT (same file).
      */
     size?: MiniCardSize;
-    /**
-     * Set a short zh word (1–2 characters) LARGER, under a smaller, raised icon — acp's
-     * multi-card packs, whose words are capped at 2 characters (server/utils/sortPackRules.ts).
-     * No effect on the `large` face or on longer words. See miniCardFace.ts →
-     * MINI_CARD_ENLARGED_WORD.
-     */
-    enlargedWord?: boolean;
     /** Absolutely-positioned overlays: corner badges, action buttons, stamps. */
     children?: ReactNode;
 }
@@ -190,7 +183,6 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
         animationDelayMs,
         masteryBar,
         size = "regular",
-        enlargedWord = false,
         children,
         className,
         sx,
@@ -206,7 +198,7 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
     // Long words on the compact face: a smaller cpcd size from 4 characters, and past one
     // line a balanced wrap that takes the icon's place (miniCardWordFit, miniCardFace.ts — shared with
     // MiniCardSvg so the two faces agree).
-    const wordFit = miniCardWordFit(entryKey, language, size, { enlargedWord });
+    const wordFit = miniCardWordFit(entryKey, language, size);
     // A gloss holding a word too wide for the body (no break point → clipped) drops one
     // type-scale step (miniCardDefinitionFontSize, miniCardFace.ts — shared with MiniCardSvg).
     // Measured on canvas; re-measured once web fonts land, since the fallback face's widths

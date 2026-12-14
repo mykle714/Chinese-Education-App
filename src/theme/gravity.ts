@@ -3,22 +3,21 @@
 // Every fall in the Deck Tower's world belongs to one FALL TYPE, and each type has its own
 // three parameters (`FallParams`):
 //
-//   trapDoor      the trap door's falling tower            deckTransitions.ts → TRAP_DOOR
-//   skyFall       the pawn's sky-fall entrance, the flp    pawnEntrances.ts → `fallFromHeight`
-//                 hint pawn's drop — AND the pawn's own     usePawnMotion.ts (gravity only:
-//                 physics: plate launch, poke jump,           `pawnGravity`)
-//                 bounces, its fall with the trap door
-//   skyDrop       a sky drop's falling tower               towerResizes.ts → SKY_DROP
-//   collapse      a ghost collapse's settling runs         iso/cardCollapse.ts → `planCardCollapse`
-//   launchScreen  the launch screen's pawn drop            launch/LaunchScreen.tsx → `planDrop`
+//   skyFall       the flp hint pawn's drop — AND the pawn's   pawnEntrances.ts → `fallFromHeight`
+//                 own physics: poke jump, bounces            usePawnMotion.ts (gravity only:
+//                                                              `pawnGravity`)
+//   skyDrop       a sky drop's falling tower                 towerResizes.ts → SKY_DROP
+//   collapse      a ghost collapse's settling runs           iso/cardCollapse.ts → `planCardCollapse`
+//   launchScreen  the launch screen's pawn drop              launch/LaunchScreen.tsx → `planDrop`
 //
-// History: until 2026-11-20 morning each fall had its own gravity constant (60 / 110 / 130 /
-// 140 / 170); they were folded into one shared gravity, then a start speed and a jerk were
-// added, then (owner, 2026-11-20) split back out per fall type so each can be tuned on its
-// own. All five start at the same values (110 / 0 / 0), so splitting changed nothing yet.
+// History: until 2026-11-20 morning each fall had its own gravity constant; they were folded
+// into one shared gravity, then a start speed and a jerk were added, then (owner, 2026-11-20)
+// split back out per fall type so each can be tuned on its own. All start at the same values
+// (110 / 0 / 0). A `trapDoor` type (the deck swap's falling tower) and the /gravity-lab page
+// that tuned them live were deleted on 2026-12-13 with the deck swap.
 //
-// The pawn's upward throws (plate launch, poke) take only the skyFall GRAVITY: they are set
-// by their apex heights, and start speed / jerk are fall knobs, never throw knobs.
+// The pawn's upward throws (poke) take only the skyFall GRAVITY: they are set by their apex
+// heights, and start speed / jerk are fall knobs, never throw knobs.
 //
 // Units: gravity world units / s², start speed world units / s (downward), jerk world
 // units / s³. A pawn is ~2 units tall, so this is cartoon gravity.
@@ -26,20 +25,7 @@
 // NOT covered: ConfettiBurst (src/components/ConfettiBurst.tsx) — it falls in SCREEN px over
 // DOM, not in the iso world, so it keeps its own px/s² constant.
 //
-// ── Tuning ──────────────────────────────────────────────────────────────────────
-// `/gravity-lab` (src/pages/gravityLab/GravityLabPage.tsx) sets temporary OVERRIDES of any
-// parameter of any fall type, so it can be felt live on the real components. Overrides live in
-// memory and in sessionStorage (they survive a reload of the tab, die with the tab), so they
-// can never leak into a real session. The endpoint is to hardcode the winners in
-// FALL_DEFAULTS below.
-//
-// Every consumer reads `fallParams(type)` (or `pawnGravity()`) at USE time — once per plan, or
-// per frame for the pawn — never caching it in a module constant, so a lab change takes effect
-// on the next fall without a reload.
-//
-// Docs: docs/GRAVITY_LAB.md, docs/DECK_TOWER_TRANSITIONS.md, docs/ISO_ART_FRAMEWORK.md.
-
-import { useSyncExternalStore } from "react";
+// Docs: docs/ISO_ART_FRAMEWORK.md.
 
 /** Everything a fall depends on. */
 export interface FallParams {
@@ -55,124 +41,24 @@ export interface FallParams {
     j: number;
 }
 
-export type FallParam = keyof FallParams;
-
-/** Every fall type, in the lab's display order. */
-export const FALL_TYPES = ["trapDoor", "skyFall", "skyDrop", "collapse", "launchScreen"] as const;
-export type FallType = (typeof FALL_TYPES)[number];
+export type FallType = "skyFall" | "skyDrop" | "collapse" | "launchScreen";
 
 /** The hardcoded parameters per fall type. 110 is the pawn's long-tuned gravity (it was PAWN_GRAVITY). */
-export const FALL_DEFAULTS: Record<FallType, FallParams> = {
-    trapDoor: { g: 110, v0: 0, j: 0 },
+const FALL_DEFAULTS: Record<FallType, FallParams> = {
     skyFall: { g: 110, v0: 0, j: 0 },
     skyDrop: { g: 110, v0: 0, j: 0 },
     collapse: { g: 110, v0: 0, j: 0 },
     launchScreen: { g: 110, v0: 0, j: 0 },
 };
 
-/**
- * The lab's slider range per parameter. Gravity goes down to 1 for extreme slow motion
- * (owner, 2026-11-20); every fall formula divides by g, so it must stay > 0. Below ~45 skyFall
- * gravity the sky fall outlasts the trap door's ready beat, and below ~59 the plate launch
- * delays every swap (the lab's checks).
- */
-export const FALL_PARAM_RANGE: Record<FallParam, { min: number; max: number }> = {
-    g: { min: 1, max: 300 },
-    v0: { min: 0, max: 60 },
-    j: { min: 0, max: 1000 },
-};
-
-// ── The lab's overrides ─────────────────────────────────────────────────────────
-
-const STORAGE_PREFIX = "gravityLab.";
-const keyOf = (type: FallType, param: FallParam) => `${STORAGE_PREFIX}${type}.${param}`;
-const isValid = (param: FallParam, v: number) => Number.isFinite(v) && (param === "g" ? v > 0 : v >= 0);
-
-function readStoredOverrides(): Partial<Record<FallType, Partial<FallParams>>> {
-    const out: Partial<Record<FallType, Partial<FallParams>>> = {};
-    try {
-        for (const type of FALL_TYPES) {
-            for (const param of ["g", "v0", "j"] as const) {
-                const raw = sessionStorage.getItem(keyOf(type, param));
-                if (raw === null) continue;
-                const v = Number(raw);
-                if (isValid(param, v)) (out[type] ??= {})[param] = v;
-            }
-        }
-    } catch {
-        // Storage blocked (private mode, sandboxed iframe): no overrides.
-    }
-    return out;
-}
-
-let overrides = readStoredOverrides();
-/** Bumped on every change, so the React binding's snapshot is a cheap, stable value. */
-let version = 0;
-const listeners = new Set<() => void>();
-/** Snapshots per type, rebuilt only when `version` moves (useSyncExternalStore needs a stable object). */
-const snapshots = new Map<FallType, { version: number; params: FallParams }>();
-
-/** The parameters in force for `type` right now: the lab's overrides where set, else the defaults. */
+/** The parameters for `type`. */
 export function fallParams(type: FallType): FallParams {
-    const cached = snapshots.get(type);
-    if (cached && cached.version === version) return cached.params;
-    const params = { ...FALL_DEFAULTS[type], ...overrides[type] };
-    snapshots.set(type, { version, params });
-    return params;
+    return FALL_DEFAULTS[type];
 }
 
-/** The pawn's own gravity (plate launch, poke, bounces, its fall with the trap door): the sky fall's (owner, 2026-11-20). */
+/** The pawn's own gravity (poke, bounces): the sky fall's (owner, 2026-11-20). */
 export function pawnGravity(): number {
     return fallParams("skyFall").g;
-}
-
-/** True while any lab override is in force (the lab shows a banner; nothing else should care). */
-export function hasGravityOverride(): boolean {
-    return Object.values(overrides).some((o) => o && Object.keys(o).length > 0);
-}
-
-/**
- * Sets (or, with null, clears) one parameter of one fall type. Only `/gravity-lab` should
- * call this. The shipped value clears the override, so "overridden" always means "differs
- * from what ships".
- */
-export function setGravityOverride(type: FallType, param: FallParam, value: number | null): void {
-    const next = value === null || !isValid(param, value) || value === FALL_DEFAULTS[type][param] ? null : value;
-    if ((overrides[type]?.[param] ?? null) === next) return;
-    const forType = { ...overrides[type] };
-    if (next === null) delete forType[param];
-    else forType[param] = next;
-    overrides = { ...overrides, [type]: forType };
-    version++;
-    try {
-        if (next === null) sessionStorage.removeItem(keyOf(type, param));
-        else sessionStorage.setItem(keyOf(type, param), String(next));
-    } catch {
-        // Storage blocked: the override still holds for this page's life.
-    }
-    listeners.forEach((fn) => fn());
-}
-
-/** Clears every override (the lab's "Reset all"). */
-export function clearGravityOverrides(): void {
-    for (const type of FALL_TYPES) for (const param of ["g", "v0", "j"] as const) setGravityOverride(type, param, null);
-}
-
-function subscribe(fn: () => void): () => void {
-    listeners.add(fn);
-    return () => listeners.delete(fn);
-}
-
-/** React binding for components that DISPLAY the values (the lab). Motion code calls `fallParams` directly. */
-export function useFallParams(type: FallType): FallParams {
-    const get = () => fallParams(type);
-    return useSyncExternalStore(subscribe, get, get);
-}
-
-/** Re-renders on ANY override change (the lab's banner and timings table). */
-export function useGravityVersion(): number {
-    const get = () => version;
-    return useSyncExternalStore(subscribe, get, get);
 }
 
 // ── Fall math — the one source for every fall's time, position and CSS curve ──────

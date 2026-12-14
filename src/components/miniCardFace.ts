@@ -198,30 +198,6 @@ export const MINI_CARD_CONTENT_LAYOUT: Record<MiniCardSize, {
     large: { sideInset: 13, iconTop: 26, iconSize: 44, keyTop: 86, cpcdCompact: false, plainFontSize: SIZE.subtitle, definitionFontSize: SIZE.subtitle, definitionStepDownSizes: [SIZE.bodyLg, SIZE.body], definitionMinHeight: 38 },
 };
 
-/**
- * The ENLARGED-WORD variant of the regular and compact faces: acp's multi-card packs
- * (user request 2026-11-29). A multi-card pack only ever holds words of 1–2 characters
- * (server/utils/sortPackRules.ts), so its cards can set the word a size or two larger
- * than the default `xs`: `smd` on the 92px face (5 + 2 × 35 = 75px, inside the 76px
- * body) and `sm` on the 78px compact face (6 + 2 × 26 = 58px of 66).
- *
- * The taller word does not fit under the default icon slot without colliding with a
- * two-line gloss (smd is 66px tall: at keyTop 46 it would end at 112, the gloss starts
- * at ~95), so the variant also shrinks the icon and lifts icon + word (user decision
- * 2026-11-29 "tighten icon + gaps"): regular → icon 18px at 8, word 30..96; compact →
- * icon 16px at 7, word (sm, compact fonts: 49px) 26..75 against a gloss at ~79.
- *
- * Applied only to zh words of at most 2 characters (`miniCardWordFit`); anything else
- * falls back to the default layout, so the variant can never clip a word. The `large`
- * face has no variant — its word is already `sm`.
- * Referenced by docs/SORT_CARDS_REQUIREMENTS.md § 4.5 ("Enlarged words in multi-card packs").
- */
-const ENLARGED_WORD_MAX_CHARS = 2;
-const MINI_CARD_ENLARGED_WORD: Partial<Record<MiniCardSize, { cpcdSize: CPCDSize; iconTop: number; iconSize: number; keyTop: number }>> = {
-    regular: { cpcdSize: "smd", iconTop: 8, iconSize: 18, keyTop: 30 },
-    compact: { cpcdSize: "sm", iconTop: 7, iconSize: 16, keyTop: 26 },
-};
-
 // ── Long words in the definition ─────────────────────────────────────────────────────
 // The gloss wraps only at spaces and hyphens, so a single word wider than the body
 // (76px regular / 66px compact) has nowhere to break and is clipped by the line clamp's
@@ -386,11 +362,6 @@ export interface MiniCardWordFit {
  *  One size for every word (user decision 2026-11-29); 5+ characters wrap, balanced. */
 const LARGE_WORD_SIZE: CPCDSize = "sm";
 
-export interface MiniCardWordFitOptions {
-    /** acp's multi-card packs: set a short zh word larger (MINI_CARD_ENLARGED_WORD). */
-    enlargedWord?: boolean;
-}
-
 /**
  * How the mini card sets its headword (see the block comments above). Read by MiniCard
  * (HTML) AND miniCardSvgLayout (its SVG twin), so both pick the same size, drop the icon
@@ -405,7 +376,6 @@ export function miniCardWordFit(
     entryKey: string,
     language: string | null | undefined,
     size: MiniCardSize,
-    { enlargedWord = false }: MiniCardWordFitOptions = {},
 ): MiniCardWordFit {
     const layout = MINI_CARD_CONTENT_LAYOUT[size];
     const charCount = [...entryKey].length;
@@ -414,11 +384,6 @@ export function miniCardWordFit(
     // Big preview: one size for every word, wrapping past four characters.
     if (size === "large") {
         return latin ? { ...faceDefault, cpcdSize: LARGE_WORD_SIZE } : balancedWordFit(charCount, size, LARGE_WORD_SIZE);
-    }
-    // acp multi-card packs: a short zh word set larger, under a smaller, raised icon.
-    const enlarged = MINI_CARD_ENLARGED_WORD[size];
-    if (enlargedWord && enlarged && !latin && charCount <= ENLARGED_WORD_MAX_CHARS) {
-        return { ...faceDefault, ...enlarged };
     }
     // Regular face: unchanged (xs, the old greedy wrap, icon kept) — user 2026-11-14.
     if (size !== "compact" || latin || charCount < MINI_CARD_SMALL_WORD_MIN_CHARS) {

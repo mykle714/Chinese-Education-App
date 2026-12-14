@@ -20,23 +20,18 @@ export interface PlateTones {
  * page-level buttons (`Compare`, `Customize`, `More Info`, and — slab only — the header's
  * audio chip) while the session runs inside the tower (FlpTowerHost; docs/DECK_TOWER.md § "Studying the tower" → "The buttons").
  *
- * The plate in the scene (IsoFloorLabel `raised`, pressed by usePlatePress) is a thin slab
- * in its band's three tones: face on top, walls a shade or two down, a contact shadow under
- * it. It sinks flush when pressed and springs back up with a small overshoot. The study
+ * The plate in the scene (IsoFloorLabel `raised`) is a thin slab in its band's three tones:
+ * face on top, walls a shade or two down, a contact shadow under it. The study
  * camera looks straight down, so here the slab shows its face and ONE wall — a solid band
  * under the face — and the press is the face sliding down onto where the wall was.
  *
  * Same numbers as the scene's plate so the two read as one control:
  *   - `PLATE_WALL_PX` ≈ the scene plate's `RAISED_HEIGHT` (0.25 world units ≈ 5 px);
  *   - the press SNAPS (no transition) — the app's raised-key press, theme/keycapPress.ts.
- *     (It used to copy the scene plate's animated 80 ms sink / 220 ms overshoot pop; all
- *     HTML keycaps snap since 2026-10-29. The in-scene plate still animates.)
+ *     (The scene plate itself is decorative since 2026-12-13 and never presses.)
  *   - the print is the plate's: ink, bold, upper-case, tracked out.
  *
- * Pure CSS (`:active`), not usePlatePress: these are ordinary HTML buttons whose click
- * already fires on release, and a rAF-ticked height would re-render the whole flp page.
- * The one behaviour not copied is the plate's "wait to bottom out before firing" — an 80 ms
- * delay on opening a popup or a sheet would only read as lag.
+ * Pure CSS (`:active`): these are ordinary HTML buttons whose click already fires on release.
  *
  * No 1px `COLORS.border` outline (the CLAUDE.md "Buttons & cards" rule): like the scene's
  * plate, its edge is its wall and shadow.

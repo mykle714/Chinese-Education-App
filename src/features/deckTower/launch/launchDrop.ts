@@ -4,10 +4,9 @@ import { HEAD_CENTRE, HEAD_RADIUS } from "../iso/pawnFigure";
 /**
  * launchDrop.ts — the launch screen's scene scale and the geometry of its pawn drop
  * (docs/LAUNCH_SCREEN.md § "The fall"). Kept out of LaunchScreen.tsx so that file exports only
- * components (react-refresh), and so /gravity-lab's timings (src/pages/gravityLab/gravityTimings.ts)
- * can time the drop from the SAME geometry the cover uses.
+ * components (react-refresh).
  *
- * Layer: feature module (pure; no React). Readers: launch/LaunchScreen.tsx, gravityTimings.ts.
+ * Layer: feature module (pure; no React). Readers: launch/LaunchScreen.tsx.
  */
 
 /** Screen px per world unit. */

@@ -4,6 +4,7 @@ import {
     BARE_CLOCK,
     clearedClock,
     clearSnowStorage,
+    meltOnEntry,
     readSnowClocks,
     settleOnEntry,
     SNOW_COMPONENTS,
@@ -33,8 +34,8 @@ import type { TowerWorldId } from "./towerWorlds";
  * `clear` resets the clock (`clearedClock`) whether or not the component was snowy — it is
  * the time since the last clearing action that the rule reads. With `brush`, a component
  * that WAS snowy keeps a `shed` cover for `delayMs + SNOW_SHED_MS`, so its brush-off plays;
- * otherwise its snow just goes (it has already left with its object: a trap door, the
- * count card sliding off). Clearing the floor or the tower also wipes that surface's trail.
+ * otherwise its snow just goes (it has already left with its object: the count card
+ * sliding off). Clearing the floor or the tower also wipes that surface's trail.
  *
  * ── Shown ─────────────────────────────────────────────────────────────────────
  * `shown` false (weather effects off, no tester pin) hides every cover; the clocks are kept.
@@ -103,10 +104,22 @@ export function useTowerSnow({
         setClocks((all) => {
             const next = { ...all };
             for (const w of due) {
+                // The floor melts first (towerSnow.ts → `meltOnEntry`), and the plate under it
+                // with it; then everything settles by the 6 h rule.
+                const floorKey = snowKey(w, "floor");
+                const plateKey = snowKey(w, "plate");
+                const melted = meltOnEntry(all[floorKey] ?? BARE_CLOCK, { snowing, now });
+                if (melted !== (all[floorKey] ?? BARE_CLOCK)) {
+                    next[floorKey] = melted;
+                    next[plateKey] = clearedClock(now);
+                    // A fresh trail (idempotent, so safe in an updater StrictMode calls twice).
+                    trails.current.set(floorKey, newSnowTrail());
+                }
+                const before = { ...next };
                 for (const c of SNOW_COMPONENTS) {
                     if (c === "plate") continue;
                     const key = snowKey(w, c);
-                    next[key] = settleOnEntry(all[key] ?? BARE_CLOCK, {
+                    next[key] = settleOnEntry(before[key] ?? BARE_CLOCK, {
                         snowing,
                         now,
                         aboveClouds: c === "tower" && (towerCards[w] ?? 0) >= cloudBaseCards,
@@ -114,13 +127,11 @@ export function useTowerSnow({
                 }
                 // The plate lies under the floor's snow, so it has no 6 h rule of its own:
                 // it is buried whenever the floor's snow is new (it just settled) or the plate
-                // has no clock yet. A plate pressed clear stays clear until the floor's snow
-                // is cleared (the trap door) and settles again.
-                const floorKey = snowKey(w, "floor");
-                const plateKey = snowKey(w, "plate");
-                const floorNew = !!next[floorKey]?.snowy && !all[floorKey]?.snowy;
-                const plate = all[plateKey];
-                next[plateKey] = next[floorKey]?.snowy && (floorNew || !plate) ? { ...(plate ?? BARE_CLOCK), snowy: true } : (plate ?? BARE_CLOCK);
+                // has no clock yet. A plate once cleared stays clear until the floor's snow
+                // is cleared and settles again.
+                const floorNew = !!next[floorKey]?.snowy && !before[floorKey]?.snowy;
+                const plate = before[plateKey];
+                next[plateKey] = next[floorKey]?.snowy && (floorNew || !plate) ? { ...(plate ?? BARE_CLOCK), snowy: true, snowyAt: now } : (plate ?? BARE_CLOCK);
             }
             return next;
         });

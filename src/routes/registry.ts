@@ -115,7 +115,6 @@ const PAGE_COMPONENTS: Record<string, RouteComponent> = {
   "/tester-dashboard": lazy(() => import("../pages/TesterDashboardPage")),
   "/settings": lazy(() => import("../pages/SettingsPage")),
   "/settings/account": lazy(() => import("../pages/AccountSecurityPage")),
-  "/gravity-lab": lazy(() => import("../pages/gravityLab/GravityLabPage")),
   "/login": lazy(() => import("../pages/LoginPage")),
   "/register": lazy(() => import("../pages/RegisterRedirect")),
   "*": lazy(() => import("../pages/NotFoundPage")),

@@ -442,6 +442,18 @@ both the runtime trigger and the manual CLI):
    > string both 400s on long ones and tends to match the LAST synonym; a 400 now advances
    > the cascade instead of failing the row, while 401/429/5xx still throw.
    >
+   > **Icon search agent (2026-12-14, no version bump).** When the judge loop ends with no
+   > icon, the word goes to `scripts/backfill/icon-search-agent.js` → `runIconSearchAgent`:
+   > Claude Opus 5.5 with `search_icons` / `choose_icon` / `give_up` tools that **sees each
+   > candidate's image** (96px PNG from the public `img.icons8.com` CDN, which spends no
+   > icons8 API budget), up to `MAX_AGENT_SEARCHES` (12) icons8 searches per word, still
+   > bound by `MIN_STORED_SCORE`. Its pick goes through the same `storeAndLinkIcon`. A
+   > default run now skips rows already stamped with `iconId` NULL (settled no-icons);
+   > `--retry-no-icon` sends exactly those rows straight to the agent, `--no-agent` turns
+   > it off, `--limit=N` caps a run (highest `frequencyScore` first). The agent is skipped
+   > under `BACKFILL_ORACLE` (the oracle answers single replies, not a tool loop). Since the
+   > step is `optional`, this worker never runs it, so the agent never fires on a sort.
+   >
    > The judge calls are oracle-capturable, but the icons8
    > search/getById HTTP calls are not, so an oracle run still cannot answer this step
    > locally. Note also that icons8 search is **not deterministic** — the same term can

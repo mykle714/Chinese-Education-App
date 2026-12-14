@@ -35,7 +35,6 @@ import { useHomeMasteredCount } from "./home/useHomeMasteredCount";
 import { useTestingFeatures } from "../../hooks/useTestingFeatures";
 import { useFlpReadyCounts } from "../../hooks/useFlpReadyCounts";
 import { useFocusLever, type FocusLever } from "./useFocusLever";
-import { useMasteredCounts } from "../../hooks/useMasteredCounts";
 import { useSwipeCommit, type SwipeDirection } from "../../hooks/useSwipeCommit";
 import { builtinCollectionCount } from "../flashcards/builtinCollections";
 import SpaceBackdrop, { type SpaceBand } from "./SpaceBackdrop";
@@ -47,12 +46,11 @@ import BankingAlwaysPlayToggle from "./BankingAlwaysPlayToggle";
 import { DailyBankingOptOut, DailyBankingProvider } from "../../minutePoints/dailyBanking/DailyBankingContext";
 import BankingEmbers from "../../minutePoints/dailyBanking/BankingEmbers";
 import TapToStartHint from "./TapToStartHint";
-import { TOWER_DECKS, otherTowerDeck, type TowerDeckId } from "./towerDecks";
+import { TOWER_DECKS } from "./towerDecks";
 import { SkyTrafficCloudShadows, SkyTrafficLayer, SkyTrafficSource } from "./SkyTraffic";
 import { useSkyTrafficStore } from "./skyTrafficStore";
-import DeckTowerPlatform, { type PlateFace } from "./DeckTowerPlatform";
-import { useDeckSwap } from "./useDeckSwap";
-import { useBuildProgress, useFixtureGrow } from "./useBuildProgress";
+import DeckTowerPlatform, { type PlateFace, type TowerPawn } from "./DeckTowerPlatform";
+import { useBuildProgress } from "./useBuildProgress";
 import { useTowerResize } from "./useTowerResize";
 import { pickTowerGrow, pickTowerShrink } from "./towerResizes";
 import { TOWER_MODES, bandTotal } from "./towerModes";
@@ -67,7 +65,7 @@ import { useTimeOfDay } from "./useTimeOfDay";
 import { useTowerWeather } from "./useTowerWeather";
 import { HAIL_ALPHA, HAIL_R, HAIL_SPEED, RAIN_ALPHA, RAIN_LEAN, RAIN_STROKE_PX, SNOW_ALPHA, SNOW_R, SNOW_SPEED, SNOW_SWAY, SNOW_SWAY_RATE, isEffectless, weatherCloudCount, weatherEffect } from "./towerWeather";
 import { useTowerSnow } from "./useTowerSnow";
-import { SNOW_COMPONENTS, type SnowComponent } from "./towerSnow";
+import type { SnowComponent } from "./towerSnow";
 import BalloonSpawnChip from "./BalloonSpawnChip";
 import StickerTestChip from "./StickerTestChip";
 import LoaderPreviewChip from "./LoaderPreviewChip";
@@ -155,8 +153,7 @@ const StudySession = lazy(() =>
  * Layer: page (feature module `src/features/deckTower`). Reads each world's two figures
  * through existing hooks, no new endpoint: Learning is the bar's cards that are OFF
  * COOLDOWN right now (`useFlpReadyCounts` — the same readiness rule the flp deals by), in
- * all four utcm bands (towerModes.ts → Mix), and Mastered is the bar's whole Mastered total
- * (`useMasteredCounts`). A card that comes off cooldown while the page is up joins the tower
+ * all four utcm bands (towerModes.ts → Mix). A card that comes off cooldown while the page is up joins the tower
  * as its own sky drop (`releaseCooldowns`, docs/DECK_TOWER.md § "Cooldown releases").
  *
  * Every world also has a focus lever standing on its floor. It changes the tower's height
@@ -172,10 +169,8 @@ const StudySession = lazy(() =>
  * colour and the new platform slides in (useWorldPan.ts, SpeedLines.tsx). Every world's
  * tower is already standing when you arrive (main's at its last stored height — below).
  *
- * Every world has its OWN floor plate and deck: tapping the plate swaps that world's
- * tower between its two decks — the plate turns over, a transition clears the old tower,
- * a new pawn arrives and the new tower grows (one useDeckSwap per world,
- * docs/DECK_TOWER_TRANSITIONS.md).
+ * Every world's floor plate is a decorative LEARNING label: the tower always shows the
+ * Learning deck (the plate's switch to a Mastered tower was deleted 2026-12-13).
  *
  * Tapping a Learning tower STUDIES it in place: the camera dives onto the tower's top
  * card, the flp session is laid over it, and the tower loses a card per correct mark
@@ -204,18 +199,21 @@ const UNIT = 20;
 /** The platform's layout — the same in every world. */
 const LAYOUT = TOWER_LAYOUT;
 
-/**
- * World units of extra fall past the screen's bottom edge, so the outgoing tower's top
- * card (and the pawn's head) are fully clear before the swap refits the scene.
- */
-const FALL_CLEARANCE = 1;
+/** The one pawn on each world's platform (DeckTowerPlatform `pawns`). */
+const TOWER_PAWNS: TowerPawn[] = [{ key: 0 }];
+
+/** The floor plate: a decorative label naming the Learning deck. */
+const LEARNING_PLATE: PlateFace = {
+    text: TOWER_DECKS["learn-now"].label,
+    band: TOWER_DECKS["learn-now"].band,
+    wallSteps: TOWER_DECKS["learn-now"].plateWallSteps,
+};
 
 /**
- * A deck swap arriving at Learning drops the pawn and then the focus lever from the sky.
- * The pawn lands on the trap door's slam; the lever lands this many ms after it, so the
- * two arrivals read as a one-two rather than a single thud (`leverArgs`).
+ * The cards page's Learning count reads no Mastered figure (`builtinCollectionCount`'s
+ * 'learn-now' kind ignores it); this fills the argument.
  */
-const LEVER_LANDS_AFTER_PAWN_MS = 500;
+const NO_MASTERED_COUNTS = { core: 0, reading: 0, writing: 0 } as const;
 
 /**
  * Gap between the platform's shadow and the scene's bottom edge (= the footer bar's top),
@@ -456,11 +454,6 @@ function fitScene(proj: Projector, towerCount: number, skyCards: number) {
         // (SpaceBackdrop → `ceilingY`), so only a tower that reaches the band sees space.
         ceilingY: proj.project(LAYOUT.card.x + LAYOUT.card.w / 2, LAYOUT.card.y + LAYOUT.card.d / 2, towerTop).y,
     };
-    // How far the tower must drop to clear the screen when a transition sends it down:
-    // its top (or the platform's back corner, which stands above the pawn's head, when
-    // the tower is short) to the scene's bottom edge — the scroller's bottom, since a
-    // plate tap scrolls there first.
-    const fallDistance = Math.max(0, (maxY - Math.min(slab.minY, tower.minY)) / proj.heightUnit) + FALL_CLEARANCE;
     return {
         viewBox: `${centreX - halfWidth} ${minY} ${width} ${height}`,
         aspectRatio: `${width} / ${height}`,
@@ -473,7 +466,6 @@ function fitScene(proj: Projector, towerCount: number, skyCards: number) {
         // from FOG_ABOVE_SLAB over the slab's back corner down to the scene's bottom edge.
         // The page lowers its bottom past the platform line onto the cards page (`fogCover`).
         fogCover: { minX: centreX - halfWidth, maxX: centreX + halfWidth, minY: slab.minY - UNIT * FOG_ABOVE_SLAB, maxY } as FogCover,
-        fallDistance,
         // The raw frame, and the tower axis' viewBox y at world z — for a tower grow's
         // camera move and drop (`startResize`).
         minX: centreX - halfWidth,
@@ -574,7 +566,6 @@ const DeckTowerPage: React.FC = () => {
     // off-cooldown figure) under LEARN_NOW_LOW_THRESHOLD. It makes the menu row's Sort
     // Cards key hop (`menuItems` below), nudging the learner toward Add Cards.
     // Keyed on `ok`, not `loaded`: a failed fetch reads as 0 and must not make it jump.
-    // (`learningLow` itself is derived below, once `mastered` is in scope.)
     const coreCategoryCounts = useCategoryCounts("core");
     // Ready-now (off-cooldown) counts per band of each bar. Fetched on open; a card coming
     // off cooldown while the page is up is counted in by its own sky drop
@@ -584,12 +575,8 @@ const DeckTowerPage: React.FC = () => {
         reading: useFlpReadyCounts("reading"),
         writing: useFlpReadyCounts("writing"),
     };
-    // Bumped by the retry imprint's tap on a Mastered tower whose count failed (`retryCounts`).
-    const [masteredRefreshKey, setMasteredRefreshKey] = useState(0);
-    const mastered = useMasteredCounts(masteredRefreshKey);
-    // The home screen's tower: core Mastered cards in ALL languages (owner, 2026-12-08), not the
-    // selected language's `mastered.counts.core`. Re-read on the same retry key.
-    const liveHomeMastered = useHomeMasteredCount(masteredRefreshKey);
+    // The home screen's tower: core Mastered cards in ALL languages (owner, 2026-12-08).
+    const liveHomeMastered = useHomeMasteredCount();
 
     // Each world's tower resizes (docs/DECK_TOWER.md § "Tower resizes"): the focus lever's
     // shrinks and grows.
@@ -797,22 +784,14 @@ const DeckTowerPage: React.FC = () => {
     const cardView = useTowerCardView();
     const cardViewUp = cardView.view !== null;
     useClaimStudySurface(cardViewUp);
-    // A world's two decks, read through its own bar: Learning = that bar's OFF-COOLDOWN
-    // cards (the flp's own readiness rule, so the tower never shows a card the flp would not
-    // deal), in all four utcm bands (towerModes.ts → Mix). Mastered = that bar's whole
-    // Mastered total, cooling or not. Undefined until loaded, so no tower builds from a
-    // placeholder 0.
     const learningLow = coreCategoryCounts.ok
-        // (The 'learn-now' kind never reads the mastered counts; `mastered.counts` only fills the slot.)
-        && (builtinCollectionCount({ kind: "learn-now", world: "core" }, coreCategoryCounts.counts, mastered.counts) ?? 0) < LEARN_NOW_LOW_THRESHOLD;
+        && (builtinCollectionCount({ kind: "learn-now", world: "core" }, coreCategoryCounts.counts, NO_MASTERED_COUNTS) ?? 0) < LEARN_NOW_LOW_THRESHOLD;
+    // A world's tower, read through its own bar: that bar's OFF-COOLDOWN cards (the flp's
+    // own readiness rule, so the tower never shows a card the flp would not deal), in all
+    // four utcm bands (towerModes.ts → Mix). Undefined until loaded, so no tower builds from
+    // a placeholder 0.
     const learningCount = (worldId: TowerWorldId): number | undefined =>
         readyCounts[worldId].loaded ? bandTotal(readyCounts[worldId].counts, TOWER_MODES.mix.bands) : undefined;
-    const deckCountsFor = (worldId: TowerWorldId): Record<TowerDeckId, number | undefined> => ({
-        "learn-now": learningCount(worldId),
-        // The 'mastered' kind reads only `mastered.counts`; the band counts argument is unused.
-        // `ok`, not `loaded`: `loaded` is also true after a FAILED fetch, which read as a false 0.
-        mastered: mastered.ok ? builtinCollectionCount({ kind: "mastered", world: worldId }, readyCounts[worldId].counts, mastered.counts) ?? 0 : undefined,
-    });
 
     const world = useMemo(() => litWorld(skyWorlds[worldId], light), [skyWorlds, worldId, light]);
     // The home screen's platform always stands in the MAIN world's colours, lit for the hour.
@@ -821,69 +800,40 @@ const DeckTowerPage: React.FC = () => {
     const leftWorld = worldIndex > 0 ? shownWorlds[worldIndex - 1] : undefined;
     const rightWorld = worldIndex < shownWorlds.length - 1 ? shownWorlds[worldIndex + 1] : undefined;
 
-    // One independent deck switch per world.
-    const swaps: Record<TowerWorldId, ReturnType<typeof useDeckSwap>> = {
-        core: useDeckSwap(),
-        reading: useDeckSwap(),
-        writing: useDeckSwap(),
-    };
-    const swap = swaps[worldId];
-    // Mid-swap, the old tower has cleared (`outgoing` gone) but the new tower's sky drop has
-    // not started playing yet: the platform is empty. See `towerCountFor`.
-    const swapDropPending = (id: TowerWorldId) => swaps[id].busy && swaps[id].outgoing === null && resizes[id].toCards === null;
-    // The deck each tower is fitted to — the old one until it has fallen clear, then the new.
-    // While a resize plays (or holds), the Learning tower keeps the height it had at the
-    // tap, so the build-up never sees the count change mid-animation.
-    //
-    // A swap's new tower arrives as a SKY DROP (docs/DECK_TOWER_TRANSITIONS.md § "The new
-    // tower's sky drop"), not a build-up: from the old tower clearing until the drop is
-    // planned at `readyMs` the platform stands empty (`swapDropPending` → 0 cards), and the
-    // drop's resize then holds it at 0 (`heldCards`) until the new cards have landed.
-    // `heldCards` applies on either deck: a hold or resize only exists on Mastered through
-    // that swap drop (the plate is off while one is held, and every other hold is Learning's).
+    // The cards each tower stands at. While a resize plays (or holds), the tower keeps the
+    // height it had at the tap, so the build-up never sees the count change mid-animation.
     const towerCountFor = (id: TowerWorldId): number | undefined => {
         // Being studied: the tower loses a card per correct mark (useTowerStudy).
         if (studying(id)) return study.cards;
-        if (swapDropPending(id)) return 0;
         const held = resizes[id].heldCards;
-        return held !== null ? held : deckCountsFor(id)[swaps[id].towerDeck];
+        return held !== null ? held : learningCount(id);
     };
     const towerCounts: Record<TowerWorldId, number | undefined> = {
         core: towerCountFor("core"),
         reading: towerCountFor("reading"),
         writing: towerCountFor("writing"),
     };
-    // A tower may grow once its counts are in and its swap's platform is not empty.
-    const mayGrow = (id: TowerWorldId) => towerCounts[id] !== undefined && swaps[id].towerOnStage;
+    // A tower may grow once its counts are in.
+    const mayGrow = (id: TowerWorldId) => towerCounts[id] !== undefined;
     // Every world keeps its tower built, on screen or not, so arriving shows it standing.
     // Every tower appears at full height: nothing builds up any more (`animate` false). Main
     // used to build up on page load; since 2026-10-24 it opens at the height it last stood
     // at and plays a tower resize to today's figure (§ "Opening at the last height"), or —
-    // with nothing stored — simply stands. A deck swap's new tower used to build up too;
-    // since 2026-11-09 it falls in as a sky drop (`startSwapDrop`).
+    // with nothing stored — simply stands.
     const progress: Record<TowerWorldId, number> = {
         core: useBuildProgress(mayGrow("core"), towerCounts.core ?? 0, false),
         reading: useBuildProgress(mayGrow("reading"), towerCounts.reading ?? 0, false),
         writing: useBuildProgress(mayGrow("writing"), towerCounts.writing ?? 0, false),
     };
 
-    // The stack is drawn: the old tower as it stood at the tap while it falls, nothing while
-    // the platform is empty mid-swap, then the build-up (from 0 cards until counts arrive).
-    const stackDrawn = swap.outgoing !== null || swap.towerOnStage;
-    const stackProgress = swap.outgoing?.frozenProgress ?? progress[worldId];
-    // The corner fixture (the notebook stack) grows in on its own clock after a
-    // swap lands on Learning — the tower itself sky-drops in, so there is no build-up for
-    // them to ride. Only the world on screen draws fixtures, so one clock serves every world.
-    // Leaving Learning they fall at full height (towerOnStage stays true until `clearedMs`).
-    //
-    // They wait on `mayGrow`, which needs the tower's figure, so while the counts LOAD they
-    // stand flat (progress 0) and grow in with the tower. A FAILED Learning count (§ "Loading
-    // feedback" → "Counts that fail") has no figure either, but it is not a moment that
-    // passes, so the fixtures stand at full height beside the retry imprint: the notebook does
-    // not depend on the count, and a flat button read as broken.
-    // (The fixtures draw only beside the Learning tower, so Learning's `failed` is the flag.)
-    const fixturesReady = mayGrow(worldId) || (swap.towerOnStage && readyCounts[worldId].failed);
-    const fixtureProgress = useFixtureGrow(fixturesReady, swap.busy);
+    const stackProgress = progress[worldId];
+    // The corner fixture (the notebook stack) waits on `mayGrow`, which needs the tower's
+    // figure, so while the counts LOAD it stands flat (progress 0) and appears with the
+    // tower. A FAILED count (§ "Loading feedback" → "Counts that fail") has no figure
+    // either, but it is not a moment that passes, so the fixture stands at full height beside
+    // the retry imprint: the notebook does not depend on the count, and a flat button read as
+    // broken.
+    const fixtureProgress = mayGrow(worldId) || readyCounts[worldId].failed ? 1 : 0;
     const towerCount = towerCounts[worldId] ?? 0;
     // This world's tower resize. While a resize plays, the scene is fitted to the TALLER of
     // its two heights: a shrink starts from it, and a grow needs its sky to fall through.
@@ -905,30 +855,6 @@ const DeckTowerPage: React.FC = () => {
     // Until this si graduates (1 day, 4 visits) snow never covers text (docs/TOWER_SNOW.md
     // § "Covering text"). Counted on every visit, snowy or not.
     const snowCoverText = useSoftIntro("towerSnowCover") === "graduated";
-    // The trap door drops everything on the platform, snow and all: when a world's swap ENDS
-    // (the door shut, the new deck standing) every one of its components is cleared — no
-    // brush-off, the snow has already left with its object (the floor's slid off the door).
-    // Under reduced motion a swap is instant (never busy), so a deck change seen while idle
-    // counts as a swap's end too.
-    // A LAYOUT effect: the render where the swap ends (door shut, the platform's slide-off
-    // reset) still has the old covers, and a passive effect's clear landed a frame later — the
-    // floor's snow flashed back on for that painted frame. Cleared here, React re-renders
-    // with the cleared covers before the browser paints.
-    const swapBefore = useRef<Record<TowerWorldId, { busy: boolean; deck: TowerDeckId }>>({
-        core: { busy: false, deck: swaps.core.towerDeck },
-        reading: { busy: false, deck: swaps.reading.towerDeck },
-        writing: { busy: false, deck: swaps.writing.towerDeck },
-    });
-    const swapKey = WORLD_ORDER.map((id) => `${swaps[id].busy ? 1 : 0}${swaps[id].towerDeck}`).join(",");
-    useLayoutEffect(() => {
-        for (const id of WORLD_ORDER) {
-            const { busy, towerDeck } = swaps[id];
-            const before = swapBefore.current[id];
-            if (!busy && (before.busy || before.deck !== towerDeck)) towerSnow.clear(id, SNOW_COMPONENTS);
-            swapBefore.current[id] = { busy, deck: towerDeck };
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [swapKey]);
     // A study: the snowy top card rides the count card off the deck (TowerCoverCard); once the
     // session is up the tower's snow is cleared, so the card comes back bare.
     const studyWorld = study.world;
@@ -945,36 +871,29 @@ const DeckTowerPage: React.FC = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [dropLandedKey]);
     // The covers DeckTowerPlatform draws for the world on screen. The tower's only while the
-    // Learning deck stands (the Mastered tower is only ever reached through a trap door, which
-    // clears) and while the scene's top card is the one showing — not while the count card
-    // is its own layer or off the deck.
+    // scene's top card is the one showing — not while the count card is its own layer or off
+    // the deck.
     const snowCover = (c: SnowComponent) => towerSnow.cover(worldId, c);
     const platformSnow = {
         covers: {
             floor: snowCover("floor"),
             plate: snowCover("plate"),
-            tower: swap.towerDeck === "learn-now" && study.towerPrintShown ? snowCover("tower") : undefined,
+            tower: study.towerPrintShown ? snowCover("tower") : undefined,
             lever: snowCover("lever"),
             notebook: snowCover("notebook"),
         },
         coverText: snowCoverText,
         trail: towerSnow.trail(worldId, "floor"),
         towerTrail: towerSnow.trail(worldId, "tower"),
-        swapping: swap.busy,
     };
     // Cards standing on the tower. A sky drop counts from its IMPACT (not the resize's end,
     // IMPACT_MS later), so a total crossing STARTLE_AT_CARDS startles the pawn as it lands.
-    const cardsOnTower = !stackDrawn ? 0 : resize.dropLanded && resize.toCards !== null ? resize.toCards : Math.round(towerCount * stackProgress);
+    const cardsOnTower = resize.dropLanded && resize.toCards !== null ? resize.toCards : Math.round(towerCount * stackProgress);
     // While a session is up the scene stays fitted to the tower as it stood at the tap: the
     // camera aims through this frame, and a refit would move the svg under it.
-    // Mid-swap, from the old tower clearing until its sky drop starts, the platform stands
-    // empty but the scene is already fitted to the new deck's tower (refit at `clearedMs`, as
-    // the drop it is about to receive needs), so the drop's start causes no second refit.
     const fitCount = studying(worldId)
         ? study.fitCards
-        : swapDropPending(worldId)
-          ? (deckCountsFor(worldId)[swap.towerDeck] ?? 0)
-          : resize.toCards !== null
+        : resize.toCards !== null
           ? Math.max(towerCount, resize.toCards)
           : towerCount;
 
@@ -1099,7 +1018,7 @@ const DeckTowerPage: React.FC = () => {
     // The bolt coming down now, and the world it is in (a pan can start under it).
     const [bolt, setBolt] = useState<{ world: TowerWorldId; strike: TowerStrike } | null>(null);
     const strikeIds = useRef(0);
-    // Each pawn's live floor position (IsoPawn `floorSpot`), by world and swap key. Refs, so
+    // Each pawn's live floor position (IsoPawn `floorSpot`), by world and pawn key. Refs, so
     // the motion loop writes them without renders; created on first ask and kept.
     const pawnSpots = useRef(new Map<string, React.MutableRefObject<{ x: number; y: number } | null>>());
     const pawnSpotFor = (world: TowerWorldId, key: number) => {
@@ -1114,12 +1033,11 @@ const DeckTowerPage: React.FC = () => {
     /**
      * Strikes the platform on screen: at a random visible floor spot, or with `atPawn` at the
      * pawn (a tester chip; a random spot while it is not on the floor). Not while the camera
-     * is studying or dashing, nor mid deck swap (the floor may be swinging open). Returns
-     * whether it struck.
+     * is studying or dashing. Returns whether it struck.
      */
     const strikePlatform = (atPawn: boolean): boolean => {
-        if (study.active || pan.busy || swap.busy) return false;
-        const pawns = swap.pawns.filter((p) => !p.outgoing).map((p) => ({ key: p.key, spot: pawnSpotFor(worldId, p.key).current }));
+        if (study.active || pan.busy) return false;
+        const pawns = TOWER_PAWNS.map((p) => ({ key: p.key, spot: pawnSpotFor(worldId, p.key).current }));
         const aimed = atPawn ? pawns.find((p) => p.spot)?.spot : null;
         const at = aimed ? { x: aimed.x, y: aimed.y } : pickStrikePoint();
         if (!at) return false;
@@ -1150,8 +1068,8 @@ const DeckTowerPage: React.FC = () => {
     // altitude the learner last scrolled to (`climb`, px above the PLATFORM LINE — the svg's
     // height differs per world, so a scrollTop would not carry over). A shorter tower clips
     // it at its top, but `climb` keeps the altitude asked for, so panning on to a taller
-    // world climbs back to it. A refit WITHIN a world (its counts arriving, a deck swap's
-    // refit) opens on the platform. All of this is the TOWER page's scroller: the cards page
+    // world climbs back to it. A refit WITHIN a world (its counts arriving) opens on the
+    // platform. All of this is the TOWER page's scroller: the cards page
     // is its own page (towerPager.ts), which keeps its own place across an arrival. Keyed
     // on the world and the viewBox, which only change with those, so a silent token refresh
     // or the build-up never yanks it.
@@ -1362,17 +1280,19 @@ const DeckTowerPage: React.FC = () => {
         // Not while anything else moves the camera (the set `panBlocked` below names, which is
         // declared after this hook), nor under the card view. An unbidden sky drop does not
         // count: it plays on under the cards page (`locksNavigation`).
-        enabled: !(pan.busy || swap.busy || resize.locksNavigation || study.active || towerHeld || cardViewUp),
+        enabled: !(pan.busy || resize.locksNavigation || study.active || towerHeld || cardViewUp),
     });
     // The cards cue's tap: glide down to the cards page. Stable (`goTo` reads refs only).
     const pagerGoTo = pager.goTo;
     const goToCards = useCallback(() => pagerGoTo(1), [pagerGoTo]);
     const goToTower = useCallback(() => pagerGoTo(0), [pagerGoTo]);
-    // The footer's Flashcards tab, tapped on the cards page: glide up to the tower (page 0)
-    // rather than the footer's plain `navigate("/")`, which is a no-op here (td IS `/`).
+    // The footer's Flashcards tab, tapped on the cards page, climbs one stop like the up plate
+    // (`pager.up`): from down the grid it glides to the grid's top, and from the top up to the
+    // tower (page 0) — rather than the footer's plain `navigate("/")`, a no-op here (td IS `/`).
     // Claimed only while the cards page is the page on screen, so on the tower the tab keeps
     // its own behaviour (docs/LEAF_NODE_PAGES.md § "Footer tab overrides").
-    useFooterTabOverride(pager.page === 1 ? "deck" : undefined, () => pagerGoTo(0));
+    const pagerUp = pager.up;
+    useFooterTabOverride(pager.page === 1 ? "deck" : undefined, pagerUp);
     // The header layer remounts when a session's camera comes back up: re-apply the offset.
     useLayoutEffect(() => {
         if (!study.cameraDown) pager.syncHeader();
@@ -1429,56 +1349,15 @@ const DeckTowerPage: React.FC = () => {
         }
     }, [worldId, scene.viewBox]);
 
-    // ── The deck switch (the world's floor plate) ────────────────────────────────
-    // Ignored mid-swap, mid-pan and until its counts are in, so the swap never builds a
-    // tower from a count that has not arrived.
-    // Scrolls to the bottom first: the fall distance is measured from there, and the
-    // refit at the swap's `cleared` beat re-snaps there.
-    const countsLoaded = (id: TowerWorldId) => {
-        const c = deckCountsFor(id);
-        return c["learn-now"] !== undefined && c.mastered !== undefined;
-    };
-    const onPlateTap = () => {
-        if (swap.busy || pan.busy || resize.busy || study.active || !countsLoaded(worldId)) return;
-        keepClimbFor.current = null;
-        const el = scrollerRef.current;
-        if (el) el.scrollTo({ top: platformScrollTop(el), behavior: "smooth" });
-        swap.toggle({ fallDistance: scene.fallDistance, progress: progress[worldId] });
-    };
-
     // ── The focus lever (docs/FOCUS_MODE.md § 5) ─────────────────────────────────
-    // One per world, like the counts and the swaps, so each world's lever keeps its own
-    // state across world swipes. Only the world on screen's lever is drawn; every world's
-    // popup is mounted (at most one is ever open).
-    //
-    // The lever never moves on an open trap door — its hatch would hang in mid-air beside
-    // the swung slab. Leaving Learning, it stays standing and falls away with the old
-    // tower (DeckTowerPlatform wraps it in the tower's fall), then is put away sunk and
-    // shut, unanimated, once cleared. Arriving at Learning, it never comes up through
-    // the hatch: it FALLS FROM THE SKY on the incoming pawn's own entrance animation,
-    // landing a staggered beat after the pawn (useLeverMotion `skyEntrance`). The cue
-    // exists from transition t = 0, so the lever is shown from then — hidden until its
-    // fall starts.
-    //
-    // STAGGER. The pawn lands on the door's slam; the lever lands LEVER_LANDS_AFTER_PAWN_MS
-    // after it, so the arrivals read as a one-two rather than a single thud. The cue is only
-    // shifted later, never earlier: the fall still plays its whole timeline, and a lever
-    // still waiting draws nothing and takes no taps (DeckTowerPlatform `leverTappable`),
-    // even once the swap is over.
+    // One per world, like the counts, so each world's lever keeps its own state across world
+    // swipes. Only the world on screen's lever is drawn; every world's popup is mounted (at
+    // most one is ever open).
     const leverArgs = (id: TowerWorldId) => {
-        const s = swaps[id];
-        const pawnCue = s.busy && s.titleDeck === "learn-now" ? s.pawns.find((p) => !p.outgoing)?.entrance : undefined;
-        const skyEntrance = pawnCue && { ...pawnCue, startAt: pawnCue.startAt + LEVER_LANDS_AFTER_PAWN_MS };
-        const learningShown = s.busy
-            ? (s.outgoing !== null && s.towerDeck === "learn-now") || pawnCue !== undefined
-            : s.titleDeck === "learn-now" && s.towerDeck === "learn-now";
         return {
             world: id,
             ready: readyCounts[id],
-            learningShown,
-            busy: s.busy || pan.busy || resizes[id].busy || study.active,
-            hideInstantly: s.busy,
-            skyEntrance,
+            busy: pan.busy || resizes[id].busy || study.active,
             // The auto-on popup waits for a real visit (docs/FOCUS_MODE.md § 1a).
             onScreen: worldId === id,
             // Not sinking under a focus-off launch's cards (or mid-resize at all).
@@ -1487,8 +1366,7 @@ const DeckTowerPage: React.FC = () => {
             onRecount: (setAside: FocusCardFace[]) => {
                 // `fromLever`: a grow it resolves to (focus off) launches the cards back out of the lever first.
                 // `faces`: the moved cards' faces, printed on the cards in flight either way.
-                if (swaps[id].towerDeck === "learn-now")
-                    resizes[id].hold(towerCounts[id] ?? 0, readyCounts[id].version, { fromLever: true, faces: setAside });
+                resizes[id].hold(towerCounts[id] ?? 0, readyCounts[id].version, { fromLever: true, faces: setAside });
             },
         };
     };
@@ -1509,8 +1387,6 @@ const DeckTowerPage: React.FC = () => {
         keepClimbFor.current = toScene.viewBox !== scene.viewBox ? toScene.viewBox : null;
         return toScene;
     };
-    // `camera: false` drops onto the view as it stands (the deck swap's drop: the scroller is
-    // already snapped to the platform, whose floor is the landing).
     // `launchFromLever`: the focus lever's grow (focus off) — the cards first fly out of the
     // lever up off the screen (towerResizes.ts → `SKY_DROP` `launch`), then the drop plays.
     // `faces`: what the swept / launched cards print in flight (the focus lever's `setAside`).
@@ -1519,7 +1395,7 @@ const DeckTowerPage: React.FC = () => {
     const startResize = (
         fromCards: number,
         toCards: number,
-        opts: { camera?: boolean; launchFromLever?: boolean; faces?: FocusCardFace[] | null; unbidden?: boolean } = {}
+        opts: { launchFromLever?: boolean; faces?: FocusCardFace[] | null; unbidden?: boolean } = {}
     ) => {
         const toScene = keepClimbThroughRefit(toCards);
         if (toCards <= fromCards) {
@@ -1546,9 +1422,8 @@ const DeckTowerPage: React.FC = () => {
         const landingPx = svgTop + (toScene.axisYAtZ(landingZ) - toScene.minY) * scale;
         const target = Math.min(maxScroll, Math.max(0, landingPx - viewH * LANDING_ON_SCREEN));
         const from = Math.min(maxScroll, Math.max(0, maxScroll - climb.current)); // where the kept altitude puts it
-        // No camera: the view stays where it is (the camera effect re-asserts the same scrollTop).
-        const end = opts.camera === false ? Math.min(maxScroll, Math.max(0, el.scrollTop)) : target;
-        const travel = opts.camera === false ? 0 : Math.abs(target - from);
+        const end = target;
+        const travel = Math.abs(target - from);
         cameraTarget.current = end;
         // The new cards start with their underside just over the screen's top edge (at the
         // camera's end), so the whole drop falls in from out of sight.
@@ -1570,29 +1445,16 @@ const DeckTowerPage: React.FC = () => {
             { unbidden: opts.unbidden }
         );
     };
-    // ── A deck swap's new tower (docs/DECK_TOWER_TRANSITIONS.md § "The new tower's sky drop")
-    // At the swap's `readyMs` — the trap door slams and the new pawn lands — the new deck's
-    // tower falls in from above the screen onto the bare floor: a 0 → count SKY_DROP, with
-    // no camera move (the scroller was re-snapped to the platform at `clearedMs`). A LAYOUT
-    // effect, so the frame the platform turns on stage is never painted with the tower at
-    // full height. Only the world on screen can be mid-swap (no pans mid-swap). Under
-    // reduced motion the swap is instant and never pending; an empty deck plays nothing.
-    const swapReadyKey = swap.busy && swap.towerOnStage && swapDropPending(worldId) ? `${worldId}:${swap.towerDeck}` : null;
-    useLayoutEffect(() => {
-        if (swapReadyKey === null) return;
-        startResize(0, deckCountsFor(worldId)[swap.towerDeck] ?? 0, { camera: false });
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- fires once per swap's ready beat
-    }, [swapReadyKey]);
     // The focus lever's re-read landing (its counts' fetch `version` moving past the one its
     // hold was taken at): the held tower shrinks (focus on) or grows (focus off) to the new
-    // figure. Off screen, or no longer on Learning, the hold is just let go. Through a ref,
+    // figure. Off screen, the hold is just let go. Through a ref,
     // so the effect below only re-runs when a version moves.
     const resolveRecount = useRef<(id: TowerWorldId) => void>(() => {});
     resolveRecount.current = (id) => {
         const r = resizes[id];
         if (r.holdVersion === null || r.holdVersion === readyCounts[id].version) return;
         const toCards = learningCount(id);
-        if (id !== worldId || toCards === undefined || swaps[id].towerDeck !== "learn-now") {
+        if (id !== worldId || toCards === undefined) {
             r.release();
             return;
         }
@@ -1621,10 +1483,9 @@ const DeckTowerPage: React.FC = () => {
     // drop: useFlpReadyCounts holds the release schedule and reports cards that came due
     // (`pendingReleases`); this counts them in one at a time, each with a one-card grow.
     // While a drop plays the tower stands at its `fromCards`, so counting the card in at
-    // the drop's start shows it only as it lands. Releases that come due during a swap,
-    // pan, resize or study wait and then play one after another. The tower shown is the
-    // only one animated: an off-screen world, or this one on its Mastered deck, takes its
-    // releases quietly (arriving there shows the tower standing at the new height).
+    // the drop's start shows it only as it lands. Releases that come due during a pan,
+    // resize or study wait and then play one after another. The tower shown is the
+    // only one animated: an off-screen world takes its releases quietly (arriving there shows the tower standing at the new height).
     // A hidden tab takes none (its drop would play unseen); the return re-read below
     // settles them.
     const releaseCooldowns = useRef<() => void>(() => {});
@@ -1632,9 +1493,8 @@ const DeckTowerPage: React.FC = () => {
         if (document.hidden) return;
         for (const id of WORLD_ORDER) {
             const r = readyCounts[id];
-            if (r.pendingReleases === 0 || studying(id) || swaps[id].busy || resizes[id].busy) continue;
-            const watched = id === worldId && swaps[id].towerDeck === "learn-now";
-            if (!watched) {
+            if (r.pendingReleases === 0 || studying(id) || resizes[id].busy) continue;
+            if (id !== worldId) {
                 r.applyReleases(r.pendingReleases);
                 continue;
             }
@@ -1649,8 +1509,6 @@ const DeckTowerPage: React.FC = () => {
     }, [
         readyCounts.core.pendingReleases, readyCounts.reading.pendingReleases, readyCounts.writing.pendingReleases,
         resizes.core.busy, resizes.reading.busy, resizes.writing.busy,
-        swaps.core.busy, swaps.reading.busy, swaps.writing.busy,
-        swaps.core.towerDeck, swaps.reading.towerDeck, swaps.writing.towerDeck,
         pan.busy, study.active, worldId, towerHeld, dashArriving,
     ]);
     // Back from a hidden tab: re-read every world (timers sleep in the background, and
@@ -1661,7 +1519,7 @@ const DeckTowerPage: React.FC = () => {
     rereadOnReturn.current = () => {
         for (const id of WORLD_ORDER) {
             if (studying(id)) continue; // the climb-out re-reads it
-            if (id === worldId && swaps[id].towerDeck === "learn-now" && !swaps[id].busy && !pan.busy) {
+            if (id === worldId && !pan.busy) {
                 resizes[id].hold(towerCounts[id] ?? 0, readyCounts[id].version, { quietShrink: true });
             }
             readyCounts[id].reload();
@@ -1730,11 +1588,10 @@ const DeckTowerPage: React.FC = () => {
     }, [worldId, cameraKey, cameraMs]);
 
     // ── Moving between worlds ────────────────────────────────────────────────────
-    // Not while this world's deck swap runs: its fall is measured for the scene on screen.
     // World changes (swipe, dots) and the cards cue. A resize blocks them only through
     // `locksNavigation`: an unbidden sky drop (a cooldown release …) plays on, unseen, in the
     // world the learner leaves (docs/DECK_TOWER.md § "Tower resizes" → "What a resize locks").
-    const panBlocked = pan.busy || swap.busy || resize.locksNavigation || study.active || towerHeld;
+    const panBlocked = pan.busy || resize.locksNavigation || study.active || towerHeld;
     // Back up to the home: a FRESH pull past the deck's top (momentum stops there — useHomePull).
     // Not while anything else is moving the camera (`panBlocked` covers the home move itself),
     // nor under the card view.
@@ -1837,12 +1694,6 @@ const DeckTowerPage: React.FC = () => {
         },
     });
 
-    const faceFor = (deck: TowerDeckId): PlateFace => ({
-        text: TOWER_DECKS[deck].label,
-        band: TOWER_DECKS[deck].band,
-        wallSteps: TOWER_DECKS[deck].plateWallSteps,
-    });
-
     // ── The study's fades, all on the dive's eased position `e` (0 = tower view) ─────
     const e = study.e;
     const towerUiOpacity = 1 - clamp01(e / TOWER_UI_GONE_AT);
@@ -1877,9 +1728,9 @@ const DeckTowerPage: React.FC = () => {
     );
 
     // ── Tap to Start (docs/DECK_TOWER.md § "Tap to Start") ───────────────────────
-    // Only the Learning tower starts a session — the flp deals exactly that deck: this
-    // world's bar, in Study Mix over the whole library (the only loop the flp deals). Not
-    // mid-swap, mid-pan or mid-resize, and not on a still-loading tower. An EMPTY tower
+    // The tower starts a session — the flp deals exactly that deck: this world's bar, in
+    // Study Mix over the whole library (the only loop the flp deals). Not mid-pan or
+    // mid-resize, and not on a still-loading tower. An EMPTY tower
     // starts one too (a tap on its "0 cards" imprint): the session opens straight on the
     // flp's out-of-ready-cards card (docs/DECK_TOWER.md § "Running out of ready cards").
     // ── Counts that fail (docs/DECK_TOWER.md § "Loading feedback" → "Counts that fail") ──
@@ -1887,26 +1738,15 @@ const DeckTowerPage: React.FC = () => {
     // tower has no figure (towerCounts undefined, so not startable), and rather than a bare
     // platform — or, as until 2026-11-23, a false "0 cards" — its footprint prints "↻ retry"
     // and a tap there re-fetches, the loader showing while it runs (`loadingLabel`).
-    // Same on the Mastered tower.
-    // Each deck reads its own source: Learning the ready counts (`failed`), Mastered
-    // useMasteredCounts (settled but not `ok`). A Mastered retry keeps the imprint up while it
-    // runs (that hook reports no in-flight state), so the loader does not show for it.
-    const deckCountFailed =
-        swap.towerDeck === "learn-now" ? readyCounts[worldId].failed : mastered.loaded && !mastered.ok;
     const countsFailed =
-        deckCountFailed &&
-        !swap.busy &&
+        readyCounts[worldId].failed &&
         !study.active &&
         towerCounts[worldId] === undefined;
     const retryCounts = () => {
         if (worldSwipe.wasDrag() || pan.busy) return;
-        if (swap.towerDeck === "learn-now") readyCounts[worldId].reload();
-        else setMasteredRefreshKey((k) => k + 1);
+        readyCounts[worldId].reload();
     };
     const startable =
-        swap.titleDeck === "learn-now" &&
-        swap.towerDeck === "learn-now" &&
-        !swap.busy &&
         !study.active &&
         towerCounts[worldId] !== undefined;
     // The tap STUDIES the tower in place (useTowerStudy): no navigation. The session is the
@@ -1961,12 +1801,12 @@ const DeckTowerPage: React.FC = () => {
     // Taken once per account + language; the hold's own version check does the rest.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [userId, language]);
-    // …and the height it stands at is written back whenever it is SETTLED (not mid-resize,
-    // mid-swap or loading), and through a session on it, card by card.
+    // …and the height it stands at is written back whenever it is SETTLED (not mid-resize
+    // or loading), and through a session on it, card by card.
     const coreSettledCount =
         studying("core")
             ? study.cards
-            : !resizes.core.busy && !swaps.core.busy && swaps.core.towerDeck === "learn-now" && readyCounts.core.loaded
+            : !resizes.core.busy && readyCounts.core.loaded
               ? towerCounts.core
               : undefined;
     useEffect(() => {
@@ -2104,7 +1944,7 @@ const DeckTowerPage: React.FC = () => {
                                 moves (TowerMenuRow header § IN FLOW). */}
                             <TowerMenuRow
                                 items={menuItems}
-                                busy={swap.busy || pan.busy || resize.busy || study.active}
+                                busy={pan.busy || resize.busy || study.active}
                                 interactive={headerInteractive}
                                 nightShare={light.nightShare}
                                 shown={towerMenu.shown}
@@ -2278,27 +2118,22 @@ const DeckTowerPage: React.FC = () => {
                             <DeckTowerPlatform
                                 key={worldId}
                                 world={world}
-                                hingeAngle={swap.hingeAngle}
-                                stack={
-                                    stackDrawn
-                                        ? {
-                                              count: towerCount,
-                                              progress: stackProgress,
-                                              label: TOWER_DECKS[swap.towerDeck].label,
-                                              bandColor: TOWER_DECKS[swap.towerDeck].band,
-                                              collapse: resize.collapse,
-                                              sweep: resize.sweep,
-                                              launch: resize.launch,
-                                              drop: resize.drop,
-                                              dropFigure: resize.toCards ?? undefined,
-                                              onTap: countsFailed
-                                                  ? retryCounts
-                                                  : startable && !pan.busy && !resize.busy ? onStackTap : undefined,
-                                              // Bare while the count card is its own layer or off the deck.
-                                              printOpacity: study.towerPrintShown ? 1 : 0,
-                                          }
-                                        : null
-                                }
+                                stack={{
+                                    count: towerCount,
+                                    progress: stackProgress,
+                                    label: TOWER_DECKS["learn-now"].label,
+                                    bandColor: TOWER_DECKS["learn-now"].band,
+                                    collapse: resize.collapse,
+                                    sweep: resize.sweep,
+                                    launch: resize.launch,
+                                    drop: resize.drop,
+                                    dropFigure: resize.toCards ?? undefined,
+                                    onTap: countsFailed
+                                        ? retryCounts
+                                        : startable && !pan.busy && !resize.busy ? onStackTap : undefined,
+                                    // Bare while the count card is its own layer or off the deck.
+                                    printOpacity: study.towerPrintShown ? 1 : 0,
+                                }}
                                 fadeOpacity={studying(worldId) ? study.platformOpacity : 1}
                                 // The deck itself never fades (§ "The platform fades").
                                 keepDeck={studying(worldId)}
@@ -2306,26 +2141,15 @@ const DeckTowerPage: React.FC = () => {
                                 // Not while the count is loading: it reads as 0 then (towerCount's `?? 0`).
                                 showImprint={towerCounts[worldId] !== undefined || countsFailed}
                                 imprintVariant={countsFailed ? "retry" : "count"}
-                                stackFalling={swap.outgoing !== null}
-                                dropPx={(swap.outgoing?.drop ?? 0) * proj.heightUnit}
-                                pawns={swap.pawns}
+                                pawns={TOWER_PAWNS}
                                 cardsOnTower={cardsOnTower}
-                                // Mid-swap the build-up is a real grow from 0; otherwise the
-                                // count is real once loaded and the snap to full height has
+                                // The count is real once loaded and the snap to full height has
                                 // happened (progress leaves 0 the render after counts arrive).
-                                towerCountKnown={swap.busy || (mayGrow(worldId) && stackProgress > 0)}
+                                towerCountKnown={mayGrow(worldId) && stackProgress > 0}
                                 summitCards={resize.toCards !== null ? Math.min(cardsOnTower, resize.toCards) : cardsOnTower}
                                 summitHeld={study.active}
                                 summitSpot={summitSpot}
-                                swapOutgoing={swap.outgoing !== null}
-                                plate={{
-                                    face: faceFor(swap.titleDeck),
-                                    ariaLabel: `Show ${TOWER_DECKS[otherTowerDeck(swap.titleDeck)].title}`,
-                                    onTap: onPlateTap,
-                                    // Pressing it brushes the snow off it, like the notebook's tap.
-                                    onPress: () => towerSnow.clear(worldId, "plate", { brush: true }),
-                                    busy: swap.busy || pan.busy || resize.busy || study.active,
-                                }}
+                                plate={{ face: LEARNING_PLATE, ariaLabel: TOWER_DECKS["learn-now"].title }}
                                 // Pulling the lever brushes the snow off its ball (docs/TOWER_SNOW.md).
                                 lever={{
                                     ...focusLevers[worldId].lever,
@@ -2338,10 +2162,7 @@ const DeckTowerPage: React.FC = () => {
                                     },
                                 }}
                                 notebook={
-                                    // Only with the Learning tower drawn: swap.towerDeck is the OLD deck until
-                                    // the trap door clears, so leaving Learning it falls with the tower, and
-                                    // arriving it waits off stage, then grows in on the slam (`fixtureProgress`).
-                                    worldId === "writing" && notebookTotal !== undefined && stackDrawn && swap.towerDeck === "learn-now"
+                                    worldId === "writing" && notebookTotal !== undefined
                                         ? {
                                               sheets: notebookSheets(notebookTotal),
                                               progress: fixtureProgress,
@@ -2353,7 +2174,7 @@ const DeckTowerPage: React.FC = () => {
                                                   towerSnow.clear(worldId, "notebook", { brush: true });
                                                   slideNavigate(NOTEBOOK_PATH, { circleFrom: at, state: { exitTo: NOTEBOOK_EXIT, circleFrom: at } });
                                               },
-                                              busy: swap.busy || pan.busy || resize.busy || study.active,
+                                              busy: pan.busy || resize.busy || study.active,
                                           }
                                         : undefined
                                 }
@@ -2384,8 +2205,8 @@ const DeckTowerPage: React.FC = () => {
                             screen: positioned in this section (its bottom = the footer spacer's
                             bottom), so at rest they sit just above the footer slab, and they move
                             with the platform (up and away with the tower page, down out of
-                            view as a tall tower is climbed). The cards cue hides while the camera dashes or a
-                            deck swap runs (neither swipe nor a dot tap works then). */}
+                            view as a tall tower is climbed). The cards cue hides while the camera dashes
+                            (neither swipe nor a dot tap works then). */}
                         {/* The world dots' TOWER ANCHOR: an empty box at the map's top when it rests
                             over the footer slab. In this section, so it scrolls with the platform;
                             the one map (WorldDots, in the pager viewport) is placed from it. */}
@@ -2449,11 +2270,12 @@ const DeckTowerPage: React.FC = () => {
                             sky={pan.palette.sky}
                             onOpenCard={onOpenTowerCard}
                             onUp={pager.up}
+                            nightShare={light.nightShare}
                             style={cardsPageStyle}
                             refreshKey={cardView.refreshKey}
                         />
                         {/* The world dots' CARDS ANCHOR: an empty box at the map's top when it is
-                            centred on the cards page's title row (between "Cards" and the up arrow).
+                            centred on the cards page's title row (right of "Cards").
                             In this scroller's content, so scrolling the grid carries it away (the map
                             does not stick with the title row). A sibling of TowerCardsPage, not inside
                             it: that page slides with a pan and is keyed by world. `top` = the header's
@@ -2484,7 +2306,7 @@ const DeckTowerPage: React.FC = () => {
                         onCards={goToCards}
                         onTower={goToTower}
                         disabled={panBlocked}
-                        hidden={study.active || swap.busy}
+                        hidden={study.active}
                         color={skyInk}
                     />
                     </Box>
@@ -2547,9 +2369,8 @@ const DeckTowerPage: React.FC = () => {
                         <TowerCoverCard
                             pawnAt={summitSpot.current}
                             cover={study.cover}
-                            // The studied tower's deck: its top card's head band rides along. Only
-                            // Learning can be studied (onStackTap), so that is the fallback.
-                            deck={TOWER_DECKS[study.world ? swaps[study.world].towerDeck : "learn-now"]}
+                            // The studied tower's deck: its top card's head band rides along.
+                            deck={TOWER_DECKS["learn-now"]}
                             // The scene's own (dive-faded) wash: unwashed while down, like the flp card under it.
                             wash={sceneWash}
                             // A snowy top card rides off with its snow; it comes back bare (the

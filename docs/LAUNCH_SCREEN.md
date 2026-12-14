@@ -142,10 +142,10 @@ drove an `IsoPawn` entrance from a per-frame JS loop and stalled mid-fall (owner
   whatever the main thread is doing.
 - **The fall** (`planDrop`): from the head `FALL_START_MARGIN_PX` above the cover's top edge
   down to the feet's resting place, in the cover's measured box (`launch/launchDrop.ts` →
-  `launchFall`, which /gravity-lab's timings read too). Exact gravity: the distance is
+  `launchFall`). Exact gravity: the distance is
   converted to world units with the projector's height unit and timed under the
   `launchScreen` fall type's own parameters (`src/theme/gravity.ts` → `fallParams("launchScreen")`,
-  110 / 0 / 0 by default; it had a floatier 60 until 2026-11-20 — [GRAVITY_LAB.md](./GRAVITY_LAB.md)): `landMs` from `fallMs` and the
+  110 / 0 / 0; it had a floatier 60 until 2026-11-20): `landMs` from `fallMs` and the
   easing from `fallEasing` (`LaunchDrop.easing`) — `cubic-bezier(1/3, 0, 2/3, 1/3)`, exactly
   y = x², while start speed and jerk are 0, reshaped by them otherwise. `fill: both` holds the pawn
   above the edge (clipped by the cover's `overflow: hidden`) until it starts.
@@ -238,7 +238,7 @@ the share at once, so the next caller retries. Later refreshes (every 30 min) ca
 
 ## Mastered count prefetch
 
-Starts td's first Mastered count read (the Mastered tower on td's main world) while td's chunk
+Starts td's first per-language Mastered count read (the cards page's Mastered key) while td's chunk
 is still downloading. The cover does **not** wait for this count: the launch's home stands on
 the device's saved count instead (HOME_SCREEN.md § The saved count), which is a different
 figure (all languages summed) refreshed by its own read, `useHomeMasteredCount`.
@@ -246,9 +246,10 @@ figure (all languages summed) refreshed by its own read, `useHomeMasteredCount`.
 - `useMasteredCountsPrefetch(launchedOnTd())` (in `AppPrefetch`) calls
   `prefetchMasteredCounts(userId)` as soon as `user?.id` is known, on a launch that landed on
   `/` only.
-- **One-shot**: `useMasteredCounts`'s first read (`refreshKey` 0) **takes** it
-  (`takeMasteredCountsPrefetch`, which clears it); every other read goes to the server, so a
-  later reader (td's cards page, a retry) never gets the launch's answer. Unlike the weather's
+- **One-shot**: `useMasteredCounts`'s first read (`refreshKey` 0 — td's cards page,
+  `useCardLibrary`, mounted with td) **takes** it (`takeMasteredCountsPrefetch`, which clears
+  it); every other read goes to the server, so a later reader (another world's cards page, a
+  refresh) never gets the launch's answer. Unlike the weather's
   60 s share, because a Mastered count changes as the learner studies.
 - Keyed by the user id, dropped after `PREFETCH_MAX_AGE_MS` (30 s) untaken, and dropped at
   once on failure (the reader then fetches for itself).

@@ -8,7 +8,6 @@ import FocusDialog, { type FocusDialogContent } from "../focusMode/FocusDialog";
 import PawnLoader from "../../components/PawnLoader";
 import { useNotify } from "../../components/notifications/useNotify";
 import { FOCUS_WORLD_NAMES } from "../focusMode/focusWorldNames";
-import type { PawnEntranceCue } from "./iso";
 import { TOWER_MODES, bandTotal } from "./towerModes";
 import { useLeverMotion, type LeverMotion } from "./useLeverMotion";
 
@@ -56,24 +55,15 @@ export interface FocusLever {
 export function useFocusLever({
     world,
     ready,
-    learningShown,
     busy,
-    hideInstantly = false,
-    skyEntrance,
     onRecount,
     onScreen,
     keepUp = false,
 }: {
     world: MasteryWorldId;
     ready: ReadyCountsLike;
-    /** The world's tower is showing its Learning deck (the lever is a Learning control). */
-    learningShown: boolean;
-    /** A swap, pan or tower resize is running: taps are ignored. */
+    /** A pan, tower resize or study is running: taps are ignored. */
     busy: boolean;
-    /** Show / hide without animating (the lever just fell away with a trap-door swap; useLeverMotion `instant`). */
-    hideInstantly?: boolean;
-    /** Arrive by falling from the sky on this cue (a deck swap's incoming pawn's; useLeverMotion `skyEntrance`). */
-    skyEntrance?: PawnEntranceCue;
     /** Focus has just flipped and the counts are about to be re-read (DeckTowerPage → `useTowerResize` `hold`). */
     onRecount?: (setAside: FocusCardFace[]) => void;
     /** This world is the one on screen (DeckTowerPage → `worldId`). Gates the auto-on popup to a real visit. */
@@ -107,7 +97,6 @@ export function useFocusLever({
     const wasVisible = useRef(false);
     const visible =
         ready.loaded &&
-        learningShown &&
         (focusOn || confirmedOn !== null || readyTotal >= FOCUS_LEVER_THRESHOLD || (keepUp && wasVisible.current));
     wasVisible.current = visible;
     // The hatch rise marks the deck GROWING past the threshold while the learner watches.
@@ -124,12 +113,11 @@ export function useFocusLever({
     const motion = useLeverMotion({
         visible,
         pulled: focusOn || dialog !== null,
-        instant: hideInstantly || firstLoad,
-        skyEntrance,
+        instant: firstLoad,
     });
 
     // ── Auto-on popup (docs/FOCUS_MODE.md § 1a) ──────────────────────────────────
-    // Waits for a SETTLED visit: on screen, no swap / pan / resize / study running (`busy`),
+    // Waits for a SETTLED visit: on screen, no pan / resize / study running (`busy`),
     // counts loaded, no other popup. It also waits for the counts to report focus on: they
     // may be a pre-goal read still being re-fetched (DeckTowerPage reloads a world's counts
     // when its goal turns on). A notice that never meets focus on stays dormant and is

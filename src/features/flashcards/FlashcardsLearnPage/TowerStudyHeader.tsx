@@ -10,12 +10,13 @@ import { useTowerSkyFlameKeyline } from "./towerSkyFlameKeyline";
  * TowerStudyHeader — the flp's header. The flp runs only inside the Deck Tower, so this
  * is drawn over the tower's sky (docs/DECK_TOWER.md § "Studying the tower"; FlpTowerHost).
  *
- * Its controls — back, undo, the narration chip, and the minute-points flame PageHeader
+ * Its controls — undo, the narration chip, and the minute-points flame PageHeader
  * always draws — are in the Deck Tower's own header style: the
- * shelf-redesign PageHeader with no bar, its back arrow in white so it reads on the sky
- * and on space (`titleColor`), like the tower page's own header. It has NO TITLE
- * (dropped 2026-11-08; it named the world — "Flashcards" / "Reading" / "Writing"): the
- * row's width is kept for the session's controls.
+ * shelf-redesign PageHeader with no bar, in white so it reads on the sky and on space
+ * (`titleColor`), like the tower page's own header. It has NO TITLE (dropped 2026-11-08;
+ * it named the world — "Flashcards" / "Reading" / "Writing") and NO BACK ARROW: the way
+ * out moved to a floor-plate button in the bottom-right corner (FlashcardsLearnPage →
+ * `FloatingCornerPlate`, owner 2026-12-13).
  *
  * Its AUDIO CHIP is the shared AudioModeChip's `outlined` skin in white: no fill, its glyph
  * and label in plain white, the same in every audio mode — the label carries the state —
@@ -36,7 +37,6 @@ interface TowerStudyHeaderProps {
      * once; a tap mid-fly-out is queued by useWorkingLoop rather than disabled here.
      */
     lastMarkUndoSnapshot: LastMarkUndoSnapshot | null;
-    onBack: () => void;
     onUndo: () => void;
     /** The icon-layout editor is open: undo is disabled while it is. */
     editMode: boolean;
@@ -55,7 +55,6 @@ const ON_SKY_INK = COLORS.white;
 
 const TowerStudyHeader: React.FC<TowerStudyHeaderProps> = ({
     lastMarkUndoSnapshot,
-    onBack,
     onUndo,
     editMode,
     hidden,
@@ -67,11 +66,9 @@ const TowerStudyHeader: React.FC<TowerStudyHeaderProps> = ({
     // inherits through it.
     <Box className="tower-study-header" sx={{ display: "contents", visibility: hidden ? "hidden" : "visible" }}>
     <PageHeader
-        onBack={onBack}
+        // No back arrow: the way out is the corner plate (FlashcardsLearnPage → FloatingCornerPlate).
+        showBack={false}
         showFlame={!hidden}
-        // A lateral arrow, not the drill-in chevron: the learner is still on the tower
-        // page, and back flies the camera out rather than closing a page.
-        arrowDirection="left"
         size="dense"
         titleColor={ON_SKY_INK}
         // The study header stands on the same sky: ring a blue flame in white by day.

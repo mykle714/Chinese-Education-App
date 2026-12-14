@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTooLongForMultiCardPack, MULTI_CARD_PACK_MAX_WORD_CHARS } from '../utils/sortPackRules.js';
+import { isTooLongForMultiCardPack, MULTI_CARD_PACK_MAX_WORD_CHARS, isExcludedFromAcp, acpExcludedWords } from '../utils/sortPackRules.js';
 
 // The short-word rule for multi-card sort packs (server/utils/sortPackRules.ts).
 describe('isTooLongForMultiCardPack', () => {
@@ -20,5 +20,24 @@ describe('isTooLongForMultiCardPack', () => {
 
   it('does not apply to Spanish', () => {
     expect(isTooLongForMultiCardPack('chocolate', 'es')).toBe(false);
+  });
+});
+
+describe('ACP_EXCLUDED_WORDS', () => {
+  it('excludes grammatical words whose dd is jargon', () => {
+    expect(isExcludedFromAcp('吗', 'zh')).toBe(true);
+    expect(isExcludedFromAcp('儿', 'zh')).toBe(true);
+    expect(acpExcludedWords('zh')).toContain('了');
+  });
+
+  it('does not exclude ordinary words, or words in another language', () => {
+    expect(isExcludedFromAcp('土豆', 'zh')).toBe(false);
+    expect(isExcludedFromAcp('吗', 'es')).toBe(false);
+    expect(acpExcludedWords('es')).toEqual([]);
+  });
+
+  it('is not fooled by inherited object keys', () => {
+    expect(isExcludedFromAcp('constructor', 'zh')).toBe(false);
+    expect(isExcludedFromAcp('toString', 'zz')).toBe(false);
   });
 });

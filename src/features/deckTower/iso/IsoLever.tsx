@@ -7,7 +7,6 @@ import { prism, toPath, type WorldRect } from "./geometry";
 import { LEVER_BASE_HEIGHT, LEVER_HOLE } from "./hatchGeometry";
 import type { IsoSurface } from "./light";
 import type { Material } from "./palette";
-import type { PawnEntranceFrame } from "./pawnEntrances";
 import { useIsoPalette, useIsoProjector } from "./sceneContext";
 
 /**
@@ -15,7 +14,7 @@ import { useIsoPalette, useIsoProjector } from "./sceneContext";
  *
  * A cream base box, an ink stick pivoting on the base's top centre in the world x–z plane,
  * and a plain ball on its tip (red by default; `knob` recolours it per world). It lives in an IsoHatch — the trapdoor flaps, the lift it
- * stands on, the clip that hides it below the floor and the mid-entrance `air` pose are all
+ * stands on and the clip that hides it below the floor are all
  * the hatch's. Three numbers drive it, all animated by the caller (the Deck Tower's
  * `useLeverMotion`):
  *
@@ -70,8 +69,6 @@ interface IsoLeverProps {
     pull: number;
     sink: number;
     hatch: number;
-    /** A standing lever's mid-entrance pose (lifted, squashed); omitted = resting on its lift. */
-    air?: PawnEntranceFrame;
     /** The ball's colour; omitted = `ISO.leverKnob` (red). A world whose sky is red passes a contrasting one. */
     knob?: string;
     /**
@@ -86,7 +83,7 @@ interface IsoLeverProps {
     snow?: SnowCover;
 }
 
-const IsoLever: React.FC<IsoLeverProps> = ({ at, surface, inside, pull, sink, hatch, air, knob, flinch = 0, snow }) => {
+const IsoLever: React.FC<IsoLeverProps> = ({ at, surface, inside, pull, sink, hatch, knob, flinch = 0, snow }) => {
     const proj = useIsoProjector();
     // The flinch is played with the Web Animations API on two groups, not by re-rendering:
     // arrivals can come every ~55 ms, and each restarts it (the previous one is cancelled so
@@ -132,7 +129,6 @@ const IsoLever: React.FC<IsoLeverProps> = ({ at, surface, inside, pull, sink, ha
             hatch={hatch}
             sinkDepth={SINK_DEPTH}
             shadowFootprint={base}
-            air={air}
         >
             {(standZ) => {
                 const baseTop = standZ + BASE_HEIGHT;

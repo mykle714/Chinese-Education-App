@@ -20,14 +20,7 @@ describe("miniCardWordFit", () => {
         expect(fit).toMatchObject({ cpcdSize: "sm", wraps: true, showIcon: false });
     });
 
-    it("enlarges a 1–2 character zh word on the regular and compact faces", () => {
-        expect(miniCardWordFit("咖啡", "zh", "regular", { enlargedWord: true })).toMatchObject({ cpcdSize: "smd", iconSize: 18 });
-        expect(miniCardWordFit("酷", "zh", "compact", { enlargedWord: true })).toMatchObject({ cpcdSize: "sm", iconSize: 16 });
-    });
-
-    it("leaves longer words, Spanish, and the un-flagged default alone", () => {
-        expect(miniCardWordFit("巧克力", "zh", "regular", { enlargedWord: true }).cpcdSize).toBe("xs");
-        expect(miniCardWordFit("sí", "es", "regular", { enlargedWord: true }).cpcdSize).toBe("xs");
+    it("sets a short word at the regular face's default xs, under the full icon", () => {
         expect(miniCardWordFit("咖啡", "zh", "regular")).toMatchObject({ cpcdSize: "xs", iconSize: 26, keyTop: 46 });
     });
 });

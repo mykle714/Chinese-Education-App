@@ -115,8 +115,12 @@ export function installAmbientStickerLocks(): () => void {
     // focusout fires before focus lands on the next element, so read activeElement a tick later.
     const onFocusOut = () => window.setTimeout(syncKeyboard, 0);
 
-    // Pressed pointers by id, so a missed pointerup (e.g. released outside the window) is
-    // healed by the next pointerdown of the same id rather than leaking a lock.
+    // Pressed pointers by id. A pointerup can be MISSED — the app backgrounded mid-touch, a
+    // release outside the window — and touch pointer ids are fresh per touch, so a stale id
+    // is never released by a later press of the same id. Left alone, that one stale press
+    // locks the scene for the rest of the session (and an owed sticker is never offered).
+    // Two heals: a PRIMARY pointerdown means no other pointer is down, so it clears the set
+    // first; and hiding the page (app switch) clears it outright.
     const pressed = new Set<number>();
     const syncPressed = () =>
         set(() => {
@@ -125,6 +129,7 @@ export function installAmbientStickerLocks(): () => void {
             return changed;
         });
     const onDown = (e: PointerEvent) => {
+        if (e.isPrimary) pressed.clear();
         pressed.add(e.pointerId);
         syncPressed();
     };
@@ -135,6 +140,11 @@ export function installAmbientStickerLocks(): () => void {
     const onBlur = () => {
         pressed.clear();
         syncPressed();
+    };
+    // Mobile browsers and WebViews often skip window `blur` on an app switch; `visibilitychange`
+    // to hidden is the reliable signal.
+    const onVisibility = () => {
+        if (document.visibilityState === "hidden") onBlur();
     };
 
     // MUI portals its modals to <body>; a closed keepMounted one carries `.MuiModal-hidden`.
@@ -160,6 +170,7 @@ export function installAmbientStickerLocks(): () => void {
     document.addEventListener("pointerup", onUp, true);
     document.addEventListener("pointercancel", onUp, true);
     window.addEventListener("blur", onBlur);
+    document.addEventListener("visibilitychange", onVisibility);
     syncKeyboard();
     syncModals();
 
@@ -172,6 +183,7 @@ export function installAmbientStickerLocks(): () => void {
         document.removeEventListener("pointerup", onUp, true);
         document.removeEventListener("pointercancel", onUp, true);
         window.removeEventListener("blur", onBlur);
+        document.removeEventListener("visibilitychange", onVisibility);
         keyboardUp = false;
         pressedPointers = 0;
         muiModalOpen = false;

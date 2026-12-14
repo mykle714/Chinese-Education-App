@@ -44,12 +44,12 @@ were NodePages before that.
   hence the blend; both ends are the tile's own hue. (Tried first and rejected: a
   `mark`-tier fill on the selected tile, too loud; siblings to `tint`, too drastic;
   siblings to `surface`, not strong enough.)
-  Every tile rests at full size. Held (finger down, any state) sinks to `scale(0.76)` in a
-  quick 90 ms press-in, with no colour change. The click fires on release and flips the
-  view while the tile springs back to full size with a small overshoot
-  (`theme/keycapPress.ts` → `KEYCAP_POP_TRANSITION`). The held look is plain `:active`,
-  deliberately NOT the keycap delegate: its `KEYCAP_MIN_HELD_MS` floor kept the tile at
-  its smallest after the finger lifted, which read as lag. `prefers-reduced-motion` drops the transitions. Both fills are tiers of the
+  Every tile rests at full size, and nothing happens while the finger is down. The tap
+  plays the Community page's **squish** (2026-12-13, user: "the same effect" as Community's
+  keys): `FriendActionTiles` calls `theme/floatingPlate.ts` → `playFloatingPlateSquish` on
+  the tile, which squeezes it to 60 % width × 140 % height and springs it back over 300 ms,
+  while the view flips and the fills fade. (Until then: a held `:active` press to
+  `scale(0.76)` with a `KEYCAP_POP_TRANSITION` spring on release.) `prefers-reduced-motion` drops the fades and skips the squish. Both fills are tiers of the
   tile's own hue, so each tile keeps its valence colour in every state.
 * **Contract**: at most one tile selected. Tapping the selected tile deselects it (back to
   the leaderboard); tapping another moves the selection across.

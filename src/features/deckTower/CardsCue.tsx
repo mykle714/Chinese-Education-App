@@ -71,7 +71,7 @@ interface CardsCueProps {
     subscribe: (listener: (offsetPx: number) => void) => () => void;
     /** Glide down to the cards page (the pager's `goTo(1)`). */
     onTap: () => void;
-    /** Hidden (a pan, deck swap, resize or study is running). */
+    /** Hidden (a pan, resize or study is running). */
     hidden: boolean;
     /** CSS length of the footer's height; the cue sits FOOTER_GAP_PX above it. */
     bottom: string;

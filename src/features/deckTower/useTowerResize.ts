@@ -11,7 +11,7 @@ import type { FocusCardFace } from "../../../server/contracts/focusMode";
  * Layer: page logic (feature module `src/features/deckTower`). DeckTowerPage runs one per
  * world and plans each resize there (it owns the counts and the camera); this hook owns the
  * clock of the one in progress and draws nothing. Callers: every `startResize` in DeckTowerPage (the focus
- * lever, cooldown releases, opening at the last height, a deck swap's new tower — see towerResizes.ts).
+ * lever, cooldown releases, opening at the last height — see towerResizes.ts).
  *
  *   ghost-collapse  one clock, 0 → collapse.durationMs; the top card counts down as the
  *                   ghosts go.
@@ -104,7 +104,7 @@ export interface TowerResizeView {
      * hold the learner on this world: td's world changes and its move to the cards page read
      * this, not `busy`, and the drop plays on (unseen, off screen) while the learner is away
      * (docs/DECK_TOWER.md § "Tower resizes" → "What a resize locks"). Everything the learner
-     * started — a lever pull's launch and drop, a deck swap's new tower, the shrinks — and
+     * started — a lever pull's launch and drop, the shrinks — and
      * every hold still lock.
      */
     locksNavigation: boolean;

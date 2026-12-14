@@ -49,6 +49,13 @@
  *                 SVG bytes and INSERT it (assetBytes + downloadedFormat='svg'). If
  *                 the id already exists locally, skip the second call.
  *   5. LINK     — set det."iconId" = that id (FK to icons8."icons8Id", migration 72).
+ *   6. AGENT    — (2026-12-14) when steps 1–3 end with NO icon, the word goes to the
+ *                 icon search agent (icon-search-agent.js): Claude Opus 5.5 with a
+ *                 search tool that SEES each candidate's image (public CDN PNG, no
+ *                 icons8 budget), up to MAX_AGENT_SEARCHES searches, still bound by
+ *                 MIN_STORED_SCORE. What it picks goes through steps 4–5 unchanged.
+ *                 Off with --no-agent and under BACKFILL_ORACLE (a tool loop cannot
+ *                 be replayed by the single-reply oracle).
  *
  * Two icons8 endpoints are used because they return COMPLEMENTARY data:
  *   - search   https://search-app.icons8.com/api/iconsets/v7/search
@@ -89,17 +96,23 @@
  * LLM call, so a given word's outcome can (rarely) differ between runs at the same
  * SCRIPT_VERSION if the model's verdict changes.
  *
- * Idempotent: only processes discoverable rows where "iconId" IS NULL, and getById is
- * skipped when the icon is already cached locally, so re-running only fills gaps —
+ * Idempotent: a default run only processes discoverable rows where "iconId" IS NULL
+ * that this script has never stamped (a stamped NULL is a settled no-icon; reach it
+ * with --retry-no-icon), and getById is skipped when the icon is already cached
+ * locally, so re-running only fills gaps —
  * this script does not re-evaluate a word that already has an iconId (no --stale
  * support yet; re-checking an already-linked word's icon requires nulling its
  * iconId first).
  *
- * Usage (run from the server/ dir, or via docker):
- *   docker exec cow-backend npx tsx scripts/backfill/backfill-icons.js --lang=zh
- *   docker exec cow-backend npx tsx scripts/backfill/backfill-icons.js --lang=es --spot-check
- *   docker exec cow-backend npx tsx scripts/backfill/backfill-icons.js --lang=zh --words=猫,狗
- *   docker exec cow-backend npx tsx scripts/backfill/backfill-icons.js --lang=zh --metadata-only
+ * Usage. On PPE run it from the HOST through run-ppe.sh — the PPE backend image ships
+ * neither scripts/backfill/ nor tsx, so `docker exec cow-backend …` fails there:
+ *   scripts/backfill/run-ppe.sh scripts/backfill/backfill-icons.js --lang=zh --limit=100
+ *   scripts/backfill/run-ppe.sh scripts/backfill/backfill-icons.js --lang=zh --words=猫,狗
+ *   scripts/backfill/run-ppe.sh scripts/backfill/backfill-icons.js --lang=zh --retry-no-icon --limit=50
+ * On dev (from server/): npx tsx scripts/backfill/backfill-icons.js --lang=zh --spot-check
+ * Flags: --limit=N (default runs go highest frequencyScore first), --spot-check (5 rows),
+ *   --words=a,b, --retry-no-icon (agent-only pass over stamped no-icon rows),
+ *   --no-agent (judge loop only), --metadata-only (no SVG bytes).
  */
 
 import dotenv from 'dotenv';
@@ -113,7 +126,8 @@ dotenv.config({ path: path.join(__dirname, '../../.env.docker') });
 
 import Anthropic from '@anthropic-ai/sdk';
 import db from '../../db.js';
-import { initRunLog, cachedSystem } from './run-log.js';
+import { initRunLog, cachedSystem, ORACLE_MODE } from './run-log.js';
+import { runIconSearchAgent, AGENT_MODEL, MAX_AGENT_SEARCHES } from './icon-search-agent.js';
 import { parseModelJson } from './shared/lib/json.js';
 import { searchIcons, getIconById } from '../../services/Icons8FetchService.js';
 
@@ -155,6 +169,41 @@ const wordsFilter = targetWords?.length
 // row BEFORE promoting it: gating on discoverable=TRUE here would select nothing, never
 // stamp, and leave isComplete() permanently false — the row could never be promoted.
 const discoverableFilter = targetWords?.length ? '' : 'AND discoverable = TRUE';
+
+// --retry-no-icon: revisit rows an earlier run already stamped as no-icon (iconId
+// NULL + a `backfill-icons` enrichmentLog stamp) and send them STRAIGHT to the icon
+// search agent, skipping the judge loop that already failed them. A default run
+// skips those rows (see stampedFilter), so this flag is the only way back to them.
+const retryNoIcon = process.argv.includes('--retry-no-icon');
+// --no-agent: the pre-agent behaviour (judge loop only). For cost-capped runs.
+const agentDisabled = process.argv.includes('--no-agent');
+// --limit=N: process at most N rows (after the ORDER BY).
+const limitArg = process.argv.find((a) => a.startsWith('--limit='));
+const rowLimit = limitArg ? parseInt(limitArg.slice('--limit='.length), 10) : null;
+if (limitArg && !(rowLimit > 0)) {
+  console.error(`❌ --limit must be a positive integer, got "${limitArg}"`);
+  process.exit(1);
+}
+// The agent is a tool loop; run-log's oracle only stands in for single text replies.
+const agentEnabled = !agentDisabled && !ORACLE_MODE;
+if (retryNoIcon && !agentEnabled) {
+  console.error('❌ --retry-no-icon needs the icon search agent (not available with --no-agent or BACKFILL_ORACLE).');
+  process.exit(1);
+}
+
+// SELECTION. A row this script has already stamped with iconId still NULL is a
+// settled no-icon (the judge loop and, since the agent, the agent too found nothing
+// worth storing). Before 2026-12-14 the default query re-selected those rows on every
+// run; with the agent attached that would re-spend up to MAX_AGENT_SEARCHES icons8
+// searches per old miss per run. So:
+//   default          → only never-stamped rows
+//   --retry-no-icon  → only stamped no-icon rows (agent-only pass)
+//   --words          → exactly the named rows, stamped or not (caller decides)
+const stampedFilter = targetWords?.length
+  ? ''
+  : retryNoIcon
+    ? `AND "enrichmentLog" ? 'backfill-icons'`
+    : `AND NOT (COALESCE("enrichmentLog", '{}'::jsonb) ? 'backfill-icons')`;
 
 const ICONS8_TOKEN = process.env.ICONS8_API_KEY;
 
@@ -476,14 +525,25 @@ async function setEntryIconId(client, id, iconId) {
  *   accepted: true if the WINNING candidate was judge-accepted; false if it's the
  *             least-bad fallback after MAX_JUDGE_ATTEMPTS rejections.
  */
-async function processEntry(client, row) {
-  const cascadeTerms = buildSearchTerms(row);
-  if (cascadeTerms.length === 0) return { status: 'no-icon', reason: 'no usable search term' };
-
-  const wordContext = {
+/** The word + glosses both the judge and the agent reason over. */
+function buildWordContext(row) {
+  return {
     word1: row.word1,
     definitions: Array.isArray(row.definitions) ? row.definitions : [],
   };
+}
+
+/**
+ * Steps 1–3 (SEARCH → JUDGE → CHOOSE) for one row. Does no DB writes.
+ * Returns either { status: 'chosen', chosen, attempts } or
+ * { status: 'no-icon', reason, attempts } — `attempts` is handed to the agent so it
+ * does not repeat the terms (and rejected icons) this loop already went through.
+ */
+async function runJudgeLoop(row) {
+  const cascadeTerms = buildSearchTerms(row);
+  if (cascadeTerms.length === 0) return { status: 'no-icon', reason: 'no usable search term', attempts: [] };
+
+  const wordContext = buildWordContext(row);
 
   const triedTerms = [];
   const attempts = []; // { term, icon, judgement }
@@ -531,7 +591,7 @@ async function processEntry(client, row) {
   }
 
   if (attempts.length === 0) {
-    return { status: 'no-icon', reason: `no search match (tried: ${triedTerms.join(', ')})` };
+    return { status: 'no-icon', reason: `no search match (tried: ${triedTerms.join(', ')})`, attempts };
   }
 
   // Winner: the last attempt if it was accepted, otherwise the highest-scored
@@ -565,33 +625,85 @@ async function processEntry(client, row) {
     return {
       status: 'no-icon',
       reason: `below score floor (best ${chosen.judgement.score}/5 < ${MIN_STORED_SCORE} after ${attempts.length} judged): ${chosen.judgement.reason}`,
+      attempts,
     };
   }
 
-  const { icon: searchIcon, term, judgement } = chosen;
-  const iconId = searchIcon.id;
+  return { status: 'chosen', chosen, attempts };
+}
 
+/**
+ * Steps 4–5 (UPSERT? → LINK) for a chosen search-shape icon. Shared by the judge
+ * loop and the agent so both store icons identically.
+ * Returns { ok: true, fetched, storedBytes } or { ok: false, reason }.
+ */
+async function storeAndLinkIcon(client, row, searchIcon) {
+  const iconId = searchIcon.id;
   // If we don't already have this icon locally, fetch full record + svg and insert.
   let fetched = false;
   let storedBytes = false;
   if (!(await icons8RowExists(client, iconId))) {
     const fullIcon = await getIconById(iconId);
-    if (!fullIcon) return { status: 'no-icon', reason: `getIconById empty for ${iconId}` };
+    if (!fullIcon) return { ok: false, reason: `getIconById empty for ${iconId}` };
     const ins = await insertIcons8Row(client, searchIcon, fullIcon);
     fetched = true;
     storedBytes = ins.storedBytes;
   }
-
   // LINK det → icon.
   await setEntryIconId(client, row.id, iconId);
+  return { ok: true, fetched, storedBytes };
+}
+
+/**
+ * Step 6 (AGENT, 2026-12-14): when the judge loop ends with no icon, hand the word to
+ * the icon search agent (icon-search-agent.js), which searches with its own terms and
+ * LOOKS at each candidate. Still bound by MIN_STORED_SCORE, so it may also find nothing.
+ */
+async function runAgentAndLink(client, row, priorAttempts, firstPassReason) {
+  const agent = await runIconSearchAgent(anthropic, buildWordContext(row), priorAttempts, MIN_STORED_SCORE);
+  if (agent.status !== 'found') {
+    const prefix = firstPassReason ? `${firstPassReason}; ` : '';
+    return { status: 'no-icon', reason: `${prefix}agent: ${agent.reason} (${agent.searches} searches)`, agentSearches: agent.searches };
+  }
+  const stored = await storeAndLinkIcon(client, row, agent.icon);
+  if (!stored.ok) return { status: 'no-icon', reason: stored.reason, agentSearches: agent.searches };
+  return {
+    status: 'linked',
+    viaAgent: true,
+    iconId: agent.icon.id,
+    name: agent.icon.name,
+    term: agent.term,
+    fetched: stored.fetched,
+    storedBytes: stored.storedBytes,
+    accepted: true,
+    score: agent.score,
+    agentSearches: agent.searches,
+    reason: agent.reason,
+  };
+}
+
+/** One row end to end: judge loop, then (if it found nothing) the agent. */
+async function processEntry(client, row) {
+  // --retry-no-icon rows already failed the judge loop in an earlier run.
+  if (retryNoIcon) return runAgentAndLink(client, row, [], null);
+
+  const loop = await runJudgeLoop(row);
+  if (loop.status === 'no-icon') {
+    return agentEnabled ? runAgentAndLink(client, row, loop.attempts, loop.reason) : loop;
+  }
+
+  const { chosen, attempts } = loop;
+  const { icon: searchIcon, term, judgement } = chosen;
+  const stored = await storeAndLinkIcon(client, row, searchIcon);
+  if (!stored.ok) return { status: 'no-icon', reason: stored.reason };
 
   return {
     status: 'linked',
-    iconId,
+    iconId: searchIcon.id,
     name: searchIcon.name,
     term,
-    fetched,
-    storedBytes,
+    fetched: stored.fetched,
+    storedBytes: stored.storedBytes,
     accepted: judgement.acceptable,
     score: judgement.score,
     judgeAttempts: attempts.length,
@@ -620,6 +732,8 @@ async function run() {
 
   if (isSpotCheck) console.log('🔍 SPOT CHECK MODE — processing 5 entries only\n');
   if (metadataOnly) console.log('📝 METADATA-ONLY MODE — icons8 rows will be inserted without SVG bytes\n');
+  if (retryNoIcon) console.log(`🔁 RETRY-NO-ICON MODE — stamped no-icon rows go straight to the agent (${AGENT_MODEL}, ≤${MAX_AGENT_SEARCHES} searches each)\n`);
+  else if (agentEnabled) console.log(`🤖 Agent fallback ON (${AGENT_MODEL}, ≤${MAX_AGENT_SEARCHES} searches per no-icon word)\n`);
   if (targetWords?.length) console.log(`🎯 Scoped to: ${targetWords.join(', ')}\n`);
   console.log(`🚀 Starting icons8 iconId backfill for ${table} (lang=${lang})...\n`);
 
@@ -634,8 +748,9 @@ async function run() {
       WHERE "iconId" IS NULL
         ${discoverableFilter}
         ${wordsFilter}
-      ORDER BY id ASC
-      ${isSpotCheck ? 'LIMIT 5' : ''}
+        ${stampedFilter}
+      ORDER BY ${targetWords?.length ? 'id ASC' : '"frequencyScore" DESC NULLS LAST, id ASC'}
+      ${isSpotCheck ? 'LIMIT 5' : rowLimit ? `LIMIT ${rowLimit}` : ''}
     `);
 
     console.log(`📊 Found ${entries.length} entries needing an iconId\n`);
@@ -652,6 +767,7 @@ async function run() {
     let reusedCached = 0;
     let failed = 0;
     let exported = 0;
+    let agentLinked = 0;
 
     for (const row of entries) {
       process.stdout.write(`  ${row.word1} ... `);
@@ -669,16 +785,19 @@ async function run() {
           const tag = result.fetched
             ? `(fetched${result.storedBytes ? ' +svg' : ' meta-only'})`
             : '(cached)';
+          if (result.viaAgent) agentLinked++;
           const attemptTag = `[att ${result.winningAttempt}/${result.judgeAttempts}${result.winningHadIntent ? ' intent' : ' literal'}]`;
-          const verdict = result.accepted
+          const verdict = result.viaAgent
+            ? `AGENT (${result.agentSearches} searches), score ${result.score}/5`
+            : result.accepted
             ? `accepted ${attemptTag}, score ${result.score}/5`
             : `FALLBACK ${attemptTag} (least-bad after ${result.judgeAttempts} judged), score ${result.score}/5`;
           console.log(`→ ${result.iconId} "${result.name}" via "${result.term}" ${tag} — ${verdict}: ${result.reason}`);
         } else {
-          // Stamp even though iconId stays NULL: this version of the term cascade really
-          // ran and its verdict was "icons8 has no match". Without the stamp the row is
-          // re-searched on every run and — now that this step is in the manifest — would
-          // block promotion forever on a word icons8 simply does not carry.
+          // Stamp even though iconId stays NULL: this version of the cascade (and the
+          // agent) really ran and found nothing worth storing. The stamp is what makes a
+          // default run skip the row next time (see stampedFilter) and what tells
+          // oracle-plan this optional step is done for the row.
           await stampEntries(client, table, row.id);
           noIcon++;
           console.log(`no icon (${result.reason})`);
@@ -703,6 +822,7 @@ async function run() {
     console.log(`Linked (iconId set)     : ${linked}`);
     console.log(`  Judge-accepted        : ${acceptedCount}`);
     console.log(`  Least-bad fallback    : ${fallbackCount}`);
+    console.log(`  Found by agent        : ${agentLinked}`);
     console.log(`  New icon fetched      : ${fetchedNew}`);
     console.log(`  Reused cached icon    : ${reusedCached}`);
     console.log(`No icon found           : ${noIcon}`);

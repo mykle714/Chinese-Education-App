@@ -113,9 +113,9 @@ interface WorldDotsProps {
     onCards: () => void;
     /** Glide up to the tower page (the pager's `goTo(0)`). */
     onTower: () => void;
-    /** Taps off (a pan, deck swap, resize or study is running). */
+    /** Taps off (a pan, resize or study is running). */
     disabled: boolean;
-    /** Faded out (a study or a deck swap — the platform is not where it was). */
+    /** Faded out (a study — the platform is not where it was). */
     hidden: boolean;
     /** The ink: `ISO.white` under the time-of-day wash. Default unwashed. */
     color?: string;
@@ -269,7 +269,7 @@ const WorldDots: React.FC<WorldDotsProps> = ({
             resize?.disconnect();
         };
     }, [shown, place, frameRef, towerScrollerRef, cardsScrollerRef]);
-    // After every render: the scene may have refit (a deck swap, a resize), moving an anchor.
+    // After every render: the scene may have refit (a resize), moving an anchor.
     useLayoutEffect(() => {
         if (shown) place();
     });

@@ -52,6 +52,8 @@ import type { DefinitionCluster } from "../../../types";
  *   - the OPEN sheet is white with TINTED READING BANDS: each reading's pinyin sits in a
  *     full-width `COLORS.header` band (`READING_BAND_FILL`) that divides one reading group
  *     from the next; the senses under it are plain rows with no dividers. No sheet header.
+ *   - the showing sense's row carries a light grey `COLORS.rowHoverBg` highlight
+ *     (`SELECTED_SENSE_FILL`, 2026-12-13; 2026-11-21 had removed all selected styling).
  *   - each sense keeps its five-dot commonality meter, but the "commonality" column label
  *     and the "N senses" count are gone (both dropped for room).
  *   - lettering: sense labels stay in FONTS.cjk (each is a candidate dd, the card gloss's
@@ -97,6 +99,13 @@ export interface SensePickerProps {
  * a mastery colour.
  */
 const READING_BAND_FILL = COLORS.header;
+
+/**
+ * The showing sense's row fill: `COLORS.rowHoverBg` (--hover, 5% ink), a light GREY
+ * (owner's call, 2026-12-13 — a yellow tint was tried and rejected the same day). It sits
+ * a shade apart from the reading bands' `COLORS.header`.
+ */
+const SELECTED_SENSE_FILL = COLORS.rowHoverBg;
 
 /** The open sheet's width, px — capped to the phone frame by `frameAnchorPosition`. */
 const SHEET_WIDTH_PX = 262;
@@ -252,11 +261,11 @@ const SensePicker: React.FC<SensePickerProps> = ({
                     gap: "9px",
                     padding: "6px 14px",
                     minHeight: 0,
-                    // No selected-sense styling (owner's call, 2026-11-21): the showing sense
-                    // looks like every other row — the chip's `N/M` already says which one it
-                    // is. MUI still sets `.Mui-selected` (kept for a11y and the class hook), so
-                    // its tint is cancelled here; hover/focus fall back to the default hover.
-                    "&.Mui-selected": { backgroundColor: "transparent" },
+                    // The showing sense gets a LIGHT highlight (owner's call, 2026-12-13 —
+                    // reverses 2026-11-21's "no selected styling"): a light grey fill
+                    // (`SELECTED_SENSE_FILL`), weight unchanged. It replaces MUI's primary-
+                    // alpha `.Mui-selected` tint; hover/focus on it keep the same grey.
+                    "&.Mui-selected": { backgroundColor: SELECTED_SENSE_FILL },
                     "&.Mui-selected:hover, &.Mui-selected.Mui-focusVisible": { backgroundColor: COLORS.rowHoverBg },
                 }}
             >
@@ -283,10 +292,10 @@ const SensePicker: React.FC<SensePickerProps> = ({
                     learner has never picked one) plus every sense of commonality 4–5 —
                     `isStarredSense`, shared with the eip's sense list so the two
                     star the same senses. Marked on the sense itself, not in a gutter, so
-                    it costs no column. Text-coloured (`inherit`, the row's ink) rather
-                    than gold, matching the eip's sense list. */}
+                    it costs no column. Dark blue (`COLORS.senseStarInk`, owner's call
+                    2026-12-13; was text-coloured), matching the eip's sense list. */}
                 {isStarredSense(cluster, index) && (
-                    <Icon name="star" size={13} fill={1} color="inherit" className={`${classPrefix}-sense-star`} />
+                    <Icon name="star" size={13} fill={1} color={COLORS.senseStarInk} className={`${classPrefix}-sense-star`} />
                 )}
                 {/* Per-sense commonality (the cluster's own 1–5 conversation-frequency
                     score, migration 139 / docs/DEFINITION_CLUSTERS.md) — the same meter

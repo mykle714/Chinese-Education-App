@@ -1,6 +1,6 @@
 import React from "react";
-import { convexHull, flatPath, toPath, type Pt3, type WorldRect } from "./geometry";
-import { SHADOW_GLAZE_OPACITY, centredShadowFootprint, cloudShadowFootprint, shadowFootprint, shadowSlide, shadowSpread, shadowTone, type IsoSurface } from "./light";
+import { flatPath, type WorldRect } from "./geometry";
+import { SHADOW_GLAZE_OPACITY, centredShadowFootprint, cloudShadowFootprint, shadowFootprint, shadowTone, type IsoSurface } from "./light";
 import { useIsoProjector } from "./sceneContext";
 import { translucentShadow } from "../../../components/footerCastShadow";
 
@@ -13,11 +13,6 @@ import { translucentShadow } from "../../../components/footerCastShadow";
  * on the receiver stretched on its front edges (light.ts → `shadowSpread`), and paint it in the
  * receiver's colour one shadow step darker. Hard edged, never blurred — the style never
  * blurs.
- *
- * A caster that is NOT level (a platform swung open on its hinge) passes `solid` instead
- * of a footprint: its vertices in world space. Each vertex slides by the same rule for its
- * own height, and the shadow is the hull of where they land — the same rule, applied per
- * point, which reduces to the footprint case when every vertex is at one height.
  *
  * A CLOUD passes `cloudPuffs` instead: one footprint per puff, each at its own underside
  * height, slid by the cloud skew (light.ts → `cloudShadowFootprint`: the same direction, a
@@ -69,14 +64,6 @@ type IsoShadowProps = {
            * UI surface (ReaderKeycapPawn), never for one inside a lit iso scene.
            */
           centred?: boolean;
-          solid?: never;
-          cloudPuffs?: never;
-      }
-    | {
-          /** A convex caster's vertices (any orientation), in world units. */
-          solid: Pt3[];
-          footprint?: never;
-          casterZ?: never;
           cloudPuffs?: never;
       }
     | {
@@ -84,7 +71,6 @@ type IsoShadowProps = {
           cloudPuffs: { footprint: WorldRect; casterZ: number }[];
           footprint?: never;
           casterZ?: never;
-          solid?: never;
       }
 );
 
@@ -92,24 +78,7 @@ const IsoShadow: React.FC<IsoShadowProps> = (props) => {
     const proj = useIsoProjector();
     const { receiver, className, glaze, seeThrough } = props;
     let d: string;
-    if (props.solid) {
-        // Slide each vertex for its own height, then stretch the landing's front edges by
-        // the same spread a footprint gets (light.ts → `shadowSpread`): every point past the
-        // landing's centre on +x is pushed `spread.x` further along x, and likewise on +y.
-        // For a level box that is exactly the footprint case's stretched rect (corner
-        // rounding aside), so a door swinging shut hands over without a jump.
-        const slid = props.solid.map((p) => {
-            const slide = shadowSlide(p.z, receiver.z);
-            return { x: p.x + slide.x, y: p.y + slide.y };
-        });
-        const cx = slid.reduce((s, p) => s + p.x, 0) / slid.length;
-        const cy = slid.reduce((s, p) => s + p.y, 0) / slid.length;
-        const spread = shadowSpread();
-        const landed = slid.map((p) =>
-            proj.project(p.x > cx ? p.x + spread.x : p.x, p.y > cy ? p.y + spread.y : p.y, receiver.z)
-        );
-        d = toPath(convexHull(landed));
-    } else if (props.cloudPuffs) {
+    if (props.cloudPuffs) {
         d = props.cloudPuffs.map((p) => flatPath(proj, cloudShadowFootprint(p.footprint, p.casterZ, receiver), receiver.z)).join("");
     } else {
         const landed = props.centred

@@ -1,80 +1,121 @@
 import { describe, expect, it } from 'vitest';
 import { StickerService } from '../services/StickerService.js';
-import type { ICalendarStickersDAL } from '../dal/interfaces/ICalendarStickersDAL.js';
-import type { IUserMinutePointsDAL } from '../dal/interfaces/IUserMinutePointsDAL.js';
+import type { ICalendarStickersDAL, OwedStickerRow } from '../dal/interfaces/ICalendarStickersDAL.js';
 import type { PlacedSticker } from '../contracts/stickers.js';
-import { streakDateOf } from '../utils/streakDate.js';
 
 /**
- * StickerService (docs/CALENDAR_STICKERS.md): what is owed is derived from the day ledger
- * against the placed tier, and a placement is never moved except by an upgrade.
+ * StickerService (docs/CALENDAR_STICKERS.md § 3b, § 6): an earned sticker is QUEUED in
+ * owed_stickers, waits there (never lapsing) until placed, and a placement dequeues it.
+ * A placement is never moved except by an upgrade.
  */
 
-/** In-memory stickers DAL honouring the same compare-and-set as the SQL. */
-function memoryStickers(): ICalendarStickersDAL & { rows: PlacedSticker[] } {
+type Owed = { streakDate: string; kind: 'flame'; tier: OwedStickerRow['tier'] };
+
+/** In-memory DAL honouring the same queue upsert, compare-and-set and dequeue as the SQL. */
+function memory(): ICalendarStickersDAL & { rows: PlacedSticker[]; owed: Owed[] } {
   const rows: PlacedSticker[] = [];
+  const owed: Owed[] = [];
   let nextId = 1;
+  const join = (o: Owed): OwedStickerRow => {
+    const placed = rows.find((r) => r.streakDate === o.streakDate && r.kind === 'flame');
+    return { ...o, placedId: placed?.id ?? null, placedTier: placed?.tier ?? null };
+  };
   return {
     rows,
+    owed,
+    async listOwed() { return [...owed].sort((a, b) => a.streakDate.localeCompare(b.streakDate)).map(join); },
+    async findOwed(_u, _l, d, k) { const o = owed.find((x) => x.streakDate === d && x.kind === k); return o ? join(o) : null; },
+    async enqueueOwed(_u, _l, d, kind, tier, order) {
+      const cur = owed.find((x) => x.streakDate === d && x.kind === kind);
+      if (!cur) { owed.push({ streakDate: d, kind: kind as 'flame', tier }); return; }
+      if (tier && order.indexOf(tier) > (cur.tier ? order.indexOf(cur.tier) : -1)) cur.tier = tier;
+    },
     async listBetween(_u, _l, from, to) { return rows.filter((r) => r.streakDate >= from && r.streakDate <= to); },
     async findFlame(_u, _l, d) { return rows.find((r) => r.streakDate === d && r.kind === 'flame') ?? null; },
     async writeFlame(_u, _l, d, previousTier, p) {
       const cur = rows.find((r) => r.streakDate === d && r.kind === 'flame');
+      let written: PlacedSticker | null = null;
       if (previousTier === null) {
         if (cur) return null;
-        const row: PlacedSticker = { id: nextId++, streakDate: d, kind: 'flame', placedAt: new Date().toISOString(), ...p };
-        rows.push(row);
-        return row;
+        written = { id: nextId++, streakDate: d, kind: 'flame', placedAt: new Date().toISOString(), ...p };
+        rows.push(written);
+      } else {
+        if (!cur || cur.tier !== previousTier) return null;
+        written = Object.assign(cur, p);
       }
-      if (!cur || cur.tier !== previousTier) return null;
-      Object.assign(cur, p);
-      return cur;
+      const i = owed.findIndex((x) => x.streakDate === d && x.kind === 'flame' && x.tier === p.tier);
+      if (i >= 0) owed.splice(i, 1);
+      return written;
     },
   };
 }
 
-/** Minutes ledger stub: only `getMinutesForDateAndLanguage` is read. */
-function ledger(byDate: Record<string, number>): IUserMinutePointsDAL {
-  return { getMinutesForDateAndLanguage: async (_u: string, d: string) => byDate[d] ?? 0 } as unknown as IUserMinutePointsDAL;
-}
-
-const TZ = 'UTC';
-const today = streakDateOf(new Date(), TZ);
-const place = { language: 'zh', streakDate: today, kind: 'flame' as const, x: 0.5, y: 0.5, angle: 0, size: 0.4 };
+const DAY = '2026-12-13';
+const place = { language: 'zh', streakDate: DAY, kind: 'flame' as const, x: 0.5, y: 0.5, angle: 0, size: 0.4 };
 
 describe('StickerService', () => {
-  it('owes nothing under the 3-minute goal', async () => {
-    const svc = new StickerService(memoryStickers(), ledger({ [today]: 2 }));
-    expect(await svc.listPending('u', 'zh', TZ)).toEqual([]);
+  it('queues nothing under the 3-minute goal, or within a bracket', async () => {
+    const dal = memory();
+    const svc = new StickerService(dal);
+    await svc.noteMinutesEarned('u', 'zh', DAY, 1, 2);
+    await svc.noteMinutesEarned('u', 'zh', DAY, 4, 5);
+    expect(await svc.listPending('u', 'zh')).toEqual([]);
   });
 
-  it('skips straight to the earned tier', async () => {
-    const svc = new StickerService(memoryStickers(), ledger({ [today]: 12 }));
-    expect(await svc.listPending('u', 'zh', TZ)).toEqual([{ streakDate: today, kind: 'flame', tier: 'bright', replacesId: null }]);
+  it('queues the flame when a minute crosses a bracket floor', async () => {
+    const svc = new StickerService(memory());
+    await svc.noteMinutesEarned('u', 'zh', DAY, 2, 3);
+    expect(await svc.listPending('u', 'zh')).toEqual([{ streakDate: DAY, kind: 'flame', tier: 'lit', replacesId: null }]);
   });
 
-  it('places once, then refuses a second placement of the same tier', async () => {
-    const svc = new StickerService(memoryStickers(), ledger({ [today]: 5 }));
-    const placed = await svc.place('u', place, TZ);
-    expect(placed.tier).toBe('lit');
-    expect(await svc.listPending('u', 'zh', TZ)).toEqual([]);
-    await expect(svc.place('u', { ...place, x: 0.1 }, TZ)).rejects.toThrow(/owed/);
+  it('an unplaced flame never lapses, and a later bracket raises its queued tier', async () => {
+    const svc = new StickerService(memory());
+    await svc.noteMinutesEarned('u', 'zh', '2026-01-02', 2, 3);
+    await svc.noteMinutesEarned('u', 'zh', '2026-01-02', 9, 10);
+    await svc.noteMinutesEarned('u', 'zh', DAY, 2, 3);
+    expect((await svc.listPending('u', 'zh')).map((p) => [p.streakDate, p.tier])).toEqual([
+      ['2026-01-02', 'bright'],
+      [DAY, 'lit'],
+    ]);
+    await expect(svc.place('u', { ...place, streakDate: '2026-01-02' })).resolves.toMatchObject({ tier: 'bright' });
+  });
+
+  it('places once (dequeuing it), then refuses a second placement', async () => {
+    const dal = memory();
+    const svc = new StickerService(dal);
+    await svc.noteMinutesEarned('u', 'zh', DAY, 2, 5);
+    expect((await svc.place('u', place)).tier).toBe('lit');
+    expect(dal.owed).toEqual([]);
+    expect(await svc.listPending('u', 'zh')).toEqual([]);
+    await expect(svc.place('u', { ...place, x: 0.1 })).rejects.toThrow(/owed/);
   });
 
   it('an upgrade replaces the placed flame in place', async () => {
-    const dal = memoryStickers();
-    const minutes: Record<string, number> = { [today]: 4 };
-    const svc = new StickerService(dal, ledger(minutes));
-    const lit = await svc.place('u', place, TZ);
-    minutes[today] = 25;
-    expect(await svc.listPending('u', 'zh', TZ)).toEqual([{ streakDate: today, kind: 'flame', tier: 'blazing', replacesId: lit.id }]);
-    const blazing = await svc.place('u', { ...place, x: 0.9, angle: 30 }, TZ);
+    const dal = memory();
+    const svc = new StickerService(dal);
+    await svc.noteMinutesEarned('u', 'zh', DAY, 2, 4);
+    const lit = await svc.place('u', place);
+    await svc.noteMinutesEarned('u', 'zh', DAY, 19, 25);
+    expect(await svc.listPending('u', 'zh')).toEqual([{ streakDate: DAY, kind: 'flame', tier: 'blazing', replacesId: lit.id }]);
+    const blazing = await svc.place('u', { ...place, x: 0.9, angle: 30 });
     expect(blazing).toMatchObject({ id: lit.id, tier: 'blazing', x: 0.9, angle: 30 });
     expect(dal.rows).toHaveLength(1);
+    expect(dal.owed).toEqual([]);
+  });
+
+  it('never offers a queued row the placement already covers', async () => {
+    const dal = memory();
+    const svc = new StickerService(dal);
+    await svc.noteMinutesEarned('u', 'zh', DAY, 2, 12);
+    await svc.place('u', place);
+    dal.owed.push({ streakDate: DAY, kind: 'flame', tier: 'lit' }); // a stale row (a missed dequeue)
+    expect(await svc.listPending('u', 'zh')).toEqual([]);
+    await expect(svc.place('u', place)).rejects.toThrow(/owed/);
   });
 
   it('rejects a point outside the cell', async () => {
-    const svc = new StickerService(memoryStickers(), ledger({ [today]: 5 }));
-    await expect(svc.place('u', { ...place, x: 1.2 }, TZ)).rejects.toThrow(/within the cell/);
+    const svc = new StickerService(memory());
+    await svc.noteMinutesEarned('u', 'zh', DAY, 2, 5);
+    await expect(svc.place('u', { ...place, x: 1.2 })).rejects.toThrow(/within the cell/);
   });
 });

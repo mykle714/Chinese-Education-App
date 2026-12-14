@@ -188,7 +188,11 @@ const starterPacksService = new StarterPacksService(vocabEntryDAL, dictionaryDAL
 // dictionaryDAL: createText segments the first line (gsa) to derive the title.
 const textService = new TextService(userDAL, dictionaryDAL, textDAL);
 const validationService = new ValidationService(userDAL, validationDAL);
-const userMinutePointsService = new UserMinutePointsService(userMinutePointsDAL, userDAL, userLanguagesDAL, arenaService);
+// Calendar stickers are built before the minute service: a minute that crosses a bracket
+// queues a flame (docs/CALENDAR_STICKERS.md § 3b).
+const calendarStickersDAL = new CalendarStickersDAL();
+const stickerService = new StickerService(calendarStickersDAL);
+const userMinutePointsService = new UserMinutePointsService(userMinutePointsDAL, userDAL, userLanguagesDAL, arenaService, stickerService);
 // Community shared-layout feeds + votes; reuses vocabEntryService for the apply-to-card flow.
 const communityLayoutService = new CommunityLayoutService(communityLayoutDAL);
 // Read-only aggregate over four DALs; streak is masked for non-public users. Deliberately
@@ -296,8 +300,6 @@ const personalBestController = new PersonalBestController(personalBestService);
 
 // Calendar stickers (migration 216, docs/CALENDAR_STICKERS.md): reads the minutes day ledger
 // to derive which flames are owed.
-const calendarStickersDAL = new CalendarStickersDAL();
-const stickerService = new StickerService(calendarStickersDAL, userMinutePointsDAL);
 const stickerController = new StickerController(stickerService);
 // Writing Grid (docs/WRITING_PRACTICE_REWORK.md § 2): deals 8 characters, lending when short.
 const writingGridDAL = new WritingGridDAL();

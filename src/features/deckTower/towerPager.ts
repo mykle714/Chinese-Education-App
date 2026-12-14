@@ -26,8 +26,11 @@ import type { EdgeFollow } from "../../hooks/useScrollEdgeBand";
  * pull moves the track 1:1 under the finger — a drag that reaches the platform and keeps
  * going carries straight on into the cards page, as the one scroll did — and its release
  * commits or springs back (`pageCommits`), the glide carrying on at the release's speed
- * (`settleMsFor`). Momentum never moves a page: a fling stops at the end. The cards cue and
- * the up arrow glide there with `goTo`.
+ * (`settleMsFor`). Momentum never moves a page: a fling stops at the end. The cards cue
+ * glides there with `goTo`; the up plate and the footer's Flashcards tab climb with `up`.
+ *
+ * THE CARDS PAGE ALWAYS OPENS AT ITS TOP: settling on the tower resets the cards scroller's
+ * scrollTop to 0 (`settle`), so its scroll position is never carried across a visit to the tower.
  *
  * THE HEADER moves with the tower page: the track offset is written to td's header layer
  * (title, flame, avatar, tester chips, menu row) as the same `translateY`, so it leaves with
@@ -50,12 +53,12 @@ const PAGE_COMMIT_SHARE = 0.25;
 const FLICK_MIN_PX = 24;
 /** … still moving on at least this speed at release, px/ms. */
 const FLICK_SPEED = 0.45;
-/** The glide for a tap (the cards cue, the up arrow), ms. */
+/** The glide for a tap (the cards cue, the up plate), ms. */
 export const PAGE_GLIDE_MS = 520;
 /** A release's settle: never shorter or longer than these, ms. */
 const SETTLE_MIN_MS = 180;
 const SETTLE_MAX_MS = 420;
-/** The up arrow's glide back to the top of the cards grid, ms. */
+/** The up plate's glide back to the top of the cards grid, ms. */
 const GRID_TOP_GLIDE_MS = 450;
 
 /**
@@ -84,7 +87,7 @@ const easeInOutCubic = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2
 interface TowerPagerArgs {
     /** The track: both pages, moved together by the pager offset. */
     trackRef: RefObject<HTMLElement | null>;
-    /** The cards page's own scroller (the up arrow glides it to its top). */
+    /** The cards page's own scroller (the up plate glides it to its top). */
     cardsScrollerRef: RefObject<HTMLElement | null>;
     /** td's header layer, which rides with the tower page. */
     headerLayerRef: RefObject<HTMLElement | null>;
@@ -101,7 +104,7 @@ export interface TowerPager {
     cardsTop: EdgeFollow;
     /** Glide to a page (the cards cue → 1). */
     goTo: (page: TowerPage) => void;
-    /** The cards page's up arrow: to the top of the grid, and from there to the tower. */
+    /** The cards page's up plate: to the top of the grid, and from there to the tower. */
     up: () => void;
     /** Re-write the header's offset (after the header layer remounts). */
     syncHeader: () => void;
@@ -119,6 +122,10 @@ export function useTowerPager({ trackRef, cardsScrollerRef, headerLayerRef, enab
     const animRaf = useRef(0);
     const animating = useRef(false);
     const gridGlide = useRef(0);
+    /** Whether the grid glide (`up`, down in the grid → the grid's top) is running. */
+    const gridGliding = useRef(false);
+    /** The page the glide in flight (`animating`) is heading to. */
+    const animTarget = useRef<TowerPage>(0);
     const listeners = useRef(new Set<(offsetPx: number) => void>());
 
     // Everything below reads refs only, so the returned object is built once.
@@ -137,6 +144,20 @@ export function useTowerPager({ trackRef, cardsScrollerRef, headerLayerRef, enab
             animating.current = false;
             pageRef.current = to;
             setPage(to);
+            // Arriving on the tower, the cards page (now off screen) goes back to its top, so
+            // the next move down — a swipe, the cards cue or a world's cards dot — always lands
+            // on the top of the grid, never where the learner last left it (owner, 2026-12-13).
+            // Every way up passes through here, including the world dots' jump from deep in the
+            // grid, which skips the grid glide `up` plays.
+            if (to === 0) {
+                cancelAnimationFrame(gridGlide.current);
+                gridGliding.current = false;
+                const cards = cardsScrollerRef.current;
+                if (cards) {
+                    cards.style.overflowY = ""; // release a grid glide's hold, should one be cut short
+                    cards.scrollTop = 0;
+                }
+            }
         };
         /** Glide the offset to a page over `ms`. */
         const animateTo = (to: TowerPage, ms: number, ease: (u: number) => number) => {
@@ -151,6 +172,7 @@ export function useTowerPager({ trackRef, cardsScrollerRef, headerLayerRef, enab
                 return;
             }
             animating.current = true;
+            animTarget.current = to;
             const start = performance.now();
             const tick = (now: number) => {
                 const u = Math.min(1, (now - start) / ms);
@@ -237,6 +259,11 @@ export function useTowerPager({ trackRef, cardsScrollerRef, headerLayerRef, enab
                 animateTo(to, PAGE_GLIDE_MS, easeInOutCubic);
             },
             up: () => {
+                // A tap while its own climb is still under way is ignored (owner, 2026-12-13): a
+                // second tap mid-glide would otherwise restart the grid glide, or — landing on a
+                // grid already near its top — skip straight on up to the tower; mid-way up to the
+                // tower it would restart that glide from where it stands.
+                if (gridGliding.current || (animating.current && animTarget.current === 0)) return;
                 const cards = cardsScrollerRef.current;
                 if (!cards || cards.scrollTop <= 1) {
                     animateTo(0, PAGE_GLIDE_MS, easeInOutCubic);
@@ -252,12 +279,16 @@ export function useTowerPager({ trackRef, cardsScrollerRef, headerLayerRef, enab
                     return;
                 }
                 cards.style.overflowY = "hidden";
+                gridGliding.current = true;
                 const start = performance.now();
                 const tick = (now: number) => {
                     const u = Math.min(1, (now - start) / GRID_TOP_GLIDE_MS);
                     cards.scrollTop = from * (1 - easeInOutCubic(u));
                     if (u < 1) gridGlide.current = requestAnimationFrame(tick);
-                    else cards.style.overflowY = ""; // an inline "" defers to the sx value
+                    else {
+                        gridGliding.current = false;
+                        cards.style.overflowY = ""; // an inline "" defers to the sx value
+                    }
                 };
                 gridGlide.current = requestAnimationFrame(tick);
             },

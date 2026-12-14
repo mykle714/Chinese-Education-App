@@ -281,15 +281,6 @@ const PAGE_ROUTES: RouteMeta[] = [
     note: "Artboard 11b — the write-heavy half of settings (password + delete). Reached only from the chevron row at the foot of /settings, so it matches its parent's access: the password form and the delete flow both authenticate on their own request.",
   },
 
-
-  {
-    path: "/gravity-lab",
-    access: "any",
-    shell: "plain",
-    chrome: "none",
-    note: "Dev-only gravity lab (src/pages/gravityLab/GravityLabPage.tsx) — per-fall-type gravity / start speed / jerk sliders (src/theme/gravity.ts), the real Deck Tower platform as its stage, and a timings table. Not linked from any menu; reachable by typing the URL. Plain shell: the lab owns its own scroll container. Docs: docs/GRAVITY_LAB.md.",
-  },
-
   // ── Unauthenticated ──
   // Auth pages sit in the FRAME (since 2026-11-14): the boot cover opens onto `/login` on a
   // signed-out launch, and a shell switch under the cover would remount it and restart its

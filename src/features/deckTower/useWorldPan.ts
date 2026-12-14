@@ -32,7 +32,7 @@ import { DASH_MOTION } from "../../utils/pageTransition";
  * one enters from the right.
  *
  * The clock is React state, ticked by rAF only while a pan runs (~0.8 s) — the same
- * per-frame pattern as useDeckSwap. Under prefers-reduced-motion `go` switches at once.
+ * per-frame pattern as useTowerResize. Under prefers-reduced-motion `go` switches at once.
  *
  * The colours come from `paletteOf`: each world's sky at the current time of day
  * (timeOfDay.ts), so a pan blends between the two worlds as they look right now.

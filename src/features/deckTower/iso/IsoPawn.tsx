@@ -44,9 +44,7 @@ import { WEIGHT } from "../../../theme/scale";
  * Behaviour (usePawnMotion): with `roam`, it wanders the floor around the obstacles with
  * a bouncing walk, stepping up onto any `steps` it crosses. When `startled` turns true it leans back to look up at `startledBy`,
  * leaps away from it, a white "!" bubble pops over its head, it stares up for a few
- * seconds, straightens up, and goes back to wandering. With `floorDrop` above 0 the floor is
- * falling away under it: it falls on its own (finishing a launch from the plate first) and
- * pops the bubble as it starts to (no lean, no leap). With `entrance` it first ARRIVES
+ * seconds, straightens up, and goes back to wandering. With `entrance` it first ARRIVES
  * (pawnEntrances.ts — e.g. dropping out of the sky), timed so it lands at a given moment.
  * With `tappable`, a tap pops the bubble and it jumps on the spot (usePawnMotion's POKE).
  * Each new `stretch` cue plays a back stretch at the cue's time (usePawnMotion's STRETCH —
@@ -80,12 +78,6 @@ interface IsoPawnProps {
     roam?: PawnRoam;
     /** What startles it: it leaps away from this footprint and looks up at it. */
     startledBy?: WorldRect;
-    /**
-     * World units the floor under it has dropped (0 = in place): it falls on its own and pops
-     * its "!" bubble (usePawnMotion `floorDrop`). Do NOT also translate its wrapper by the
-     * drop — the pawn is already following it.
-     */
-    floorDrop?: number;
     /**
      * Called when the pawn's draw position among `roam.obstacles` changes: its slot in their
      * back-to-front order (`depthRankAmong`). The caller renders it after that many of them.
@@ -314,7 +306,6 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
     startled = false,
     roam,
     startledBy,
-    floorDrop,
     onDepthRankChange,
     decals,
     entrance,
@@ -351,8 +342,7 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
         startledBy,
         onDepthRankChange,
         entrance,
-        floorDrop,
-        steps,
+            steps,
         onSummitChange,
         summitSpot,
         surfaceZ: surface.z,

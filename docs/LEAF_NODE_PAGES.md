@@ -354,8 +354,9 @@ Back (`exit(onBack, exitCircleTo)`, or the dash with `exitDash`), so a page whos
 same way either way. Today **acp and the Community page, opened from the Deck Tower**, set it (`"deck"`), so
 the Flashcards tab dashes back onto the tower rather than jumping
 ([DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). The Deck Tower claims `"deck"` itself while its
-cards page is on screen (`DeckTowerPage` → `useFooterTabOverride`): the tap glides the pager up to
-the tower ([DECK_TOWER.md](./DECK_TOWER.md) § "Scrolling: two pages"). Every other tap, and every
+cards page is on screen (`DeckTowerPage` → `useFooterTabOverride`): the tap climbs one stop like
+the cards page's up arrow (`towerPager.ts` → `up`) — from down the grid to its top, from the top up
+to the tower ([DECK_TOWER.md](./DECK_TOWER.md) § "Scrolling: two pages"). Every other tap, and every
 other page, navigates as before.
 
 ## Footer (animated independently)

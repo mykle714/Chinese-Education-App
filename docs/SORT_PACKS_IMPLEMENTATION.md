@@ -131,6 +131,10 @@ PPE's (which is deliberately left past withdrawn ids — see § 2.2).
    backend container, from the compiled build (a host `npx tsx` run cannot reach the
    loopback-only DB, and the container ships only `dist/`):
    `docker exec cow-backend node dist/scripts/validate-sort-packs.js`
+   Among its checks: no card may be on `ACP_EXCLUDED_WORDS`
+   (`server/utils/sortPackRules.ts`), the grammatical words acp never offers. The serve
+   path does **not** filter authored packs, so this check is the only guard
+   (docs/DEFINITION_CLUSTERS.md § "Grammatical defaults").
 3. Run the next `/data-ppe-to-dev` to bring it down to dev.
 
 No deploy is involved: the app reads `sort_packs` live, so a pack is served the

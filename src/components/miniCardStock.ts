@@ -324,5 +324,12 @@ export const cardStockOverhangPx = (size: MiniCardSize) => {
     return depth.wall + depth.reach + depth.blur;
 };
 export const CARD_STOCK_OVERHANG_PX = cardStockOverhangPx("regular");
-/** The wall alone, px — for a selection ring that must enclose the whole slab. */
-export const CARD_STOCK_WALL_PX = STOCK_DEPTH.regular.wall;
+/**
+ * The wall alone at `size`, px — how far the slab's silhouette reaches right and below its
+ * face box (the (1, 1) extrusion; box-shadow, so outside the element's measured rect).
+ * Read by a selection ring that must enclose the whole slab, and by td's card view, whose
+ * zoom lands the WHOLE keycap (face + wall) on the hero (TowerCardView → `zoom`).
+ */
+export const cardStockWallPx = (size: MiniCardSize) => STOCK_DEPTH[size].wall;
+/** The regular/compact wall, px (cardStockWallPx). */
+export const CARD_STOCK_WALL_PX = cardStockWallPx("regular");

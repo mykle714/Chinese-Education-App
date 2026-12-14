@@ -1,7 +1,6 @@
 /**
  * masteredCounts.ts — the client's read of how many cards are Mastered in EACH mastery bar
- * (core / reading / writing): the Deck Tower's Mastered deck heights and its cards page's
- * Mastered filter key.
+ * (core / reading / writing): the Deck Tower cards page's Mastered filter key.
  *
  * Per docs/FRONTEND_LAYERING.md §3.2 it does NOT take a `token`: it goes through
  * src/api/http.ts, which resolves the Authorization header at call time.

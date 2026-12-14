@@ -19,13 +19,18 @@ import type { TowerWorldId } from "./towerWorlds";
  * The tower has one extra gate: a tower whose top stands at or above the cloud base
  * (`cloudBaseCards`, the cloud band's floor) on entry is above the snow and is not snowy.
  *
+ * The FLOOR (and the plate under it) MELTS instead (`meltOnEntry`, owner 2026-12-13): nothing
+ * on the page clears it since the deck swap's trap door went, so on an entry when it is NOT
+ * snowing, floor snow that has lain `SNOW_MELTS_AFTER_MS` (6 h) or more is cleared, with no
+ * brush-off. The other components keep their tap / study / sky-drop clears.
+ *
  * Depended on by: useTowerSnow.ts; __tests__/towerSnow.test.ts.
  * Docs: docs/TOWER_SNOW.md § "The rule", § "Storage".
  */
 
 /**
  * Everything on a platform that holds snow. `plate` is the floor's snow lying over the deck
- * plate (buried under the floor's sheet): pressing the plate brushes it off on its own.
+ * plate (buried under the floor's sheet); it melts with the floor.
  */
 export type SnowComponent = "floor" | "plate" | "tower" | "lever" | "notebook";
 export const SNOW_COMPONENTS: readonly SnowComponent[] = ["floor", "plate", "tower", "lever", "notebook"];
@@ -33,11 +38,19 @@ export const SNOW_COMPONENTS: readonly SnowComponent[] = ["floor", "plate", "tow
 /** How long since its last clear a component must be before falling snow can settle on it. */
 export const SNOW_SETTLES_AFTER_MS = 6 * 60 * 60 * 1000;
 
+/** How long the floor's snow must have lain before an entry without snow melts it (`meltOnEntry`). */
+export const SNOW_MELTS_AFTER_MS = 6 * 60 * 60 * 1000;
+
 /** One component's snow clock. */
 export interface SnowClock {
     /** Epoch ms of the last clear; null = never cleared (infinitely stale). */
     lastClearedAt: number | null;
     snowy: boolean;
+    /**
+     * Epoch ms the snow settled (`settleOnEntry`), read by `meltOnEntry`. Absent on clocks
+     * stored before 2026-12-13 and on bare ones: such snow counts as long-lain.
+     */
+    snowyAt?: number;
 }
 
 /** Every component's clock, keyed by `snowKey`. A missing key is a never-cleared, bare component. */
@@ -65,7 +78,19 @@ export function settleOnEntry(
     if (aboveClouds) return clock.snowy ? { ...clock, snowy: false } : clock;
     if (clock.snowy || !snowing) return clock;
     const stale = clock.lastClearedAt === null || now - clock.lastClearedAt >= SNOW_SETTLES_AFTER_MS;
-    return stale ? { ...clock, snowy: true } : clock;
+    return stale ? { ...clock, snowy: true, snowyAt: now } : clock;
+}
+
+/**
+ * The page-entry melt, for the floor only (see the header): snowy floor snow that has lain
+ * SNOW_MELTS_AFTER_MS or more is cleared when it is not snowing on entry. Runs BEFORE
+ * `settleOnEntry`, so a floor melted while it is dry cannot settle again on the same entry
+ * (it is not snowing).
+ */
+export function meltOnEntry(clock: SnowClock, { snowing, now }: { snowing: boolean; now: number }): SnowClock {
+    if (!clock.snowy || snowing) return clock;
+    const lain = clock.snowyAt === undefined || now - clock.snowyAt >= SNOW_MELTS_AFTER_MS;
+    return lain ? clearedClock(now) : clock;
 }
 
 /** A component just cleared at `now`. */
@@ -81,7 +106,11 @@ const STORAGE_KEY = "deckTower.snow";
 function isClock(v: unknown): v is SnowClock {
     if (!v || typeof v !== "object") return false;
     const c = v as Record<string, unknown>;
-    return typeof c.snowy === "boolean" && (c.lastClearedAt === null || typeof c.lastClearedAt === "number");
+    return (
+        typeof c.snowy === "boolean" &&
+        (c.lastClearedAt === null || typeof c.lastClearedAt === "number") &&
+        (c.snowyAt === undefined || typeof c.snowyAt === "number")
+    );
 }
 
 /** The stored clocks; anything unreadable is dropped (that component reads as bare, never cleared). */

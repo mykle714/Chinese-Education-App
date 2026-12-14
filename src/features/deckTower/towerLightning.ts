@@ -22,8 +22,8 @@ import { TOWER_LAYOUT } from "./towerPlatforms";
  *   it, that pawn is shocked and is CRISPY from then on.
  * - Everything lasts until the learner leaves the page: the record is page state, per world
  *   (a world's platform remounts on every pan). Crispy is per pawn INSTANCE (owner's choice
- *   2026-11-04): it is keyed by the pawn's swap key, so a deck swap's new pawn arrives clean.
- *   Pawn keys restart at 0 in every world, which is one reason the record is per world.
+ *   2026-11-04): it is keyed by the pawn's key. Pawn keys restart at 0 in every world, which
+ *   is one reason the record is per world.
  *
  * Depends on: iso/openFloor.ts, towerPlatforms.ts. Depended on by: DeckTowerPage.tsx,
  * DeckTowerPlatform.tsx (`PlatformLightning`).

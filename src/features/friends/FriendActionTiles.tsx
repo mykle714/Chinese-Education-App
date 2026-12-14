@@ -1,5 +1,6 @@
 import { BentoTile, toggleTileSx } from "../../components/bento";
 import type { RampHue } from "../../theme/colors";
+import { playFloatingPlateSquish } from "../../theme/floatingPlate";
 import type { FriendsView } from "./friendsView";
 
 /**
@@ -12,8 +13,10 @@ import type { FriendsView } from "./friendsView";
  * leaderboard); tapping another moves the selection across. The host (FriendsBody) owns
  * the state and the slide; this file only draws it.
  *
- * The selected / dimmed / held states are the shared toggle-tile system
- * (src/components/bento/toggleTileSx.ts).
+ * The selected / dimmed states are the shared toggle-tile system
+ * (src/components/bento/toggleTileSx.ts). A tap plays the Community keys' SQUISH
+ * (theme/floatingPlate.ts → `playFloatingPlateSquish`: narrower-and-taller, then spring
+ * back; user 2026-12-13) — no press while the finger is down.
  * Each tile keeps its action's valence colour (blue neutral, green affirmative, red
  * destructive).
  *
@@ -59,7 +62,11 @@ function FriendActionTiles({ view, onToggle, incomingCount }: FriendActionTilesP
                         pin={tile.view === "accept" && incomingCount > 0 ? incomingCount : undefined}
                         pinTone="alert"
                         pressed={selected}
-                        onClick={() => onToggle(tile.view)}
+                        onClick={(e) => {
+                            // The tap's whole motion: squish the tile, then flip the view.
+                            playFloatingPlateSquish(e.currentTarget as HTMLElement);
+                            onToggle(tile.view);
+                        }}
                         sx={toggleTileSx(view !== "board" && !selected, tile.hue)}
                     />
                 );

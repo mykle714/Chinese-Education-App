@@ -55,8 +55,8 @@ Deck Tower (/) — menu row's Add Cards key (any world)
     [SORT_CARDS_REQUIREMENTS.md](./SORT_CARDS_REQUIREMENTS.md) §5.1a and §7.
   - **Quick Mark is gone.** It lost its only entry (acp's ⊞ button) 2026-10-29 and its
     client code was deleted 2026-11-14. See [QUICK_MARK.md](./QUICK_MARK.md).
-  - **Deck-fill notifications.** acp tells the learner how many cards to sort to fill
-    today's deck to ~25, and warns once a deck reaches 40. See
+  - **Due-today prompt.** Once the rate 1–4 soft intro graduates, acp's sky prompt tells
+    the learner how many cards to sort to reach ~25 due today, and warns at 40. See
     [SORT_CARDS_REQUIREMENTS.md](./SORT_CARDS_REQUIREMENTS.md) § 5.4.
 
 ## Card supply gate
@@ -77,6 +77,17 @@ det read and `DictionaryDAL.isLazyEnrichmentCandidate`. Being one shared functio
 what keeps discover and provisional lending from drifting apart. On top of the gate
 each supply query still applies the Tier-1 level filter `difficulty BETWEEN 1 AND 6`
 (`VALID_LEVEL` in `server/dal/implementations/StarterPacksDAL.ts`).
+
+**Words acp never offers.** On top of the gate, the machine-chosen supply reads drop the
+words in `ACP_EXCLUDED_WORDS` (`server/utils/sortPackRules.ts` — grammatical words whose dd
+is jargon, e.g. 吗 "question particle"; docs/DEFINITION_CLUSTERS.md § "Grammatical
+defaults"). Applied by `acpExclusionFilter` in `StarterPacksDAL` to `findSupplyRows`,
+`findQuickMarkPage`, `countDiscoverable` (so the progress bar can reach 100%) and
+`findDiscoverableByWords` (the provisional hand-off), and by
+`ProvisionalCardDAL.findCandidates`, which merges the list into its `excludeWords` so a
+lent card is still always one acp can offer. **Not** applied: authored sort packs
+(`validate-sort-packs.ts` forbids the words there instead), the sort write path
+`findDiscoverableWordById`, and `findOwnCardsByBand` (the learner's own cards).
 
 The gate also guards the **write** side, not only supply. `sortCard`'s id lookup
 (`StarterPacksDAL.findDiscoverableWordById`) applies it too, because a

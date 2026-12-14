@@ -83,6 +83,5 @@ Pages with a route but no way to reach them from td. Record the user's decision 
 
 | Route | Page | Finding | Decision |
 |---|---|---|---|
-| `/gravity-lab` | `GravityLabPage` | Dev-only gravity lab (docs/GRAVITY_LAB.md), reachable only by typing the URL (by design, per its `ROUTE_META` note). | keep — owner still working on it (2026-11-23) |
 
 `/font-lab` (FontLabPage) was deleted 2026-11-23 by owner decision.

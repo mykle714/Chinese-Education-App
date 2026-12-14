@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { prism, type WorldRect } from "./geometry";
 import IsoShadow from "./IsoShadow";
 import type { IsoSurface } from "./light";
-import { IsoSnowShed, SHED_FLAKE_R, SnowSlab, type SnowCover } from "./IsoSnowCap";
+import { SnowSlab, type SnowCover } from "./IsoSnowCap";
 import { useIsoPalette, useIsoProjector } from "./sceneContext";
 import type { SnowTrail } from "./snowTrail";
 
@@ -14,9 +14,7 @@ import type { SnowTrail } from "./snowTrail";
  * WHOLE floor, out to the platform's outer edge: the snow's walls rise flush from the
  * platform's own, burying the rim bevel (owner's call 2026-11-09 — a sheet stopping inside
  * the rim left the bevel and a step of floor showing round it). A FLOOR DECAL: pass it in
- * IsoPlatform `decals`, so it swings with a trap door. `slide` (0 → 1) slides it off the
- * swinging door toward its free edge (+x) and fades it — the Deck Tower drives it from the
- * door's angle.
+ * IsoPlatform `decals`.
  *
  * ── The channel ──
  * Given a `trail` (recorded by the caller's useSnowTrailRecorder from the pawns'
@@ -37,16 +35,12 @@ import type { SnowTrail } from "./snowTrail";
  */
 export const FLOOR_SNOW_DEPTH = 0.4;
 
-/** How far, as a share of the platform's width, the sheet has slid off at `slide` = 1. */
-const SLIDE_DISTANCE = 1.1;
 
 interface IsoFloorSnowProps {
     /** The platform's footprint. */
     rect: WorldRect;
     /** Floor z. */
     z: number;
-    /** 0 = lying; 1 = slid off the door and gone. */
-    slide?: number;
     /** The channel's store (recorded by the caller). Undefined: no channel. */
     trail?: SnowTrail;
     /**
@@ -54,34 +48,19 @@ interface IsoFloorSnowProps {
      * deck plate): `rise` world units tall, so the snow over it stands as a DRIFT that much
      * proud of the sheet, offset from the floor's snow as the plate is from the floor.
      *   cover lying     the drift, on the sheet's top.
-     *   cover shedding  a hole dug through the sheet, and the drift and the snow under it
-     *                   playing the brush-off over it (IsoSnowShed, as the corner fixtures').
-     *   no cover        the hole, showing what lies under it.
+     *   otherwise       a hole through the sheet, showing what lies under it (only a plate
+     *                   pressed clear before 2026-12-13, when the plate was a button, is ever
+     *                   in this state: the plate's snow now settles and melts with the floor's).
      */
     drift?: { rect: WorldRect; rise: number; cover?: SnowCover };
 }
 
-export const IsoFloorSnow: React.FC<IsoFloorSnowProps> = ({ rect, z, slide = 0, trail, drift }) => {
-    const proj = useIsoProjector();
+export const IsoFloorSnow: React.FC<IsoFloorSnowProps> = ({ rect, z, trail, drift }) => {
     const driftLying = drift?.cover !== undefined && !drift.cover.shed;
     const holeRect = drift && !driftLying ? drift.rect : undefined;
     const holes = useMemo(() => (holeRect ? [holeRect] : undefined), [holeRect]);
-
-    // Slide along world +x (away from the trap door's back-left hinge, down the swung slope),
-    // in the floor plane's own screen coordinates — the decal transform swings it after.
-    // Accelerating (squared), as snow lets go and then slides.
-    const s = Math.min(1, Math.max(0, slide));
-    const d = s * s * SLIDE_DISTANCE * rect.w;
-    const o = proj.project(0, 0, z);
-    const p = proj.project(d, 0, z);
-    if (s >= 1) return null;
     return (
-        <g
-            className="iso-floor-snow"
-            transform={s > 0 ? `translate(${(p.x - o.x).toFixed(2)} ${(p.y - o.y).toFixed(2)})` : undefined}
-            opacity={1 - s}
-            pointerEvents="none"
-        >
+        <g className="iso-floor-snow" pointerEvents="none">
             <SnowSlab className="iso-floor-snow__sheet" rect={rect} z={z} depth={FLOOR_SNOW_DEPTH} trail={trail} holes={holes} />
             {drift && driftLying && drift.rise > 0 && (
                 <SnowSlab
@@ -94,22 +73,7 @@ export const IsoFloorSnow: React.FC<IsoFloorSnowProps> = ({ rect, z, slide = 0, 
                     channelFloorZ={z + Math.max(0, drift.rise)}
                 />
             )}
-            {drift?.cover?.shed && <DriftShed rect={drift.rect} z={z} depth={FLOOR_SNOW_DEPTH + Math.max(0, drift.rise)} cover={drift.cover} />}
         </g>
-    );
-};
-
-/** A drift as it is brushed off: the drift and the sheet under it hopping off their hole. */
-const DriftShed: React.FC<{ rect: WorldRect; z: number; depth: number; cover: SnowCover }> = ({ rect, z, depth, cover }) => {
-    const proj = useIsoProjector();
-    const cx = rect.x + rect.w / 2;
-    const cy = rect.y + rect.d / 2;
-    const top = z + depth;
-    const scale = proj.scaleAt(cx, cy, top);
-    return (
-        <IsoSnowShed cover={cover} burstAt={proj.project(cx, cy, top)} burstRadius={Math.max(rect.w, rect.d) * 0.6 * scale} flakeR={SHED_FLAKE_R * scale}>
-            <SnowSlab className="iso-floor-snow__drift-shed" rect={rect} z={z} depth={depth} />
-        </IsoSnowShed>
     );
 };
 

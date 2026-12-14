@@ -49,8 +49,8 @@ import MiniCard from "../../components/MiniCard";
 import { MINI_CARD_DIMENSIONS, type MiniCardSize } from "../../components/miniCardFace";
 import { SORTED_STOCK, SORTED_PRINT_OPACITY, cardStockShadow, sortCardStockSx, CARD_LEVITATE_MS, cardLevitateKeyframes, LEVITATE_PHASES_MS } from "./sortCardStock";
 import { navigateBackOr } from "../../utils/navigateBack";
-import { useDeckFillNotices } from "./useDeckFillNotices";
-import { countedSessionSorts } from "./deckFillNotices";
+import { useDueTodayPrompt } from "./useDueTodayPrompt";
+import { countedSessionSorts } from "./dueTodayTarget";
 import { ROUND_CORNERS } from "../../theme/corners";
 
 // The on-deck unit is now a SORT PACK (docs/SORT_CARDS_REQUIREMENTS.md §4.5): up to 4
@@ -981,10 +981,6 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
             // boxShadow rides the spring (inline, so it wins over the sx one below).
             style={{ x, y, scale, opacity, zIndex: 1000, boxShadow: lift.to((l) => cardStockShadow(sorted, groundShadow, l, size)) }}
             size={size}
-            // Multi-card packs hold 1–2-character words only (server/utils/sortPackRules.ts),
-            // so their cards set the word larger (miniCardFace.ts → MINI_CARD_ENLARGED_WORD).
-            // No effect on the single-card pack's `large` face, nor on a longer word.
-            enlargedWord
             language={card.language}
             entryKey={card.entryKey}
             pronunciation={card.pronunciation}
@@ -1135,13 +1131,6 @@ const AddCardsPage: React.FC = () => {
     const [sessionDecks, setSessionDecks] = useState<Record<string, readonly DiscoverCard[]>>(() =>
         Object.fromEntries(SORT_BIN_IDS.map((id) => [id, []])));
 
-    // Deck-fill notifications (docs/SORT_CARDS_REQUIREMENTS.md § 5.4): the "sort at least N"
-    // goal and the "deck's getting full" warning. The visit's sorts are counted off the
-    // session decks — so Undo is accounted for — minus the Mastered bin, which never joins
-    // today's stack. Off in set mode, and when the route's language is not the account's
-    // (the ready counts are read for the account's language).
-    const deckFillSorts = useMemo(() => countedSessionSorts(sessionDecks), [sessionDecks]);
-    useDeckFillNotices({ enabled: !setMode && user?.selectedLanguage === language, countedSorts: deckFillSorts });
 
     // Adaptive leveling state (docs/SORT_CARDS_REQUIREMENTS.md §6): the CLIENT is the
     // sole owner of the auto target level once seeded. Refs (not state) because they
@@ -1187,11 +1176,21 @@ const AddCardsPage: React.FC = () => {
     // (sortLookAt — the tower's weather sky, blended through twilight), the tower's night
     // sky as the backdrop, and the status-bar + footer-shadow claims for that ground.
     const { look, backdrop: nightSky } = useSkyGroundLook();
-    // The "Rate each card 1–4…" sky prompt is a soft introduction (docs/SOFT_INTRODUCTION.md,
-    // `sortRatePrompt`): shown until the learner has opened acp 12 times over 12+ days,
-    // then dropped — by then the numbers printed on the platforms say enough. One visit
-    // per acp mount; the prompt is absolutely placed, so removing it moves nothing.
+    // The sky prompt (docs/SORT_CARDS_REQUIREMENTS.md § Rating prompt, § 5.4). "Rate each
+    // card 1–4…" is a soft introduction (docs/SOFT_INTRODUCTION.md, `sortRatePrompt`): until
+    // the learner has opened acp 12 times over 12+ days it is the only text there. Once
+    // graduated, the slot shows the due-today line when there is one — the goal under 25
+    // cards due today, the warning at 40+ — and falls back to the rate prompt in the target
+    // band (and in set mode / the other language, where there is no due-today line). One si
+    // visit per acp mount; the prompt is absolutely placed, so swapping its text moves nothing.
     const ratePromptIntro = useSoftIntro("sortRatePrompt");
+    // This visit's sorts that add to the due-today count, off the session decks — so Undo
+    // is accounted for — minus the Mastered bin, which never joins today's stack.
+    const dueTodaySorts = useMemo(() => countedSessionSorts(sessionDecks), [sessionDecks]);
+    const dueTodayLine = useDueTodayPrompt({
+        enabled: ratePromptIntro === "graduated" && !setMode && user?.selectedLanguage === language,
+        countedSorts: dueTodaySorts,
+    });
 
     // Pack queue: fetched on mount (and on a language / set-mode change). The request
     // level is whatever the client is already tracking (autoLevelRef) — null only on the
@@ -2109,22 +2108,21 @@ const AddCardsPage: React.FC = () => {
                     // Each platform slides in separately from the left (CHROME_ENTRANCE_SX).
                     sx={CHROME_ENTRANCE_SX.bins}
                 >
-                    {/* "Rate each card 1–4…": painted on the sky, centred between the
-                        toolbar and the platforms; the numbers are printed big on the
-                        platforms' tops (SortBins → `NumberPrint`). A soft intro: gone
-                        once graduated (`sortRatePrompt`). */}
-                    {ratePromptIntro === "intro" && (
-                        <SortPrompt
-                            className="add-cards__sort-prompt"
-                            sx={{
-                                ...TOWER_TYPE_SX,
-                                color: look.ink,
-                                pt: `${TOOLBAR_TOP_PX + TOOLBAR_KEY_HEIGHT_PX}px`,
-                            }}
-                        >
-                            Rate each card 1–4 on how well you know it
-                        </SortPrompt>
-                    )}
+                    {/* The sky prompt: painted on the sky, centred between the toolbar
+                        and the platforms; the numbers are printed big on the platforms'
+                        tops (SortBins → `NumberPrint`). "Rate each card 1–4…" until the
+                        `sortRatePrompt` si graduates; after that the due-today line when
+                        there is one, else the rate prompt again (§ 5.4). */}
+                    <SortPrompt
+                        className="add-cards__sort-prompt"
+                        sx={{
+                            ...TOWER_TYPE_SX,
+                            color: look.ink,
+                            pt: `${TOOLBAR_TOP_PX + TOOLBAR_KEY_HEIGHT_PX}px`,
+                        }}
+                    >
+                        {dueTodayLine ?? "Rate each card 1–4 on how well you know it"}
+                    </SortPrompt>
                     <BinsScene className="add-cards__bins-scene">
                         <SortBins
                             className="add-cards__bins"

@@ -4,7 +4,6 @@
  * server/contracts/stickers.ts.
  */
 import { apiGet, apiPost } from "./http";
-import { getBrowserTimezone } from "../utils/browserTimezone";
 import type { PendingSticker, PlacedSticker, PlaceStickerRequest } from "../../server/contracts/stickers";
 
 export type { PendingSticker, PlacedSticker, PlaceStickerRequest };
@@ -15,15 +14,13 @@ export async function fetchMonthStickers(language: string, yearMonth: string): P
     return Array.isArray(data) ? data : [];
 }
 
-/** Stickers earned but not yet placed, oldest day first. The server decides what is owed. */
+/** The owed queue: stickers earned but not yet placed, oldest day first (server-owned). */
 export async function fetchPendingStickers(language: string): Promise<PendingSticker[]> {
-    const data = await apiGet<PendingSticker[]>("/api/stickers/pending", {
-        params: { language, tz: getBrowserTimezone() },
-    });
+    const data = await apiGet<PendingSticker[]>("/api/stickers/pending", { params: { language } });
     return Array.isArray(data) ? data : [];
 }
 
-/** Place an owed sticker. Rejects (409) when nothing is owed for that day. */
+/** Place a queued sticker (dequeues it). Rejects (409) when nothing is queued for that day. */
 export function placeSticker(request: PlaceStickerRequest): Promise<PlacedSticker> {
-    return apiPost<PlacedSticker>("/api/stickers/place", { ...request, tz: getBrowserTimezone() });
+    return apiPost<PlacedSticker>("/api/stickers/place", request);
 }

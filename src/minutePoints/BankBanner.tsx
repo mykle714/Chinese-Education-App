@@ -18,7 +18,7 @@ import BracketFlame from "./BracketFlame";
  *   ┌────────────────────────────┬────────────┐
  *   │    Accumulated minutes     │  TODAY'S   │  ← today column: tinted section,
  *   │                            │  MINUTES   │     the card's full-height right
- *   │        🔥 21h 24m          │+(🔥 1h 26) │     side; pill with today's minutes
+ *   │        🔥 21h 24m          │(+🔥 1h 26) │     side; pill with today's minutes
  *   │                            │            │     (not yet banked)
  *   └────────────────────────────┴────────────┘
  *     accumulated column (1fr)     today column (auto)
@@ -183,16 +183,26 @@ function BankBanner({ className }: { className?: string }) {
                         <br />
                         minutes
                     </Label>
-                    {/* The `+` sits OUTSIDE the pill, in front of it: the pill holds only
-                        the minutes, and the sign reads as "added to the total". */}
+                    {/* One pill reading "+🔥 26": the `+` sits INSIDE it, directly against
+                        the flame (user, 2026-12-13 — outside the pill it floated ~14px away:
+                        the 3px row gap, the pill's 7px left padding and the flame glyph's own
+                        side bearing all stacked up between the sign and the flame). */}
                     <Box
-                        className="bank-banner__today-row"
+                        className="bank-banner__today-pill"
                         sx={{
                             display: "inline-flex",
                             alignItems: "center",
-                            gap: "3px",
+                            gap: "2px",
+                            padding: "4px 9px 4px 7px",
+                            borderRadius: "999px",
+                            backgroundColor: todayPaint.surface,
                             color: todayPaint.flame,
                             ...DATA_TYPE,
+                            // Proportional digits here, overriding DATA_TYPE's tabular-nums:
+                            // the pill shows one figure that never lines up in a column, and
+                            // a tabular "1" carries 2–3px of air on its left, which widened
+                            // the flame-to-digit gap and made the flame look pushed left.
+                            fontVariantNumeric: "normal",
                             // Digits at 15px, unit letters at 11px — the same
                             // big-digits / small-units split as the main figure.
                             fontSize: 15,
@@ -200,29 +210,26 @@ function BankBanner({ className }: { className?: string }) {
                             whiteSpace: "nowrap",
                         }}
                     >
-                        {/* 20px, up from the row's 15px (user, 2026-11-14): at digit size the
-                            sign read as a stray tick beside the pill. */}
-                        <Box component="span" className="bank-banner__today-sign" sx={{ fontSize: 20 }}>
+                        {/* 18px, a touch above the 15px digits so the sign holds its own
+                            beside the 19px flame. The negative right margin cancels the
+                            pill's 2px gap (the Material flame fills only x 160–800 of its
+                            960 box, so ~3px of its own air still sits between sign and
+                            flame — the same as on the flame's right, keeping it centred
+                            between the sign and the digits; -3px made the left side tight). */}
+                        <Box component="span" className="bank-banner__today-sign" sx={{ fontSize: 18, fontWeight: 600, marginRight: "-2px" }}>
                             +
                         </Box>
-                        <Box
-                            className="bank-banner__today-pill"
-                            sx={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: "2px",
-                                padding: "4px 9px 4px 7px",
-                                borderRadius: "999px",
-                                backgroundColor: todayPaint.surface,
-                            }}
-                        >
-                            {/* 19px, a step above the 15px digits: the flame is the pill's
-                                emblem, and at digit size it read as a stray glyph. */}
-                            <BracketFlame className="bank-banner__today-flame" minutes={figures.today} size={19} />
-                            <span className="bank-banner__today-duration">
-                                <DurationFigure minutes={figures.today} unitFontSize={11} unitColor="inherit" partClassName="bank-banner__today-part" hideMinuteUnit />
-                            </span>
-                        </Box>
+                        {/* 19px, a step above the 15px digits: the flame is the pill's
+                            emblem, and at digit size it read as a stray glyph.
+                            Lifted 1px (user, 2026-12-13): the flame's ink sits ~0.7px low in
+                            its 960 box (149 units of air above the tip, 80 below the base)
+                            while the `+` and digits sit high in theirs, so box-centred it
+                            read as sagging. Transform on the svg root only; the sway/swell
+                            groups inside keep their own origins. */}
+                        <BracketFlame className="bank-banner__today-flame" minutes={figures.today} size={19} sx={{ transform: "translateY(-1px)" }} />
+                        <span className="bank-banner__today-duration">
+                            <DurationFigure minutes={figures.today} unitFontSize={11} unitColor="inherit" partClassName="bank-banner__today-part" hideMinuteUnit />
+                        </span>
                     </Box>
                 </Box>
             )}

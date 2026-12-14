@@ -27,6 +27,11 @@ const POP_EASING = KEYCAP_POP_TRANSITION.slice(KEYCAP_POP_TRANSITION.indexOf(" "
  *             the face's hue carries the state (owner 2026-12-10 — Community's vote and Add
  *             keys briefly rested sunk when on).
  *
+ * ONE-SIDED (`walls: "down"`, owner 2026-12-13): the wall, the cast shadow and the press all
+ * go STRAIGHT DOWN instead of down the (1, 1) diagonal — the plate seen from a camera
+ * looking straight down at it, as in the flp's study view (the tower floor plate's own
+ * one-wall rule, towerPlate.ts). The default stays the diagonal (`walls: "diagonal"`).
+ *
  * No hairline rounded edge (roundedEdge.ts): its rim light read as a second outline on the
  * face (owner, 2026-12-08 — an exception to designGuidelines.md § "The rounded edge").
  *
@@ -38,7 +43,8 @@ const POP_EASING = KEYCAP_POP_TRANSITION.slice(KEYCAP_POP_TRANSITION.indexOf(" "
  * Layer: shared theme recipe (src/theme). Pure; no React.
  * Depended on by: features/deckTower/TowerMenuRow.tsx (`floatingPlateSx`, the snap press),
  * features/community/CommunityPlateKey.tsx (`floatingPlateSquishParts` + `playFloatingPlateSquish`),
- * features/deckTower/home/HomeButtons.tsx (the home screen's Dictionary key; `floatingPlateSx`).
+ * features/deckTower/home/HomeButtons.tsx (the home screen's Dictionary key; `floatingPlateSx`),
+ * components/FloatingCornerPlate.tsx (both skins: diagonal on td's cards page, one-sided `walls: "down"` in the flp).
  * Docs: docs/DECK_TOWER.md § "The menu row", docs/COMMUNITY_PAGE.md § Look,
  * docs/HOME_SCREEN.md § "The buttons".
  */
@@ -65,15 +71,25 @@ export interface FloatingPlateOptions {
     castGapPx?: number;
     /** How far a press sinks the plate, px (default `FLOATING_PLATE_PRESS_TRAVEL_PX`). Keep it under `castGapPx`. */
     pressTravelPx?: number;
+    /** Which sides show the wall (and where the shadow falls and the press travels): the (1, 1) diagonal (default) or straight down only. */
+    walls?: FloatingPlateWalls;
+    /** The wall's colour (default: the face shaded down by `WALL_SHADE`). For a hue with its own wall token (`gld` → `gldFrame`). */
+    wall?: string;
 }
+
+/** A floating plate's wall sides: "diagonal" = right AND bottom (the default); "down" = bottom only (ONE-SIDED). */
+export type FloatingPlateWalls = "diagonal" | "down";
 
 /** How far the cast shadow reaches past the face, on both axes, px — the room a host leaves for it. */
 export const plateCastPx = (castGapPx: number = FLOATING_PLATE_CAST_GAP_PX) => FLOATING_PLATE_WALL_PX + castGapPx;
 
+/** A shadow offset of `px` along the walls' direction: (px, px) on the diagonal, (0, px) straight down. */
+const along = (walls: FloatingPlateWalls, px: number) => `${walls === "down" ? 0 : px}px ${px}px`;
+
 /** The face's own shadow layers: the inset outline ring, then the wall (one step per px). */
-const plateFaceShadow = (wall: string) => [
+const plateFaceShadow = (wall: string, walls: FloatingPlateWalls = "diagonal") => [
     `inset 0 0 0 1px ${COLORS.border}`,
-    ...Array.from({ length: FLOATING_PLATE_WALL_PX }, (_, i) => `${i + 1}px ${i + 1}px 0 ${wall}`),
+    ...Array.from({ length: FLOATING_PLATE_WALL_PX }, (_, i) => `${along(walls, i + 1)} 0 ${wall}`),
 ];
 
 /** The cast shadow's ink: day alpha → night alpha with `nightShare`. */
@@ -84,9 +100,9 @@ const castInkFor = (nightShare: number) => shadowInk(CAST_ALPHA_DAY + (CAST_ALPH
  * (one step per px — it travels with the face, so it never shrinks), then the cast shadow,
  * whose offset shrinks by `sunk` so it stays put on the ground.
  */
-function plateShadow(wall: string, castPx: number, sunk: number, nightShare: number): string {
+function plateShadow(wall: string, castPx: number, sunk: number, nightShare: number, walls: FloatingPlateWalls): string {
     const cast = castPx - sunk;
-    return [...plateFaceShadow(wall), `${cast}px ${cast}px 0 ${castInkFor(nightShare)}`].join(", ");
+    return [...plateFaceShadow(wall, walls), `${along(walls, cast)} 0 ${castInkFor(nightShare)}`].join(", ");
 }
 
 /**
@@ -104,7 +120,8 @@ function plateShadow(wall: string, castPx: number, sunk: number, nightShare: num
  * so the host can lay out content on the face alone. The host calls `playFloatingPlateSquish`
  * on the element holding both, from its tap handler.
  *
- * Used by: features/community/CommunityPlateKey.tsx. td's menu row keeps the snap press
+ * Used by: features/community/CommunityPlateKey.tsx, and (the motion only — `playFloatingPlateSquish`
+ * on a BentoTile, not the plate parts) features/friends/FriendActionTiles.tsx. td's menu row keeps the snap press
  * (`floatingPlateSx`).
  */
 export const FLOATING_PLATE_SQUISH_MS = 300;
@@ -156,17 +173,19 @@ export function floatingPlateSx({
     nightShare,
     castGapPx = FLOATING_PLATE_CAST_GAP_PX,
     pressTravelPx = FLOATING_PLATE_PRESS_TRAVEL_PX,
+    walls = "diagonal",
+    wall: wallColor,
 }: FloatingPlateOptions) {
-    const wall = shadeHex(face, WALL_SHADE);
+    const wall = wallColor ?? shadeHex(face, WALL_SHADE);
     const castPx = plateCastPx(castGapPx);
     return {
         border: "none",
         backgroundColor: face,
         ...keycapPressSx({
-            restShadow: plateShadow(wall, castPx, 0, nightShare),
-            pressedShadow: plateShadow(wall, castPx, pressTravelPx, nightShare),
-            // Down the diagonal, toward the shadow.
-            pressedX: pressTravelPx,
+            restShadow: plateShadow(wall, castPx, 0, nightShare, walls),
+            pressedShadow: plateShadow(wall, castPx, pressTravelPx, nightShare, walls),
+            // Toward the shadow: down the diagonal, or straight down on a one-sided plate.
+            pressedX: walls === "down" ? 0 : pressTravelPx,
             pressedY: pressTravelPx,
         }),
     } as const;

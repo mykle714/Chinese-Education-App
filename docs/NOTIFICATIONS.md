@@ -2,7 +2,7 @@
 
 > ↑ Part of [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md).
 > Related: [HINT_PAWN.md](./HINT_PAWN.md) (the bubble look it borrows),
-> [SORT_CARDS_REQUIREMENTS.md § 5.4](./SORT_CARDS_REQUIREMENTS.md) (acp's deck-fill notices, its first sticky user).
+> [SORT_CARDS_REQUIREMENTS.md § 5.4](./SORT_CARDS_REQUIREMENTS.md) (acp's deck-size notices were its first sticky user, until they moved onto acp's sky 2026-12-13).
 
 A notification is a short message the app raises on its own, such as a failed save, a
 one-time hint or a deck-size nudge. Every one goes through `useNotify()`. **MUI
@@ -120,8 +120,6 @@ like this a lot"). The aim is to show as few errors as possible, the way most ap
 | `src/features/deckTower/useFocusLever.tsx` | `focus-mode-save-error` | error, 4 s | focus lever switch failed to save (§ 3a) |
 | `src/pages/settings/SettingsBody.tsx` | `settings-language-result` | success 3 s / error 5 s | language preference saved / failed |
 | `src/features/reader/ReaderDocumentPage.tsx` | `reader-edit-save-error` | error, 4 s | inline edit failed to save |
-| `src/features/discover/useDeckFillNotices.ts` (acp) | `acp-deck-fill-goal` | info (`style`), sticky (15 s) | "Sort at least N…" goal, counting down |
-| `useDeckFillNotices.ts` (acp) | `acp-deck-fill-warning` | warning, sticky (15 s) | today's deck at/over 40 (on arrival or after a sort) |
 | `src/features/sentenceTiles/SentenceTilesGamePage.tsx` | `sentence-tiles-error` | error, 4 s | a move or verdict fetch the server refused (not a network failure, § 3a), or "The board is full." — the page has no banner area |
 
 ## 5. Tests

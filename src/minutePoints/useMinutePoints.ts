@@ -362,7 +362,7 @@ function useMinutePointsClock(): UseMinutePointsReturn {
         const wasAtThreshold = oldPoints < STREAK_CONFIG.RETENTION_MINUTES && newPoints >= STREAK_CONFIG.RETENTION_MINUTES;
         // Crossed into a new progress bracket (3 / 10 / 20 m): a flame sticker may now be
         // owed (docs/CALENDAR_STICKERS.md § 3c). Signalled only AFTER the server has the
-        // minute, since the server derives what is owed from its own day ledger.
+        // minute, since that same request is what queues the flame (owed_stickers, § 3b).
         const crossedBracket = progressBracketFor(newPoints) !== progressBracketFor(oldPoints);
 
         incrementMinutePoint(languageRef.current, tokenRef.current).then((result) => {

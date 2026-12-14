@@ -1,39 +1,36 @@
-import type { ICalendarStickersDAL } from '../dal/interfaces/ICalendarStickersDAL.js';
-import type { IUserMinutePointsDAL } from '../dal/interfaces/IUserMinutePointsDAL.js';
+import type { ICalendarStickersDAL, OwedStickerRow } from '../dal/interfaces/ICalendarStickersDAL.js';
 import {
   FLAME_TIERS,
-  PENDING_LOOKBACK_DAYS,
   STICKER_PLACEMENT,
   type FlameTier,
   type PendingSticker,
   type PlacedSticker,
   type PlaceStickerRequest,
+  type StickerKind,
 } from '../contracts/stickers.js';
 import { progressBracketFor } from '../contracts/wire.js';
 import { ValidationError, ConflictError } from '../types/dal.js';
-import { resolveTimezone, streakDateOf, addDaysToDateString, isValidDateString } from '../utils/streakDate.js';
+import { addDaysToDateString, isValidDateString } from '../utils/streakDate.js';
 
 /**
  * StickerService — calendar stickers (docs/CALENDAR_STICKERS.md).
  *
- * LAYER: service. Owns the two rules the client must not be trusted with:
- *   • WHAT IS OWED. Not stored: for the flame it is derived from the day ledger
- *     (userminutepoints."minutesEarned" → `progressBracketFor`) against the placed tier,
- *     over the last `PENDING_LOOKBACK_DAYS` streak days. A closed app or a second device
- *     therefore loses nothing, and there is no queue to drift.
+ * LAYER: service. Owns the rules the client must not be trusted with:
+ *   • WHAT IS OWED. A real queue, `owed_stickers` (migration 218). A sticker is ENQUEUED
+ *     the moment the server sees it earned — the flame by `noteMinutesEarned`, called from
+ *     the minute write — and stays queued, never lapsing, until it is placed (owner,
+ *     2026-12-13). So a sticker earned while the scene is locked survives the learner
+ *     leaving the app. A future kind joins by calling `enqueue` from its own trigger.
  *   • IMMUTABILITY. A placement is written once; the only rewrite is a flame upgrade to a
- *     strictly higher earned tier, guarded compare-and-set in the DAL.
+ *     strictly higher owed tier, guarded compare-and-set in the DAL, which dequeues in the
+ *     same transaction.
  *
- * "Today" is resolved from SERVER time in the client's timezone, so a skewed device clock
- * cannot reach another day's cell.
- *
- * Depended on by: server/controllers/StickerController.ts. Docs: docs/CALENDAR_STICKERS.md § 3c, § 6.
+ * Depended on by: server/controllers/StickerController.ts,
+ * server/services/UserMinutePointsService.ts (noteMinutesEarned).
+ * Docs: docs/CALENDAR_STICKERS.md § 3b, § 6.
  */
 export class StickerService {
-  constructor(
-    private readonly stickersDAL: ICalendarStickersDAL,
-    private readonly minutePointsDAL: IUserMinutePointsDAL
-  ) {}
+  constructor(private readonly stickersDAL: ICalendarStickersDAL) {}
 
   /** A month's placements (YYYY-MM), for every calendar render. */
   async listMonth(userId: string, language: string, yearMonth: string): Promise<PlacedSticker[]> {
@@ -46,37 +43,55 @@ export class StickerService {
     return this.stickersDAL.listBetween(userId, language, first, addDaysToDateString(nextFirst, -1));
   }
 
-  /** Every sticker earned but not yet placed, oldest day first. */
-  async listPending(userId: string, language: string, tz: string): Promise<PendingSticker[]> {
-    const today = streakDateOf(new Date(), resolveTimezone(tz));
-    const days = Array.from({ length: PENDING_LOOKBACK_DAYS }, (_, i) =>
-      addDaysToDateString(today, -(PENDING_LOOKBACK_DAYS - 1 - i))
-    );
-    const owed = await Promise.all(days.map((day) => this.pendingFlameFor(userId, language, day)));
-    return owed.filter((p): p is PendingSticker => p !== null);
+  /** The queue: every sticker earned but not yet placed, oldest day first. */
+  async listPending(userId: string, language: string): Promise<PendingSticker[]> {
+    const rows = await this.stickersDAL.listOwed(userId, language);
+    return rows.map(StickerService.toPending).filter((p): p is PendingSticker => p !== null);
   }
 
   /**
-   * Place an owed sticker. Rejects (409) a sticker that is not owed — already placed, not
-   * earned, or outside the lookback window — so a placement can never be moved by replaying
-   * the request.
+   * The minute write's hook (UserMinutePointsService.incrementMinutePoints): when a day's
+   * minutes in `language` move into a higher progress bracket, that day owes the flame of
+   * the new bracket. A jump queues only the earned tier (owner, 2026-12-12).
    */
-  async place(userId: string, request: PlaceStickerRequest, tz: string): Promise<PlacedSticker> {
+  async noteMinutesEarned(
+    userId: string,
+    language: string,
+    streakDate: string,
+    previousMinutes: number,
+    newMinutes: number
+  ): Promise<void> {
+    const before = progressBracketFor(previousMinutes);
+    const after = progressBracketFor(newMinutes);
+    if (after === before || after === 'penalty') return;
+    await this.enqueue(userId, language, streakDate, 'flame', after);
+  }
+
+  /** Queue a sticker (idempotent; a repeat of a tiered kind only ever raises the tier). */
+  async enqueue(userId: string, language: string, streakDate: string, kind: StickerKind, tier: FlameTier | null): Promise<void> {
+    if (!isValidDateString(streakDate)) throw new ValidationError('streakDate must be YYYY-MM-DD');
+    await this.stickersDAL.enqueueOwed(userId, language, streakDate, kind, tier, FLAME_TIERS);
+  }
+
+  /**
+   * Place a queued sticker. Rejects (409) one that is not queued — already placed or never
+   * earned — so a placement can never be moved by replaying the request.
+   */
+  async place(userId: string, request: PlaceStickerRequest): Promise<PlacedSticker> {
     const { language, streakDate, kind } = request;
     if (kind !== 'flame') throw new ValidationError(`unknown sticker kind: ${String(kind)}`);
     if (!isValidDateString(streakDate)) throw new ValidationError('streakDate must be YYYY-MM-DD');
     const placement = StickerService.validatePlacement(request);
 
-    const pending = await this.listPending(userId, language, tz);
-    const owed = pending.find((p) => p.kind === 'flame' && p.streakDate === streakDate);
+    const row = await this.stickersDAL.findOwed(userId, language, streakDate, kind);
+    const owed = row ? StickerService.toPending(row) : null;
     if (!owed || !owed.tier) throw new ConflictError('No sticker is owed for that day');
 
-    const current = await this.stickersDAL.findFlame(userId, language, streakDate);
     const written = await this.stickersDAL.writeFlame(
       userId,
       language,
       streakDate,
-      (current?.tier as FlameTier | null) ?? null,
+      row?.placedTier ?? null,
       { tier: owed.tier, ...placement }
     );
     // The DAL's guard failed: another device placed (or upgraded) this flame in between.
@@ -84,18 +99,19 @@ export class StickerService {
     return written;
   }
 
-  /** The flame owed for one day, or null. Skips straight to the earned tier (owner, 2026-12-12). */
-  private async pendingFlameFor(userId: string, language: string, streakDate: string): Promise<PendingSticker | null> {
-    const [minutes, placed] = await Promise.all([
-      this.minutePointsDAL.getMinutesForDateAndLanguage(userId, streakDate, language),
-      this.stickersDAL.findFlame(userId, language, streakDate),
-    ]);
-    const bracket = progressBracketFor(minutes);
-    if (bracket === 'penalty') return null;
-    const earnedRank = FLAME_TIERS.indexOf(bracket);
-    const placedRank = placed?.tier ? FLAME_TIERS.indexOf(placed.tier) : -1;
-    if (earnedRank <= placedRank) return null;
-    return { streakDate, kind: 'flame', tier: bracket, replacesId: placed?.id ?? null };
+  /**
+   * A queue row as the client's PendingSticker, or null when the placement already covers
+   * it (a placed flame of the same or a higher tier — e.g. a second device placed it after
+   * this row was raised and the dequeue missed). Such a row is inert: it is never offered,
+   * and `place` refuses it.
+   */
+  private static toPending(row: OwedStickerRow): PendingSticker | null {
+    if (row.kind === 'flame' && row.placedId !== null) {
+      const owedRank = row.tier ? FLAME_TIERS.indexOf(row.tier) : -1;
+      const placedRank = row.placedTier ? FLAME_TIERS.indexOf(row.placedTier) : -1;
+      if (owedRank <= placedRank) return null;
+    }
+    return { streakDate: row.streakDate, kind: row.kind, tier: row.tier, replacesId: row.placedId };
   }
 
   /** Bounds-check a placement; the angle is normalised to (−180, 180]. */

@@ -16,30 +16,29 @@ checked in a browser.
 
 | Layer | File → symbol | Role |
 |---|---|---|
-| Page logic | `src/features/deckTower/towerSnow.ts` → `settleOnEntry`, `clearedClock`, `SNOW_SETTLES_AFTER_MS`, `SnowComponent`, `SNOW_COMPONENTS`, `snowKey`, `readSnowClocks`, `writeSnowClocks`, `clearSnowStorage` | The rule (pure) and the per-device store |
+| Page logic | `src/features/deckTower/towerSnow.ts` → `settleOnEntry`, `meltOnEntry`, `clearedClock`, `SNOW_SETTLES_AFTER_MS`, `SNOW_MELTS_AFTER_MS`, `SnowComponent`, `SNOW_COMPONENTS`, `snowKey`, `readSnowClocks`, `writeSnowClocks`, `clearSnowStorage` | The rule (pure) and the per-device store |
 | Page logic | `src/features/deckTower/useTowerSnow.ts` → `useTowerSnow`, `TowerSnow` | Live state: settling each world on entry, `clear` (with or without a brush-off), each world's trail store, the tester `reset` |
-| Page | `src/features/deckTower/DeckTowerPage.tsx` → `towerSnow`, `snowCoverText`, `platformSnow`, `snowFall`, the swap / study / drop clear effects (`swapBefore`, `studyWorld`, `dropLandedKey`), the lever / notebook `onTap` wrappers | Wires state to the scene and calls the clears |
-| Page view | `src/features/deckTower/DeckTowerPlatform.tsx` → `snow`, `snowFall` props, `ground`, `snowTop`, `textSurface`, `textOverSnow`, `plateBuried`, `plateDrift`, `PLATE_DRIFT_RECT`, `floorSlide`, `snowLying`, `shadowReceiverFor`, `shadowGround`, `trailWalkers`, `SNOW_SLID_OFF_ANGLE` | Draws every cover, the floor sheet + trail, the falling snow |
+| Page | `src/features/deckTower/DeckTowerPage.tsx` → `towerSnow`, `snowCoverText`, `platformSnow`, `snowFall`, the study / drop clear effects (`studyWorld`, `dropLandedKey`), the lever / notebook `onTap` wrappers | Wires state to the scene and calls the clears |
+| Page view | `src/features/deckTower/DeckTowerPlatform.tsx` → `snow`, `snowFall` props, `ground`, `snowTop`, `textSurface`, `textOverSnow`, `plateBuried`, `plateDrift`, `PLATE_DRIFT_RECT`, `snowLying`, `shadowReceiverFor`, `shadowGround`, `trailWalkers` | Draws every cover, the floor sheet + trail, the falling snow |
 | Page view | `src/features/deckTower/TowerCoverCard.tsx` → `snow` prop | The study's count card carrying the snow off |
 | Page | `src/features/deckTower/SnowResetChip.tsx` → `SnowResetChip` | Tester "❄ Reset" chip |
 | Framework | `iso/IsoSnowCap.tsx` → `SnowCover`, `IsoSnowShed`, `SnowSlab`, `IsoSnowCap`, `IsoCardSnow`, `IsoBallSnow`, `SNOW_CAP_DEPTH`, `SNOW_SHED_MS`; `iso/IsoSnowFloor.tsx` → `IsoFloorSnow` (`drift`), `IsoSnowSkirt`, `FLOOR_SNOW_DEPTH`; `iso/snowTrail.ts` → `SnowTrail`, `newSnowTrail`, `capSnowTrail`, `MAX_TRAIL_POINTS`; `iso/pawnFigure.ts` → `PAWN_BODY_RADIUS`, `pawnSnowClip`; `iso/snowChannel.ts` → `useSnowTrailRecorder`, `useSnowChannel`, `SnowWalker`; IsoPawn / usePawnMotion `snowDepth`, `PawnStep` `snowDepth`; `shadowReceiver` on `IsoCardStack`, `IsoPaperStack`; `iso/IsoSnow.tsx` → `IsoSnow`, `IsoSnowFall`; `iso/palette.ts` → `snowMaterial` | The drawing parts |
 | Framework | `snow` props on `IsoCardStack`, `IsoLever`, `IsoPaperStack` | Each object draws its own snow |
-| Page | `src/features/deckTower/usePlatePress.ts` → `onPress` | The plate's press, which brushes its snow off |
 | Constants | `src/features/deckTower/towerWeather.ts` → `SNOW_ALPHA`, `SNOW_R`, `SNOW_SPEED`, `SNOW_SWAY`, `SNOW_SWAY_RATE` | The flake look, shared by the sky's snow (`WeatherLayer`) and `IsoSnow` |
 | si | `src/softIntro/softIntroRegistry.ts` → `towerSnowCover` | Whether snow may cover text |
 
 ## The rule
 
-`towerSnow.ts` → `settleOnEntry`, `clearedClock`; `useTowerSnow.ts` (entry effect).
+`towerSnow.ts` → `settleOnEntry`, `meltOnEntry`, `clearedClock`; `useTowerSnow.ts` (entry effect).
 
-Each **component** of each world keeps a clock: `{ lastClearedAt, snowy }`. The
+Each **component** of each world keeps a clock: `{ lastClearedAt, snowy, snowyAt }`
+(`snowyAt`, when it settled, since 2026-12-13; older stored clocks lack it). The
 components are `floor`, `plate`, `tower`, `lever` and `notebook`
 (`SNOW_COMPONENTS`), keyed `<world>:<component>` (`snowKey`).
 
 - **The plate has no rule of its own.** It is the floor's snow lying over the deck plate.
   On entry it is buried whenever the floor's snow is new (it just settled) or it has no
-  clock yet; a plate pressed clear stays clear until the trap door clears the floor
-  (`useTowerSnow` entry effect).
+  clock yet, and it melts with the floor (`useTowerSnow` entry effect).
 
 - **Only on page entry.** A world is settled once per td mount, when the weather has its
   first answer (`useTowerWeather` → `settled`) and the world's tower count has loaded. If
@@ -48,7 +47,13 @@ components are `floor`, `plate`, `tower`, `lever` and `notebook`
   that has never been cleared counts as infinitely stale. Snow that starts while the
   learner is on td adds nothing until they leave and come back (owner's rule, 2026-11-09).
 - **Sticky.** Once snowy, a component stays snowy, snowing or not, until something clears
-  it.
+  it — except the floor, which melts (next).
+- **The floor melts** (`meltOnEntry`, owner 2026-12-13). Nothing on the page clears the
+  floor's snow (the deck swap's trap door did, until it was deleted), so on an entry when it
+  is NOT snowing, floor snow that has lain `SNOW_MELTS_AFTER_MS` (6 h) or more is cleared —
+  with the plate under it and the floor's trail — and no brush-off plays. A clock stored
+  without `snowyAt` counts as long-lain. The melt runs before the settle, so a dry entry
+  cannot re-snow it.
 - **A clear resets the clock whether or not the component was snowy.** The rule reads the
   time since the last clearing action, so a lever pulled every few hours never snows over.
 - **Shown** only while weather effects are on, or a tester's weather pin is set
@@ -71,8 +76,6 @@ navigate away in the same tap and the page can unmount before an effect would ru
   (`settleOnEntry` `aboveClouds`). That is not a clear: the clock is kept.
 - **Look.** A slab of snow `SNOW_CAP_DEPTH` (0.3, ~6 px) thick over the whole top card,
   hiding its print (deck name and count) — the si does not apply (owner's rule, 2026-11-09).
-- **Learning only.** The Mastered tower is only reached through a trap door, which clears,
-  so it never carries snow.
 - **Study.** The camera dives onto the snowy card. The snow then rides the count card off
   the deck (`TowerCoverCard` `snow`, only while `cover.mode === "lifting"`). While the
   count card is its own layer, the scene's top card draws no snow. Once the session is up
@@ -87,7 +90,7 @@ navigate away in the same tap and the page can unmount before an effect would ru
 
 ## The floor
 
-`DeckTowerPlatform` → `decals`, `ground`, `floorSlide`; `IsoFloorSnow`.
+`DeckTowerPlatform` → `decals`, `ground`; `IsoFloorSnow`.
 
 - **Look.** A slab of the washed snow `FLOOR_SNOW_DEPTH` (0.4, ~8 px) thick over the whole floor,
   out to the platform's outer edge: its walls rise flush from the platform's, burying the
@@ -106,22 +109,15 @@ navigate away in the same tap and the page can unmount before an effect would ru
   The lever has no skirt: its stick is thin, and its base is the hatch in the floor.
 - **The plate** lies under the sheet, buried (the sheet is deeper than the plate's
   `RAISED_HEIGHT` 0.25) — the si does not apply. The snow over it is a DRIFT standing proud
-  of the sheet by the plate's live height (`IsoFloorSnow` `drift`, `PLATE_DRIFT_RECT`: the
-  plate plus 0.12), offset from the floor's snow as the plate is from the floor. Its press
-  handlers still take taps through the snow. Pressing it (`usePlatePress` `onPress`)
-  brushes the snow over it off (`clear(…, "plate", { brush: true })`): the sheet gets a
-  hole over it and the drift, with the sheet under it, hops off the hole (the corner
-  fixtures' brush-off). Until then the pawn steps up onto the plate under the drift and
-  ploughs its channel through the drift as through the sheet (see "The pawn's trail").
-  Once holed, its step's `snowDepth` is 0 (`PawnStep`): the pawn stands on it unsunk. The label then shows until the release swaps the deck,
-  and the door carries the plate off with the floor.
-- **Cleared by the trap door only.** As the door swings open, the sheet (channel included)
-  slides off toward the door's free edge and fades. `floorSlide` ratchets to the widest
-  angle reached during the swap, so it never slides back on as the door closes. When the
-  swap ends, every component of that world is cleared — in a layout effect
-  (`DeckTowerPage`, `swapKey`), so the frame where the door shuts never paints the old snow
-  back on. Under reduced motion the swap is
-  instant (never busy), so a deck change seen while idle counts as a swap's end too.
+  of the sheet by the plate's height (`IsoFloorSnow` `drift`, `PLATE_DRIFT_RECT`: the
+  plate plus 0.12), offset from the floor's snow as the plate is from the floor. The pawn
+  steps up onto the plate under the drift and ploughs its channel through the drift as
+  through the sheet (see "The pawn's trail"). The plate is not a button (since 2026-12-13),
+  so nothing brushes the drift off: it melts with the floor. A plate cleared while it was
+  still a button (a stored clock: plate bare under snowy floor) shows as a hole in the
+  sheet; its step's `snowDepth` is then 0 (`PawnStep`) and the pawn stands on it unsunk.
+- **Cleared by the melt only** (above). Until 2026-12-13 the deck swap's trap door slid the
+  sheet off and cleared the world; the swap is gone.
 
 ## Covering text
 
@@ -134,8 +130,8 @@ notebook), the plate and the top card are always fully covered (owner's rules, 2
 | "0 cards" imprint | drawn on the snow's top (`snowTop`) | under the sheet: hidden |
 | fixtures' si prints | under the sheet: hidden | under the sheet: hidden |
 
-A buried si print is still drawn under the sheet, so it shows again as the sheet slides off
-a trap door; its shaded copy (inside the pawn's shadow) is drawn only on a snowless floor.
+A buried si print is still drawn under the sheet, so it shows again once the floor's snow
+melts; its shaded copy (inside the pawn's shadow) is drawn only on a snowless floor.
 Covering snow can hide a si print that is still meant to teach (they graduate on their own,
 70 visits over 14 days).
 
@@ -148,9 +144,8 @@ During that time the snow hops up, drops and fades, while eight flakes spray out
 
 | Component | Look | Brushed off by |
 |---|---|---|
-| Focus lever | A scalloped cap on the ball (`IsoBallSnow`); it rides every pull, sink and fall | Pulling it (the tap that raises its popup) |
+| Focus lever | A scalloped cap on the ball (`IsoBallSnow`); it rides every pull and sink | Pulling it (the tap that raises its popup) |
 | Notebook stack (writing) | A cap on the top sheet | The tap, concurrent with the circle into the notebook |
-| Deck plate | Buried under the floor's sheet, a drift over it; a hole opens over it | The press (before the release swaps the deck) |
 | Tower | (above) | A sky drop's landing |
 
 ## The pawn's trail
@@ -174,21 +169,21 @@ During that time the snow hops up, drops and fades, while eight flakes spray out
 - **Recording.** Each recorder samples its walkers' points every frame while its snow lies
   (the floor: each live pawn's `floorSpot`, the ref lightning also reads,
   `lightning.pawnSpot`; the tower: the page's `summitSpot`). Every 0.08 units of travel
-  extends that pawn's run. A pawn off that surface (the floor's: up on the tower, before
-  its entrance, falling with the trap door; the tower's: down on the floor) ends its run.
+  extends that pawn's run. A pawn off that surface (the floor's: up on the tower; the
+  tower's: down on the floor) ends its run.
   So does a pawn in the air (IsoPawn `airborne`: a jump, a throw, the flight onto the
   tower, an edge hop onto the plate; not the walk's step bounce): no channel is ploughed
   through the air, and a new run starts — a round hole — where it lands.
 - **Wading.** The pawn is sunk in wherever snow lies under it: `snowDepth` (the floor's,
   `FLOOR_SNOW_DEPTH`) or its step's own (`PawnStep` `snowDepth`: `SNOW_CAP_DEPTH` on a snowy
-  tower top, 0 on the pressed-clear plate; the buried plate inherits the floor's, lifted
+  tower top, 0 on a holed plate; the buried plate inherits the floor's, lifted
   with it, matching its drift). usePawnMotion clips the figure to everything above the
   snow line in front of it (`pawnSnowClip`: the near half of its body's circle at the
   snow's top, which is the channel's near edge). It casts no shadow while wading (owner's
-  call, 2026-11-09). Not while the floor drops.
+  call, 2026-11-09).
 - Kept for the visit in per-world, per-surface stores owned by `useTowerSnow`, so the
   channel survives the platform remounting on a pan. Capped at `MAX_TRAIL_POINTS` (1500)
-  each, oldest first. Clearing a surface (a deck swap's trap door clears both; the flp
+  each, oldest first. Clearing a surface (the floor's melt clears the floor's; the flp
   and a sky drop clear the tower) starts a new store. Not persisted.
 
 ## Falling snow

@@ -199,8 +199,9 @@ flew into.
 - **Today column (`auto`, sized by its content)** — the card's full-height right side:
   a tint ground in today's progress bracket (`orgTint` under 10m, `bluTint` 10m+, `purTint` 20m+), one `rowBorder` hairline on its inner edge. It holds, centered, a
   "Today's / minutes" `Label` overline (two lines so the column stays narrow; `textSecondary`
-  ink, since Label's default `textFaint` washes out on the tint) over a `+` sign and a
-  **pill on the bracket's surface** (`org` / `blu` / `pur`) with a 19px flame and the today figure in the bracket's flame ink
+  ink, since Label's default `textFaint` washes out on the tint) over a
+  **pill on the bracket's surface** (`org` / `blu` / `pur`) reading `+🔥 26` — a `+` sign tucked
+  directly against a 19px flame, then the today figure, all in the bracket's flame ink
   (`src/minutePoints/progressBracket.ts` → `bracketPaintFor`) —
   `todayMinutes` from the same summary. **Not rendered** while `todayMinutes` is 0 (Q11b);
   it appears with the first minute of the day.

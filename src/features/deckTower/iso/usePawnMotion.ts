@@ -40,10 +40,10 @@ import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type
  * reorders its children by it, so the pawn walks behind the tower rather than over it).
  *
  * STEPS: `steps` are raised regions of the floor the pawn walks ONTO, not around (the Deck
- * Tower's push-button plate). While its foot centre is over one, the whole pawn — body,
- * shadow and the shadow's clip on the shaded decals — rides that step's height (`lift`).
- * Heights are read live every frame, so a pawn standing on the plate sinks with it when
- * the plate is pressed.
+ * Tower's floor plate, the tower's summit). While its foot centre is over one, the whole
+ * pawn — body, shadow and the shadow's clip on the shaded decals — rides that step's height
+ * (`lift`). Heights are read live every frame, so a pawn standing on a step that moves
+ * moves with it.
  *   A WALK that is about to cross a step edge HOPS it (the `edgeHop` mode): the walk looks
  *   HOP_LEAD ahead, and when that point is on a surface whose height differs by at least
  *   HOP_MIN_RISE it stops there and hops from a standstill —
@@ -54,23 +54,12 @@ import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type
  *   then landing in a squash and standing a beat before walking on. Anything else that
  *   carries the feet over an edge (a startle leap, an entrance, a hop cut short by a
  *   startle) falls back to the plain STEP_MS ease.
- *   FEET PHYSICS: on top of `lift` (the surface, which carries the shadow) the feet have
+ * *   FEET PHYSICS: on top of `lift` (the surface, which carries the shadow) the feet have
  *   their own height and vertical speed under GRAVITY. A surface dropping out from under
- *   them (the plate pressed) leaves the pawn to FALL onto it rather than snap down with it.
- *   A step that sank under the pawn and then rises again (the plate released) LAUNCHES it
- *   (`plateLaunchSpeed`): it rides the plate up until the plate's spring slows below that
- *   speed, flies off, and lands in a couple of shrinking bounces (BOUNCE_RESTITUTION) with
- *   a squash on each impact. While airborne this way it doesn't walk, waddle or set off.
- *
- * FLOOR DROP: `floorDrop` > 0 means the floor itself is falling away (the Deck Tower's trap
- * door, docs/DECK_TOWER_TRANSITIONS.md § "Pawns during a swap"). The pawn has no surface
- * then, and falls on its own: a launch still in flight carries on to its apex first, and
- * from there (or at once, for a pawn standing on the floor) its height blends over
- * FALL_BLEND_MS from its own GRAVITY fall into the floor's — the height it would
- * have standing on the falling floor, so a launched pawn CATCHES UP rather than trailing
- * by its launch height. It drops out of the air, then keeps pace with the tower and is
- * gone when the tower is. Its "!"
- * bubble pops as that fall starts.
+ *   them leaves the pawn to FALL onto it rather than snap down with it; a throw (a poke, a
+ *   summit jolt) flies it up, and it lands in a couple of shrinking bounces
+ *   (BOUNCE_RESTITUTION) with a squash on each impact. While airborne this way it doesn't
+ *   walk, waddle or set off.
  *
  * VIEW: the body is a true 3D figure — a capsule under a ball (iso/pawnFigure.ts) — projected
  * every frame from the feet's world position and the pose (hop, lean, squash), so it looks
@@ -83,12 +72,12 @@ import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type
  * figure at once (a layout effect) rather than a frame late.
  *
  * POKE: `poke()` (IsoPawn `tappable`) pops the "!" bubble and throws the feet straight up
- * (`pokeJumpSpeed`) through the same feet physics a plate launch uses, so it lands in the
+ * (`pokeJumpSpeed`) through the feet physics, so it lands in the
  * same shrinking bounces. Every poke counts, in the air too: it re-throws the feet from
  * wherever they are, so quick taps climb higher and GRAVITY brings the pawn back down once
  * they stop. A poked walk stops where it is, and the pawn stands until the bubble has gone
  * (EMOTE_MS). A poke is ignored during an entrance or an edge hop (they place the body
- * themselves, with no feet physics to throw) and while the floor is dropping.
+ * themselves, with no feet physics to throw).
  *
  * SUMMIT: a step marked `summit` (the Deck Tower's tower top) is a surface no walk reaches.
  * A poke while the feet are above it throws the pawn onto it instead of jumping (the `flight`
@@ -137,8 +126,8 @@ import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type
  * Under prefers-reduced-motion nothing runs: the pawn stands at `at`, and the startle, the
  * poke, the stretch, the idles and the flinch are skipped.
  *
- * Referenced by: docs/ISO_ART_FRAMEWORK.md § "IsoPawn", docs/DECK_TOWER.md § "The scene",
- * docs/DECK_TOWER_TRANSITIONS.md § "Pawn entrances".
+ * Referenced by: docs/ISO_ART_FRAMEWORK.md § "IsoPawn" and § "Pawn entrances",
+ * docs/DECK_TOWER.md § "The scene".
  */
 
 type Pt2 = { x: number; y: number };
@@ -156,8 +145,8 @@ export interface PawnRoam {
 
 /**
  * A raised region of the floor the pawn steps up onto (it is NOT an obstacle). `height` is
- * world units above the pawn's surface and may change every render (a plate being
- * pressed); usePawnMotion reads the latest value each frame.
+ * world units above the pawn's surface and may change every render (a summit growing or
+ * shrinking); usePawnMotion reads the latest value each frame.
  */
 export interface PawnStep {
     rect: WorldRect;
@@ -245,27 +234,10 @@ const HOP_END = HOP_AIR_END + HOP_RECOVER_MS;
 /** Feet physics (see the header's STEPS). World units per second (squared). */
 /*
  * GRAVITY pulls the feet down onto their surface: the pawn's gravity, which is the sky fall's
- * (src/theme/gravity.ts → `pawnGravity`, read every frame so /gravity-lab applies live).
- * At 110 a 0.25-unit plate press takes ~67 ms to fall — the plate's ease-out sink drops away
- * faster at first, so the feet lift off it for a moment and land with a small bounce.
- * The speeds below are derived from it, so they are functions too.
+ * (src/theme/gravity.ts → `pawnGravity`). The speeds below are derived from it, so they are
+ * functions too.
  */
-/**
- * How high a released plate throws the pawn: its feet clear the plate by about the pawn's
- * own full height (IsoPawn's body + head ≈ 2.4 units). The launch speed follows from it.
- */
-const PLATE_LAUNCH_APEX = 2.4;
-const plateLaunchSpeed = (g: number) => Math.sqrt(2 * g * PLATE_LAUNCH_APEX);
-/**
- * Ms from a plate release to the launched pawn's apex (~209 at gravity 110). The Deck Tower
- * holds its trap door shut at least this long after a release (useDeckSwap →
- * `plateSettleMs`), so the floor never drops out from under the pawn before it has peaked:
- * it falls from the air.
- */
-export function plateLaunchApexMs(g: number = pawnGravity()): number {
-    return (plateLaunchSpeed(g) / g) * 1000;
-}
-/** Fraction of the landing speed a bounce keeps — 0.45 gives two visible bounces after a launch (~0.5, then ~0.1 units). */
+/** Fraction of the landing speed a bounce keeps — 0.45 gives two visible bounces after a throw (~0.5, then ~0.1 units). */
 const BOUNCE_RESTITUTION = 0.45;
 /** Landing slower than this settles instead of bouncing again. */
 const BOUNCE_MIN_SPEED = 1.7;
@@ -277,15 +249,7 @@ const IMPACT_MS = 130;
 const FEET_EPS = 1e-4;
 /** World height of the feet over the surface above which the pawn counts as `airborne` (not the last tiny bounces of a landing). */
 const AIRBORNE_MIN = 0.03;
-/**
- * With the floor dropping away: how long the pawn's height takes to blend from its own
- * GRAVITY fall into the floor's. The two pulls may differ (the pawn's is the sky fall's
- * gravity, the floor's the trap door's — src/theme/gravity.ts), and the pawn starts from wherever its launch has it while the floor starts from rest, so the blend keeps the pawn in step with the floor —
- * and gone when the floor's fall ends and the pawn is unmounted (the shortest, a 12-unit
- * fall, takes ~0.41 s plus its 50 ms delay).
- */
-const FALL_BLEND_MS = 350;
-/** A height change smaller than this (a plate pressed flush) is stepped over, not hopped. */
+/** A height change smaller than this is stepped over, not hopped. */
 const HOP_MIN_RISE = 0.05;
 
 /** Startle. */
@@ -692,12 +656,6 @@ export function usePawnMotion(opts: {
     onDepthRankChange?: (rank: number) => void;
     /** Read once, on mount: the pawn arrives this way instead of standing there from the start. */
     entrance?: PawnEntranceCue;
-    /**
-     * World units the floor under the pawn has dropped (0 = in place) — the trap door
-     * falling away (see the header's FLOOR DROP). Read live. Once it is above 0 the pawn
-     * falls on its own and pops its "!" bubble as it starts to.
-     */
-    floorDrop?: number;
     /** Raised floor the pawn steps up onto (see the header's STEPS). Read live: may be a new array each render. */
     steps?: PawnStep[];
     /** Called when the pawn gets onto, or leaves, the summit. */
@@ -797,20 +755,15 @@ export function usePawnMotion(opts: {
         lift: 0,
         liftFrom: 0,
         liftT0: -Infinity,
-        // Feet physics: the feet's absolute height (≥ lift) and vertical speed; whether the
-        // step under them has sunk since they stood on it (a press — so its next rise is a
-        // release that launches them), the step and height seen last frame, and the latest
-        // impact's squash (start time, depth).
+        // Feet physics: the feet's absolute height (≥ lift) and vertical speed, the step and
+        // height seen last frame (a summit's jolt), and the latest impact's squash (start time,
+        // depth).
         feetZ: 0,
         feetV: 0,
-        launchArmed: false,
         prevStepIdx: -1,
         prevStepH: 0,
         impactT0: -Infinity,
         impactDepth: 0,
-        // With the floor dropping away (FLOOR DROP): when the pawn's own fall started —
-        // null until then.
-        fall: null as { t0: number } | null,
         // A back stretch cued but not started yet: its start time (see the header's STRETCH).
         pendingStretch: null as number | null,
         // An idle cued but not started yet (see the header's IDLE ANIMATIONS), and the id
@@ -855,12 +808,9 @@ export function usePawnMotion(opts: {
     floorSpotRef.current = opts.floorSpot;
     const airborneRef = useRef(opts.airborne);
     airborneRef.current = opts.airborne;
-    // Latest steps (their heights animate while the plate is pressed), read by the loop.
+    // Latest steps (their heights may animate), read by the loop.
     const stepsRef = useRef(opts.steps ?? []);
     stepsRef.current = opts.steps ?? [];
-    // Latest floor drop (animates every frame of a swap), read by the loop.
-    const floorDropRef = useRef(opts.floorDrop ?? 0);
-    floorDropRef.current = opts.floorDrop ?? 0;
     // Latest snow top (it appears and goes with the floor's snow), read by `applyFrame`.
     const snowDepthRef = useRef(opts.snowDepth);
     snowDepthRef.current = opts.snowDepth;
@@ -887,7 +837,6 @@ export function usePawnMotion(opts: {
         shadowOpacity: number | undefined;
         hidden: boolean;
         snowDepth: number;
-        floorDrop: number;
     } | null>(null);
     const surfaceZRef = useRef(opts.surfaceZ);
     surfaceZRef.current = opts.surfaceZ;
@@ -913,7 +862,7 @@ export function usePawnMotion(opts: {
         // The snow lying where it stands (see SNOW below): the step's own, else the floor's —
         // a summit never takes the floor's.
         const stepHere = stepsRef.current[s.stepIdx];
-        const snowDepth = floorDropRef.current > 0 ? 0 : (stepHere?.snowDepth ?? (stepHere?.summit ? 0 : (snowDepthRef.current ?? 0)));
+        const snowDepth = stepHere?.snowDepth ?? (stepHere?.summit ? 0 : (snowDepthRef.current ?? 0));
         const d = drawn.current;
         if (
             !force &&
@@ -934,8 +883,7 @@ export function usePawnMotion(opts: {
             d.shadowScale === shadowOverride?.scale &&
             d.shadowOpacity === shadowOverride?.opacity &&
             d.hidden === hidden &&
-            d.snowDepth === snowDepth &&
-            d.floorDrop === floorDropRef.current
+            d.snowDepth === snowDepth
         ) {
             return;
         }
@@ -957,12 +905,10 @@ export function usePawnMotion(opts: {
             shadowOpacity: shadowOverride?.opacity,
             hidden,
             snowDepth,
-            floorDrop: floorDropRef.current,
         };
         const onSummit = !!stepsRef.current[s.stepIdx]?.summit;
         // SNOW (`snowDepth`): the snow line is the depth lying under the pawn over the surface
-        // it stands on (`z0 + lift`) — none on a floor dropping away (the snow has slid off
-        // the opening trap door by then).
+        // it stands on (`z0 + lift`).
         const snowZ = snowDepth > 0 ? z0 + s.lift + snowDepth : undefined;
         const home = p.project(at.x, at.y, z0);
         // `lift` raises the whole pawn (shadow and decal clip included): it stands, and
@@ -1137,7 +1083,7 @@ export function usePawnMotion(opts: {
     // A tap on the pawn: see the header's POKE. Works on the motion state directly, as the
     // startle effect does; the loop picks the jump up on its next frame.
     const poke = () => {
-        if (reduced || floorDropRef.current > 0) return;
+        if (reduced) return;
         const s = state.current;
         const m = s.mode;
         if (m.kind === "entrance" || m.kind === "edgeHop" || m.kind === "flight") return;
@@ -1202,7 +1148,7 @@ export function usePawnMotion(opts: {
         const tick = (now: number) => {
             const dt = Math.min(0.05, (now - last) / 1000);
             last = now;
-            // The pawn's gravity (the sky fall's), read per frame so /gravity-lab's slider applies live.
+            // The pawn's gravity (the sky fall's).
             const GRAVITY = pawnGravity();
             let hop = 0; // world units off the floor
             let lean = 0; // degrees
@@ -1217,7 +1163,7 @@ export function usePawnMotion(opts: {
             let hidden = false;
             // The summit closed under it: fly down (see the header's SUMMIT).
             const under = stepsRef.current[s.stepIdx];
-            if (under?.summit?.closed && s.mode.kind !== "flight" && floorDropRef.current <= 0) startFlight(at, 0, now);
+            if (under?.summit?.closed && s.mode.kind !== "flight") startFlight(at, 0, now);
             if (under?.summit?.held && s.mode.kind === "walk") s.mode = { kind: "land" };
             // A cued stretch starts from a standstill; a cue left waiting too long is dropped.
             if (s.pendingStretch !== null && now >= s.pendingStretch) {
@@ -1262,7 +1208,7 @@ export function usePawnMotion(opts: {
                     shadowOverride = { scale: f.shadowScale, opacity: f.shadowOpacity };
                 }
             } else if (m.kind === "pause") {
-                // Never set off mid-air (thrown up by the plate): wait for the feet.
+                // Never set off mid-air (thrown by a poke or a jolt): wait for the feet.
                 if (now >= m.until && !feetAirborne() && !stepsRef.current[s.stepIdx]?.summit?.held) {
                     const here = walkRoam();
                     const target = here ? pickWalkTarget(s.pos, here) : null;
@@ -1470,7 +1416,7 @@ export function usePawnMotion(opts: {
             }
             if (!airborne) {
                 // On the same surface as last frame the feet track its live height exactly
-                // (so they sink with a pressed plate). Crossing an edge with no hop (a
+                // (so they move with a moving step). Crossing an edge with no hop (a
                 // startle leap, a corner clipped while landing, a rise under HOP_MIN_RISE)
                 // starts a short ease from wherever the lift was to the new surface's height.
                 const idx = stepUnder(s.pos, steps);
@@ -1486,72 +1432,18 @@ export function usePawnMotion(opts: {
             // Feet physics (see the header's STEPS). Only where the motion has feet on the
             // ground to begin with: an entrance or an edge hop places the body itself, so
             // there the feet just stand on the surface.
-            const floorDrop = floorDropRef.current;
-            if (floorDrop <= 0 && s.fall) {
-                // The floor came back (not something a swap does today): stand on it again.
-                s.fall = null;
+            if (s.mode.kind === "entrance" || s.mode.kind === "edgeHop") {
                 s.feetZ = s.lift;
                 s.feetV = 0;
-            }
-            if (floorDrop > 0 && s.mode.kind === "edgeHop") {
-                // The floor went mid edge hop: drop the hop from where its arc has the body,
-                // and fall from there (walking on, legs still, toward the same target).
-                s.feetZ = s.lift + hop;
-                s.feetV = 0;
-                s.mode = { kind: "walk", target: s.mode.resume };
-                hop = 0;
-                sx = sy = 1;
-            }
-            if (floorDrop > 0 && s.mode.kind !== "entrance") {
-                // FLOOR DROP (see the header): nothing to stand on. Free flight under GRAVITY;
-                // once it is no longer rising, the fall starts ("!") and the height blends
-                // into where it would be standing on the falling floor (`lift − floorDrop`).
-                // Not measured from where the fall began: a launched pawn would then trail
-                // the floor by its whole launch height and still be on screen when the swap
-                // unmounts it (the drop only clears the screen by FALL_CLEARANCE).
-                s.launchArmed = false;
-                if (!s.fall && s.feetV <= 0) {
-                    s.fall = { t0: now };
-                    setEmote((e) => ({ id: (e?.id ?? 0) + 1 }));
-                }
-                s.feetV -= GRAVITY * dt;
-                s.feetZ += s.feetV * dt;
-                let z = s.feetZ;
-                if (s.fall) {
-                    const w = easeInOut(clamp01((now - s.fall.t0) / FALL_BLEND_MS));
-                    z += (s.lift - floorDrop - z) * w;
-                }
-                const fly = z - s.lift;
-                if (s.mode.kind === "walk" || s.mode.kind === "land") {
-                    hop = fly;
-                    lean = 0;
-                    s.stepPhase = 0;
-                } else {
-                    hop += fly;
-                }
-            } else if (s.mode.kind === "entrance" || s.mode.kind === "edgeHop") {
-                s.feetZ = s.lift;
-                s.feetV = 0;
-                s.launchArmed = false;
             } else {
-                // Press / release: read off the LIVE height of the step the feet stand on.
+                // A summit jolt: read off the LIVE height of the step the feet stand on.
                 const stepH = heightOf(s.stepIdx);
-                // Touching = the (risen) surface has reached the feet. Not "standing": on a
-                // quick tap the plate springs back up while the pawn is still falling onto it,
-                // and the launch fires when the two meet.
+                // Touching = the (risen) surface has reached the feet.
                 const touching = s.feetZ <= s.lift + FEET_EPS;
                 if (s.stepIdx >= 0 && s.stepIdx === s.prevStepIdx) {
                     const dh = stepH - s.prevStepH;
                     const summit = !!steps[s.stepIdx]?.summit;
-                    if (dh < -FEET_EPS && !summit) s.launchArmed = true;
-                    else if (dh > FEET_EPS && s.launchArmed && touching) {
-                        s.launchArmed = false;
-                        s.feetV = plateLaunchSpeed(GRAVITY);
-                    } else if (summit && dh >= SUMMIT_JOLT_RISE && touching) {
-                        s.feetV = pokeJumpSpeed(GRAVITY);
-                    }
-                } else {
-                    s.launchArmed = false;
+                    if (summit && dh >= SUMMIT_JOLT_RISE && touching) s.feetV = pokeJumpSpeed(GRAVITY);
                 }
                 s.prevStepIdx = s.stepIdx;
                 s.prevStepH = stepH;
@@ -1560,8 +1452,8 @@ export function usePawnMotion(opts: {
                     // On the surface: ride it (a rising surface just carries the feet up).
                     s.feetZ = s.lift;
                 } else {
-                    // While the rising plate is still pushing the feet up faster than their
-                    // launch speed, they ride it (no gravity yet); once it slows they fly off.
+                    // While a rising surface is still pushing the feet up faster than their
+                    // throw speed, they ride it (no gravity yet); once it slows they fly off.
                     const pushed = s.feetZ <= s.lift && s.feetV > 0;
                     if (!pushed) s.feetV -= GRAVITY * dt;
                     s.feetZ += s.feetV * dt;
@@ -1608,7 +1500,7 @@ export function usePawnMotion(opts: {
             const onSummit = !!stepsRef.current[s.stepIdx]?.summit;
             if (summitSpotRef.current) summitSpotRef.current.current = onSummit ? s.pos : null;
             if (floorSpotRef.current) {
-                const onFloor = !onSummit && !hidden && s.mode.kind !== "entrance" && floorDropRef.current <= 0;
+                const onFloor = !onSummit && !hidden && s.mode.kind !== "entrance";
                 floorSpotRef.current.current = onFloor ? s.pos : null;
             }
             if (airborneRef.current) {

@@ -346,8 +346,8 @@ export class OnDeckVocabController {
    * (`flpUpcomingReady`), scoped like `counts` (a focused world: today's set only).
    *
    * `ignoreFocus=1` counts every sorted card even when focus mode is on (`focusOn` is
-   * then always false — the figures are not focus-scoped). acp's deck-fill notices read
-   * the whole deck, because they are about how big the deck is, not how much of it focus
+   * then always false — the figures are not focus-scoped). acp's due-today prompt reads
+   * every card due, because it is about how many cards are due, not how much of them focus
    * will serve today (docs/SORT_CARDS_REQUIREMENTS.md § 5.4). Focus resolution is skipped
    * entirely on that path, so it also never sets the focus-ended header.
    *

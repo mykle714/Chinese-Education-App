@@ -25,14 +25,13 @@ export class StickerController {
     }
   }
 
-  /** GET /api/stickers/pending?language=<lang>&tz=<IANA> — what is owed now. */
+  /** GET /api/stickers/pending?language=<lang> — the owed queue (docs/CALENDAR_STICKERS.md § 3b). */
   async listPending(req: Request, res: Response): Promise<void> {
     try {
       const userId = requireUserId(req, res);
       if (!userId) return;
       const language = resolveLanguage(req.query.language);
-      const tz = typeof req.query.tz === 'string' ? req.query.tz : 'UTC';
-      res.json(await this.stickerService.listPending(userId, language, tz));
+      res.json(await this.stickerService.listPending(userId, language));
     } catch (error) {
       handleControllerError(error, res, 'StickerController.listPending');
     }
@@ -40,14 +39,14 @@ export class StickerController {
 
   /**
    * POST /api/stickers/place
-   * Body: PlaceStickerRequest + { tz }. 200 with the placed row; 409 when nothing is owed
-   * for that day (already placed, or not earned).
+   * Body: PlaceStickerRequest. 200 with the placed row; 409 when nothing is queued for
+   * that day (already placed, or not earned).
    */
   async place(req: Request, res: Response): Promise<void> {
     try {
       const userId = requireUserId(req, res);
       if (!userId) return;
-      const body = (req.body ?? {}) as Partial<PlaceStickerRequest> & { tz?: unknown };
+      const body = (req.body ?? {}) as Partial<PlaceStickerRequest>;
       // Required, not defaulted: a sticker placed on the wrong language's calendar is permanent.
       const language = resolveWriteLanguage(body.language);
       if (!language) {
@@ -64,8 +63,7 @@ export class StickerController {
           y: body.y as number,
           angle: body.angle as number,
           size: body.size as number,
-        },
-        typeof body.tz === 'string' ? body.tz : 'UTC'
+        }
       );
       res.json(placed);
     } catch (error) {

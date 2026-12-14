@@ -57,7 +57,7 @@ import db from '../../../db.js';
 import { initRunLog } from '../run-log.js';
 import { parseBackfillArgs } from '../shared/lib/cli.js';
 
-const SCRIPT_VERSION = 1; // bump when the REWRITES table changes
+const SCRIPT_VERSION = 3; // bump when the REWRITES table changes (v2 2026-12-13: 把 / 老几 / 书馆 hidden top senses; v3: 老几 reworded, `supersedes`)
 
 const { validatedClause, stampEntries } = initRunLog({ script: 'chinese/rewrite-parenthetical-glosses', version: SCRIPT_VERSION });
 const { targetWords } = parseBackfillArgs();
@@ -145,6 +145,23 @@ const REWRITES = [
   { word: '海东', sense: 'lands east of the sea (historical)',
     old: ['(also can refer to Liaodong, the Korean Peninsula, Bohai or Japan, depending on the historical context)'],
     new: ['lands east of the sea', 'Liaodong, Korea or Japan, historically'] },
+  // Added 2026-12-13 (PPE survey of hidden senses that OUTSCORE the shown default — the
+  // clusterer now flags these, chinese/lib/grammaticalDefault.js). Each card was showing a
+  // lower-scored sense: 把 "classifier for things with handles" over its 5-scored
+  // object-marker sense, 老几 "which in birth order", 书馆 "library".
+  { word: '把', sense: '把 grammatical marker (disposal construction)',
+    old: ['(used to put the object before the verb: 把[ba3] + {noun} + {verb})'],
+    new: ['marks the object', 'puts the object before the verb'] },
+  // 老几 is heard almost only in 你算老几？ — a put-down, "who do you think you are?".
+  // The 2026-12-13 first pass wrote "and who are you?" (an invented "and"); `supersedes`
+  // lets the corrected glosses replace that on PPE, where it was already applied.
+  { word: '老几', sense: 'who do you think you are',
+    old: ['(sometimes used in rhetorical questions to express disparagement)'],
+    supersedes: [['and who are you?', 'who do you think you are']],
+    new: ['who are you anyway?', 'who do you think you are', 'used to belittle someone'] },
+  { word: '书馆', sense: 'publishing house (in names)',
+    old: ['(attached to name of publishing houses)'],
+    new: ['publishing house', "in publishers' names"] },
 ];
 
 // Clusters that are not senses. `retagTo` is the surviving sense label that takes over
@@ -204,8 +221,11 @@ function planRow(row) {
     const c = clusters.find((x) => x.sense === rw.sense);
     if (!c) { log.push(`  ⚠ ${row.word1}: no cluster labelled "${rw.sense}" — skipped`); continue; }
     if (sameList(c.glosses, rw.new)) continue; // already applied
-    if (!sameList(c.glosses, rw.old)) { log.push(`  ⚠ ${row.word1} "${rw.sense}": glosses changed since authoring — skipped: ${JSON.stringify(c.glosses)}`); continue; }
-    const next = spliceDefinitions(definitions, rw.old, rw.new);
+    // `old` is the source text; `supersedes` lists earlier REWRITES outputs this entry
+    // replaces (a corrected gloss on a row the earlier version was already applied to).
+    const from = [rw.old, ...(rw.supersedes ?? [])].find((list) => sameList(c.glosses, list));
+    if (!from) { log.push(`  ⚠ ${row.word1} "${rw.sense}": glosses changed since authoring — skipped: ${JSON.stringify(c.glosses)}`); continue; }
+    const next = spliceDefinitions(definitions, from, rw.new);
     if (!next) { log.push(`  ⚠ ${row.word1} "${rw.sense}": old glosses not found in definitions — skipped`); continue; }
     definitions = next;
     c.glosses = [...rw.new];

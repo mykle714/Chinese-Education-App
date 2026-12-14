@@ -13,7 +13,7 @@
  * Server counterpart: `OnDeckVocabController.getFlpReadyCounts` /
  * `OnDeckVocabService.getFlpReadyCounts`.
  *
- * Called by: src/hooks/useFlpReadyCounts.ts, src/features/discover/useDeckFillNotices.ts
+ * Called by: src/hooks/useFlpReadyCounts.ts, src/features/discover/useDueTodayPrompt.ts
  * Referenced by docs/DECK_TOWER.md.
  */
 import { apiGet, withFallback } from './http';
@@ -38,8 +38,8 @@ export interface FlpReadyCounts {
 
 /**
  * `world` — the session world the figures describe: core, reading or writing (a Deck Tower world).
- * `ignoreFocus` — count every sorted card even when focus mode is on (acp's deck-fill
- * notices, src/features/discover/useDeckFillNotices.ts); the Deck Tower leaves it off.
+ * `ignoreFocus` — count every sorted card even when focus mode is on (acp's due-today
+ * prompt, src/features/discover/useDueTodayPrompt.ts); the Deck Tower leaves it off.
  */
 export function fetchFlpReadyCounts(
     world: FlpWorld = 'core',

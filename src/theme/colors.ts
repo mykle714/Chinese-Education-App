@@ -393,6 +393,17 @@ export const COLORS = {
     comfortableInk: "#1D9330",   // oklch(58% 0.17 145) — 4.0:1 on white
     masteredInk: "#3174D9",      // oklch(57% 0.17 259) — 4.6:1 on white
 
+    // ── Sense star ────────────────────────────────────────────────
+    // ALSO outside the ramp (owner, 2026-12-13: "change the sense star to a dark blue").
+    // The filled star on a STARRED sense (`isStarredSense`: the default, or commonality
+    // 4–5). The ramp has no dark blue (v2 tiers are grounds, never ink), and masteredInk
+    // (57% L) reads as mid blue, so this is the Mastered hue pulled down to 42% L.
+    //
+    // Used by: src/features/flashcards/card/SensePicker.tsx (the sheet's star) and
+    // src/components/senseListSegments.tsx (`senseStar`, the eip's sense list) — the two
+    // surfaces star the same senses, so they wear the same colour (docs/DEFINITION_CLUSTERS.md).
+    senseStarInk: "#1A469D",     // oklch(42% 0.15 262)
+
     // ── Notification badge ────────────────────────────────────────
     // ALSO outside the ramp (owner, 2026-11-13: "a red that more closely aligns with the
     // classic notification"). The saturated system red of an app-icon badge, under white

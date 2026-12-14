@@ -3,7 +3,7 @@ import { fallDistanceAt, fallEasing, fallMs, type FallParams } from "../theme/gr
 
 /**
  * The shared fall math (src/theme/gravity.ts → `fallMs`, `fallDistanceAt`, `fallEasing`), which
- * every iso-world fall times itself by (docs/GRAVITY_LAB.md § 2).
+ * every iso-world fall times itself by (docs/ISO_ART_FRAMEWORK.md).
  */
 
 const P = (g: number, v0 = 0, j = 0): FallParams => ({ g, v0, j });

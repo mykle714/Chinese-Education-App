@@ -1,7 +1,10 @@
 # Calendar Stickers
 
-> **Status: BUILT on dev 2026-12-12 (migration 215); not deployed, not yet seen on a device.**
-> Migration 215 is expand-only (a new table), so a standard `/deploy` ships it, no runbook.
+> **Status: migration 215 DEPLOYED to PPE 2026-12-12. The owed queue (migration 218,
+> 2026-12-13) is BUILT on dev, not yet deployed.** Both migrations are expand-only (new
+> tables), so a standard `/deploy` ships them, no runbook. The queue starts EMPTY at deploy
+> (owner, 2026-12-13: no backfill), so a flame owed under the old derived model at deploy
+> time is not carried over.
 > The faded border and every timing in § 4 are first-pass values for the owner to tune.
 > Decisions marked "(owner, 2026-12-12)" are the owner's.
 
@@ -62,7 +65,7 @@ scene is up, nothing takes it down.
 | an flp **game break** (any break phase but `"cards"`) | `FlashcardsLearnPage` → `useLockStickerScene(breakUp)` |
 | **any drawable canvas** on screen | `src/components/handwriting/WritingCanvas.tsx` (every writing surface draws through it) |
 | **any keyboard** up: the OS keyboard or the Beginner Keyboard | ambient: an editable element has focus |
-| **mid-drag** (any pointer pressed) | ambient: a document pointerdown/up/cancel set |
+| **mid-drag** (any pointer pressed) | ambient: a document pointerdown/up/cancel set. A missed pointerup (the app backgrounded mid-touch) is healed: a primary pointerdown clears stale ids, and the page going hidden clears the set. Without that heal, one stale press locked the scene for the whole session |
 | **any panel**: every `SheetPanel` (eip, Compare, AccountSheet, …) | `src/components/sheet/SheetPanel.tsx` (mounted = open) |
 | the **Menu popover** | `src/components/menuPopover/MenuPopover.tsx` |
 | any **MUI modal** (Dialog, Drawer, Popover, Menu) | ambient: `.MuiModal-root` under `<body>` |
@@ -75,18 +78,36 @@ can't release each other's lock. The ambient locks are installed once by the sce
 (`installAmbientStickerLocks`). The MUI check watches only `<body>`'s child list and re-polls
 once a second while it reads "open", because a keepMounted modal closes by a class change.
 
-### 3b. What is owed: derived, not queued
+### 3b. What is owed: the `owed_stickers` queue (owner, 2026-12-13)
 
-**The server decides what is owed** (`server/services/StickerService.ts` →
-`listPending`). For each of the last `PENDING_LOOKBACK_DAYS` (2: today and yesterday)
-streak days it compares the day ledger's earned tier
-(`userminutepoints."minutesEarned"` → `progressBracketFor`) with the placed flame's tier. If
-the earned tier is higher, a sticker is owed. A closed app, a second device or a reload loses
-nothing, and there is no queue table to drift. An owed sticker older than yesterday lapses.
+**An earned sticker is queued on the server the moment it is earned, and waits there until
+it is placed. It never lapses.** A sticker earned during a locked activity, after which the
+learner leaves the app, is offered at the next chance: on the next launch, on a return to
+the foreground, or the moment the lock clears. The queue is generic across kinds, so a
+future sticker kind earned during a lock waits the same way, with its own trigger calling
+`StickerService.enqueue`.
+
+- **Enqueue (the flame):** the minute write. `UserMinutePointsService.incrementMinutePoints`
+  calls `StickerService.noteMinutesEarned(previous, new)` after banking the minute. A move
+  into a higher progress bracket queues that day's flame at the new tier. Best-effort, like
+  the arena credit: a queue failure is logged (`sticker enqueue failed`) but never refuses
+  the minute.
+- **One row per (user, language, day, kind).** A higher tier of an unplaced flame RAISES
+  the queued row (`CalendarStickersDAL.enqueueOwed`, an upsert ranked by `FLAME_TIERS`), so a
+  jump still owes one sticker at the earned tier.
+- **Dequeue:** `CalendarStickersDAL.writeFlame` writes the placement and deletes the owed
+  row of the placed tier in ONE transaction. If the queue was raised between the read and
+  the placement, the higher tier stays queued and is offered next.
+- **Read:** `StickerService.listPending` returns the queue oldest day first, each row
+  joined to the day's placed flame (`replacesId` for an upgrade). A row the placement
+  already covers (a placed tier ≥ the queued tier) is never offered, and `place` refuses it.
+- **No backfill** (owner, 2026-12-13): the queue started empty at migration 218. Before
+  it, what was owed was derived from the day ledger over a 2-day lookback, and older owed
+  flames lapsed. That loss is what the queue fixes.
 
 **A sticker goes in the cell of the day it was EARNED**, not the day it is placed (owner,
 2026-12-12). A flame earned at 03:50 and placed at 04:10 goes on yesterday's cell, and the
-scene zooms into that cell (and onto last month's board, if that is where it falls).
+scene zooms into that cell (and onto an earlier month's board, if that is where it falls).
 
 ### 3c. The trigger
 
@@ -94,8 +115,8 @@ scene zooms into that cell (and onto last month's board, if that is where it fal
    the day into a new bracket, it calls `noteStickersMaybeOwed()`
    (`src/stickers/stickerStore.ts`) once the server has acknowledged that minute.
 2. **The host checks.** `src/stickers/StickerSceneHost.tsx` (mounted once in
-   `MobileDemoFrame`) marks a check due on the signal, on sign-in, on a language switch and
-   after each scene. A due check waits for the lock to clear. It then waits `SETTLE_MS`
+   `MobileDemoFrame`) marks a check due on the signal, on sign-in, on a language switch, on
+   a return to the foreground (`visibilitychange` → visible) and after each scene. A due check waits for the lock to clear. It then waits `SETTLE_MS`
    (450 ms, letting a closing sheet finish its exit), re-reads the lock, and calls
    `GET /api/stickers/pending`.
 3. **One scene for everything owed** (owner, 2026-12-12). The scene places each pending
@@ -196,26 +217,43 @@ Indexes: `idx_calendar_stickers_user_lang_date` (the month read), and the partia
 `uq_calendar_stickers_flame_per_day` (`WHERE kind = 'flame'`): one flame per day, while a
 future kind can allow several without a schema change.
 
-### 6b. API and layers
+### 6b. `owed_stickers` (migration 218, approved by owner 2026-12-13)
+
+The queue of § 3b. One row per sticker earned but not yet placed.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | serial PK | |
+| `userId` | uuid → users (cascade) | |
+| `language` | text | the calendar it belongs to |
+| `streakDate` | date | the streak day it was earned on, i.e. the cell it must be placed in |
+| `kind` | text | `'flame'` |
+| `tier` | text, null | the tier owed; raised in place by a later bracket; null for a tierless kind |
+| `earnedAt` | timestamptz | queue order within a day (the first earning's slot) |
+
+Index: unique `uq_owed_stickers_user_lang_day_kind` (`userId`, `language`, `streakDate`, `kind`).
+
+### 6c. API and layers
 
 | Route | Purpose |
 |---|---|
 | `GET /api/stickers?language&yearMonth` | a month's placements |
-| `GET /api/stickers/pending?language&tz` | what is owed now |
-| `POST /api/stickers/place` `{ language, streakDate, kind, x, y, angle, size, tz }` | place an owed sticker; 409 when nothing is owed |
+| `GET /api/stickers/pending?language` | the owed queue |
+| `POST /api/stickers/place` `{ language, streakDate, kind, x, y, angle, size }` | place a queued sticker (dequeues it); 409 when nothing is queued |
 
 - **Route:** `server/routes/stickerRoutes.ts`, mounted in `server/server.ts` (no feature flag).
 - **Controller:** `server/controllers/StickerController.ts`. Its `language` is required on
   `place`, since a sticker placed on the wrong calendar is permanent.
-- **Service:** `server/services/StickerService.ts`. It decides what is owed and enforces
-  immutability, and resolves "today" from SERVER time in the client's timezone, so a skewed
-  device clock can't reach another day.
+- **Service:** `server/services/StickerService.ts`. It owns the queue (`noteMinutesEarned`,
+  `enqueue`, `listPending`) and enforces immutability. The day a flame is owed for is the
+  minute write's own streak day (already clamped to server time there), so the sticker
+  routes take no timezone.
 - **DAL:** `server/dal/implementations/CalendarStickersDAL.ts` (`ICalendarStickersDAL`).
-  `writeFlame` is a single atomic statement: `INSERT … ON CONFLICT DO NOTHING` for a first
-  flame, and an `UPDATE … WHERE tier = <the tier the caller saw>` for an upgrade. Two devices
-  placing the same flame can't both succeed.
-- **Wire contract:** `server/contracts/stickers.ts` (`STICKER_PLACEMENT`, `FLAME_TIERS`,
-  `PENDING_LOOKBACK_DAYS`), shared by both halves.
+  `writeFlame` runs in one transaction: `INSERT … ON CONFLICT DO NOTHING` for a first
+  flame, or an `UPDATE … WHERE tier = <the tier the caller saw>` for an upgrade, then the
+  dequeue. Two devices placing the same flame can't both succeed.
+- **Wire contract:** `server/contracts/stickers.ts` (`STICKER_PLACEMENT`, `FLAME_TIERS`),
+  shared by both halves.
 - **Client API:** `src/api/stickers.ts`.
 - **Tests:** `server/__tests__/stickerService.test.ts`.
 
@@ -237,6 +275,10 @@ future kind can allow several without a schema change.
 - Several stickers per day are allowed, newest on top.
 - Stickers are per language, positions are cell-relative, and there is no die-cut effect.
 - Stickers show on every calendar render, and other kinds come later.
+
+**Answered (owner, 2026-12-13):**
+- An owed sticker never lapses. It lives in a real queue (`owed_stickers`), enqueued by
+  the server on the minute write, generic across kinds, and not backfilled.
 
 **Open:**
 - **Q1** The `size` column was added after the table was approved. Is it confirmed?

@@ -3,6 +3,7 @@ import { dbManager as defaultDbManager, DatabaseManager } from '../base/Database
 import { ValidationError } from '../../types/dal.js';
 import { dictTableForLanguage, discoverSupplyGate } from '../shared/dictTable.js';
 import { vetTableForLanguage, vetProvisionalClause, vetSortedClause, CORE_CATEGORY_EXPR } from '../shared/vetTable.js';
+import { acpExcludedWords } from '../../utils/sortPackRules.js';
 
 /**
  * Data access for provisional cards — see IProvisionalCardDAL and
@@ -89,7 +90,12 @@ export class ProvisionalCardDAL implements IProvisionalCardDAL {
 
     const det = dictTableForLanguage(language);
     const vet = vetTableForLanguage(language);
-    const excludeWords = opts.excludeWords ?? [];
+    // The caller's own exclusions plus the words acp never offers (ACP_EXCLUDED_WORDS,
+    // server/utils/sortPackRules.ts): a lent card is promoted by sorting it in acp, so a
+    // word acp will not offer must not be lent either — docs/DISCOVER_FLOW.md
+    // § "Card supply gate" (the gate's lend ⊆ sort rule). findOwnCardsByBand below is
+    // NOT filtered: those are the learner's own cards, not acp supply.
+    const excludeWords = [...(opts.excludeWords ?? []), ...acpExcludedWords(language)];
 
     // $1 language, $2 userId, $3 level, $4 excludeWords, $5 limit.
     const params: unknown[] = [language, userId, level, excludeWords, limit];

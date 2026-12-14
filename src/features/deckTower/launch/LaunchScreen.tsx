@@ -80,7 +80,7 @@ import { FEET_AT_SCREEN_Y, LAUNCH_PROJ, PAWN_HEAD_TOP_PX, launchFall } from "./l
 
 // ── Scene ────────────────────────────────────────────────────────────────────
 
-/** Screen px per world unit — launchDrop.ts → LAUNCH_PROJ (shared with /gravity-lab's timings). */
+/** Screen px per world unit — launchDrop.ts → LAUNCH_PROJ. */
 const PROJ = LAUNCH_PROJ;
 /** The mini platform: a small rounded slab, about 180 px across. Its floor is z = 0. */
 const PLATFORM: WorldRect = { x: 0, y: 0, w: 3, d: 3, r: 0.48 };
@@ -116,7 +116,7 @@ const SCENE_BOX = (() => {
 const FALL_DELAY_MS = 250;
 /*
  * The fall's pull, start speed and jerk: the `launchScreen` fall type's own
- * (src/theme/gravity.ts → `fallParams("launchScreen")`, tunable on /gravity-lab; it had a
+ * (src/theme/gravity.ts → `fallParams("launchScreen")`; it had a
  * floatier 60 u/s² until 2026-11-20). All are world units; `planDrop` works in world
  * units and converts the distance with the projector's height unit.
  */

@@ -4,9 +4,9 @@ import CollectionSortControl from "../flashcards/CollectionSortControl";
 import { useCardLibrary } from "../flashcards/useCardLibrary";
 import MiniVocabCardGrid from "../../components/MiniVocabCardGrid";
 import SearchField from "../../components/SearchField";
-import { HeaderIconButton } from "../../components/PageHeader";
+import FloatingCornerPlate, { floatingCornerPlateClearance } from "../../components/FloatingCornerPlate";
 import { HUB_HEADER_PAD_TOP_PX, HUB_HEADER_PAD_X_PX, HUB_HEADER_TITLE_PX, HUB_HEADER_TITLE_TRACKING } from "../../components/pageHeaderSizing";
-import { SLAB_FOOTER_TOTAL_HEIGHT } from "../../components/MobileFooter";
+import { SLAB_FOOTER_FACE_TOP } from "../../components/MobileFooter";
 import { SAFE_TOP } from "../../theme/safeArea";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
@@ -24,12 +24,13 @@ import type { VocabEntry } from "../../types";
  * page"): the world's whole card library — page 1 of td's pager, one screen under the tower
  * page (towerPager.ts), in its own scroller.
  *
- *   ┌ title row ───────── "Cards"    ○▬○    [↑] ┐  sticky: takes over as the page
+ *   ┌ title row ───────── "Cards"    ○▬○        ┐  sticky: takes over as the page
  *   │ [Learning] [Mastered]  (TowerFilterKeys)         │  header once it reaches the top
  *   │ [ Search your cards…         (sort) ]  [▦]       │  [▦] = card-size toggle
  *   │ ▢ ▢ ▢                                            │  the world's whole library, three
- *   │ ▢ ▢ ▢   …                                        │  to a row (or two big ones), on the tower's card stock
- *   └──────────────────────────────────────────────────┘
+ *   │ ▢ ▢ ▢   …                                  ┌──┐ │  to a row (or two big ones), on the tower's card stock
+ *   │                                            │↑↑│ │  [↑↑] = the up plate, stuck to the
+ *   └────────────────────────────────────────────┴──┴─┘  bottom-right corner over the footer
  *
  * ── Data ─────────────────────────────────────────────────────────────────────
  * `useCardLibrary(lens)` owns the library fetch, the counts, search, sort and the
@@ -59,22 +60,27 @@ import type { VocabEntry } from "../../types";
  * the same padding, title size and tracking as td's own header, and the safe-area inset),
  * so when td's header has left with the tower page (towerPager.ts) this row stands exactly
  * where it stood. It is not a `PageHeader`: each of those runs a
- * minute-points tick, and a page mounts exactly one. Its right slot is the UP ARROW, an
- * outlined header button in the sky's ink (not the paper hairline — `outlinedChipSx`'s
- * rule for a scene ground), which climbs one stop: to the top of the grid, then back to
- * the tower page (towerPager → `up`). It has NO fill (decided
- * 2026-11-04): the title and arrow float on the sky, and the cards are seen scrolling up
- * under them and off the screen's top.
+ * minute-points tick, and a page mounts exactly one. It has NO fill (decided 2026-11-04):
+ * the title floats on the sky, and the cards are seen scrolling up under it and off the
+ * screen's top. (Its right slot held the up arrow until 2026-12-13 — see THE UP PLATE.)
  *
  * At the top of the page, the title row's centre carries the world dots (○▬○ above), but
  * they are NOT rendered here: DeckTowerPage puts an empty ANCHOR box in the cards scroller
  * beside this page at this row's height, and the one WorldDots map (in the pager viewport)
  * comes to rest on it — this page slides with a world pan and is keyed by world (WorldDots
- * § ONE MAP, BOTH PAGES). They scroll away with the grid; only the title and the up arrow
- * stick.
+ * § ONE MAP, BOTH PAGES). They scroll away with the grid; only the title sticks.
  *
  * Only the title row sticks (decided 2026-11-04): the filter keys and the search bar scroll away
  * with the cards. Scrolling back up to reach them is the same gesture as reading.
+ *
+ * ── The up plate ─────────────────────────────────────────────────────────────
+ * The UP button (owner, 2026-12-13: moved out of the title row's right slot) is the shared
+ * FloatingCornerPlate (components/FloatingCornerPlate.tsx — an opaque charcoal floating plate,
+ * sticky in the bottom-right corner). It climbs one stop (towerPager → `up`): to the top of
+ * the grid, then back to the tower page. Its floor is the slab footer face's top
+ * (`SLAB_FOOTER_FACE_TOP`); its right inset is the component's fixed default (it lined up
+ * with the card column's edge briefly — owner 2026-12-13 moved it back out). Being sticky INSIDE this page, it rides the page's own slide
+ * through a world pan and its fade on a study's dive (the host's `style`).
  *
  * Layer: feature page view (src/features/deckTower). Imports the flashcards feature's
  * library hook and its collection glyphs, and discover's card stock.
@@ -105,14 +111,16 @@ interface TowerCardsPageProps {
     onOpenCard: (entry: VocabEntry, world: TowerWorldId, element: HTMLElement) => void;
     /** Bumped when the card view closes: re-read the library and figures (useCardLibrary). */
     refreshKey?: number;
-    /** The up arrow: one stop up — the top of the cards page from the grid, else the platform line. */
+    /** The up plate: one stop up — the top of the cards page from the grid, else the platform line. */
     onUp: () => void;
+    /** Night's share of the hour's light, 0 → 1: deepens the up plate's cast shadow (floatingPlate.ts). */
+    nightShare: number;
     /** The host's per-frame styling: the world pan's slide, the study dive's fade. */
     style?: CSSProperties;
 }
 
 const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function TowerCardsPage(
-    { world, ink, sky, onOpenCard, onUp, style, refreshKey = 0 },
+    { world, ink, sky, onOpenCard, onUp, nightShare, style, refreshKey = 0 },
     ref
 ) {
     const panel = useCardLibrary(world, refreshKey);
@@ -144,8 +152,11 @@ const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function 
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "center",
-                // The slab footer floats over the last row: clear it, plus breathing room.
-                paddingBottom: `calc(${SLAB_FOOTER_TOTAL_HEIGHT} + 16px)`,
+                // The slab footer floats over the last row: clear it, plus the up plate's floor
+                // gap — FloatingCornerPlate's clearance contract (its dock sits on this
+                // padding's top edge). Floor = the slab FACE's visible top (SLAB_FOOTER_FACE_TOP),
+                // not SLAB_FOOTER_TOTAL_HEIGHT, which also counts the lip hanging below the face.
+                paddingBottom: floatingCornerPlateClearance(SLAB_FOOTER_FACE_TOP),
             }}
         >
             {/* ── The title row — sticky; the page header once it reaches the top. ── */}
@@ -187,18 +198,6 @@ const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function 
                     >
                         Cards
                     </Typography>
-                    <HeaderIconButton
-                        className="tower-cards-page__up-button"
-                        icon="keyboard_double_arrow_up"
-                        label="Back to the tower"
-                        variant="outlined"
-                        color={ink}
-                        outlineColor={ink}
-                        // The arrow lives inside td's scroller, so a tap while the grid is
-                        // still coasting would otherwise only stop the fling (useScrollSafeTap).
-                        scrollSafeTap
-                        onClick={onUp}
-                    />
                 </Box>
             </Box>
 
@@ -248,7 +247,7 @@ const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function 
                         }
                     />
                 </Box>
-                {/* The card-size toggle (shared GridCardSizeToggle) — the up arrow's skin. */}
+                {/* The card-size toggle (shared GridCardSizeToggle) — an outlined header button in the sky's ink. */}
                 <GridCardSizeToggle className="tower-cards-page__card-size-toggle" cardSize={cardSize} onToggle={toggleCardSize} ink={ink} />
             </Box>
 
@@ -274,6 +273,18 @@ const TowerCardsPage = forwardRef<HTMLDivElement, TowerCardsPageProps>(function 
                 cardStock={TOWER_CARD_STOCKS[cardSize]}
                 containerClassName="tower-cards-page__grid"
                 classPrefix="tower-cards-page__cards"
+            />
+
+            {/* ── The up plate (header § THE UP PLATE): last in the page, per the shared
+                component's clearance contract. Floor = the slab footer face's top; right
+                inset = the component's default. ── */}
+            <FloatingCornerPlate
+                className="tower-cards-page__up-plate"
+                icon="keyboard_double_arrow_up"
+                label="Back to the tower"
+                onTap={onUp}
+                nightShare={nightShare}
+                floor={SLAB_FOOTER_FACE_TOP}
             />
         </Box>
     );

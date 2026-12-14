@@ -2,13 +2,13 @@ import { LEARNING_HUE, MASTERY_BAR_HUES } from "../../utils/categoryColors";
 import { RAMP } from "../../theme/colors";
 
 /**
- * towerDecks.ts — the decks the Deck Tower can stand on its platform
- * (docs/DECK_TOWER_TRANSITIONS.md § "The decks").
+ * towerDecks.ts — the Deck Tower's two decks, by name, plate label and band colour
+ * (docs/DECK_TOWER.md, the `TOWER_DECKS` row).
  *
- * Layer: page constants (feature module `src/features/deckTower`). Each platform's floor
- * plate toggles THAT platform between the two; the counts come from DeckTowerPage, each
- * platform reading the deck through its own bar (Learning = off-cooldown cards in all four
- * utcm bands, towerModes.ts; Mastered = the bar's Mastered total).
+ * Layer: page constants (feature module `src/features/deckTower`). td's tower always stands
+ * the Learning deck (its plate names it); Mastered is the home screen's tower
+ * (home/HomeScene.tsx). Both paint the cards page's filter keys (TowerFilterKeys.tsx) and
+ * the study's count card (TowerCoverCard.tsx).
  */
 export type TowerDeckId = "learn-now" | "mastered";
 
@@ -49,7 +49,3 @@ export const TOWER_DECKS: Record<TowerDeckId, TowerDeck> = {
     // The core bar's Mastered hue (blue) — in every world, not the world's bar hue.
     mastered: { title: "Mastered", label: "MASTERED", band: RAMP[MASTERY_BAR_HUES.core].mid, },
 };
-
-export function otherTowerDeck(id: TowerDeckId): TowerDeckId {
-    return id === "learn-now" ? "mastered" : "learn-now";
-}

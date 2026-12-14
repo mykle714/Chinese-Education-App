@@ -7,8 +7,8 @@ import { useRef, type PointerEvent as ReactPointerEvent } from "react";
  * WHY: on iOS (and Chrome Android) a tap that lands while a scroller is in momentum is
  * spent on STOPPING the scroll — `pointerdown`/`pointerup` fire, but the `click` never
  * does. A button wired to `onClick` therefore looks dead mid-scroll: the first tap only
- * brakes the page and a second tap is needed. The up arrow on td's cards page sits INSIDE
- * the scroller (its sticky title row), so it hit this on every flick-then-tap.
+ * brakes the page and a second tap is needed. The up button on td's cards page sits INSIDE
+ * the scroller (a sticky plate), so it hit this on every flick-then-tap.
  *
  * HOW: a touch/pen press fires on `pointerup` instead — provided the pointer travelled less
  * than `TAP_SLOP_PX` (a drag that starts on the button is a scroll, not a tap; a press the
@@ -23,8 +23,8 @@ import { useRef, type PointerEvent as ReactPointerEvent } from "react";
  *
  * Layer: shared hook. Depended on by: src/components/PageHeader.tsx → `HeaderIconButton`,
  * `HeaderActionChip` (their `scrollSafeTap` prop), used by
- * src/features/deckTower/TowerCardsPage.tsx (the cards page's up arrow) and
- * src/features/flashcards/writingNotebook/WritingNotebookPage.tsx (back to top).
+ * src/features/flashcards/writingNotebook/WritingNotebookPage.tsx (back to top); and
+ * directly by src/components/FloatingCornerPlate.tsx (td's cards page up plate).
  * Docs: docs/DECK_TOWER.md § "The cards page"; docs/UX_AND_NAVIGATION.md (touch & scroll).
  */
 

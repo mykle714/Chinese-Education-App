@@ -319,16 +319,13 @@ A **sort pack** is a small group of vocabulary cards shown together:
   *Code:* `src/features/discover/AddCardsPage.tsx` → `packCardSize`, `CardsRow` (its
   `large` branch), `SingleCardLabels`, `SINGLE_TIER_LABEL_FONT_SIZE`,
   `SINGLE_TIER_METER_UNIT_SIZE`, `renderSlotBody`.
-- **Enlarged words in multi-card packs** (user request 2026-11-29). A multi-card pack only
-  holds words of 1–2 characters (SORT_PACKS_IMPLEMENTATION.md § "Multi-card packs hold
-  short words only"), so `DraggableCard` passes `MiniCard enlargedWord`: the word is set at
-  cpcd **`smd`** on the regular face (2 chars = 75px of the 76px body) and **`sm`** on the
-  compact face. To keep a two-line gloss clear of the taller word, the icon shrinks and
-  rises with it (regular: icon 18px at y 8, word from y 30; compact: icon 16px at y 7,
-  word from y 26). A 3+ character word (which the server guard keeps out of multi-card
-  packs) falls back to the default layout, so nothing can clip.
-  *Code:* `src/components/miniCardFace.ts` → `MINI_CARD_ENLARGED_WORD`, `miniCardWordFit`
-  (`enlargedWord` option); `src/components/MiniCard.tsx` → `enlargedWord` prop.
+- **Multi-card pack cards are plain mini preview cards.** `DraggableCard` renders the
+  default `MiniCard` face at `regular` / `compact` — the same word size (cpcd `xs`), icon
+  and layout as every other mini preview card (MiniVocabCard etc.), minus the mastery
+  strip. (An enlarged-word variant, `MINI_CARD_ENLARGED_WORD`, set 1–2 character words at
+  `smd`/`sm` from 2026-11-29; removed by user request 2026-12-13.)
+  *Code:* `src/features/discover/AddCardsPage.tsx` → `DraggableCard`;
+  `src/components/miniCardFace.ts` → `miniCardWordFit`.
 - **Compact dock (narrow screens).** Each multi-card pack is laid out at the size **its own row**
   needs (`packCardSize(cardCount, dockWidth)`): regular 92×132 MiniCards when the pack's
   cards fit across the on-deck row at that size, else the **compact 78×112 face**. Packs
@@ -611,7 +608,7 @@ project "Tower Tier 2 - Time of Day", the three "Sort ·" artboards, built on th
 | Zone | What | Code |
 |---|---|---|
 | Header | NodePage header: back + "Add Cards" in the look's `ink` (white by day, like the tower's sky ink) and the tower's header type (`TOWER_TYPE_SX`, `src/features/deckTower/towerType.ts`, via `wrapHeader`); `AudioModeChip` (the app-wide outlined skin: pill outline + label) in the same ink, the flame | `AddCardsPage` → `groundChrome` (incl. `wrapHeader`), `headerExtraActions` |
-| Rating prompt | "Rate each card 1–4 on how well you know it", painted straight on the sky in the look's `ink` (white by day) and the tower's header type at `SIZE.subtitle`, centred horizontally and vertically in the gap between the toolbar's bottom and the tops of the empty platforms: its box is exactly the space above the platforms (`--sort-above`, see Bins). The numbers it names are printed on the platforms (§5.3). Not interactive. A **soft introduction** (`sortRatePrompt`, [SOFT_INTRODUCTION.md](./SOFT_INTRODUCTION.md)): shown until 12 acp visits over 12+ days, then not rendered | `SortPrompt`, `TOOLBAR_TOP_PX`, `SOFT_INTROS.sortRatePrompt` |
+| Rating prompt | "Rate each card 1–4 on how well you know it", painted straight on the sky in the look's `ink` (white by day) and the tower's header type at `SIZE.subtitle`, centred horizontally and vertically in the gap between the toolbar's bottom and the tops of the empty platforms: its box is exactly the space above the platforms (`--sort-above`, see Bins). The numbers it names are printed on the platforms (§5.3). Not interactive. A **soft introduction** (`sortRatePrompt`, [SOFT_INTRODUCTION.md](./SOFT_INTRODUCTION.md)): the only text here until 12 acp visits over 12+ days; once graduated the slot shows the **due-today line** (§5.4) when there is one and this prompt otherwise | `SortPrompt`, `TOOLBAR_TOP_PX`, `SOFT_INTROS.sortRatePrompt`, `useDueTodayPrompt` |
 | Bins | The four utcm drop targets as iso decks on floating platforms in a tetromino on the iso grid (§5.3). **Placement:** the bins area runs from the content's top to the dock; the height the EMPTY platform cluster (highest platform top → nearest underside, `SORT_BINS_CLUSTER_WIDTH_FRACTION`) leaves over splits **5 : 1** between the space ABOVE the platforms (prompt, toolbar, deck growth) and BELOW them (to the dock's tier tags), the space below never under **8px** (`SORT_SPACE_ABOVE_SHARE`, `SORT_SPACE_BELOW_SHARE`, `SORT_MIN_SPACE_BELOW_PX`; user 2026-11-14 — it was all spare height above and a fixed ~24px below). Pure CSS: `BinsArea` is a size container and declares `--sort-scene-w` / `--sort-cluster-h` / `--sort-below` / `--sort-above` in `cqw`/`cqh`. The scene box (`BinsScene`, the scene's aspect) is absolutely placed by its platforms: top = `--sort-above` − the deck headroom it reserves above them (`SORT_BINS_HEADROOM_WIDTH_FRACTION`, ~42 viewBox px for a full deck + margin), so a full deck may rise into the prompt's space and the box's 16-viewBox-px bottom margin (`SCENE_BOTTOM_MARGIN`) hangs into the gap below (`overflow: visible`). On a screen too short for the cluster + 8px, the box narrows so they fit | `BinsArea`, `BinsScene`, `SortBins.tsx` → `LAYOUT`, `SORT_BINS_ASPECT_RATIO`, `SORT_BINS_HEADROOM_WIDTH_FRACTION`, `SORT_BINS_CLUSTER_WIDTH_FRACTION` |
 | Toolbar | Undo · skip, keycaps in a row at the top-right, above the Mastered bin (Undo moved here from the header). Lettered in 975 Maru SC (`FONTS.cjk`), like the platforms' numbers | `SortToolbar`, `keycapSx` |
 | On deck | The pack's levitating cards (§4.5), their action glyphs sitting right on the slab footer (`ON_DECK_FOOTER_GAP_PX` 0 — the glyphs are inset 4px in their 36px targets; the section's negative margin hands back the ScrollArea's **slab** reservation, `SLAB_FOOTER_TOTAL_CLEARANCE`), `SLOT_ACTIONS_GAP_PX` (12px) below the card | `OnDeckSection` |
@@ -635,7 +632,10 @@ project "Tower Tier 2 - Time of Day", the three "Sort ·" artboards, built on th
   `SortLook` (`src/features/discover/sortTimeOfDay.ts` → `sortLookAt`), blending the two
   bracketing phases (day and night) like the tower's sky. Only the **ground**, the
   **shadows cast on it** and the **ink drawn on it** change between them; night also turns
-  the keycaps slate and lights the band-coloured platforms with the tower's night wash
+  the keycaps slate — **switched at the sun event (`snappedPhase`), not blended**: blending
+  the light face toward slate and the dark ink toward light crossed them at mid-twilight
+  (both ≈ grey), so the keys read as disabled (fixed 2026-12-13; `sortTimeOfDay.ts` →
+  `KEY_KEYS`) — and lights the band-coloured platforms with the tower's night wash
   (`SortLook.wash`, §5.3 — the same light the Deck Tower's own iso solids take). The **cards never change** — cream stock in
   every phase.
 - **Weather: hue, no effects.** acp reads the same observation and tester pin as the tower
@@ -938,6 +938,22 @@ platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2
   *Code:* `AddCardsPage.tsx` → `DraggableCard`, `handleSortCard`, `adjustTally`;
   `SortBins.tsx` → `PLACE_DROP_PX`, `PLACE_MS`, `PLACE_DELAY_MS`, `.sort-bins__placed`,
   `.sort-bins__placed--from-hover`, `SortBin` (`placingFrom`, `lifted`, `placeFromHover`).
+- **Toy drag.** A platform can be grabbed and tugged like a toy (user request 2026-12-13).
+  It follows the finger through a **rubber band**: it moves `TOY_GIVE` (0.9) of the
+  finger's travel near rest, and less the farther it gets, approaching but never reaching
+  `TOY_REACH` (64 viewBox px). A 20px pull moves it ~14px, 60px ~29px and 150px ~43px (loosened from 28 / 0.7 the same day). The
+  whole bin moves together: platform, shadow, deck and number. On release it **springs
+  back** (an underdamped spring, stiffness 520, damping 14, damping ratio ~0.31), so it
+  overshoots rest and wobbles before it settles. Grabbing it mid-wobble picks it up where it
+  is. Under reduced motion the release snaps it straight home. It is purely cosmetic: it
+  never sorts anything, and the drop hit test (`SortBinsHitTester`) keeps reading the
+  resting positions. The offset lives on its own `<g>` (`.sort-bins__toy`), between the bin
+  slot (the page's entrance slide) and the bin (its active-hover scale), and it is written
+  as an SVG `transform` attribute without a React render, so none of the three transforms
+  replaces another.
+  *Code:* `ToyPlatformDrag.tsx` → `ToyPlatformDrag`, `rubberBand`, `TOY_REACH`, `TOY_GIVE`,
+  `SPRING_STIFFNESS`, `SPRING_DAMPING`; `SortBins.tsx` → `SortBins` (the `.sort-bins__toy`
+  wrapper).
 
 ### 5.3a Learning supply glow — REMOVED 2026-10-29
 
@@ -946,46 +962,49 @@ The Learning tally pill's yellow "you arrived short of cards" halo went with the
 Add Cards key hops while core Learning is under `LEARN_NOW_LOW_THRESHOLD` (`DeckTowerPage` →
 `learningLow`; [DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). The glow recipe
 (`src/theme/lowSupplyGlow.ts`) outlived it as the dictionary cdp's `LearningToggle` add nudge
-until both were deleted 2026-11-10. Since 2026-11-14 acp's deck-fill goal notification
-counts the learner up to a full deck (§5.4).
+until both were deleted 2026-11-10. Since 2026-11-14 acp's due-today goal counts the
+learner up to the due-today target (§5.4).
 
-### 5.4 Deck-fill notifications (added 2026-11-14)
+### 5.4 Due-today prompt (added 2026-11-14 as notifications; moved onto the sky 2026-12-13)
 
-acp aims a learner at a deck of about **25 cards at the start of the day** and warns them
-off building one too large. Both messages are sticky app notifications
-([NOTIFICATIONS.md](./NOTIFICATIONS.md)) under the page header: they carry the "Tap to
-dismiss" cue and time out after 15 s (`STICKY_AUTO_HIDE_MS`).
+acp aims a learner at about **25 cards due at the start of the day** (`DUE_TODAY_TARGET`)
+and warns them off taking on too many. Both messages are painted on the sky in the
+**rating prompt's slot** (§ Rating prompt): the same `SortPrompt`, type and ink, so no
+banners. They appear only once the learner has graduated the `sortRatePrompt` soft intro
+(12 acp visits over 12+ days, [SOFT_INTRODUCTION.md](./SOFT_INTRODUCTION.md)); before
+that, the slot shows only "Rate each card 1–4 on how well you know it" (owner,
+2026-12-13).
 
-**Today's deck** = the core world's off-cooldown cards in **all four** utcm bands (the Deck
+**Due today** = the core world's off-cooldown cards in **all four** utcm bands (the Deck
 Tower's Learning-deck figure) + the cooling cards that come off cooldown **before the next
 04:00 local** reset + this visit's sorts into **Unfamiliar, Target or Comfortable**.
 **Mastered sorts do not count** (owner, 2026-11-14), because they start a 180-day cooldown.
-The arrival figure is one read of `GET /api/onDeck/flpReadyCounts?ignoreFocus=1` on mount:
-focus mode would scope it to today's 25-card set, and this is about the whole deck. Cooling
-cards are filtered to the 04:00 boundary on the client from the response's 24 h `upcoming`
-schedule. The visit's sorts are added on the client from the bins' session decks (§5.3),
-so Undo is accounted for, and nothing is re-read.
+The arrival figure is one read of `GET /api/onDeck/flpReadyCounts?ignoreFocus=1` on mount
+(made only once graduated): focus mode would scope it to today's 25-card set, and this is
+about every card due. Cooling cards are filtered to the 04:00 boundary on the client from
+the response's 24 h `upcoming` schedule. The visit's sorts are added on the client from the
+bins' session decks (§5.3), so Undo is accounted for, and nothing is re-read.
 
-| Notice | Fires when | Leaves when | Draft copy (owner to edit) |
-|---|---|---|---|
-| **Goal** (info, `style` icon) | on arrival, if today's deck < `DECK_FILL_TARGET` (25) | the target is reached (it pops), the warning replaces it, it is tapped, or 15 s pass | "Sort at least {n} new cards to fill today's deck.", then "{n} more cards to fill today's deck." as counted sorts land |
-| **Warning** (warning icon) | today's deck ≥ `DECK_FILL_WARN_AT` (40): on arrival, or when a counted sort carries it over (owner, 2026-11-14) | tapped, 15 s pass, or Undo drops the deck back under 40 | On arrival: "Your deck already has {total} cards due today. You don't need to add any more." After sorting: "Your deck has {total} cards due today. Adding many more may be hard to keep up with." |
+| Graduated learner, cards due today | Sky slot shows | Draft copy (owner to edit) |
+|---|---|---|
+| under `DUE_TODAY_TARGET` (25) | **Goal**, counting down as counted sorts land | "Sort at least {n} new cards to reach 25 due today.", then "{n} more cards to reach 25 due today." |
+| 25 – 39 (the target band) | the rate prompt again (owner, 2026-12-13) | "Rate each card 1–4 on how well you know it" |
+| ≥ `DUE_TODAY_WARN_AT` (40): on arrival, or once a counted sort carries it over (owner, 2026-11-14) | **Warning**; Undo back under 40 takes it down | On arrival: "You already have {total} cards due today. You don't need to add any more." After sorting: "You have {total} cards due today. Adding many more may be hard to keep up with." |
 
-- A notice the learner **taps away** stays away for the rest of the visit. Other exits —
-  state changes and the 15 s timeout — let the notice come back: Undo back under 25
-  re-shows the goal, and a timed-out goal reappears with the new count on the next counted
-  sort (`useDeckFillNotices` only latches on `reason === "tap"`).
-- **Off** in set mode (§5.2.1), and when the route's language is not the account's: the
-  ready counts are read for the account's language.
-- A failed read shows nothing rather than a wrong number.
+- The text is not interactive (drags pass through it), so nothing is dismissed: the line
+  just tracks the count.
+- The rate prompt also shows in **set mode** (§5.2.1) and when the route's language is not
+  the account's (the ready counts are read for the account's language), while the arrival
+  read is in flight, and if it fails — a failed read shows no number rather than a wrong one.
 
-*Code:* `src/features/discover/deckFillNotices.ts` → `DECK_FILL_TARGET`,
-`DECK_FILL_WARN_AT`, `DECK_FILL_COUNTED_BUCKETS`, `nextStudyDayStart`, `deckSizeToday`,
-`countedSessionSorts`, `deckFillState`, `deckFillGoalCopy`, `deckFillWarningCopy`;
-`useDeckFillNotices.ts` → `useDeckFillNotices`; `AddCardsPage.tsx` → `deckFillSorts`;
+*Code:* `src/features/discover/dueTodayTarget.ts` → `DUE_TODAY_TARGET`,
+`DUE_TODAY_WARN_AT`, `DUE_TODAY_COUNTED_BUCKETS`, `nextStudyDayStart`, `countDueToday`,
+`countedSessionSorts`, `dueTodayState`, `dueTodayGoalCopy`, `dueTodayWarningCopy`,
+`dueTodayPromptCopy`; `useDueTodayPrompt.ts` → `useDueTodayPrompt`; `AddCardsPage.tsx` →
+`ratePromptIntro`, `dueTodaySorts`, `dueTodayLine`, `SortPrompt`;
 `src/api/flpReadyCounts.ts` → `fetchFlpReadyCounts` (`ignoreFocus`);
 `server/controllers/OnDeckVocabController.ts` → `getFlpReadyCounts`. *Tests:*
-`src/__tests__/deckFillNotices.test.ts`.
+`src/__tests__/dueTodayTarget.test.ts`.
 
 ### 5.1 Skip is a de-emphasized action, not a drag target
 - Skip is a small lowercase **"skip" keycap at the right end of the toolbar** (undo · skip,

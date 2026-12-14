@@ -59,7 +59,12 @@ export class UserMinutePointsService {
     // Optional: the arena. When present, every credited minute is also added to
     // the user's live arena membership for THIS language. Best-effort — see the
     // call site below.
-    private arenaService?: { creditMinutes(userId: string, language: string, minutes: number): Promise<void> }
+    private arenaService?: { creditMinutes(userId: string, language: string, minutes: number): Promise<void> },
+    // Optional: calendar stickers. A minute that moves the day into a new progress bracket
+    // queues that day's flame (docs/CALENDAR_STICKERS.md § 3b). Best-effort — see below.
+    private stickerService?: {
+      noteMinutesEarned(userId: string, language: string, streakDate: string, previousMinutes: number, newMinutes: number): Promise<void>;
+    }
   ) {}
 
   /**
@@ -137,6 +142,17 @@ export class UserMinutePointsService {
     if (crossedThreshold) {
       await this.advanceStreakForDate(userId, language, streakDate);
       console.log(`[MINUTE-POINTS-SERVICE] 🔥 ${language} streak advanced for user ${userId.substring(0, 8)}... on ${streakDate}`);
+    }
+
+    // Queue the day's flame sticker if this minute crossed a bracket floor. Best-effort like
+    // the arena: a broken sticker queue must never stop a minute being banked. Errors are
+    // logged loudly, because a failure here is the one way an earned sticker is lost.
+    if (this.stickerService) {
+      try {
+        await this.stickerService.noteMinutesEarned(userId, language, streakDate, previousMinutes, newMinutes);
+      } catch (err) {
+        console.error(`[MINUTE-POINTS-SERVICE] sticker enqueue failed for user ${userId.substring(0, 8)}… (${language}, ${streakDate})`, err);
+      }
     }
 
     // Credit the same minute to this language's live arena membership, if any

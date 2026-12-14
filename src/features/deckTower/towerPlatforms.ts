@@ -130,8 +130,6 @@ export interface TowerPlatformLayout {
     /** The tower's footprint. */
     card: WorldRect;
     labelPlate: WorldRect;
-    /** The plate's tap target: the plate grown on every side (the print is only ~18 px deep on a phone). */
-    labelPlateHit: WorldRect;
     /** The focus lever's hatch centre. Its hatch is an obstacle in `roam`. */
     leverAt: { x: number; y: number };
     pawnAt: { x: number; y: number };
@@ -156,7 +154,6 @@ export const TOWER_LAYOUT: TowerPlatformLayout = {
     platform: PLATFORM,
     card: CARD,
     labelPlate: LABEL_PLATE,
-    labelPlateHit: insetRect(LABEL_PLATE, -0.5),
     leverAt: LEVER_AT,
     pawnAt: PAWN_AT,
     // Back to front: the tower, then the lever's hatch (wholly in front of the tower's

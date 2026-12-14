@@ -1,4 +1,5 @@
 import Icon from "./Icon";
+import { COLORS } from "../theme/colors";
 import GlossText from "./GlossText";
 import type { TwoLineSegment } from "./SwipeableTwoLineText";
 import { ddt, isStarredSense } from "../utils/definitionUtils";
@@ -7,8 +8,8 @@ import type { DefinitionCluster } from "../types";
 /**
  * A multi-sense word's dd LIST, as `SwipeableTwoLineText` segments — every sense's dd in
  * `sortedSenseClusters` order, the chosen sense marked with a `--selected` class (the
- * host underlines it through its own `sx`), and every STARRED sense led by a filled star in
- * the gloss's own colour: the default (index 0) plus any sense of commonality 4–5
+ * host underlines it through its own `sx`), and every STARRED sense led by a filled dark-blue
+ * star (`COLORS.senseStarInk`): the default (index 0) plus any sense of commonality 4–5
  * (`isStarredSense`, 2026-11-05). `selectedIndex = null` marks no sense: the host has no pick to
  * show (an eip whose host passes no `selectedSenseIndex`), so nothing is underlined and only
  * the star remains.
@@ -34,7 +35,8 @@ import type { DefinitionCluster } from "../types";
 export const SENSE_STAR_SIZE = 13;
 export const SENSE_STAR_GAP = 3;
 
-/** The filled star a starred sense wears, in the gloss's own colour, its gap on the RIGHT
+/** The filled star a starred sense wears, in dark blue (`COLORS.senseStarInk`, owner's
+ *  call 2026-12-13 — was the gloss's own colour; shared with SensePicker), its gap on the RIGHT
  *  (a leading star). Used only by `buildSenseSegments` (single-sense lists are unstarred,
  *  owner's call 2026-11-17). */
 function senseStar(className: string) {
@@ -43,7 +45,7 @@ function senseStar(className: string) {
             name="star"
             size={SENSE_STAR_SIZE}
             fill={1}
-            color="inherit"
+            color={COLORS.senseStarInk}
             className={className}
             sx={{ marginRight: `${SENSE_STAR_GAP}px`, verticalAlign: "-1px" }}
         />

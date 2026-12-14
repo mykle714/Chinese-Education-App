@@ -6,7 +6,8 @@
  * (PPE is the source of truth for sort_packs; dev receives it via /data-ppe-to-dev —
  * docs/SORT_PACKS_IMPLEMENTATION.md § 2.1), or in CI. Flags structural problems: empty/oversized packs, non-existent
  * entryIds, entryWords drift, cards with no det.difficulty, and a word of 3+ characters
- * in a multi-card pack (server/utils/sortPackRules.ts). A pack's level is
+ * in a multi-card pack, and a word acp never offers (`ACP_EXCLUDED_WORDS` — grammatical
+ * words whose dd is jargon; both rules in server/utils/sortPackRules.ts). A pack's level is
  * DERIVED (MAX det.difficulty over its cards, migration 177 — mirrors
  * SortPacksDAL → _packsWithLevelSql), so an unlevelled card silently lowers its pack
  * and an all-unlevelled pack is never served; both are violations here.
@@ -19,7 +20,7 @@ import dotenv from 'dotenv';
 dotenv.config({ path: '.env' });
 import db from '../db.js';
 import { dictTableForLanguage } from '../dal/shared/dictTable.js';
-import { isTooLongForMultiCardPack, MULTI_CARD_PACK_MAX_WORD_CHARS } from '../utils/sortPackRules.js';
+import { isTooLongForMultiCardPack, MULTI_CARD_PACK_MAX_WORD_CHARS, isExcludedFromAcp, ACP_EXCLUDED_WORDS } from '../utils/sortPackRules.js';
 
 // Mirrored by src/features/discover/AddCardsPage.tsx → MAX_CARDS_PER_PACK (undo depth +
 // the compact dock layout, docs/SORT_CARDS_REQUIREMENTS.md §4.5, are sized off it).
@@ -90,6 +91,15 @@ async function main(): Promise<void> {
           if (isTooLongForMultiCardPack(c.word1, pack.language)) {
             violations.push(`${where}: card ${c.id} (${c.word1}) has more than ${MULTI_CARD_PACK_MAX_WORD_CHARS} characters — a multi-card pack may not hold it (it is served as a single instead)`);
           }
+        }
+      }
+
+      // acp never offers these words (ACP_EXCLUDED_WORDS), and the serve path deliberately
+      // does NOT filter authored packs — so a listed word in a pack would reach the learner.
+      // Authoring must keep them out; this is the check that it did.
+      for (const c of cards) {
+        if (isExcludedFromAcp(c.word1, pack.language)) {
+          violations.push(`${where}: card ${c.id} (${c.word1}) is on the acp exclusion list (dd "${ACP_EXCLUDED_WORDS[pack.language][c.word1]}") — remove it from the pack`);
         }
       }
 

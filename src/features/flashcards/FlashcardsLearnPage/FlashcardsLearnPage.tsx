@@ -19,6 +19,7 @@ import { useCardIconEditor } from "../../../cardIcons/editor/useCardIconEditor";
 import { useToolbarInset } from "../../../cardIcons/editor/useToolbarInset";
 import { useCardSlotPadding } from "./useCardSlotPadding";
 import TowerStudyHeader from "./TowerStudyHeader";
+import FloatingCornerPlate from "../../../components/FloatingCornerPlate";
 import type { FlpTowerHost } from "./flpTowerHost";
 import { towerPlateSx, TOWER_RAIL_PILL_SIZE_SX, TOWER_RAIL_SX, TOWER_STUDY_FONT } from "../../../theme/towerPlate";
 import InfoCardSection from "./InfoCardSection";
@@ -953,7 +954,6 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
             {!parked && (
                 <TowerStudyHeader
                     lastMarkUndoSnapshot={breakLocksUndo ? null : lastMarkUndoSnapshot}
-                    onBack={handleBack}
                     onUndo={handleUndoLastMark}
                     editMode={editMode}
                     // The break's area draws its own header row, flame included, from the grow
@@ -1278,6 +1278,25 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                         <Typography sx={{ fontSize: SIZE.caption, fontWeight: WEIGHT.semibold, color: theme.palette.flashcard.onSurface, letterSpacing: TRACKING.wide, fontFamily: TOWER_STUDY_FONT }}>More Info</Typography>
                     </MoreInfoPill>
                 </Tooltip>
+                {/* The way out (owner 2026-12-13: replaces the header's back arrow): the
+                    shared gold corner plate, ONE-SIDED (`walls="down"`: the study camera
+                    looks straight down), bottom-right, on the screen's bottom (flp is
+                    footerless). Same exit as before (`handleBack` — the climb, with the
+                    lent-card sort offer). Hidden while a game break's area is up: the
+                    break's own header row draws its back arrow (GameBreakChrome). */}
+                <FloatingCornerPlate
+                    className="mobile-demo-back-plate"
+                    placement="absolute"
+                    walls="down"
+                    // An EXIT sign — a door with an arrow leaving it (`logout`): it says "leave
+                    // the session", not "the last page" (a back/up arrow read that way, and a
+                    // dive into the tower is not a page). Owner 2026-12-13, after arrow_back,
+                    // keyboard_double_arrow_up and td's `stacks` (which did not read as an exit).
+                    icon="logout"
+                    label="Back to the tower"
+                    onTap={handleBack}
+                    hidden={gameBreak.areaMounted}
+                />
                 {/* Modal EIC sheet — only mounted when open to reset animation on reopen.
                     Tapping a breakdown/used-in row inside the panel pushes a tab onto
                     the entry-tab strip above the grabber instead of stacking another

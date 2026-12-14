@@ -1,10 +1,9 @@
 import React, { memo, useMemo, useRef } from "react";
 import { BOB_HEIGHT, ISO, IsoScene, cardStackMetrics, prism, type IsoWash, type Projector } from "../iso";
-import DeckTowerPlatform from "../DeckTowerPlatform";
+import DeckTowerPlatform, { type TowerPawn } from "../DeckTowerPlatform";
 import { FLOOR_Z, PLATFORM_THICKNESS, TOWER_LAYOUT } from "../towerPlatforms";
 import { TOWER_DECKS } from "../towerDecks";
 import type { TowerWorld } from "../towerWorlds";
-import type { SwapPawn } from "../useDeckSwap";
 import { HOME_EARTH_Z } from "./globeGeometry";
 
 /**
@@ -77,7 +76,7 @@ interface HomeSceneProps {
 }
 
 /** No pawn on the home platform (owner, 2026-12-07). */
-const HOME_PAWNS: SwapPawn[] = [];
+const HOME_PAWNS: TowerPawn[] = [];
 
 const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, masteredCount }) => {
     const cards = masteredCount ?? 0;
@@ -109,7 +108,6 @@ const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, mastere
         >
             <DeckTowerPlatform
                 world={earthWorld}
-                hingeAngle={0}
                 // Decorative: no `onTap`, so no pointer cursor and not focusable.
                 stack={
                     cards > 0
@@ -117,15 +115,12 @@ const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, mastere
                         : null
                 }
                 showImprint={false}
-                stackFalling={false}
-                dropPx={0}
                 pawns={HOME_PAWNS}
                 cardsOnTower={cards}
                 towerCountKnown={masteredCount !== undefined}
                 summitCards={cards}
                 summitHeld={false}
                 summitSpot={summitSpot}
-                swapOutgoing={false}
             />
         </IsoScene>
     );

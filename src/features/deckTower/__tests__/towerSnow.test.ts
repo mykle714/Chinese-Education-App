@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { BARE_CLOCK, clearedClock, settleOnEntry, SNOW_SETTLES_AFTER_MS, snowKey } from "../towerSnow";
+import { BARE_CLOCK, clearedClock, meltOnEntry, settleOnEntry, SNOW_MELTS_AFTER_MS, SNOW_SETTLES_AFTER_MS, snowKey } from "../towerSnow";
 
 /** towerSnow.ts (docs/TOWER_SNOW.md § "The rule"). */
 describe("settleOnEntry", () => {
@@ -29,6 +29,35 @@ describe("settleOnEntry", () => {
         const snowy = { lastClearedAt: 5, snowy: true };
         expect(settleOnEntry(snowy, { snowing: true, now, aboveClouds: true })).toEqual({ lastClearedAt: 5, snowy: false });
         expect(settleOnEntry(BARE_CLOCK, { snowing: true, now, aboveClouds: true }).snowy).toBe(false);
+    });
+});
+
+describe("meltOnEntry", () => {
+    const now = 1_000_000_000_000;
+
+    it("stamps when the snow settled", () => {
+        expect(settleOnEntry(BARE_CLOCK, { snowing: true, now }).snowyAt).toBe(now);
+    });
+
+    it("melts floor snow that has lain 6 h when it is not snowing", () => {
+        const lain = { lastClearedAt: null, snowy: true, snowyAt: now - SNOW_MELTS_AFTER_MS };
+        expect(meltOnEntry(lain, { snowing: false, now })).toEqual(clearedClock(now));
+    });
+
+    it("keeps younger snow, and any snow while it is still snowing", () => {
+        const young = { lastClearedAt: null, snowy: true, snowyAt: now - SNOW_MELTS_AFTER_MS + 1 };
+        const old = { lastClearedAt: null, snowy: true, snowyAt: 0 };
+        expect(meltOnEntry(young, { snowing: false, now })).toBe(young);
+        expect(meltOnEntry(old, { snowing: true, now })).toBe(old);
+    });
+
+    it("melts snow stored without a settle stamp (before 2026-12-13)", () => {
+        const legacy = { lastClearedAt: 5, snowy: true };
+        expect(meltOnEntry(legacy, { snowing: false, now })).toEqual(clearedClock(now));
+    });
+
+    it("leaves a bare clock alone", () => {
+        expect(meltOnEntry(BARE_CLOCK, { snowing: false, now })).toBe(BARE_CLOCK);
     });
 });
 

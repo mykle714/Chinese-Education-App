@@ -51,7 +51,6 @@ export { default as IsoPawnStill } from "./IsoPawnStill";
 export {
     backToFront,
     depthRankAmong,
-    plateLaunchApexMs,
     POKE_JUMP_HEIGHT,
     type PawnRoam,
     type PawnEntranceCue,
@@ -61,12 +60,7 @@ export {
 } from "./usePawnMotion";
 export { LASTING_IDLES, type PawnIdleCue, type PawnIdleKind } from "./pawnIdles";
 export {
-    PAWN_ENTRANCES,
-    fallFromSky,
-    SKY_FALL_HEIGHT,
     fallFromHeight,
-    pickPawnEntrance,
-    entranceStartFor,
     type PawnEntrance,
     type PawnEntranceFrame,
 } from "./pawnEntrances";

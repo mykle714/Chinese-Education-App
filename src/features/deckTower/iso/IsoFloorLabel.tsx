@@ -1,23 +1,11 @@
-import React, { useContext, useMemo } from "react";
+import React, { useMemo } from "react";
 import IsoShadow from "./IsoShadow";
 import IsoSolid from "./IsoSolid";
 import IsoSpacedText from "./IsoSpacedText";
-import {
-    affineToSvg,
-    composeAffine,
-    faceAffine,
-    faceTransform,
-    hingedPlaneAffine,
-    hingedPrism,
-    invertAffine,
-    prism,
-    roundedRectWorld,
-    toPath,
-    type WorldRect,
-} from "./geometry";
+import { faceTransform, prism, roundedRectWorld, toPath, type WorldRect } from "./geometry";
 import { shadowTone, type IsoSurface } from "./light";
 import { bandMaterial, shadeHex, type Material } from "./palette";
-import { IsoDeckHingeContext, useIsoPalette, useIsoProjector } from "./sceneContext";
+import { useIsoPalette, useIsoProjector } from "./sceneContext";
 import { FONTS } from "../../../theme/fonts";
 import { WEIGHT } from "../../../theme/scale";
 
@@ -40,16 +28,8 @@ import { WEIGHT } from "../../../theme/scale";
  *
  * `raised` stands the plate up as a thin slab (`RAISED_HEIGHT` at 1) so it reads as a
  * button: walls in the band's own three tones (like every solid) and a contact shadow,
- * faded out as it sinks flush (0 draws exactly the flat decal). The Deck Tower presses it
- * flush and swaps its text and band as it pops back up (docs/DECK_TOWER_TRANSITIONS.md
- * § "The plate button").
- *
- * On a platform whose trap door is OPEN (`IsoDeckHingeContext`), the platform's decal
- * transform would squash a raised slab into the door's plane — its walls would lie along
- * the floor instead of standing square off it. So a raised plate there cancels that
- * transform and draws itself swung for real: walls via `hingedPrism`, its face via
- * `hingedPlaneAffine` at the face's own height. Its contact shadow is flat on the floor, so
- * it stays under the platform's transform.
+ * faded out toward flush (0 draws exactly the flat decal). The Deck Tower's floor plate
+ * stands fully raised (docs/DECK_TOWER.md § "The floor plate").
  */
 
 /** World height of a fully raised plate (`raised` = 1): ~5 px at the Deck Tower's scale. */
@@ -105,22 +85,10 @@ const IsoFloorLabel: React.FC<IsoFloorLabelProps> = ({
     const plate = useMemo(() => toPath(roundedRectWorld(rect)), [rect]);
     const height = Math.max(0, raised) * RAISED_HEIGHT;
     const faceZ = surface.z + height;
-    // A flat plate rides the platform's decal transform as-is; only a raised one on an open
-    // door needs the true swung geometry (see the header).
-    const hinge = useContext(IsoDeckHingeContext);
-    const swung = hinge !== null && height > 0 ? hinge : null;
     // Measured around the plate's centre (exact there under a perspective camera).
     const centre = { x: rect.x + rect.w / 2, y: rect.y + rect.d / 2 };
-    const transform = swung
-        ? affineToSvg(composeAffine(hingedPlaneAffine(proj, faceZ, swung), faceAffine(proj, faceZ, centre)))
-        : faceTransform(proj, faceZ, centre);
-    const slab = useMemo(
-        () => (height <= 0 ? null : swung ? hingedPrism(proj, rect, surface.z, faceZ, swung) : prism(proj, rect, surface.z, faceZ)),
-        [height, swung, proj, rect, surface.z, faceZ]
-    );
-    // Cancels the platform's decal transform (the door's plane map at the hinge's height),
-    // so the swung slab and face below are drawn in plain screen space.
-    const unswing = swung ? affineToSvg(invertAffine(hingedPlaneAffine(proj, swung.z, swung))) : undefined;
+    const transform = faceTransform(proj, faceZ, centre);
+    const slab = useMemo(() => (height <= 0 ? null : prism(proj, rect, surface.z, faceZ)), [height, proj, rect, surface.z, faceZ]);
     // The plate's printed face: on the slab's top when raised, straight on the surface when flat.
     const plateFace = (
         <g className="iso-floor-label__face" transform={transform} fontFamily={FONTS.cjk}>
@@ -148,7 +116,7 @@ const IsoFloorLabel: React.FC<IsoFloorLabelProps> = ({
                     <IsoShadow footprint={rect} casterZ={surface.z} receiver={surface} />
                 </g>
             )}
-            <g className="iso-floor-label__body" transform={unswing}>
+            <g className="iso-floor-label__body">
                 {/* A raised plate's face prints over the slab's whole top, so it goes INSIDE the
                     slab's IsoSolid: the rounded edge's rim light paints over the children
                     (IsoSolid → `roundedEdge`). A flat plate has no wall, so no edge. */}

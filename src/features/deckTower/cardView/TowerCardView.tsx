@@ -37,7 +37,7 @@ import { apiGet } from "../../../api/http";
 import { afterNextPaint } from "../../../utils/afterNextPaint";
 import type { MasteryWorldId } from "../../../utils/masteryCompute";
 import { STUDY_PLATE_TONES } from "../useTowerStudy";
-import { GROUND_SHADOW_VAR_NAME, TOWER_CARD_STOCKS } from "../../../components/miniCardStock";
+import { cardStockWallPx, GROUND_SHADOW_VAR_NAME, TOWER_CARD_STOCKS } from "../../../components/miniCardStock";
 import { CARD_VIEW_EASING, CARD_VIEW_MOTION_MS } from "./cardViewTiming";
 import { shadowTone } from "../iso";
 import TowerMasteryPanel from "./TowerMasteryPanel";
@@ -82,8 +82,9 @@ import { resolveCardLook } from "../../../cardIcons/cardLook";
  *
  * The ghost is a MiniVocabCard on the cards page's stock, not a clone of the tile's DOM, so
  * it carries the cast-shadow var the page root normally supplies (`--tower-cards-ground-shadow`).
- * The mini card (92 × 132) and the hero (295 × 426) share an aspect to within 1%, so one
- * uniform scale carries both. The hero's transform sits on the inner card, never on the
+ * The keycap's whole silhouette (face + wall) and the hero share an aspect to within ~2%,
+ * so one uniform scale carries both: the face's left edge lands on the hero's left and the
+ * wall's right side on the hero's right, centred vertically (`zoom`). The hero's transform sits on the inner card, never on the
  * measured frame (`heroFrameRef`), so a close that starts mid-open still measures its slot.
  *
  * ── Not scrolling ──
@@ -282,14 +283,25 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
     // The zoom between the two rects: the ghost is laid out on the tile and grows onto the
     // slot; the hero is laid out on the slot and starts shrunk onto the tile (a FLIP). The
     // two interpolate identically (both from transform-origin 0 0), so they stay coincident.
+    //
+    // What lands on the hero is the keycap's WHOLE silhouette, not just its face: the face's
+    // left edge on the hero's left, the right side of its wall (the stock's `wall` px of
+    // (1, 1) extrusion, drawn as box-shadow outside the measured tile rect) on the hero's
+    // right — the flat card is the keycap seen whole, so neither edge pokes past it. The
+    // silhouette (face + wall, both axes) and the hero differ in aspect by ~2%, so it is
+    // centred vertically (`dy`, in hero px). The hero's start is the exact inverse, so the
+    // pair stays coincident through the motion.
     const zoom = useMemo(() => {
         if (!origin || !target || !target.width) return null;
-        const k = target.width / (origin.width || MINI_CARD_DIMENSIONS.regular.width);
+        const wall = cardStockWallPx(ghostSize);
+        const faceWidth = origin.width || MINI_CARD_DIMENSIONS.regular.width;
+        const k = target.width / (faceWidth + wall);
+        const dy = (target.height - (origin.height + wall) * k) / 2;
         return {
-            ghostAtSlot: `translate(${target.left - origin.left}px, ${target.top - origin.top}px) scale(${k})`,
-            heroAtTile: `translate(${origin.left - target.left}px, ${origin.top - target.top}px) scale(${1 / k})`,
+            ghostAtSlot: `translate(${target.left - origin.left}px, ${target.top + dy - origin.top}px) scale(${k})`,
+            heroAtTile: `translate(${origin.left - target.left}px, ${origin.top - dy / k - target.top}px) scale(${1 / k})`,
         };
-    }, [origin, target]);
+    }, [origin, target, ghostSize]);
     const ghostTransform = zoom && !atTile ? zoom.ghostAtSlot : "none";
     const heroTransform = zoom && atTile ? zoom.heroAtTile : "none";
     // The cross-fade: on the open, the hero fades in over HERO_FADE and the ghost out over

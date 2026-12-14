@@ -85,8 +85,24 @@
 #   the same box as the app + Postgres. Do not add a fifth worker without measuring
 #   memory during overlapping rounds first. The weekly budget DOES still bind: the
 #   week of 2026-12-07 hit the 85% gate in ~3.2 days (~7 points/worker/day).
-#   Since 2026-12-09 PPE is back to TWO workers (the 0/2 refresh + 1/2 new lines
+#   2026-12-09 → 12-14 PPE was back to TWO workers (the 0/2 refresh + 1/2 new lines
 #   above); the four lines below are history.
+#
+#   Since 2026-12-14 PPE runs both shards with NO ORACLE_ROLE, on 20-minute ticks:
+#   17,37,57 * * * * SHARD=0/2 ORACLE_LANGS=zh ORACLE_MAX_UTILIZATION=90 .../oracle-cron.sh
+#    7,27,47 * * * * SHARD=1/2 ORACLE_LANGS=zh ORACLE_MAX_UTILIZATION=90 .../oracle-cron.sh
+#   (weekly cap 90% rather than the 85% default, also since 2026-12-14.)
+#   Goal: spend the whole weekly plan, and for the rest of December put all of it on
+#   the zh backfill-icons refresh backlog (~41k discoverable rows). The default role
+#   works §3 --discoverable for its OWN shard first, so both workers refresh (icons
+#   now; any future SCRIPT_VERSION bump the same way) and each falls through to §3b
+#   --new by itself once its half has nothing pending — no crontab edit needed when
+#   the backlog drains. Ticks every 20 min rather than hourly because icon rounds
+#   finish in 5–30 min and the hourly schedule left the plan unspent; the flock drops
+#   a tick while a round is still running, so rounds run back-to-back and the weekly
+#   gate, not the clock, becomes the limit. Once both shards are shipping new words
+#   (budget-bound, ~12x the plan cost of a refresh row), expect the gate to park them
+#   before the week ends.
 #    2 * * * * SHARD=0/4 ORACLE_ROLE=refresh ORACLE_LANGS=zh .../oracle-cron.sh
 #   17 * * * * SHARD=1/4 ORACLE_ROLE=new     ORACLE_LANGS=zh .../oracle-cron.sh
 #   32 * * * * SHARD=2/4 ORACLE_ROLE=new     ORACLE_LANGS=zh .../oracle-cron.sh

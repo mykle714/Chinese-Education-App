@@ -158,8 +158,10 @@ manifests (`server/scripts/backfill/shared/lib/requiredScripts.js` —
 of truth the on-first-sort lazy-enrichment worker uses:
 
 ```bash
-# refresh/heal work on already-shipped words
-server/scripts/backfill/run-ppe.sh scripts/backfill/oracle-plan.js --discoverable --limit=50
+# refresh/heal work on already-shipped words. 100 rather than 50 since 2026-12-14:
+# the zh icon refresh backlog (~41k rows) drained at ~50 rows/hour while the
+# refresher finished each round in 5–16 min and idled the rest of its hour.
+server/scripts/backfill/run-ppe.sh scripts/backfill/oracle-plan.js --discoverable --limit=100
 
 # candidates to newly ship
 server/scripts/backfill/run-ppe.sh scripts/backfill/oracle-plan.js --new --limit=25
@@ -829,6 +831,21 @@ obey it as strictly as the shard and language instructions: a NEW worker never r
 - **Ultra (2026-12-03):** the per-round costs above (~0.58% `weekly_all` per 25-word round,
   ~42 words per point) were measured on Max 5x. On Ultra, a full 25-word round read 0.0%
   afterwards. Re-measure over a full week before using any %-per-round figure again.
+
+**What PPE runs (since 2026-12-14): both shards UNSET, 20-minute ticks.** The split
+above starved the refresh side once refresh work got cheap: the zh `backfill-icons`
+backlog (~41k discoverable rows, required since 2026-12-13) drained at ~50 rows/hour
+while the refresher idled ~45 min of every hour. The goal is now (a) spend the whole
+weekly plan and (b) put all of it on that backlog until it drains. Both workers
+therefore take the **unset** row of the table: each refreshes its own half first, so a
+future `SCRIPT_VERSION` bump is picked up the same way, and each falls through to
+`--new` (shipping and promoting new words) by itself once its half has nothing pending.
+The ticks are 20 minutes apart (shard 0 at :17/:37/:57, shard 1 at :07/:27/:47); the
+flock drops a tick while a round is running, so rounds run back-to-back and the weekly
+gate is the limit, not the schedule. The refresh `--limit` went 50 → 100 the same day, and the crontab sets
+`ORACLE_MAX_UTILIZATION=90` (weekly cap 90% instead of the 85% default).
+Return to the role split only if a refresh campaign is expensive enough to starve
+new-word shipping for weeks.
 
 ### 6c. What ends a round — the convergence gate
 

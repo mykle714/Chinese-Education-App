@@ -555,6 +555,16 @@
       "word1": "我操",
       "reason": "vulgar profanity: only sense is the expletive 'fuck/WTF' (substitute for 我肏 wǒ cào); consistent with 操蛋/草泥马/尼玛 drops",
       "droppedAt": "2026-12-10T02:18:07Z"
+    },
+    {
+      "word1": "娘炮",
+      "reason": "slur: only sense is the derogatory epithet '(slang) effeminate man / sissy' (cf. 胸大无脑, 低能儿)",
+      "droppedAt": "2026-12-14T11:48:07Z"
+    },
+    {
+      "word1": "潮吹",
+      "reason": "explicit-sexual: only sense is 'female ejaculation' (a sex act)",
+      "droppedAt": "2026-12-14T16:47:56Z"
     }
   ],
   "es": []

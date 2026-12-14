@@ -452,7 +452,8 @@ both the runtime trigger and the manual CLI):
    > `--retry-no-icon` sends exactly those rows straight to the agent, `--no-agent` turns
    > it off, `--limit=N` caps a run (highest `frequencyScore` first). The agent is skipped
    > under `BACKFILL_ORACLE` (the oracle answers single replies, not a tool loop). Since the
-   > step is `optional`, this worker never runs it, so the agent never fires on a sort.
+   > zh step became required (2026-12-13) this worker runs it on a sort too — with real API
+   > calls, so the agent CAN fire there (needs `ICONS8_API_KEY` + `ANTHROPIC_API_KEY`).
    >
    > The judge calls are oracle-capturable, but the icons8
    > search/getById HTTP calls are not, so an oracle run still cannot answer this step
@@ -463,17 +464,20 @@ both the runtime trigger and the manual CLI):
    > NULL), so an unmatchable word still completes and can be promoted. Its own row
    > selection gates on `"iconId" IS NULL` alone and never reads `enrichmentLog`, so a
    > `SCRIPT_VERSION` bump does not re-run rows that already have an icon — it moves only
-   > the planner's staleness view for the opt-in `--with-icons` path.
+   > the planner's staleness view. A `--words` run (how the oracle and this worker call
+   > it) therefore STAMPS a named row that already has an iconId at the current version
+   > without re-searching — otherwise the planner would call it pending forever and, the
+   > step being required, the word could never be promoted.
    >
-   > **It is also the manifest's only `optional: true` step, i.e. OPT-IN**: because it
-   > needs an external paid API and a NULL `iconId` degrades gracefully everywhere it is
-   > read, it is filtered out of every manifest read by default (`requiredOnly()`, applied
-   > in `scriptsForLanguage()` and in the default `steps` of `pendingSteps` / `isComplete`
-   > / `buildIncompletePredicate` / `buildCompletePredicate`). So **this worker never runs
-   > it and never waits for its stamp**. Callers opt back in with
-   > `scriptsForLanguage(lang, { includeOptional: true })` — surfaced as `--with-icons` on
-   > `oracle-plan.js` and `promote-discoverable.js`. `check-manifest-sync.js` still
-   > version-checks it, since it reads the raw manifests.
+   > **Required in zh, opt-in in es.** The zh entry is a REQUIRED step (since
+   > 2026-12-13): planned by every oracle round (the refresh scope works through the
+   > discoverable rows that never had an icon attempt) and part of the promotion bar, so
+   > this worker runs it and waits for its stamp. The es entry is still `optional: true`
+   > (Spanish is paused): filtered out of every es manifest read by default
+   > (`requiredOnly()`, applied in `scriptsForLanguage()`), opted back in with
+   > `scriptsForLanguage('es', { includeOptional: true })` — `--with-icons` on
+   > `oracle-plan.js`. It was opt-in in both manifests 2026-08-11 → 2026-12-13.
+   > `check-manifest-sync.js` version-checks both, since it reads the raw manifests.
 
 3. **Runner executes a word's pending steps** — the runtime trigger spawns
    `server/scripts/backfill/run-lazy-enrichment.js --words=<word> --apply --stale` for

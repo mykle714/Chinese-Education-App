@@ -740,6 +740,28 @@ async function run() {
   const client = await db.getClient();
 
   try {
+    // ALREADY-LINKED NAMED ROWS. This script never re-evaluates a word that has an
+    // iconId (see the header), so for such a row there is nothing to do — but the
+    // manifest (shared/lib/requiredScripts.js) calls the step pending whenever its
+    // stamp is missing or below SCRIPT_VERSION, and the oracle planner hands those rows
+    // to us by --words. Without a stamp here they would stay "pending" forever, and,
+    // since the step is required for promotion (2026-12-13), a non-discoverable word
+    // carrying an iconId could never be promoted. So stamp them as done at this version.
+    // Skipped in the oracle EXPORT phase, which must write nothing (run-log.js); the
+    // APPLY phase re-runs with the same --words and stamps them then.
+    if (targetWords?.length && ORACLE_MODE !== 'export') {
+      const { rows: linkedRows } = await client.query(`
+        SELECT id FROM ${table}
+        WHERE "iconId" IS NOT NULL
+          ${wordsFilter}
+          AND COALESCE(("enrichmentLog" #>> '{backfill-icons,version}')::int, 0) < ${SCRIPT_VERSION}
+      `);
+      if (linkedRows.length) {
+        await stampEntries(client, table, linkedRows.map((r) => r.id));
+        console.log(`🏷  ${linkedRows.length} named row(s) already have an iconId — stamped v${SCRIPT_VERSION}, icon kept\n`);
+      }
+    }
+
     // Only rows still missing an icon. definitions[]/word1 drive the search-term
     // cascade (see buildSearchTerms).
     const { rows: entries } = await client.query(`

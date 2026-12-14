@@ -51,15 +51,13 @@
  *                   The worker must ALSO get its own oracle scratch files, or the two
  *                   will interleave prompts: set BACKFILL_ORACLE_PROMPTS and
  *                   BACKFILL_ORACLE_ANSWERS per worker (run-log.js honors both).
- *   --with-icons    also plan the OPT-IN `backfill-icons` step. It is excluded by
- *                   default because, even though its acceptability JUDGE is an
- *                   oracle-capturable LLM call (v2+), the step ALSO makes real, live
- *                   icons8 HTTP calls (search + getById) that an oracle round cannot
- *                   answer locally — and a NULL `iconId` degrades gracefully. Pass
- *                   this only when ICONS8_API_KEY (and ANTHROPIC_API_KEY) is set and
- *                   you intend to run it (and then pass --with-icons to
- *                   promote-discoverable.js too, or the rows it enriched will still
- *                   promote without it).
+ *   --with-icons    also plan the manifest's OPT-IN (`optional`) steps. Since
+ *                   2026-12-13 that is only the ES `backfill-icons` entry — the zh one
+ *                   is required and always planned, so for --lang=zh this is a no-op.
+ *                   The icons step makes live icons8 HTTP calls (search + getById)
+ *                   even in an oracle round, so ICONS8_API_KEY must be set; pass
+ *                   --with-icons to promote-discoverable.js too, or an opted-in step
+ *                   is planned but not part of the promotion bar.
  *   --json          emit machine-readable JSON instead of the table
  *
  * Referenced by: .claude/commands/oracle-backfill.md §3-§4.
@@ -96,7 +94,7 @@ const ONLY_NEW = has('--new');
 const AS_JSON = has('--json');
 // Print untruncated --words= lists (the default preview caps at 8 words).
 const FULL_LISTS = has('--full');
-// Opt-in for the manifest's `optional` steps (today: backfill-icons). Off by default.
+// Opt-in for the manifest's `optional` steps (today: es backfill-icons only). Off by default.
 const WITH_ICONS = has('--with-icons');
 const LIMIT = Number(val('limit') || 50);
 const WORDS = (val('words') || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -378,9 +376,15 @@ async function main() {
     }
     // Say so out loud: a silently-omitted step would read as "nothing to do" rather
     // than "deliberately skipped", which is exactly the confusion `optional` invites.
-    console.log(WITH_ICONS
-      ? '  (--with-icons: the opt-in icons8 step IS planned — needs ICONS8_API_KEY + ANTHROPIC_API_KEY)\n'
-      : '  (opt-in step backfill-icons skipped; pass --with-icons to include it)\n');
+    // Name the opt-in steps from the manifest itself, so the line stays true as steps
+    // move in or out of `optional` (zh backfill-icons became required 2026-12-13).
+    const optionalIds = scriptsForLanguage(LANG, { includeOptional: true })
+      .filter((s) => s.optional).map((s) => s.id);
+    if (optionalIds.length) {
+      console.log(WITH_ICONS
+        ? `  (--with-icons: opt-in step(s) ${optionalIds.join(', ')} ARE planned — needs ICONS8_API_KEY)\n`
+        : `  (opt-in step(s) ${optionalIds.join(', ')} skipped; pass --with-icons to include them)\n`);
+    }
     console.log('  Run these in this order (manifest order encodes the dependencies):\n');
     let total = 0;
     for (const step of steps) {

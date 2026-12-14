@@ -105,7 +105,7 @@ server/scripts/backfill/run-ppe.sh scripts/backfill/chinese/backfill-character-c
 server/scripts/backfill/run-ppe.sh scripts/backfill/chinese/backfill-dictionary-breakdown.js --words=未来,摸脉
 server/scripts/backfill/run-ppe.sh scripts/backfill/chinese/backfill-process-definitions-array.js --words=未来,摸脉
 server/scripts/backfill/run-ppe.sh scripts/backfill/chinese/backfill-parts-of-speech.js --words=未来,摸脉
-server/scripts/backfill/run-ppe.sh scripts/backfill/backfill-icons.js --lang=zh --words=未来,摸脉   # OPTIONAL (opt-in) — needs ICONS8_API_KEY; skip it and the word still ships
+server/scripts/backfill/run-ppe.sh scripts/backfill/backfill-icons.js --lang=zh --words=未来,摸脉   # REQUIRED — needs ICONS8_API_KEY (PPE root .env); "no icon" still stamps, so the word still ships
 server/scripts/backfill/run-ppe.sh scripts/backfill/chinese/backfill-word-forms.js --words=未来,摸脉
 server/scripts/backfill/run-ppe.sh scripts/backfill/chinese/backfill-hsk-level.js --words=未来,摸脉
 server/scripts/backfill/run-ppe.sh scripts/backfill/chinese/backfill-frequency-score.js --words=未来,摸脉
@@ -131,9 +131,9 @@ single-char batch will report "0 entries" — that is correct, not a failure.
 
 **Parts of speech must run before `backfill-word-forms`, `backfill-long-definitions`, AND `backfill-example-sentences`.** All three depend on `partsOfSpeech`: word-forms and long-definitions only process rows where `partsOfSpeech IS NOT NULL` (they silently skip otherwise), and the example-sentence prompt enforces at least one sentence per listed POS. `backfill-word-forms` additionally reads `definitions[0]`, so it must also run after `backfill-process-definitions-array`. It writes an English `wordForms` map (e.g. `{"past":"ran",...}`), or `{}` when no forms apply, so re-runs skip already-processed rows.
 
-**`backfill-icons` is OPTIONAL (opt-in) and skipped by default.** It is the manifest's only `optional: true` step: it needs the external icons8 API (`ICONS8_API_KEY`), and a NULL `iconId` degrades gracefully on every surface that reads it. It is therefore excluded from the default manifest view, so it is neither planned nor required for promotion — run it only when you have the key and want icons. Opt in with `--with-icons` on `oracle-plan.js` / `promote-discoverable.js`.
+**`backfill-icons` is REQUIRED for zh (since 2026-12-13; it was opt-in 2026-08-11 → 2026-12-13).** `promote-discoverable.js` will not promote a word until its `backfill-icons` stamp is at the manifest version. It needs the external icons8 API (`ICONS8_API_KEY`, in PPE's root `.env`, which `run-ppe.sh` sources). A word icons8 has nothing for is stamped with `iconId` left NULL, so "no icon" completes the step and does not block promotion. A named word that already has an `iconId` is stamped without being re-searched. The es manifest still marks it `optional: true` (Spanish is paused), so `--with-icons` matters only for es.
 
-**When you do run it, `backfill-icons` must run AFTER `backfill-process-definitions-array` and `backfill-parts-of-speech`.** Its icons8 search-term cascade starts from the dd (`definitions[0]`), and both of those steps can still rewrite or reorder `definitions` — searching earlier would key the icon off a gloss the card never shows. It is deterministic (no LLM) but it *does* make outbound icons8 HTTP calls, so it is the one manifest step an oracle run cannot answer locally; it lives at the backfill root (not `chinese/`) because it is language-shared — pass `--lang=zh|es`. Rows whose every candidate term misses are stamped with `iconId` left NULL, so a word icons8 does not carry still completes.
+**`backfill-icons` must run AFTER `backfill-process-definitions-array` and `backfill-parts-of-speech`.** Its icons8 search-term cascade starts from the dd (`definitions[0]`), and both of those steps can still rewrite or reorder `definitions` — searching earlier would key the icon off a gloss the card never shows. Since v2 it is NOT deterministic (an LLM judge scores each candidate; those judge prompts are oracle-answerable), and it *does* make live outbound icons8 HTTP calls even in an oracle round; it lives at the backfill root (not `chinese/`) because it is language-shared — pass `--lang=zh|es`. Rows whose every candidate term misses are stamped with `iconId` left NULL, so a word icons8 does not carry still completes.
 
 **`backfill-cluster-definitions` must run BEFORE `backfill-example-sentences`.** Example-sentences reads `definitionClusters` to tag each generated sentence with the exact `sense` label it demonstrates (and to steer coverage toward every register-4/5 sense); it **skips any row whose `definitionClusters` IS NULL**. Clustering reads the finalized `definitions` (so it must run after `backfill-process-definitions-array`) and writes `definitionClusters` — orthogonal sense clusters; see `docs/DEFINITION_CLUSTERS.md`.
 
@@ -247,7 +247,7 @@ server/scripts/backfill/run-ppe.sh scripts/backfill/spanish/backfill-split-semic
 server/scripts/backfill/run-ppe.sh scripts/backfill/spanish/backfill-expand-abbreviations.js
 # 3 order + prune `definitions` (AI) — MUST precede clustering, see the note below
 server/scripts/backfill/run-ppe.sh scripts/backfill/spanish/backfill-process-definitions-array.js --words=cura,perro
-# 4 icons8 icon — OPTIONAL (opt-in, needs ICONS8_API_KEY); after every step that can still rewrite definitions[0]; shared script, es table via --lang
+# 4 icons8 icon — OPTIONAL for es (opt-in, needs ICONS8_API_KEY; required for zh since 2026-12-13); after every step that can still rewrite definitions[0]; shared script, es table via --lang
 server/scripts/backfill/run-ppe.sh scripts/backfill/backfill-icons.js --lang=es --words=cura,perro
 # 5 word-level frequency score
 server/scripts/backfill/run-ppe.sh scripts/backfill/spanish/backfill-frequency-score.js

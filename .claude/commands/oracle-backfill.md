@@ -203,16 +203,20 @@ The manifest — not this document — decides what "pending" means:
   only fire for labels it reports as `⚠ SENSE SPLIT`. Surface those lines in the report.
   A corpus-wide count that stays flat across rounds means the reconcile pass is not
   actually running; say so in the report rather than looping on it.
+- **`backfill-icons` is a REQUIRED zh step (since 2026-12-13)** — planned by default and
+  part of the promotion bar. Its LLM acceptability-judge prompts are oracle-answered like
+  any other step, but the icons8 search/getById HTTP calls it also makes (plain `fetch`,
+  never through the wrapped Anthropic client) are **live** even in an oracle round:
+  `ICONS8_API_KEY` must be set (PPE's root `.env`, which `run-ppe.sh` sources). Its agent
+  fallback is off under `BACKFILL_ORACLE`, so oracle rounds run the judge loop only. A word
+  icons8 has nothing for is stamped with `iconId` NULL — that completes the step. icons8
+  search is not deterministic, so a word whose candidates keep being rejected can surface a
+  NEW judge prompt on each apply re-run; if one word keeps re-capturing icon prompts after
+  ~3 passes, leave it pending for the next round and say so in the report.
 - **Opt-in steps** (`optional: true`): excluded from the plan *and* from the promotion
-  bar unless asked for. Today this is `backfill-icons` only — since v2 its LLM
-  acceptability-judge call is oracle-capturable, but the icons8 search/getById HTTP
-  calls it also makes (plain `fetch`, never through the wrapped Anthropic client) are
-  real network calls an oracle run still cannot answer locally. **The
-  default is to skip it**: a word ships with `iconId` NULL and every surface that reads
-  it degrades gracefully. Include it only on explicit instruction, and then pass
-  `--with-icons` to **both** the planner and `promote-discoverable.js` (the planner alone
-  only adds it to the plan; the promoter alone only adds it to the bar) — it also now
-  needs `ANTHROPIC_API_KEY` set alongside `ICONS8_API_KEY`.
+  bar unless asked for with `--with-icons` on **both** the planner and
+  `promote-discoverable.js`. Today only the **es** `backfill-icons` entry is opt-in
+  (Spanish is paused); the zh manifest has none.
 
 The manifest's `version` is hand-synced to each script's `SCRIPT_VERSION` (see its
 header). If you bump a `SCRIPT_VERSION`, bump the manifest too — in **both** manifests

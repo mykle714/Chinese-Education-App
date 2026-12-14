@@ -19,8 +19,10 @@
  * current version, or validator-protected) AND `difficulty BETWEEN 1 AND 6`. The
  * difficulty term is not redundant with the manifest: the manifest checks that the
  * hsk-level STEP ran, this checks that the COLUMN it writes actually landed in range.
- * The manifest's OPT-IN steps (`optional: true` — today `backfill-icons`) are NOT part
- * of the bar unless `--with-icons` is passed: a word icons8 cannot serve still ships.
+ * `backfill-icons` IS part of the bar (required since 2026-12-13): the icon search must
+ * have run, but a word icons8 cannot serve is stamped with iconId NULL and still ships.
+ * Any manifest step marked `optional: true` is left out of the bar unless
+ * `--with-icons` is passed (none is optional in the zh manifest today).
  *
  * SAFETY: DRY-RUN by default — prints what it would promote and why each rejected row
  * failed, writes nothing. Pass --apply to write. Rows that fail the bar print their own
@@ -53,8 +55,10 @@ import { isZhBoundForm, zhBoundFormHosts } from './shared/lib/boundForms.js';
 
 const argv = process.argv.slice(2);
 const APPLY = argv.includes('--apply');
-// Opt-in for the manifest's `optional` steps (today: backfill-icons, which needs the
-// external icons8 API). Off by default, so a missing iconId never blocks promotion.
+// Opt-in for the manifest's `optional` steps. Since 2026-12-13 the zh backfill-icons
+// step is REQUIRED (requiredScripts.js), so it is in the bar with or without this flag;
+// a word icons8 has nothing for is still stamped and so still promotes. This script is
+// zh-only, which leaves the flag a no-op until zh gains another optional step.
 const WITH_ICONS = argv.includes('--with-icons');
 const STEPS = scriptsForLanguage('zh', { includeOptional: WITH_ICONS });
 const valOf = (name) => {
@@ -125,7 +129,7 @@ async function loadApprovedFields(client, ids) {
 async function main() {
   const mode = APPLY ? 'APPLY' : 'DRY-RUN';
   console.log(`\n📖 promote-discoverable [${mode}]${WORDS.length ? ` words=${WORDS.join(',')}` : ` limit=${LIMIT}`}`
-    + `${WITH_ICONS ? ' (--with-icons: icons8 step REQUIRED for promotion)' : ' (opt-in icons8 step not required)'}\n`);
+    + `${WITH_ICONS ? ' (--with-icons: opt-in steps also required)' : ''}\n`);
 
   const client = await db.getClient();
   try {

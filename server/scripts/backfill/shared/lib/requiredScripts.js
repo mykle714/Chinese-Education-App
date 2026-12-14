@@ -29,13 +29,14 @@
  *     the caller explicitly asks for it (`scriptsForLanguage(lang, {includeOptional:true})`
  *     / the `includeOptional` option on the helpers below). An optional step is
  *     therefore neither planned nor a promotion blocker by default — a row ships
- *     without ever running it. Today this is `backfill-icons` only: its acceptability
- *     JUDGE is an oracle-capturable LLM call (v2+), but the step ALSO makes real,
- *     live icons8 HTTP calls (search + getById, via plain `fetch` in
- *     Icons8FetchService.ts, never through the wrapped Anthropic client) that an
- *     oracle round cannot answer locally — so the step as a whole still cannot be
- *     fully answered offline, and a missing `iconId` degrades gracefully everywhere
- *     it is read. Opt in with `--with-icons` on oracle-plan.js / promote-discoverable.js.
+ *     without ever running it. Today this is `backfill-icons` in the ES manifest
+ *     only (Spanish is paused; the zh step became REQUIRED again on 2026-12-13 — see
+ *     its entry). Why it was opt-in: its acceptability JUDGE is an oracle-capturable
+ *     LLM call (v2+), but the step ALSO makes real, live icons8 HTTP calls (search +
+ *     getById, via plain `fetch` in Icons8FetchService.ts, never through the wrapped
+ *     Anthropic client) that an oracle round cannot answer locally, and a missing
+ *     `iconId` degrades gracefully everywhere it is read. Opt in with `--with-icons`
+ *     on oracle-plan.js / promote-discoverable.js.
  *   - driftProbe (optional): names a CROSS-ROW staleness check in DRIFT_PROBES. The
  *     other two axes (`when`, `version`) are per-row and compile into
  *     buildIncompletePredicate; a drift probe cannot, because "is this row stale?"
@@ -110,11 +111,15 @@ export const REQUIRED_SCRIPTS_ZH = [
   // Icon search keys off definitions[0] (the dd), so it must follow the two steps that
   // can still rewrite/reorder `definitions`. Shared across languages (--lang defaults to
   // zh), hence the un-prefixed id — it lives at scripts/backfill/backfill-icons.js.
-  // OPTIONAL (opt-in): needs the external icons8 API, so it is skipped by default and
-  // never blocks promotion — see the `optional` bullet in the header. NOT
-  // deterministic (v2+): the search→judge→reformulate loop makes an LLM acceptability
-  // call per candidate icon.
-  { id: 'backfill-icons',                             when: 'always',    version: 5, optional: true },
+  // REQUIRED (since 2026-12-13; opt-in 2026-08-11 → 2026-12-13): planned by every
+  // oracle round and part of the promotion bar, so a word is not marked discoverable
+  // until its icon search has run. A word icons8 has nothing for is still stamped
+  // (iconId stays NULL), so "no icon" completes the step rather than blocking
+  // promotion. The step makes LIVE icons8 HTTP calls even in an oracle round
+  // (ICONS8_API_KEY must be set — PPE's root .env, read by run-ppe.sh); only its judge
+  // prompts are oracle-answered. NOT deterministic (v2+): the search→judge→reformulate
+  // loop makes an LLM acceptability call per candidate icon.
+  { id: 'backfill-icons',                             when: 'always',    version: 5 },
   { id: 'chinese/backfill-word-forms',                when: 'always',    version: 3 },
   { id: 'chinese/backfill-hsk-level',                 when: 'always',    version: 2, validationFields: ['difficulty'] },
   { id: 'chinese/backfill-frequency-score',           when: 'always',    version: 4, validationFields: ['frequencyScore'] },
@@ -214,7 +219,8 @@ export const REQUIRED_SCRIPTS_ES = [
   { id: 'spanish/backfill-process-definitions-array',   when: 'multiDef',       version: 4, validationFields: ['definitions'] },
   // Language-shared script at scripts/backfill/backfill-icons.js — pass --lang=es.
   // Un-prefixed id because it stamps the same key for every language.
-  // OPTIONAL (opt-in) for the same reason as in the zh manifest — external icons8 API.
+  // OPTIONAL (opt-in) — external icons8 API. Still opt-in here while Spanish is paused;
+  // the zh entry became required on 2026-12-13 (see docs/DEFERRED_WORK.md).
   // NOT deterministic (v2+) — see the zh entry's comment above.
   { id: 'backfill-icons',                               when: 'always',         version: 5, optional: true },
   // Writes BOTH `frequencyScore` and `difficulty` in one pass, so a review of either
@@ -243,7 +249,7 @@ const DEFAULT_SCRIPTS_ES = requiredOnly(REQUIRED_SCRIPTS_ES);
 /**
  * Manifest for a language code. Throws on a language with no pipeline.
  * @param {{includeOptional?: boolean}} [opts] - includeOptional:true adds the opt-in
- *   steps (today: `backfill-icons`). Default false — see the `optional` header bullet.
+ *   steps (today: es `backfill-icons` only). Default false — see the `optional` header bullet.
  */
 export function scriptsForLanguage(language, { includeOptional = false } = {}) {
   switch (language) {

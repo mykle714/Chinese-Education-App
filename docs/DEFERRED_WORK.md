@@ -907,6 +907,15 @@ The city lights would sit at the city labels' pins (`globe-labels.json`, `globeL
 reads the hour through the wash alone. **Trigger:** the owner signs off on the 2026-12-13
 surface detail and asks for these next.
 
+### 71. Make the es `backfill-icons` step required too (paused with all Spanish work, 2026-12-13)
+
+On 2026-12-13 the zh manifest's `backfill-icons` entry stopped being `optional: true`, so
+every zh oracle round plans it and `promote-discoverable.js` requires its stamp. The es
+entry in `REQUIRED_SCRIPTS_ES` (`server/scripts/backfill/shared/lib/requiredScripts.js`)
+was left opt-in because Spanish is paused. **Cost to leave:** es words promote without an
+icon attempt. **Trigger:** Spanish work resumes — then drop `optional: true` from the es
+entry, and the `optional`/`--with-icons` mechanism has no users left (consider deleting it).
+
 ## Recently closed
 
 ### 69. Build the Imposter game (phase 1) (closed 2026-12-12 — built)

@@ -16,7 +16,7 @@ CLAUDE.md § "Nonstandard deploys need a temp runbook"; the deploy procedure its
 > `schema_migrations` and `migrate.sh --dry-run`, and treat any disagreement as this
 > file (or the runbook banner) being stale.
 
-PPE is current through migration **218** (2026-12-13). Latest code deploy: `6f07488` (2026-12-13, no migrations).
+PPE is current through migration **218** (2026-12-13). Latest code deploy: `4e90c32` (2026-12-14, no migrations).
 
 ## Open runbooks
 
@@ -35,6 +35,8 @@ PPE is current through migration **218** (2026-12-13). Latest code deploy: `6f07
 | [GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md](./GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md) | Gloss phase-2 half B, the runtime guard (**no migration**) | Deployed 2026-08-24; infrastructure checks passed | Someone must open a real game board and confirm it fills rather than coming back short (the one over-blocking symptom the checks cannot see) |
 
 ## Deploy history and lessons
+
+Deployed 2026-12-14 (`4e90c32`, also carrying the PPE-authored `bdc7005` oracle-cron cadence change), **no migrations**, no runbook. Ships the acp sort-bin card-move rework (`useBinCardMove`, new starter-pack endpoints), QuietBootCover + cached-user boot, the arena promotion trophy sticker, and the token-refresh/auth-sync hardening. Health passed, all three containers healthy, no backend errors on boot, `install-timers.sh` re-run. No new env vars.
 
 Deployed 2026-12-13 (`6f07488`), no migrations, no runbook. Makes the zh `backfill-icons` step REQUIRED again in the oracle manifest (planned every round, part of the promotion bar; es stays opt-in). Health passed, containers healthy, `install-timers.sh` re-run, PPE's planner lists `backfill-icons` for shard 0/2. Takes effect on the next oracle-cron tick (scripts read from the checkout). No new env vars (`ICONS8_API_KEY` was already in the root `.env`).
 

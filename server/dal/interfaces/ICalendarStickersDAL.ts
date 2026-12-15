@@ -46,6 +46,19 @@ export interface ICalendarStickersDAL {
   findFlame(userId: string, language: string, streakDate: string): Promise<PlacedSticker | null>;
 
   /**
+   * Place a tierless kind (the trophy) and dequeue its owed row, in one transaction. Null
+   * when nothing was owed any more (another device placed it first): the insert is gated on
+   * the DELETE of the owed row, so a replay can never place a second one.
+   */
+  writeTierless(
+    userId: string,
+    language: string,
+    streakDate: string,
+    kind: Exclude<StickerKind, 'flame'>,
+    placement: { x: number; y: number; angle: number; size: number }
+  ): Promise<PlacedSticker | null>;
+
+  /**
    * Write a day's flame: insert it, or — an upgrade — overwrite the row only when
    * `previousTier` still matches (null = no row yet). Atomic, so two devices placing the
    * same flame cannot both succeed. Returns the row, or null when the guard failed.

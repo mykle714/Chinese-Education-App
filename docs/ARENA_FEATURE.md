@@ -437,6 +437,12 @@ The cost is real and must be carried in the implementation:
 Note the **open** boundary stays at 04:00 (Tuesday), because opening is not contested:
 nobody needs to be awake for it, and it inherits the app-wide convention for free.
 
+**On the calendar** (2026-12-14): `MonthlyCalendar` (`src/components/MonthlyCalendar.tsx` →
+`arenaCaptionFor`) labels every FUTURE Tuesday "Arena opens!" and every future Sunday "Last day for
+arena!" on a `RAMP.org.tint` cell, for all learners while the `arena` flag is on. It reads the weekday constants from
+`src/utils/arenaWeek.ts`; both boundaries fall at or after 04:00, so the calendar's streak day
+and the arena's local day name the same date.
+
 ### Membership is frozen at formation
 
 An arena's 25 members are chosen once, before Tuesday 04:00, and **never change** after it
@@ -994,6 +1000,11 @@ arena result never moves a Chinese division.
   are the whole prize. This is not an oversight to be fixed later: any payout (minute
   points, a night-market unlock) is farmable by players who agree to sit out and hand each
   other a cluster, and status is the one prize collusion cannot manufacture.
+  **One cosmetic exception (owner, 2026-12-14): the trophy sticker.** Each promoted human is
+  queued a trophy sticker for their calendar, on the close day (Sunday). It is a keepsake of
+  the promotion and pays nothing, but colluding players CAN farm it just as they can farm the
+  promotion itself; the owner accepted that. Code: `ArenaService.resolveDue` →
+  `queuePromotionTrophies`. See [CALENDAR_STICKERS.md](./CALENDAR_STICKERS.md) § 2a.
 * **A new (user, language) pair starts at division 1.**
 
 ### Ties move the lines — promotion grows, demotion shrinks
@@ -1526,7 +1537,7 @@ notice.
 | **Q3c** | Is `user_language_points` still the right name now that it holds a division | **No — renamed to `user_languages`** by migration 145, after its key rather than its contents, so a future column can never make the name wrong again (§ 7.1) |
 | **Q21** | Enforcing one *live* membership per (user, language) | **A partial unique index**, backed by a denormalised `arena_members.isLive`. The DB refuses a second live membership rather than trusting the cron (§ 9) |
 | **Q6** | Does an inactive player's division decay | **No — a division is kept forever.** Not opting in is a pause, never a loss. Consequence accepted: top divisions accumulate dormant holders, and a returning player re-enters at a rung above their current pace (§ 7) |
-| **Q19** | Reward for promotion | **None — status only.** The division number and the board are the whole prize. Nothing to farm means nothing for colluding players to farm (§ 7) |
+| **Q19** | Reward for promotion | **None — status only.** The division number and the board are the whole prize. Nothing to farm means nothing for colluding players to farm (§ 7). **Amended 2026-12-14:** a cosmetic trophy sticker on the calendar, which pays nothing (§ 7; CALENDAR_STICKERS.md § 2a) |
 | **Q18** | May the same human appear twice on one board | **No — forbidden**, enforced by the duplicate-human pass at formation. Sharper than it looks: two memberships share a `geoCell` and would otherwise sort adjacent (§ 5.0, § 5.1) |
 | **Q4d** | Cluster by country, or by geographic proximity | **Proximity.** A country is not a proximity measure — it groups Vancouver with Halifax and separates Detroit from Windsor. Clustering minimises average intra-cluster distance, **approximately**: a generically low average at near-zero cost, not an optimum (§ 5.1) |
 | **Q4e** | What location is stored | **`users."geoCell"`, a 5-character geohash** (~5 km cell) — an identifier rather than a position, and simultaneously the sort key the algorithm runs on. Matches what iOS approximate / Android coarse location actually return (§ 5.2) |

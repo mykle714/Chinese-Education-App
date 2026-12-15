@@ -8,14 +8,15 @@ import { styled, keyframes } from "@mui/material/styles";
 import { useDrag } from "@use-gesture/react";
 import { useSpring, animated } from "@react-spring/web";
 import NodePage from "../../components/NodePage";
-import { SLAB_FOOTER_TOTAL_CLEARANCE, SLAB_FOOTER_TOTAL_HEIGHT } from "../../components/MobileFooter";
+import { SLAB_FOOTER_TOTAL_HEIGHT } from "../../components/MobileFooter";
+import type { NodePageBackPlate } from "../../components/NodePage";
 import { CommonalityMeter } from "../../components/ScoreMeters";
 import EipSheet from "../flashcards/FlashcardsLearnPage/EipSheet";
 import SkippedCardsSheet from "./SkippedCardsSheet";
 import { type SortLook } from "./sortTimeOfDay";
 import { useSkyGroundLook } from "./useSkyGroundLook";
 import { SKY_LABEL_LINE_HEIGHT, SKY_LABEL_TYPE_SX } from "./skyLabelType";
-import SortBins, { HOVER_GHOST_FADE_MS, SORT_BINS_ASPECT_RATIO, SORT_BINS_CLUSTER_WIDTH_FRACTION, SORT_BINS_HEADROOM_WIDTH_FRACTION, type SortBinSpec, type SortBinsHitTester } from "./SortBins";
+import SortBins, { SORT_BINS_ASPECT_RATIO, SORT_BINS_CLUSTER_WIDTH_FRACTION, SORT_BINS_HEADROOM_WIDTH_FRACTION, type SortBinSpec, type SortBinsHitTester } from "./SortBins";
 import { TOWER_TYPE_SX } from "../deckTower/towerType";
 import { MIN_DIFFICULTY_LEVEL, MAX_DIFFICULTY_LEVEL } from "./difficultyLevels";
 import Icon from "../../components/Icon";
@@ -23,7 +24,8 @@ import { useLongPress } from "../../hooks/useLongPress";
 import HoldProgressRing from "../../components/HoldProgressRing";
 import { quietHaptic } from "../../utils/haptic";
 import { useEipTabs } from "../flashcards/FlashcardsLearnPage/useEipTabs";
-import { fetchStarterPacks, fetchNextPack, sortCard, skipPack, undoSort } from "./starterPacksApi";
+import { fetchStarterPacks, fetchNextPack, sortCard, skipPack, undoSort, amendSort } from "./starterPacksApi";
+import { useBinCardMove } from "./useBinCardMove";
 import { fetchProvisionalSortSet } from "../../api/provisional";
 import ProvisionalSortDonePopup from "../../components/ProvisionalSortDonePopup";
 import { originLabelFor } from "../../utils/originLabel";
@@ -65,6 +67,8 @@ import { ROUND_CORNERS } from "../../theme/corners";
 // back every card of the pack just finished.
 const MAX_CARDS_PER_PACK = 4;
 const UNDO_DEPTH = MAX_CARDS_PER_PACK;
+/** A queued sort amend that was not sent because the request before it failed (AddCardsPage → chainCardRequest). */
+const SKIPPED_AFTER_FAILURE = Symbol("skipped-after-failure");
 
 // Leveling is always the client-tracked adaptive target (autoLevelRef). The manual level
 // pill (a 1–6 difficulty meter + dropdown) was removed 2026-11-21: word difficulty is no
@@ -83,12 +87,25 @@ const SKIP_BUTTON_RADIUS_PX = TOOLBAR_KEY_HEIGHT_PX / 2;
 
 // A recorded card action, kept so Undo can reverse it and (if the pack has advanced)
 // bring the pack back on deck. `pack` is the full pack the card belonged to.
-interface UndoEntry {
-    action: "sort" | "skip";
-    cardId: number;
-    bucket: string; // a SortBucket ('library' | 'target' | 'comfortable' | 'already-learned') or 'skip'
-    pack: SortPack;
-}
+//   - sort / skip: the card left the dock; `bucket` is where it went.
+//   - amend: a sorted card picked back up off bin `fromBucket` and dropped on bin `bucket`
+//     (useBinCardMove, docs/SORT_CARDS_REQUIREMENTS.md § 5.3 "Moving a sorted card"). Its
+//     own undo step (owner 2026-12-14): Undo moves the card back to `fromBucket`, and a
+//     further Undo un-sorts it. Never touches the dock or the pack conveyor.
+type UndoEntry =
+    | {
+        action: "sort" | "skip";
+        cardId: number;
+        bucket: string; // a SortBucket ('library' | 'target' | 'comfortable' | 'already-learned') or 'skip'
+        pack: SortPack;
+    }
+    | {
+        action: "amend";
+        cardId: number;
+        bucket: SortBucket;
+        fromBucket: SortBucket;
+        pack: SortPack;
+    };
 
 // Single console-log shape for the whole sort flow, so a card entering the UI and a
 // card arriving from the server read identically in the console. `event` names the
@@ -145,13 +162,16 @@ const ContentArea = styled(Box)({
 // washed out on the platforms, owner's call 2026-11-11) and its id is the sort API's bucket wire value,
 // which seeds the band's core history server-side (SORT_BUCKET_CORE_POSITIVES).
 // Labels are the user's own learner-voice copy (2026-11-09; were "To Learn" /
-// "Already Learned" on a two-bin layout); each is said in a speech bubble over its bin
-// while a card is held over it (SortBins → `SpeechBubble`).
+// "Already Learned" on a two-bin layout; 2026-12-14 — "Pretty sure" dropped from
+// Comfortable, Mastered became "Oh yeah I know this"); each shows in a caption over its bin while a
+// card is held over it (SortBins → `SpeechBubble`). Each caption also carries an emoticon
+// on a line of its own under the sentence (user, 2026-12-14), escalating with the band:
+// shrug → 👀 → 🧐🧐 → 💪💪💪. 💪 has no skin-tone modifier: the default is the yellow one.
 const SORT_BINS: readonly SortBinSpec[] = [
-    { id: "library", label: "I’ve never seen this word in my life", color: BAND_MID.Unfamiliar },
-    { id: "target", label: "This word feels familiar", color: BAND_MID.Target },
-    { id: "comfortable", label: "Pretty sure I could pick this word out in a sentence", color: BAND_MID.Comfortable },
-    { id: "already-learned", label: "Oh yeah I got this", color: BAND_MID.Mastered },
+    { id: "library", label: "I’ve never seen this word in my life", emoticon: "¯\\_(ツ)_/¯", color: BAND_MID.Unfamiliar },
+    { id: "target", label: "This word feels familiar", emoticon: "👀", color: BAND_MID.Target },
+    { id: "comfortable", label: "I could pick this word out in a sentence", emoticon: "🧐🧐", color: BAND_MID.Comfortable },
+    { id: "already-learned", label: "Oh yeah I know this", emoticon: "💪💪💪", color: BAND_MID.Mastered },
 ] satisfies readonly (SortBinSpec & { id: SortBucket })[];
 /** The bins' ids — the buckets that carry a session count. */
 const SORT_BIN_IDS: readonly string[] = SORT_BINS.map((b) => b.id);
@@ -314,14 +334,27 @@ const keycapSx = (look: SortLook) => {
     };
 };
 
-// The pack along the bottom. Transparent (the ground shows through — there is no white
-// platform any more); its bottom padding lifts the row clear of the floating slab
-// footer. The ScrollArea already reserves the SLAB's clearance, which the negative
-// margin hands back so this padding alone measures from the frame's bottom edge.
 /**
- * Gap between the on-deck row's action TARGETS and the top of the slab footer. Zero: the
- * 28px glyphs sit 4px inside their 36px targets, so they clear the slab by just that
- * (user requests 2026-10-29).
+ * acp's way out: the flp's exit button (FlashcardsLearnPage's `FloatingCornerPlate` —
+ * the `logout` door, the action gold) drawn by NodePage `backPlate`. Diagonal walls (owner
+ * 2026-12-14), the tower's (1, 1) like td's menu row, where the flp's are one-sided.
+ */
+const ACP_BACK_PLATE: NodePageBackPlate = { icon: "logout", label: "Back to the tower", walls: "diagonal" };
+
+// The pack along the bottom. Transparent (the ground shows through — there is no white
+// platform any more). acp is FOOTERLESS (owner 2026-12-14: the slab nav footer was replaced
+// by the flp's gold exit plate, NodePage `backPlate`), so the ScrollArea reserves nothing
+// at the bottom and this padding alone measures from the frame's bottom edge.
+//
+// ⚠️ The padding is STILL the old slab footer's footprint (SLAB_FOOTER_TOTAL_HEIGHT), on
+// purpose: the row stays exactly where it stood above the footer and the bins keep their
+// height (owner 2026-12-14). Shrinking it to just the plate's band (floor + gap + face)
+// dropped the row 14–40px and left the plate cramped under the 4th card. The band below
+// the row is the plate's, bottom-right, with room to breathe.
+/**
+ * Gap between the on-deck row's action TARGETS and the top of the old slab footer's
+ * footprint. Zero: the 28px glyphs sit 4px inside their 36px targets (user requests
+ * 2026-10-29).
  */
 const ON_DECK_FOOTER_GAP_PX = 0;
 const OnDeckSection = styled(Box)({
@@ -332,13 +365,9 @@ const OnDeckSection = styled(Box)({
     flex: "0 0 auto",
     // No top padding: the gap above the dock is the bins' space BELOW the platforms,
     // floored at SORT_MIN_SPACE_BELOW_PX (BinsArea). It was a fixed 8px here.
-    // The row's action targets sit ON_DECK_FOOTER_GAP_PX from the slab footer's top edge.
+    // The row's action targets sit ON_DECK_FOOTER_GAP_PX above the old slab footer's top
+    // edge — the exit plate's band (see the ⚠️ above).
     paddingBottom: `calc(${SLAB_FOOTER_TOTAL_HEIGHT} + ${ON_DECK_FOOTER_GAP_PX}px)`,
-    // Hands back the ScrollArea's bottom reservation — the slab's clearance
-    // (MobileTabScreen → FOOTER_CLEARANCE). Handing back the old flat bar's smaller
-    // clearance (as this did until 2026-10-29) left ~22px of phantom space under the row
-    // on a device with no bottom safe area.
-    marginBottom: `calc(-1 * ${SLAB_FOOTER_TOTAL_CLEARANCE})`,
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
@@ -387,8 +416,8 @@ const CARD_DECK_HEADER_MIN_HEIGHT_PX = 48;
 const CARD_ACTION_TARGET_PX = 36;
 /** A regular row's full height — tag, gap, card, gap, actions. The single-card row is pinned to it. */
 const REGULAR_ROW_HEIGHT_PX = CARD_DECK_HEADER_MIN_HEIGHT_PX + 12 + MINI_CARD_DIMENSIONS.regular.height + 12 + CARD_ACTION_TARGET_PX;
-/** The big card's distance above the slab footer: the regular slot's card-to-actions gap,
- *  so its 4px wall and cast shadow clear the footer the way an action row does. */
+/** The big card's distance above the exit plate's band: the regular slot's card-to-actions
+ *  gap, so its 4px wall and cast shadow clear the plate the way an action row does. */
 const SINGLE_CARD_BOTTOM_GAP_PX = 12;
 /** The single card's info panel's minimum horizontal breathing room: half on each side of
  *  its content, so the content is never closer than half of this to the card. */
@@ -801,14 +830,9 @@ const sortedBandSx = (size: MiniCardSize) => {
     } as const;
 };
 
-// The picked-up card's lift, applied ONCE at pickup and held for the whole drag (the
-// value came from the archived bubble games' SCALE_HELD): being over a bin does not change the card at all — the bin itself grows
-// (SortBins → ACTIVE_SCALE). The card is never washed or dimmed while held (user request
-// 2026-10-29; it used to take Bubble Match's scrim wash over a bin).
-// Kept local rather than imported: features/ must not reach into games/.
-// No tilt while held: the artboard's `.held` rotate(-5deg) was dropped by user request
-// (2026-10-29) — the lift and its growing shadow are the whole pickup.
-const HELD_CARD_SCALE = 1.12;
+// A held card is never drawn flat: the bins' scene draws it in iso at the pointer from
+// the drag's first move (SortBinsHitTester → `carry`, user request 2026-12-14), so the
+// flat card hides at once and has no held lift, scale or tilt of its own.
 
 // The card stock (wall, cast shadow, panel, sorted greys) and the resting levitation
 // live in ./sortCardStock — shared with the skipped-cards sheet.
@@ -830,15 +854,15 @@ const HOVER_RAISE_MS = 180;
  */
 // memo is load-bearing, not just a perf tweak: while a card is being dragged, the
 // parent AddCardsPage re-renders on unrelated state — most notably `tts.speakingKey`
-// flipping on every autoplay narration start/stop (read for the speaker button's
-// isLoading). (The bin highlight no longer re-renders the page: it lives in SortBins'
+// flipping on every speaker-press narration start/stop (read for the speaker button's
+// isLoading; autoplay no longer sets it, docs/AUDIO_PLAYBACK.md § 4). (The bin highlight no longer re-renders the page: it lives in SortBins'
 // own state.) Re-rendering a card mid-drag
 // interrupts its live use-gesture gesture: the handler fires the release path with the
 // pointer not over a bucket, so the card snaps back to its tray origin WHILE the finger
 // is still down (the "snaps back a second or two into audio" bug). All props below are
 // referentially stable across those re-renders, so memo lets the dragged card skip them
 // entirely and keeps its gesture intact.
-const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, groundShadow, levitatePhaseMs = 0, settleIn = false, onCheckCollision, onHighlight, onDrop, onFirstDrag }: {
+const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, groundShadow, levitatePhaseMs = 0, settleIn = false, onCheckCollision, onHighlight, onCarry, onDrop, onFirstDrag }: {
     card: DiscoverCard;
     /** The pack's face size (see packCardSize). Held/fall lift is relative to it. */
     size: MiniCardSize;
@@ -860,6 +884,12 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
     onCheckCollision: (clientX: number, clientY: number) => string | null;
     /** `card` is handed on so the bin can draw it as its iso hover ghost (SortBins → HoverGhost). */
     onHighlight: (bucketId: string | null, card?: DiscoverCard | null) => void;
+    /**
+     * The pointer, every held move (null `card` = let go): true while the bins' scene draws
+     * the card in iso at the pointer (SortBinsHitTester `carry`) — the whole drag — so this
+     * flat card hides.
+     */
+    onCarry: (clientX: number, clientY: number, card: DiscoverCard | null) => boolean;
     /**
      * Dropped on a bucket: the page sorts the card (`handleSortCard`), which unmounts it.
      */
@@ -930,19 +960,18 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
             }
             if (first) onFirstDrag();
             if (down) {
-                // Held: track the finger/cursor 1:1 (immediate) at the one pickup lift. Over a
-                // bucket, the target bin grows and draws THIS card in iso, hovering over its
-                // deck where a drop sets it down from (onHighlight → SortBins' `highlight`,
-                // the hover ghost), while the flat card here crossfades out (user request
-                // 2026-11-22). Re-issuing the same target every move is a no-op: SortBins'
-                // state setter bails out on an unchanged bin, and the opacity spring is
-                // already heading for the same value.
+                // Held: the card goes STRAIGHT into iso (user request 2026-12-14) — the bins'
+                // scene draws it at the pointer (onCarry → SortBins' `carry`) and this flat
+                // card hides at once. Over a bucket the target bin grows and draws it as its
+                // hover ghost, where a drop sets it down from (onHighlight → `highlight`),
+                // while the carried card fades out. Re-issuing the same target every move is
+                // a no-op: SortBins' state setters bail out on an unchanged value.
+                // The flat card still tracks the pointer (hidden): if the scene could not
+                // draw it (`carry` false, no snapshot yet), it is the fallback.
                 const overBucket = onCheckCollision(px, py);
-                api.start({ x: mx, y: my, scale: HELD_CARD_SCALE, immediate: true });
-                // The shadow eases out from under the card as it rises (not a snap).
-                api.start({ lift: 1, config: { tension: 400, friction: 30 } });
-                api.start({ opacity: overBucket ? 0 : 1, config: { duration: HOVER_GHOST_FADE_MS } });
                 onHighlight(overBucket, card);
+                const carried = onCarry(px, py, card);
+                api.start({ x: mx, y: my, opacity: carried ? 0 : 1, immediate: true });
                 return;
             }
             // Released.
@@ -958,13 +987,15 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
                 // (removed by user request 2026-10-29). Deliberately never springs x/y back to the tray origin — that made the
                 // card visibly fly home as it committed (the old "snap-back" bug).
                 onHighlight(null);
+                onCarry(px, py, null);
                 onDrop(card.id, bucketId);
             } else {
-                // Missed the buckets: spring back to the resting tray slot, clean (and back to
-                // full opacity, in case a last move faded it over a bin's edge).
+                // Missed the buckets: the carried card vanishes and the flat card SNAPS back
+                // into its on-deck slot, popping in there like an Undo re-show (`settleIn`).
                 onHighlight(null);
-                api.start({ x: 0, y: 0, scale: 1, lift: hoveredRef.current ? HOVER_LIFT : 0 });
-                api.start({ opacity: 1, config: { duration: HOVER_GHOST_FADE_MS } });
+                onCarry(px, py, null);
+                api.set({ x: 0, y: 0, scale: 0.9, opacity: 0 });
+                api.start({ scale: 1, opacity: 1, lift: hoveredRef.current ? HOVER_LIFT : 0, config: { tension: 280, friction: 26 } });
             }
         },
         { filterTaps: true }
@@ -1061,8 +1092,9 @@ const AddCardsPage: React.FC = () => {
     // The eip renders pinyin per the SAME saved preference the flp uses, so a learner who
     // turned pinyin off there doesn't get it back here. acp deliberately exposes no toggle
     // of its own — the panel is a read-only detour, not a second settings surface.
-    // `useTTS` returns a NEW object identity every time its internal `speakingKey` state
-    // flips — which happens on every autoplay narration start/stop. Depending on `tts`
+    // `useTTS` returns a NEW object identity on every re-render of this page, and its
+    // `speakingKey` state flips on every speaker-press narration start/stop (it used to
+    // flip on every autoplay word too — no longer, docs/AUDIO_PLAYBACK.md § 4). Depending on `tts`
     // directly in the callbacks below would therefore re-create them on each narration
     // event, changing the props handed to (memoized) DraggableCards and forcing them to
     // re-render mid-drag — which cancels the live drag gesture and snaps the held card
@@ -1130,6 +1162,24 @@ const AddCardsPage: React.FC = () => {
     // other bins' memoized SortBin skip the render.
     const [sessionDecks, setSessionDecks] = useState<Record<string, readonly DiscoverCard[]>>(() =>
         Object.fromEntries(SORT_BIN_IDS.map((id) => [id, []])));
+    // The decks and the undo stack as last rendered, for handlers that run after an await
+    // or from a native listener (useBinCardMove), where a closure's copy may be stale.
+    const sessionDecksRef = useRef(sessionDecks);
+    sessionDecksRef.current = sessionDecks;
+    const undoStackRef = useRef(undoStack);
+    undoStackRef.current = undoStack;
+    // The pack each card sorted this visit came from, so a card picked back up off a bin
+    // (handleAmendSort) can name its pack: the amend's undo entry carries it, and the
+    // pack's leveling record (packBucketsRef) follows the card to its new bin.
+    const sortedCardPackRef = useRef<Map<number, SortPack>>(new Map());
+    // Every server request about ONE card (sort, amend, undo) runs strictly after the
+    // previous one for that card (chainCardRequest): an amend must not reach the server
+    // before the sort that created the row, nor an Undo's amend-back before the amend.
+    const cardRequestChainRef = useRef<Map<number, Promise<unknown>>>(new Map());
+    // Amend entries taken back by a failure rollback. Their request, still queued behind
+    // the failed one, is then not sent (an amend sets an absolute band, so skipping a
+    // superseded one is always safe).
+    const cancelledAmendsRef = useRef<WeakSet<UndoEntry>>(new WeakSet());
 
 
     // Adaptive leveling state (docs/SORT_CARDS_REQUIREMENTS.md §6): the CLIENT is the
@@ -1315,6 +1365,14 @@ const AddCardsPage: React.FC = () => {
     const highlightBucket = useCallback((bucketId: string | null, card?: DiscoverCard | null) => {
         binHitTesterRef.current?.highlight(bucketId, card);
     }, []);
+
+    // A held card is drawn in iso by the bins' scene, at the pointer, for the whole drag
+    // (SortBinsHitTester → `carry`, user request 2026-12-14); the flat card hides.
+    const carryCard = useCallback(
+        (clientX: number, clientY: number, card: DiscoverCard | null): boolean =>
+            binHitTesterRef.current?.carry(clientX, clientY, card) ?? false,
+        []
+    );
 
     // Prime the audio sinks from this gesture. Deliberately NOT guarded by a
     // "did it once" ref: `CloudTTSProvider.unlock()` is repeatable and cheap by
@@ -1621,11 +1679,6 @@ const AddCardsPage: React.FC = () => {
         launchExit
             ? navigate(launchExit.path, { state: launchExit.state })
             : navigate("/", { state: { towerWorld: "core" } });
-    // Opened from the Deck Tower menu row's Add Cards key (the only launch carrying `exitTo`), the footer's
-    // Flashcards tab leads back to the same place as Back, so a tap on it plays Back too — the
-    // dash back onto the tower — rather than the footer's plain jump (NodePage
-    // `backOnFooterTab`, components/footerTabOverride.ts).
-    const backOnFooterTab = launchExit ? ("deck" as const) : undefined;
     const exitedRef = useRef(false);
     useEffect(() => {
         if (!setMode || loading || queue.length > 0 || exitedRef.current) return;
@@ -1752,11 +1805,46 @@ const AddCardsPage: React.FC = () => {
         setExhausted(false);
     }, [unmarkResolved, forgetPackBucket, adjustTally]);
 
+    // Run `send` after every earlier request about this card has settled. See
+    // cardRequestChainRef. With `onlyAfterSuccess` (amends), a request queued behind one
+    // that FAILED is not sent and rejects with SKIPPED_AFTER_FAILURE, which its caller
+    // ignores: the failure's own rollback (a failed sort or amend) takes back every later
+    // amend of the card, whatever order the rollbacks run in. Rejecting (not resolving)
+    // passes the skip down the chain to the amends queued after it.
+    const chainCardRequest = useCallback(<T,>(cardId: number, send: () => Promise<T>, opts: { onlyAfterSuccess?: boolean } = {}): Promise<T> => {
+        const chain = cardRequestChainRef.current;
+        const prev = chain.get(cardId) ?? Promise.resolve();
+        const next: Promise<T> = opts.onlyAfterSuccess
+            ? prev.then(send, () => Promise.reject(SKIPPED_AFTER_FAILURE))
+            : prev.catch(() => undefined).then(send);
+        chain.set(cardId, next);
+        // Forget the chain once it drains, so the map does not grow over a long visit.
+        next.catch(() => undefined).then(() => { if (chain.get(cardId) === next) chain.delete(cardId); });
+        return next;
+    }, []);
+
+    // Move one card from one bin's session deck to the top of another's (a sort amend, or
+    // Undo / a rollback taking one back). Takes the card's newest copy on `from`; a no-op
+    // when it is not there.
+    const moveCardBetweenDecks = useCallback((cardId: number, from: string, to: string) => {
+        setSessionDecks((decks) => {
+            const deck = decks[from] ?? [];
+            const at = deck.map((c) => c.id).lastIndexOf(cardId);
+            if (at < 0) return decks;
+            return {
+                ...decks,
+                [from]: [...deck.slice(0, at), ...deck.slice(at + 1)],
+                [to]: [...(decks[to] ?? []), deck[at]],
+            };
+        });
+    }, []);
+
     const handleSortCard = useCallback(async (cardId: number, bucketId: string) => {
         const pack = currentPack;
         if (!pack) return;
         const undoEntry: UndoEntry = { action: "sort", cardId, bucket: bucketId, pack };
         pushUndo(undoEntry);
+        sortedCardPackRef.current.set(cardId, pack);
         markResolved(pack.packKey, [cardId]);
         adjustTally(bucketId, pack.cards.find((c) => c.id === cardId), 1);
         recordPackBucket(pack.packKey, cardId, bucketId);
@@ -1775,13 +1863,13 @@ const AddCardsPage: React.FC = () => {
         // autoLevelRef only after that promise settles — can never see the withdrawn level.
         // (Restoring it in the catch below instead relied on microtask order to beat that
         // read.) Only when no later signal has moved the level since: a newer pack's verdict wins.
-        const sorted = sortCard({
+        const sorted = chainCardRequest(cardId, () => sortCard({
             cardId,
             bucket: bucketId,
             language: language as Language,
             packId: pack.packId,
             lastInPack,
-        }).catch((error: unknown) => {
+        })).catch((error: unknown) => {
             if (lastInPack && autoLevelRef.current === levelAfter) autoLevelRef.current = levelBefore;
             throw error;
         });
@@ -1799,13 +1887,77 @@ const AddCardsPage: React.FC = () => {
             // would (a completing sort's pack is brought back from its exit), drop its undo
             // entry and forget its bucket (the pack's leveling signal was already withdrawn
             // inside `sorted`, above).
-            setUndoStack((prev) => prev.filter((e) => e !== undoEntry));
+            //
+            // The card may have been moved to another bin since (a sort amend, handleAmendSort):
+            // those amends are taken back too — their entries leave the stack, their queued
+            // requests are never sent — and the card comes off whichever bin it is on now.
+            const stack = undoStackRef.current;
+            const sortAt = stack.indexOf(undoEntry);
+            const laterAmends = stack.filter((e, i) => i > sortAt && e.action === "amend" && e.cardId === cardId);
+            for (const e of laterAmends) cancelledAmendsRef.current.add(e);
+            setUndoStack((prev) => prev.filter((e) => e !== undoEntry && !laterAmends.includes(e)));
             forgetPackBucket(pack.packKey, cardId);
+            const currentBin = laterAmends.length > 0 ? laterAmends[laterAmends.length - 1].bucket : bucketId;
             // Only if the card is still resolved by THIS sort: an Undo pressed meanwhile has
             // already put it back (and popped the entry).
-            if (isResolved(pack.packKey, cardId)) restoreActionLocally(undoEntry, queueRef.current[0]);
+            if (isResolved(pack.packKey, cardId)) restoreActionLocally({ ...undoEntry, bucket: currentBin }, queueRef.current[0]);
         }
-    }, [currentPack, pushUndo, markResolved, adjustTally, recordPackBucket, forgetPackBucket, isPackComplete, isResolved, applyPackSignal, advancePack, restoreActionLocally, language]);
+    }, [currentPack, pushUndo, markResolved, adjustTally, recordPackBucket, forgetPackBucket, isPackComplete, isResolved, applyPackSignal, advancePack, restoreActionLocally, chainCardRequest, language]);
+
+    // A SORT AMEND (docs/SORT_CARDS_REQUIREMENTS.md § 5.3 "Moving a sorted card"): a card
+    // sorted this visit, picked back up off the top of bin `fromBin` and dropped on bin
+    // `toBin` (useBinCardMove). The client keeps the stacks itself — the card moves
+    // between the session decks at once and nothing is re-read — and tells the server
+    // (POST /api/starterPacks/amendSort), which re-seeds the card to the new band.
+    //
+    // Its own undo step (owner 2026-12-14). The pack's leveling record follows the card
+    // (packBucketsRef), so a pack still on deck completes with the bin the card ended in;
+    // a pack already completed keeps the level its signal set (owner 2026-12-14: no
+    // recompute).
+    const handleAmendSort = useCallback(async (card: DiscoverCard, fromBin: string, toBin: string) => {
+        const pack = sortedCardPackRef.current.get(card.id);
+        if (!pack || fromBin === toBin) return;
+        const entry: UndoEntry = { action: "amend", cardId: card.id, bucket: toBin as SortBucket, fromBucket: fromBin as SortBucket, pack };
+        moveCardBetweenDecks(card.id, fromBin, toBin);
+        recordPackBucket(pack.packKey, card.id, toBin);
+        pushUndo(entry);
+        try {
+            await chainCardRequest(card.id, () => cancelledAmendsRef.current.has(entry)
+                ? Promise.resolve(null)
+                : amendSort({ cardId: card.id, bucket: entry.bucket, language: language as Language }),
+            { onlyAfterSuccess: true });
+        } catch (error) {
+            if (error === SKIPPED_AFTER_FAILURE) return;
+            console.error("Error amending sort:", error);
+            // ROLL BACK, with no message of its own (§ 4.6): the server still has the card
+            // in `fromBin`. Already handled when an earlier failure (the sort, or an amend
+            // before this one) took this entry back. Not in the stack any more means an
+            // Undo popped it — its own amend-back then sets the band — or the UNDO_DEPTH cap
+            // evicted it, which a failure after the quiet retries cannot outlast in practice.
+            if (cancelledAmendsRef.current.has(entry)) return;
+            const stack = undoStackRef.current;
+            const at = stack.indexOf(entry);
+            if (at < 0) return;
+            // This amend and every later one for the card go back together: the card
+            // returns to `fromBin` from wherever it is now, and the later amends' queued
+            // requests are not sent.
+            const takenBack = stack.filter((e, i) => i >= at && e.action === "amend" && e.cardId === card.id);
+            for (const e of takenBack) cancelledAmendsRef.current.add(e);
+            setUndoStack((prev) => prev.filter((e) => !takenBack.includes(e)));
+            moveCardBetweenDecks(card.id, takenBack[takenBack.length - 1].bucket, fromBin);
+            recordPackBucket(pack.packKey, card.id, fromBin);
+        }
+    }, [moveCardBetweenDecks, recordPackBucket, pushUndo, chainCardRequest, language]);
+
+    // Dragging on a bin that holds cards picks its top card back up; only a release on
+    // ANOTHER bin does anything — a sort amend (handleAmendSort). Anywhere else, the card
+    // drops back onto its own deck (useBinCardMove).
+    const binCardMove = useBinCardMove({
+        decksRef: sessionDecksRef,
+        hitTesterRef: binHitTesterRef,
+        onMove: handleAmendSort,
+        onPickup: unlockAudio,
+    });
 
     // Skip the whole on-deck pack: defer every remaining unsorted card at once.
     const handleSkipPack = useCallback(async () => {
@@ -1856,6 +2008,34 @@ const AddCardsPage: React.FC = () => {
         const entry = undoStack[undoStack.length - 1];
         if (!entry) return;
         setUndoStack((prev) => prev.slice(0, -1));
+        if (entry.action === "amend") {
+            const stackAtUndo = undoStack.slice(0, -1);
+            // A sort amend: the card goes back from bin `bucket` to bin `fromBucket` (its
+            // deck plays the lift-off, the old bin the set-down) and the server is re-seeded
+            // to the old band. The dock and the conveyor are not touched. Undo is LIFO, so
+            // nothing newer has moved the card: it is the top of `bucket`.
+            moveCardBetweenDecks(entry.cardId, entry.bucket, entry.fromBucket);
+            recordPackBucket(entry.pack.packKey, entry.cardId, entry.fromBucket);
+            try {
+                await chainCardRequest(entry.cardId, () => amendSort({ cardId: entry.cardId, bucket: entry.fromBucket, language: language as Language }), { onlyAfterSuccess: true });
+            } catch (error) {
+                // Skipped: the amend being undone failed, so the server never left `fromBucket` — nothing to undo there.
+                if (error === SKIPPED_AFTER_FAILURE) return;
+                console.error("Error undoing sort amend:", error);
+                // ROLL BACK, with no message of its own (§ 4.6): the server still holds the
+                // amend, so the card goes back on `bucket` and the entry returns to the
+                // stack. Not when the learner has acted on the card since — moved it again
+                // (an entry newer than this Undo names it) or un-sorted it (it is no longer
+                // on `fromBucket`): that newer action already decided where it is.
+                const actedSince = undoStackRef.current.some((e) => e.cardId === entry.cardId && !stackAtUndo.includes(e));
+                const stillOnOldBin = (sessionDecksRef.current[entry.fromBucket] ?? []).some((c) => c.id === entry.cardId);
+                if (actedSince || !stillOnOldBin) return;
+                moveCardBetweenDecks(entry.cardId, entry.fromBucket, entry.bucket);
+                recordPackBucket(entry.pack.packKey, entry.cardId, entry.bucket);
+                setUndoStack((prev) => [...prev, entry].slice(-UNDO_DEPTH));
+            }
+            return;
+        }
         // Was the pack on deck when Undo was pressed? If not, Undo is bringing a previous
         // pack back, and a rollback must send it off again (below).
         const wasOnDeck = currentPack?.packKey === entry.pack.packKey;
@@ -1863,12 +2043,12 @@ const AddCardsPage: React.FC = () => {
         restoreActionLocally(entry, currentPack);
 
         try {
-            await undoSort({
+            await chainCardRequest(entry.cardId, () => undoSort({
                 cardId: entry.cardId,
                 bucket: entry.bucket,
                 language: language as Language,
                 packId: entry.pack.packId,
-            });
+            }));
         } catch (error) {
             console.error("Error undoing action:", error);
             // ROLL BACK, with no message of its own (after undoSort's quiet retries; § 4.6): the
@@ -1895,7 +2075,7 @@ const AddCardsPage: React.FC = () => {
                 setQueue((prev) => (prev[0]?.packKey === entry.pack.packKey ? prev.slice(1) : prev));
             }
         }
-    }, [undoStack, currentPack, exhausted, restoreActionLocally, isResolved, markResolved, recordPackBucket, adjustTally, isPackComplete, language]);
+    }, [undoStack, currentPack, exhausted, restoreActionLocally, isResolved, markResolved, recordPackBucket, adjustTally, isPackComplete, moveCardBetweenDecks, chainCardRequest, language]);
 
     // Every branch paints the same ground and header ink, so the page never flashes the
     // app's paper between the spinner and the board. The header wears the tower's type
@@ -1905,12 +2085,16 @@ const AddCardsPage: React.FC = () => {
         backdrop: nightSky,
         headerTitleColor: look.ink,
         scrollable: false,
+        // No nav footer (owner 2026-12-14): Back is the flp's gold exit plate, bottom-right,
+        // in place of both the slab footer and the header's back arrow.
+        footerless: true,
+        backPlate: ACP_BACK_PLATE,
         wrapHeader: (header: ReactNode) => <Box className="add-cards__header-layer" sx={TOWER_TYPE_SX}>{header}</Box>,
     } as const;
 
     if (loading) {
         return (
-            <NodePage title="Add Cards" onBack={leave} exitDash={dashBack} backOnFooterTab={backOnFooterTab} {...groundChrome}>
+            <NodePage title="Add Cards" onBack={leave} exitDash={dashBack} {...groundChrome}>
                 <Box className="add-cards__loading-wrapper" sx={{ display: "flex", flex: 1, justifyContent: "center", alignItems: "center" }}>
                     <PawnLoader label="Loading cards" />
                 </Box>
@@ -1937,7 +2121,7 @@ const AddCardsPage: React.FC = () => {
 
     if (!currentPack) {
         return (
-            <NodePage title="Add Cards" onBack={leave} exitDash={dashBack} backOnFooterTab={backOnFooterTab} {...groundChrome}>
+            <NodePage title="Add Cards" onBack={leave} exitDash={dashBack} {...groundChrome}>
                 <ContentArea className="add-cards__content">
                     <Box className="add-cards__no-cards-error" sx={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "center" }}>
                         {exhausted
@@ -2023,6 +2207,7 @@ const AddCardsPage: React.FC = () => {
                         settleIn={!leaving && undoRestore?.entrance === "rise" && undoRestoredPackKey === pack.packKey}
                         onCheckCollision={checkBucketCollision}
                         onHighlight={highlightBucket}
+                        onCarry={carryCard}
                         onDrop={handleSortCard}
                         onFirstDrag={handleCardPickup}
                     />
@@ -2087,7 +2272,6 @@ const AddCardsPage: React.FC = () => {
             title="Add Cards"
             onBack={leave}
             exitDash={dashBack}
-            backOnFooterTab={backOnFooterTab}
             {...groundChrome}
             headerExtraActions={
                 <>
@@ -2130,6 +2314,9 @@ const AddCardsPage: React.FC = () => {
                             decks={sessionDecks}
                             look={look}
                             hitTesterRef={binHitTesterRef}
+                            onTopCardGrab={binCardMove.grabTopCard}
+                            heldFromBinId={binCardMove.heldFromBinId}
+                            pressedBinId={binCardMove.pressedBinId}
                         />
                     </BinsScene>
 

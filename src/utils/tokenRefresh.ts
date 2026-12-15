@@ -14,6 +14,19 @@ import { API_BASE_URL } from '../constants';
 import * as authStorage from './authStorage';
 import { authLog, authError, tokenPreview } from './authDebug';
 import { getBrowserTimezone } from './browserTimezone';
+import type { User } from '../types';
+
+/**
+ * One successful rotation: the new access token AND the signed-in user's profile. The
+ * server's POST /api/auth/refresh has always returned both (UserController.refresh →
+ * `{ user, token }`, the same `userDAL.findById` row GET /api/auth/me returns), so a cold
+ * start restores the whole session in ONE round trip (`restoreSession`) instead of
+ * refresh → /me (docs/LAUNCH_SCREEN.md § "Auth on a cold start").
+ */
+export interface RestoredSession {
+  token: string;
+  user: User;
+}
 
 // The unpatched fetch, captured at MODULE-EVAL time.
 //
@@ -43,7 +56,17 @@ export const setRefreshHandlers = (onRefreshed: (token: string) => void): void =
 };
 
 // The single shared in-flight refresh promise (null when idle).
-let inflight: Promise<string | null> | null = null;
+let inflight: Promise<RestoredSession | null> | null = null;
+
+/** The one shared rotation: concurrent callers (a burst of 401s, the cold-start restore) await one request. */
+function sharedRefresh(): Promise<RestoredSession | null> {
+  if (!inflight) {
+    inflight = doRefresh().finally(() => {
+      inflight = null;
+    });
+  }
+  return inflight;
+}
 
 /**
  * Attempt to refresh the access token. Returns the new token on success, or null
@@ -51,13 +74,17 @@ let inflight: Promise<string | null> | null = null;
  * as "session is truly over, redirect to login". Concurrent callers share one
  * request.
  */
-export function attemptTokenRefresh(): Promise<string | null> {
-  if (!inflight) {
-    inflight = doRefresh().finally(() => {
-      inflight = null;
-    });
-  }
-  return inflight;
+export async function attemptTokenRefresh(): Promise<string | null> {
+  return (await sharedRefresh())?.token ?? null;
+}
+
+/**
+ * Restore the session on a cold start: one rotation that yields the token AND the user
+ * (AuthContext's mount restore). Shares the in-flight request with `attemptTokenRefresh`,
+ * so a data call that 401s while the restore is running waits on the same rotation.
+ */
+export function restoreSession(): Promise<RestoredSession | null> {
+  return sharedRefresh();
 }
 
 /**
@@ -93,7 +120,7 @@ export async function endServerSession(): Promise<void> {
   }
 }
 
-async function doRefresh(): Promise<string | null> {
+async function doRefresh(): Promise<RestoredSession | null> {
   try {
     const res = await nativeFetch(`${API_BASE_URL}/api/auth/refresh`, {
       method: 'POST',
@@ -121,17 +148,23 @@ async function doRefresh(): Promise<string | null> {
 
     const data = await res.json();
     const newToken: unknown = data?.token;
-    if (typeof newToken === 'string' && newToken.length > 0) {
-      authLog('refresh: OK', { token: tokenPreview(newToken) });
+    const user: unknown = data?.user;
+    if (typeof newToken === 'string' && newToken.length > 0 && isUserPayload(user)) {
+      authLog('refresh: OK', { token: tokenPreview(newToken), userId: user.id });
       authStorage.setToken(newToken);
       onAccessTokenRefreshed?.(newToken);
-      return newToken;
+      return { token: newToken, user };
     }
-    authError('refresh: 200 but no token in payload');
+    authError('refresh: 200 but the payload lacks a token or a user');
     return null;
   } catch (e) {
     // Network error etc. — treat as a failed refresh.
     authError('refresh: network error', e);
     return null;
   }
+}
+
+/** The minimum a refresh payload's `user` must carry to be adopted as the signed-in user. */
+function isUserPayload(value: unknown): value is User {
+  return !!value && typeof value === 'object' && typeof (value as { id?: unknown }).id === 'string';
 }

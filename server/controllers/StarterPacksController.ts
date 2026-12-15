@@ -411,6 +411,43 @@ export class StarterPacksController {
   };
 
   /**
+   * Move an already-sorted card to another bucket (acp: a card picked up off one bin's
+   * deck and dropped on another). Rewrites the row's seeded history to the new band —
+   * see StarterPacksService.amendSort for why `sort` cannot do this.
+   * POST /api/starterPacks/amendSort
+   * Body: { cardId: number, bucket: string (a card bucket, not 'skip'), language: string }
+   * Response: { success, bucket }  ·  404 when the card is not a sorted Learning card.
+   */
+  amendSort = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+
+      const { cardId, bucket, language } = req.body;
+
+      if (!cardId || !bucket || !language) {
+        res.status(400).json({ error: 'Missing required fields: cardId, bucket, language' });
+        return;
+      }
+      if (!Number.isInteger(cardId) || cardId <= 0) {
+        res.status(400).json({ error: 'cardId must be a positive integer' });
+        return;
+      }
+      // Skip is not a bucket a sorted card can move to: it would mean deleting the vet row
+      // (that is Undo's job), not re-seeding it.
+      if (bucket === 'skip' || !DISCOVER_SORT_BUCKETS.includes(bucket)) {
+        res.status(400).json({ error: 'Invalid bucket type' });
+        return;
+      }
+
+      const result = await this.starterPacksService.amendSort(userId, cardId, bucket, language);
+      res.json(result);
+    } catch (error: any) {
+      handleControllerError(error, res, 'StarterPacksController.amendSort');
+    }
+  };
+
+  /**
    * Undo last card sort. The client passes the bucket it sorted into so the service
    * reverses the exact trace (skip → discover_skips row; otherwise → vet row).
    * POST /api/starterPacks/undo

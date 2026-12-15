@@ -109,22 +109,26 @@ share **one** in-flight refresh (a burst of concurrent 401s → exactly one
 the refresh cookie), on success stores the new access token in authStorage's
 **in-memory slot** (`src/utils/authStorage.ts` — the token is never persisted),
 broadcasts it via `setRefreshHandlers`, and returns it; returns `null` on failure.
+`restoreSession()` is the same shared rotation returning `{ token, user }`: the refresh
+response has always carried the user (`UserController.refresh`), so the cold-start restore
+needs no `/api/auth/me` call. A refresh payload without a `user` (with an `id`) counts as a
+failure.
 Captures the **native** fetch at module load so refresh requests are never
 self-intercepted.
 
 `endServerSession()` (same module, same native fetch) is the **one** way the client
 ends a session: `POST /api/auth/logout` (revoking the refresh-token family and
 clearing both cookies) plus the local in-memory clear. Used by the interceptor's
-give-up path, `AuthContext.logout`, and `checkAuth`'s token-rejected branch.
+give-up path and `AuthContext.logout`.
 
 > ⚠️ **A redirect to `/login` must always revoke the refresh cookie.** Clearing only
 > the in-memory access token leaves the httpOnly refresh cookie alive, so the login
-> screen sits on top of a *still-valid* session: `checkAuth`'s silent refresh signs
+> screen sits on top of a *still-valid* session: the next cold-start restore signs
 > the user back in behind the form, and deleting `/login` from the URL walks
-> straight into the app. It can also spin `checkAuth` forever (refresh succeeds →
-> `/api/auth/me` fails → clear → refresh …), and each turn nulls `user`, which
-> clobbers a login the user just completed — the "my logins don't work on the login
-> screen" bug.
+> straight into the app. (Until 2026-12-14 the old `checkAuth` effect could also spin
+> forever — refresh succeeds → `/api/auth/me` fails → clear → refresh … — nulling `user`
+> each turn and clobbering a login just made. The restore is now mount-only and
+> epoch-guarded, below, so neither can recur.)
 
 ### Interceptor — `src/utils/fetchInterceptor.ts`
 
@@ -162,25 +166,26 @@ retry uses a `_retried` flag.
 - `login` stores only the access token, **in memory** via
   `src/utils/authStorage.ts` (refresh lives in the httpOnly cookie; the access
   token is deliberately not persisted — see below).
-- `checkAuth` (effect keyed on `token`): with a valid access token, calls
-  `/api/auth/me` (the interceptor auto-refreshes on 401). With **no** usable access
-  token — which is now every fresh page load — it attempts a silent
-  `attemptTokenRefresh()` so a valid refresh cookie keeps the user signed in
-  across reloads and new tabs.
-  - **Refresh-driven token changes skip the `/me` refetch** (`if (token && user)
-    return;` at the top): a background access-token refresh changes `token` while
-    the authenticated `user` is already set, and the user is unchanged, so the
-    re-validation round-trip is redundant. Skipping it also **narrows the rotation
-    race window** that contributed to the false-positive reuse logout above
-    (one fewer request firing right after a token change). Initial load and the
-    silent-refresh-on-load path both have `user === null`, so they fall through and
-    still validate. The effect stays keyed on `token` only (an
-    `eslint-disable react-hooks/exhaustive-deps` documents that `user` is read as a
-    guard, not a trigger).
-  - **Token rejected by `/me`** → `endServerSession()` before `setToken(null)`, so
-    the follow-up silent refresh fails once instead of looping (see the warning
-    above). A **network/parse** failure is not a credential verdict: it clears
-    locally only, never revoking a session that may be fine once the net recovers.
+- **Cold-start restore** (a mount-only effect; [LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md)
+  § "Auth on a cold start"). Every fresh load starts without an access token, so it calls
+  `restoreSession()`: **one** round trip yielding the token and the user. The refresh body
+  carries the timezone, so the restore skips `notifyLogin`'s `POST /api/auth/onLogin` and
+  only `markTimezoneSent` (`src/utils/authSync.ts`).
+  - **Optimistic**: when the device holds a cached user (`src/utils/cachedUser.ts` →
+    `readCachedUser`, localStorage `auth.cachedUser`), it is adopted at once and `isLoading`
+    ends before the refresh returns, so the app renders signed-in immediately. Requests made
+    meanwhile 401 if the access cookie has expired; the interceptor awaits the SAME in-flight
+    rotation and retries them.
+  - **Restore fails** → the cache is cleared, `user`/`token` nulled, and — only when the app
+    had rendered on a cached user — `markSessionExpired()` + `navigate('/login', { replace })`.
+    A network failure counts as a failed restore (as before this change).
+  - **`sessionEpoch`** (a ref bumped by `establishSession`, `logout`, `deleteAccount` and the
+    interceptor's expiry/clear handlers): a restore that resolves after a newer session event
+    drops its answer instead of overwriting it.
+  - The cache is written on every non-null `user` change and cleared on every session-ending
+    path (logout, delete, interceptor expiry, failed restore) — never on the transient null of
+    a cold start.
+  - Token rotations later in the session change `token` only; nothing re-validates on them.
 - `logout` delegates to `endServerSession()` (no duplicated logout fetch).
 
 ### `src/pages/LoginPage.tsx`
@@ -196,7 +201,7 @@ logging out first (which now genuinely revokes the session).
 
 ### Tracing — `src/utils/authDebug.ts`
 The auth path spans four modules that mutate each other's state asynchronously
-(`LoginPage` → `AuthContext.login` → the `checkAuth` effect → `fetchInterceptor` →
+(`LoginPage` → `AuthContext.login` / the cold-start restore → `fetchInterceptor` →
 `tokenRefresh`), so a failed login rarely has a single stack trace. Every step in
 that chain emits one `console.log` line through `authLog()` / `authError()`, tagged
 `[auth +Nms]` with a page-load-relative clock, so the console reads as an ordered

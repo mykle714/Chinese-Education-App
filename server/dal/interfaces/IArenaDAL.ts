@@ -162,12 +162,16 @@ export interface IArenaDAL {
    * permanently unable to join another arena — silently, and spreading by one
    * cohort per week. That is why resolution is a single DAL call rather than a
    * service-orchestrated sequence.
+   *
+   * Returns true when this call stamped the arena, false when it was already
+   * resolved (a concurrent or repeated run), so a one-shot side effect — the
+   * promotion trophy sticker (ArenaService.resolveDue) — runs exactly once.
    */
   resolveArena(
     arenaId: string,
     rows: ArenaResolutionRow[],
     client?: PoolClient,
-  ): Promise<void>;
+  ): Promise<boolean>;
 
   // ── Arena-owned columns on `user_languages` ────────────────────────────────
   //

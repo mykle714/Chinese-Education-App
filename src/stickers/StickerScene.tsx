@@ -4,7 +4,7 @@ import { Box, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { keyframes } from "@mui/system";
 import MonthlyCalendar from "../components/MonthlyCalendar";
-import BracketFlame from "../minutePoints/BracketFlame";
+import StickerArt from "./StickerArt";
 import { useBlockEdgeSwipe } from "../hooks/useBlockEdgeSwipe";
 import { prefersReducedMotion } from "../utils/pageTransition";
 import { COLORS } from "../theme/colors";
@@ -14,7 +14,7 @@ import { SAFE_TOP } from "../theme/safeArea";
 import { STICKER_PLACEMENT } from "../../server/contracts/stickers";
 import { placeSticker, type PendingSticker, type PlacedSticker } from "../api/stickers";
 import { applyPlacedSticker, useMonthStickers } from "./stickerStore";
-import { flameMinutesFor, STICKER_ERASE_MS, STICKER_PLACE_MS, type StickerAnimation } from "./stickerArt";
+import { STICKER_ERASE_MS, STICKER_PLACE_MS, type StickerAnimation } from "./stickerArt";
 
 /**
  * StickerScene — the full-frame scene in which the learner places earned stickers on their
@@ -536,7 +536,7 @@ export default function StickerScene({ language, pending, onDone, rehearsal = fa
                     {promptKind === "inspect" ? "Tap anywhere to zoom out" : "Touch to place your sticker!"}
                 </Typography>
                 {promptKind === "place" && (
-                    <BracketFlame className="sticker-scene__prompt-sticker" minutes={flameMinutesFor(current.tier)} size={34} />
+                    <StickerArt className="sticker-scene__prompt-sticker" kind={current.kind} tier={current.tier} size={34} />
                 )}
             </Box>
 

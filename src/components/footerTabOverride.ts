@@ -11,7 +11,7 @@ import type { FooterTab } from "./MobileFooter";
  * `runFooterTabOverride` before navigating and skips its own navigation when a handler
  * ran.
  *
- * Users: acp and the Community page opened from the Deck Tower — their Flashcards tab leads back
+ * Users: the Community page opened from the Deck Tower — its Flashcards tab leads back
  * to the tower anyway, so a tap on it plays the page's Back instead of the footer's plain jump
  * (NodePage `backOnFooterTab`); and the Deck Tower itself while its cards page is on screen —
  * the Flashcards tab climbs one stop like the cards page's up arrow — to the grid's top, then up to

@@ -516,7 +516,8 @@ pronunciation)`, the sense-resolved reading on screen).
   `MemoryMapPrompt`, `MemoryMapStage` → `replayTarget`). That is MANUAL narration
   (`speakSentence`), so it speaks even when the chip says mute — the learner's one way to
   hear the word when autoplay is off (AUDIO_PLAYBACK.md § 4). Its spinner reads
-  `speakingKey`, so it also turns while the autoplay is sounding the same word.
+  `speakingKey`, which only a manual press sets, so it stays still while the autoplay is
+  sounding the same word.
 * **Keyed on the target's identity only**, never on the setting, so turning audio back on
   does not narrate the prompt already showing (AUDIO_PLAYBACK.md § 1).
 * **It waits for the answer narration.** A correct commit speaks the committed word and

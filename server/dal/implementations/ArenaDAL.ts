@@ -353,10 +353,13 @@ export class ArenaDAL implements IArenaDAL {
     arenaId: string,
     rows: ArenaResolutionRow[],
     client?: PoolClient,
-  ): Promise<void> {
+  ): Promise<boolean> {
     this.requireId(arenaId, 'arenaId');
 
-    const work = async (c: PoolClient): Promise<void> => {
+    // Returns true when THIS call stamped the arena, false when it was already resolved, so
+    // the caller's one-shot side effects (the promotion trophy, ArenaService.resolveDue) run
+    // exactly once.
+    const work = async (c: PoolClient): Promise<boolean> => {
       // 1. Stamp the arena. The `resolvedAt IS NULL` predicate makes this the
       //    idempotency guard: a second concurrent run updates zero rows and
       //    returns without touching members.
@@ -365,7 +368,7 @@ export class ArenaDAL implements IArenaDAL {
          WHERE id = $1 AND "resolvedAt" IS NULL`,
         [arenaId],
       );
-      if ((stamped.rowCount ?? 0) === 0) return; // already resolved
+      if ((stamped.rowCount ?? 0) === 0) return false; // already resolved
 
       // 2. Write each member's final standing.
       for (const r of rows) {
@@ -386,6 +389,7 @@ export class ArenaDAL implements IArenaDAL {
         `UPDATE arena_members SET "isLive" = false WHERE "arenaId" = $1 AND "isLive"`,
         [arenaId],
       );
+      return true;
     };
 
     if (client) return work(client);

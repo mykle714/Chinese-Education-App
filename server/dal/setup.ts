@@ -141,7 +141,12 @@ const arenaDAL = new ArenaDAL();
 // is also credited to the user's live arena. Arena reads users only to render a
 // board row (name + avatar), so it takes the narrow ArenaUserLookup shape rather
 // than the whole UserDAL surface.
-const arenaService = new ArenaService(arenaDAL, userDAL);
+// Calendar stickers are built before the arena and minute services: a minute that crosses
+// a bracket queues a flame, and an arena promotion queues a trophy
+// (docs/CALENDAR_STICKERS.md § 2a, § 3b).
+const calendarStickersDAL = new CalendarStickersDAL();
+const stickerService = new StickerService(calendarStickersDAL);
+const arenaService = new ArenaService(arenaDAL, userDAL, stickerService);
 // Baseline top-up for games/flp: lends words as 'provisional' vet rows so no surface
 // ever blocks on card count (migration 140, docs/PROVISIONAL_CARDS.md).
 const provisionalCardDAL = new ProvisionalCardDAL();
@@ -188,10 +193,6 @@ const starterPacksService = new StarterPacksService(vocabEntryDAL, dictionaryDAL
 // dictionaryDAL: createText segments the first line (gsa) to derive the title.
 const textService = new TextService(userDAL, dictionaryDAL, textDAL);
 const validationService = new ValidationService(userDAL, validationDAL);
-// Calendar stickers are built before the minute service: a minute that crosses a bracket
-// queues a flame (docs/CALENDAR_STICKERS.md § 3b).
-const calendarStickersDAL = new CalendarStickersDAL();
-const stickerService = new StickerService(calendarStickersDAL);
 const userMinutePointsService = new UserMinutePointsService(userMinutePointsDAL, userDAL, userLanguagesDAL, arenaService, stickerService);
 // Community shared-layout feeds + votes; reuses vocabEntryService for the apply-to-card flow.
 const communityLayoutService = new CommunityLayoutService(communityLayoutDAL);

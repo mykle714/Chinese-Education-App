@@ -60,6 +60,10 @@ const SETTLE_MIN_MS = 180;
 const SETTLE_MAX_MS = 420;
 /** The up plate's glide back to the top of the cards grid, ms. */
 const GRID_TOP_GLIDE_MS = 450;
+/** Frames the grid glide keeps the scroller's overflow held `hidden`, at 0, after it lands (`up`). */
+const GRID_TOP_HOLD_FRAMES = 3;
+/** Frames after the hold is released in which a scroller that jumped back off its top is put at 0 again (`up`). */
+const GRID_TOP_RECHECK_FRAMES = 3;
 
 /**
  * Whether a pull released `px` (≥ 0) past the boundary at `speed` px/ms (> 0 = still moving
@@ -269,26 +273,49 @@ export function useTowerPager({ trackRef, cardsScrollerRef, headerLayerRef, enab
                     animateTo(0, PAGE_GLIDE_MS, easeInOutCubic);
                     return;
                 }
-                // Down in the grid: glide its own scroll back to the top first. The arrow is
-                // often tapped mid-fling, so the scroller's overflow is held `hidden` for the
-                // glide — momentum would otherwise overwrite its frames.
+                // Down in the grid: glide its own scroll back to the top first.
+                //
+                // MID-FLING (owner, 2026-12-14: a tap while the grid coasted only stopped it,
+                // and never went to the top). The scroller's overflow is held `hidden` for the
+                // whole glide, which ends the momentum, but the browser can still apply the
+                // momentum's last position a frame or more AFTER the hold, and on releasing the
+                // hold it can put the scroller back where the momentum stopped. Either one
+                // overwrites the glide. So the glide:
+                //   1. waits one frame after the hold, then reads where the scroller actually
+                //      stopped (`from`), and glides from there, not from the tap-time offset;
+                //   2. writes every frame (a stray momentum write is overwritten next frame);
+                //   3. keeps the hold, at 0, for `GRID_TOP_HOLD_FRAMES` frames after the glide;
+                //   4. releases the hold, and if the scroller has jumped back off its top, puts
+                //      it at 0 again in the frames after (nothing scrolls it once momentum is over).
+                // The same path serves the up plate and the footer's Flashcards tab.
                 cancelAnimationFrame(gridGlide.current);
-                const from = cards.scrollTop;
-                if (prefersReducedMotion()) {
-                    cards.scrollTop = 0;
-                    return;
-                }
                 cards.style.overflowY = "hidden";
                 gridGliding.current = true;
-                const start = performance.now();
+                const reduced = prefersReducedMotion();
+                let from = -1;
+                let start = 0;
+                let holdLeft = GRID_TOP_HOLD_FRAMES;
+                let checksLeft = GRID_TOP_RECHECK_FRAMES;
+                const recheck = () => {
+                    // The hold is released: a scroller that jumped back off its top goes to 0 again.
+                    if (cards.scrollTop > 1) cards.scrollTop = 0;
+                    if (--checksLeft > 0) gridGlide.current = requestAnimationFrame(recheck);
+                    else gridGliding.current = false;
+                };
                 const tick = (now: number) => {
-                    const u = Math.min(1, (now - start) / GRID_TOP_GLIDE_MS);
-                    cards.scrollTop = from * (1 - easeInOutCubic(u));
-                    if (u < 1) gridGlide.current = requestAnimationFrame(tick);
-                    else {
-                        gridGliding.current = false;
-                        cards.style.overflowY = ""; // an inline "" defers to the sx value
+                    if (from < 0) {
+                        // The first frame after the hold: the momentum has stopped; read where.
+                        from = cards.scrollTop;
+                        start = now;
                     }
+                    const u = reduced ? 1 : Math.min(1, (now - start) / GRID_TOP_GLIDE_MS);
+                    cards.scrollTop = from * (1 - easeInOutCubic(u));
+                    if (u < 1 || --holdLeft > 0) {
+                        gridGlide.current = requestAnimationFrame(tick);
+                        return;
+                    }
+                    cards.style.overflowY = ""; // an inline "" defers to the sx value
+                    gridGlide.current = requestAnimationFrame(recheck);
                 };
                 gridGlide.current = requestAnimationFrame(tick);
             },

@@ -243,7 +243,7 @@ const PAGE_ROUTES: RouteMeta[] = [
     access: "any",
     shell: "frame",
     chrome: "node",
-    note: "The one FOOTERLESS node page (docs/UX_AND_NAVIGATION.md § Reader) — it still slides in from the right.",
+    note: "A FOOTERLESS node page (docs/UX_AND_NAVIGATION.md § Reader) — it still slides in from the right.",
   },
 
   // No card detail route: a saved card opens IN PLACE over td's cards page (the card view,
@@ -254,9 +254,9 @@ const PAGE_ROUTES: RouteMeta[] = [
   // drill-in from the Deck Tower (the main world's sort platform) and lights the Flashcards tab. The
   // `/discover/` URL prefix is kept so existing links (?set=provisional offers) work.
   // A Tower Tier 2 page since its re-skin (2026-10-29): a tier-2 ground under the Deck
-  // Tower, and the footer slab casts its shadow on that ground
-  // (docs/SORT_CARDS_REQUIREMENTS.md § 4.9).
-  { path: "/discover/sort/:language", access: "any", shell: "frame", chrome: "node", footerTab: "deck" },
+  // Tower (docs/SORT_CARDS_REQUIREMENTS.md § 4.9). FOOTERLESS since 2026-12-14 (owner): its
+  // way out is the flp's gold exit plate, bottom-right (NodePage `backPlate`).
+  { path: "/discover/sort/:language", access: "any", shell: "frame", chrome: "node" },
 
   // ── Leaf pages (slide up, no footer) ──
   {

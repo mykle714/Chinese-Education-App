@@ -9,8 +9,8 @@
  * Authorization header some call sites still attach — it never needs to
  * survive a reload:
  *
- *   - Page reload → getToken() is null → AuthContext's checkAuth falls through
- *     to attemptTokenRefresh(), which uses the httpOnly REFRESH cookie to mint
+ *   - Page reload → getToken() is null → AuthContext's cold-start restore calls
+ *     restoreSession(), which uses the httpOnly REFRESH cookie to mint
  *     a fresh access token into memory. (This "no stored token" path predates
  *     this change — it used to handle manual localStorage clears.)
  *   - New tab → same silent-refresh path. Concurrent refreshes across tabs are

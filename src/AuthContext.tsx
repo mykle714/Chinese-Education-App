@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from './constants';
@@ -11,8 +11,10 @@ import type { MasteryWorldId } from '../server/contracts/wire';
 import type { GoalsFocusAutoEnabled } from '../server/contracts/focusMode';
 import { apiPost, apiPut, apiDelete } from './api/http';
 import { setFetchInterceptorHandlers, setupFetchInterceptor } from './utils/fetchInterceptor';
-import { setRefreshHandlers, attemptTokenRefresh, endServerSession } from './utils/tokenRefresh';
-import { notifyLogin, syncTimezoneIfChanged } from './utils/authSync';
+import { setRefreshHandlers, restoreSession, endServerSession } from './utils/tokenRefresh';
+import { notifyLogin, syncTimezoneIfChanged, markTimezoneSent } from './utils/authSync';
+import { getBrowserTimezone } from './utils/browserTimezone';
+import { readCachedUser, writeCachedUser, clearCachedUser } from './utils/cachedUser';
 import * as authStorage from './utils/authStorage';
 import { authLog, authError, tokenPreview, readBodySafely, rateLimitInfo } from './utils/authDebug';
 
@@ -82,17 +84,21 @@ interface AuthProviderProps {
 export function AuthProvider({ children }: AuthProviderProps) {
     const [user, setUser] = useState<User | null>(null);
     // authStorage holds the access token in memory only (never persisted) — on a
-    // fresh load this is null and checkAuth's silent-refresh path restores the
+    // fresh load this is null and the cold-start restore (below) rebuilds the
     // session from the httpOnly refresh cookie.
     const [token, setToken] = useState<string | null>(authStorage.getToken);
     const [isLoading, setIsLoading] = useState<boolean>(true);
     const [error, setError] = useState<string | null>(null);
     const navigate = useNavigate();
+    // Bumped by every session event (login, logout, expiry): see the cold-start restore below.
+    const sessionEpoch = useRef(0);
 
     // Set up auth handlers for the API client and fetch interceptor
     useEffect(() => {
         const handleTokenExpiration = () => {
             // Clear auth state
+            sessionEpoch.current++;
+            clearCachedUser();
             authStorage.clearToken();
             setToken(null);
             setUser(null);
@@ -102,6 +108,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         };
 
         const clearAuth = () => {
+            sessionEpoch.current++;
+            clearCachedUser();
             authStorage.clearToken();
             setToken(null);
             setUser(null);
@@ -123,108 +131,73 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setupFetchInterceptor();
     }, [navigate]);
 
-    // Check if the user is authenticated on mount
+    // ── Restoring the session on a cold start (docs/LAUNCH_SCREEN.md § "Auth on a cold start") ──
+    //
+    // The access token lives in memory only, so a fresh load always starts without one and
+    // restores the session from the httpOnly refresh cookie. Two changes keep that off the
+    // launch's critical path:
+    //   1. ONE round trip. POST /api/auth/refresh returns the token AND the user
+    //      (tokenRefresh.ts → `restoreSession`); this used to be refresh, then GET /api/auth/me.
+    //      The refresh body also carries the timezone, so POST /api/auth/onLogin is skipped too
+    //      (`markTimezoneSent`).
+    //   2. OPTIMISTIC. When the device has a cached user (utils/cachedUser.ts), it is adopted
+    //      at once and `isLoading` ends before the refresh returns: the app renders signed-in
+    //      immediately. The refresh then replaces the cached profile, or — when it fails —
+    //      clears the cache and sends the learner to /login with the session-expired notice.
+    //
+    // Runs once per AuthProvider mount (StrictMode's second run shares the in-flight
+    // rotation, so it costs no second request). `sessionEpoch` guards a stale result: a
+    // login, logout or expiry that happens while the restore is in flight bumps it, and the
+    // restore's answer is then dropped instead of overwriting the newer session.
     useEffect(() => {
-        // A *pure access-token refresh* changes `token` while we already have an
-        // authenticated `user` — the authenticated user is unchanged, so skip the
-        // redundant GET /api/auth/me. Besides saving a round-trip, this narrows the
-        // window in which a token change kicks off another request that could race
-        // the refresh rotation and trip "Refresh token reuse detected" (the
-        // mid-edit logout). Initial load AND the silent-refresh-on-load path both
-        // have user === null, so they fall through and still validate/refresh below.
-        authLog('checkAuth effect fired', {
-            token: tokenPreview(token),
-            hasUser: !!user,
-            isLoading,
-        });
-        if (token && user) {
-            authLog('checkAuth: skipped (token + user already present)');
-            return;
+        const epoch = sessionEpoch.current;
+        const cached = readCachedUser();
+        authLog('restore: start', { cachedUserId: cached?.id ?? null });
+        if (cached) {
+            setUser(cached);
+            setIsLoading(false);
         }
-        const checkAuth = async () => {
-            // Only proceed if we have a valid token
-            if (isUsableToken(token)) {
-                try {
-                    // Deliberately a RAW fetch, not apiGet: this call decides whether the
-                    // session is alive, and its non-ok branch must be handled here rather
-                    // than routed through the interceptor's refresh-and-retry.
-                    const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
-                        headers: {
-                            'Authorization': `Bearer ${token}`
-                        },
-                        credentials: 'include' // Include cookies for new DAL architecture
-                    });
-
-                    if (response.ok) {
-                        const userData = await response.json();
-                        authLog('checkAuth: /me OK', { userId: userData?.id });
-                        setUser(userData);
-                        notifyLogin(token);
-                    } else {
-                        authError('checkAuth: /me REJECTED — this CLEARS the session', {
-                            status: response.status,
-                            token: tokenPreview(token),
-                        });
-                        // The access token is unusable. End the session on the
-                        // server as well before clearing it locally: setToken(null)
-                        // re-runs this effect down the no-token branch, which
-                        // silently refreshes — and if the refresh cookie were still
-                        // alive it would mint another token that fails /me the same
-                        // way, spinning this effect forever (each turn nulling
-                        // `user`, which also clobbers a login the user just made).
-                        // Revoking makes the follow-up refresh fail once and stop.
-                        console.log('Token validation failed, ending session');
-                        await endServerSession();
-                        setToken(null);
-                    }
-                } catch (error) {
-                    // Network/parse failure — clear locally only. This is not a
-                    // credential verdict, so we must NOT revoke a session that may
-                    // still be perfectly good once the network recovers.
-                    console.error('Error checking authentication:', error);
-                    authStorage.clearToken();
-                    setToken(null);
-                }
-            } else {
-                // No usable access token in memory (normal on every fresh load —
-                // the token is never persisted). A valid httpOnly refresh cookie
-                // may still exist — try a silent refresh so a reload keeps the
-                // user signed in. On success the refresh handler sets the token,
-                // re-running this effect down the validToken path above.
-                if (token) {
-                    console.log('Invalid token detected, clearing:', token);
-                    authStorage.clearToken();
-                }
-                authLog('checkAuth: no usable access token — attempting silent refresh');
-                const refreshed = await attemptTokenRefresh();
-                authLog('checkAuth: silent refresh result', {
-                    refreshed: tokenPreview(refreshed),
-                    // A refresh that returns a token IDENTICAL to the one already in
-                    // state is a hang: React bails out of the re-render, so this
-                    // effect never re-runs and isLoading stays true forever (the
-                    // login screen then renders nothing at all).
-                    identicalToStateToken: !!refreshed && refreshed === token,
-                });
-                if (!refreshed) {
-                    setToken(null);
-                    setIsLoading(false);
-                }
-                // On success, KEEP isLoading=true: `user` is still null here, so
-                // ending the loading state now would let ProtectedRoute bounce to
-                // /login before the re-run of this effect (triggered by the token
-                // the refresh handler just set) fetches /api/auth/me and sets the
-                // user. The re-run's valid-token path ends the loading state.
+        void (async () => {
+            const session = await restoreSession();
+            if (sessionEpoch.current !== epoch) {
+                authLog('restore: result dropped (a newer session event happened meanwhile)');
+                // The newer event set the session itself; only make sure loading ends.
+                setIsLoading(false);
                 return;
             }
+            if (session) {
+                authLog('restore: OK', { userId: session.user.id, token: tokenPreview(session.token) });
+                // The refresh core already holds the token (authStorage) and mirrored it into
+                // `token` through setRefreshHandlers; set both here too so they land together.
+                setToken(session.token);
+                setUser(session.user);
+                markTimezoneSent(getBrowserTimezone());
+                setIsLoading(false);
+                return;
+            }
+            authLog('restore: no session', { hadCachedUser: !!cached });
+            clearCachedUser();
+            authStorage.clearToken();
+            setToken(null);
+            setUser(null);
             setIsLoading(false);
-        };
-
-        checkAuth();
-        // Intentionally keyed on `token` only. `user` is read solely as a guard to
-        // skip re-validation on a refresh-driven token change; we must NOT re-run
-        // this effect when `user` changes (that would re-fire on every setUser).
+            if (cached) {
+                // The app rendered signed-in on the cached user: take it back to the login
+                // screen, with the "session expired" notice (LoginPage reads the flag).
+                authStorage.markSessionExpired();
+                navigate('/login', { replace: true });
+            }
+        })();
+        // Mount-only by design: later token changes are rotations of a session already known.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [token]);
+    }, []);
+
+    // Keep the device's cached user in step with every change of the signed-in profile
+    // (login, restore, settings edits). Clearing happens on the session-ending paths only:
+    // `user` is also null for a moment on every cold start, which must not wipe the cache.
+    useEffect(() => {
+        if (user) writeCachedUser(user);
+    }, [user]);
 
     // The stable auth identity — see the effect below.
     const userId = user?.id;
@@ -326,6 +299,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
      * and every flow in src/api/auth.ts). No navigation (R3): the calling page decides.
      */
     const establishSession = (nextUser: User, nextToken: string) => {
+        // A newer session than any restore still in flight: that restore's answer is dropped.
+        sessionEpoch.current++;
         setUser(nextUser);
         setToken(nextToken);
         authStorage.setToken(nextToken);
@@ -341,6 +316,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
             // refresh token server-side and clears both auth cookies.
             await endServerSession();
 
+            sessionEpoch.current++;
+            clearCachedUser();
             setToken(null);
             setUser(null);
             navigate('/login', { replace: true });
@@ -376,6 +353,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         withAuth('delete your account', async () => {
             await apiDelete('/api/auth/deleteAccount', proof);
             // Clear local state and redirect
+            sessionEpoch.current++;
+            clearCachedUser();
             authStorage.clearToken();
             setToken(null);
             setUser(null);

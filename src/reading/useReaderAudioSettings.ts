@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { tts } from "../services/tts";
-import { AUDIO_MODE_ORDER, type AudioMode, type AudioRoute } from "../hooks/useTTSSettings";
+import { AUDIO_MODE_ORDER, playbackRoute, type AudioMode, type AudioRoute } from "../hooks/useTTSSettings";
 
 /**
  * useReaderAudioSettings — the Reader document page's OWN audio setting, behind the audio
@@ -82,7 +82,9 @@ export function useReaderAudioSettings() {
     }, []);
 
     // Claim the cloud provider's route for this page; give it back on unmount.
-    const { route } = settings;
+    // `playbackRoute`: the Reader's own Mute plays a speaker press on 'passthrough' too,
+    // so a silenced iPhone still hears it (useTTSSettings → playbackRoute).
+    const route = playbackRoute(settings);
     useEffect(() => {
         tts.cloud.setRouteOverride(route);
         return () => tts.cloud.setRouteOverride(null);

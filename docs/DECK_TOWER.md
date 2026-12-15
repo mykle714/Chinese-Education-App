@@ -34,13 +34,13 @@ away for the rest of the td visit (`useHintPawnVisit`), and has a per-device swi
 Sub-document: [LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md): the **launch screen**, the app
 shell's boot cover on every cold start (since 2026-11-14, [LOGIN_REWORK.md](./LOGIN_REWORK.md)
 § 1). A full-screen solid sky colour (always day's) with a placeholder animation, a pawn dropping onto a mini platform, which opens with
-a circle onto the launch's page. On td, td holds it closed until the weather and the shown deck's count are in (`useHoldBootCover`). While it is
+a circle onto the launch's page. On td, td holds it closed until the weather and the shown deck's count are in (`useHoldBootCover`), except on a launch that opens on the home screen, which holds nothing (LAUNCH_SCREEN.md § When it opens). While it is
 up the footer is away, the scroller is locked, and td's opening grow, cooldown drops and
 banking run wait. On a cold start that lands on td, its circle opens onto the **home screen**.
 
 Sub-document: [HOME_SCREEN.md](./HOME_SCREEN.md): the **home screen**, a stage of td standing
 ABOVE the tower (td's own platform and pawn on td's sky, a title, a Dictionary key, "Swipe down
-to enter"). The launch cover opens onto it once per cold start on `/`; a swipe down takes the
+to enter"). The launch's quiet cover (no pawn) fades onto it once per cold start on `/`; a swipe down takes the
 camera to the tower, and a fresh pull past the deck's top goes back up to it. Archived
 2026-11-11, revived 2026-12-07 behind the launch screen (launch → home → td).
 
@@ -58,8 +58,8 @@ Parent: [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md) (sub-documents table).
 - The route row is in `src/routes/routeMeta.ts` (`/`: `access: "any"`,
   `shell: "frame"`, `chrome: "tab"`, `footerTab: "deck"`). The
   component is in `src/routes/registry.ts`. The tab is the `deck` row of `TABS` in
-  `src/components/MobileFooter.tsx`. acp (`/discover/sort/:language`) also lights
-  the Flashcards tab. A saved card's detail has no route: it is td's card view (§ "The card
+  `src/components/MobileFooter.tsx`. acp (`/discover/sort/:language`) is footerless
+  since 2026-12-14: its way out is the flp's gold exit plate (NodePage `backPlate`). A saved card's detail has no route: it is td's card view (§ "The card
   view"; the routed cdp `/flashcards/card/:id` was deleted 2026-11-23).
 - There is no Settings gear on td: Settings is a tab of the `AccountSheet` the avatar
   raises (the `/settings` route remains).
@@ -639,10 +639,9 @@ column of square keys in the top-right corner with a pull tab that slid it off s
   ([LEAF_NODE_PAGES.md](./LEAF_NODE_PAGES.md) § The dash transition): the world pan's camera
   dash, travelling RIGHT, in this world's washed `ISO.wind` streaks (`light.wash`). The
   launch carries `state.exitTo = towerExit(worldId)` (`/` with `towerWorld` = the world it
-  was opened from) and `state.dash` (`{ lineColor }`), so acp's Back dashes LEFT back onto
-  that world (`AddCardsPage` → `leave`, `dashBack`; NodePage `exitDash`). The footer's
-  **Flashcards tab** does the same on such a launch (NodePage `backOnFooterTab="deck"`,
-  `components/footerTabOverride.ts`). Without `exitTo` (a deep link, or a reload that lost
+  was opened from) and `state.dash` (`{ lineColor }`), so acp's Back — the bottom-right gold exit plate (NodePage `backPlate`; acp has no
+  footer or header arrow since 2026-12-14) — dashes LEFT back onto that world
+  (`AddCardsPage` → `leave`, `dashBack`; NodePage `exitDash`). Without `exitTo` (a deep link, or a reload that lost
   the state), acp's Back slides to `/`'s main world.
 - **Community tap.** Since 2026-12-07, Add Cards' exact launch (`dashTo("/community")`): the
   dash in, `state.exitTo = towerExit(worldId)` and `state.dash`, so CommunityPage's Back
@@ -1242,7 +1241,7 @@ a tap's concern: it settles on page entry (`SnowResetChip` re-settles it now, TO
 `FlameBracketToggle.tsx` ("Flame:" Live → Empty → Orange → Blue → Purple → Gold: pins the header badge's flame bracket, or its unlit look — MINUTE_POINTS_SYSTEM.md § "Bracketed progress" → "Tester override");
 `SnowResetChip.tsx`; `BalloonSpawnChip.tsx` ("🎈 Balloon": sends one red balloon across now, whatever the weather — ISO_ART_FRAMEWORK.md § IsoBalloon → "Tester spawn");
 `ShootingStarChip.tsx` ("☄️ Meteor": fires one burst of shooting stars now, whatever the time of day — § Time of day → "Shooting stars");
-`StickerTestChip.tsx` ("🔥 Sticker": plays the calendar sticker scene now for a random flame tier, saving nothing — CALENDAR_STICKERS.md § 3d);
+`StickerTestChip.tsx` ("🔥 Sticker": plays the calendar sticker scene now for a random flame tier; "🏆 Trophy": the same for the arena promotion trophy; both save nothing — CALENDAR_STICKERS.md § 3d);
 `LoaderPreviewChip.tsx` ("⏳ Loader": a toggle that holds `PawnLoader` up, with no delay, until tapped again — § "Loading feedback");
 `testerChipStyle.ts` → `testerChipSx`, `TESTER_ROW_SX`, `TESTER_GROUP_SX`;
 `TesterFeaturesToggle.tsx` → `TesterFeaturesToggle`.
@@ -1727,6 +1726,7 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
 `src/hooks/useFlpReadyCounts.ts` (`failed`), `src/features/deckTower/iso/IsoCardImprint.tsx`
 (`variant`), `src/features/flashcards/FlashcardsLearnPage/FlashcardsLearnPage.tsx`,
 `src/features/discover/AddCardsPage.tsx`, `src/App.tsx` (`RouteChunkFallback`),
+`src/components/bootCover/QuietBootCover.tsx`,
 `src/features/flashcards/writingNotebook/NotebookGrid.tsx` (`jump`, `seeking`);
 the study session's own waits: `FlashcardsLearnPage.tsx` (`loaderAllowed`),
 `src/features/flashcards/FlashcardsLearnPage/gameBreak/useGameBreak.ts` (`PLAY_WAIT_TIMEOUT_MS`),
@@ -1743,7 +1743,8 @@ once a second. It is a `pointer-events: none` overlay with `role="status"`, port
 (`dialogContainer()`) and pinned `position: absolute; inset: 0` there, the host and pinning every
 dim and Dialog uses. So it centres on the phone card on desktop and on the full-bleed frame on
 mobile, and a transformed page ancestor cannot capture it. Outside any frame it falls back to
-`body` + `position: fixed`. Nothing is drawn for the first `delayMs` (default 800 ms, `DEFAULT_DELAY_MS`), so fast
+`body` + `position: fixed`. Nothing is drawn for the first `delayMs` (default 800 ms, `DEFAULT_DELAY_MS`; counted from mount, or from the
+`performance.now()` time `delayFromMs` names), so fast
 loads never flash it. After that it fades in. It keeps spinning under prefers-reduced-motion,
 because it is the only sign that work is still going on.
 
@@ -1757,8 +1758,8 @@ proportions change.
 | Wait | Where | Condition | Label |
 |---|---|---|---|
 | The tap landed, the session is not ready | `DeckTowerPage` → `loadingLabel` | `study.phase === "preparing"` (useTowerStudy; dives anyway at `PREPARE_TIMEOUT_MS`) | "Opening your session" |
-| The world's tower has no figure yet | `DeckTowerPage` → `loadingLabel` | `towerCounts[worldId] === undefined`, not behind the launch cover, no session up, not `countsFailed` | "Loading your cards" |
-| A held tower awaiting its re-read (focus lever confirm, climb-out, tab return, opening at the last height) | `DeckTowerPage` → `loadingLabel` | `resize.holdVersion !== null` and still equal to the world's counts `version` (`resolveRecount` has not run), not behind the launch cover, no session up | "Updating your cards" |
+| The world's tower has no figure yet | `DeckTowerPage` → `loadingLabel` | `towerCounts[worldId] === undefined`, not behind the launch cover or the home stage (`towerHeld`), no session up, not `countsFailed` | "Loading your cards" |
+| A held tower awaiting its re-read (focus lever confirm, climb-out, tab return, opening at the last height) | `DeckTowerPage` → `loadingLabel` | `resize.holdVersion !== null` and still equal to the world's counts `version` (`resolveRecount` has not run), not behind the launch cover or the home stage (`towerHeld`), no session up | "Updating your cards" |
 | Removing a card from Learning in the card view | `src/features/deckTower/cardView/TowerCardView.tsx` → `handleDelete` | `actionLoading`. `removeFromLibrary` is retried quietly first; a failure then re-enables the button with no message of its own (the card visibly stayed — NOTIFICATIONS.md § 3a) | "Removing card" |
 | The focus lever's switch saving | `useFocusLever` → `dialog` | `saving` (z 1301, over MUI's modal layer). `setFocusMode` is retried quietly first; a failed save closes the dialog and raises the `focus-mode-save-error` notice (NOTIFICATIONS.md § 3a) | "Saving focus mode" |
 | The session's deal (re)loading | `FlashcardsLearnPage` whole-page loading branch | `loading && !readyOutUp`, and only on the studied session once its count card is off (`!parked && !tower.cardsCovered`): the loader portals out of a parked layer's clip, and while the card is covered the tower's own loader covers the wait | "Loading your cards" |
@@ -1770,6 +1771,7 @@ proportions change.
 | Add Cards' first load / next pack | `AddCardsPage` (`loading`, and `!currentPack && !exhausted`) | | "Loading cards" |
 | The notebook's "Next empty" lookup | `NotebookGrid` → `jump` (`seeking`) | the `GET /nextEmpty` call is out (the button also stays disabled) | "Finding the next empty cell" |
 | A page's code-split chunk downloading | `App.tsx` → `renderRoute`'s Suspense fallback (`RouteChunkFallback`) | not while the boot cover is up (it covers that wait, and the loader's z 1300 would paint over its 200) | "Loading page" |
+| A launch onto the home stage loading (the main bundle, td's chunk) | `QuietBootCover` (the quiet boot cover, LAUNCH_SCREEN.md § The quiet cover) | while the cover is up and not yet leaving; the delay counts from navigation start (`delayFromMs={0}`), so the bundle's download counts toward it. Drawn over the night sky | "Loading" |
 
 **The session's gate (`loaderAllowed`).** Every loader mounted from inside the study session is
 gated on `FlashcardsLearnPage` → `loaderAllowed` (`!parked && !tower.cardsCovered`): the loader
@@ -2155,7 +2157,11 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
   `click`). So it passes `scrollSafeTap` (`src/hooks/useScrollSafeTap.ts` →
   `useScrollSafeTap`: touch fires on `pointerup`), and the grid glide holds the cards
   scroller's overflow `hidden` so any momentum the tap did not stop cannot overwrite its
-  frames.
+  frames. Because the browser can still land the momentum's last offset after the hold, and
+  can restore it when the hold is released, the glide reads its start one frame AFTER the
+  hold, keeps the hold at 0 for `GRID_TOP_HOLD_FRAMES` after landing, and re-zeroes for
+  `GRID_TOP_RECHECK_FRAMES` after the release (owner, 2026-12-14: a mid-fling tap only
+  braked the grid). The footer's Flashcards tab takes the same path.
 - **The cards cue** (`CardsCue.tsx` → `CardsCue`). "Swipe down / to see your cards!" (two
   centred lines) over a down chevron at the
   bottom-right corner, its label 16 px in from the screen edge (`EDGE_INSET_PX` 4 + the

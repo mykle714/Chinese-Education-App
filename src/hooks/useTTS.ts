@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { VocabEntry } from '../types';
 import { tts } from '../services/tts';
 import type { TTSLang, TTSProvider, TTSRequest, TTSVoice } from '../services/tts';
-import { useTTSSettings } from './useTTSSettings';
+import { playbackRoute, useTTSSettings } from './useTTSSettings';
 import { useAuth } from '../AuthContext';
 import { resolveDisplayPronunciation } from '../utils/definitionUtils';
 
@@ -55,7 +55,9 @@ export function useTTS() {
     const { user } = useAuth();
     // Keep the provider's sink in sync with the setting. Done in an effect (not
     // during render) because it mutates module-level singleton state.
-    const route = settings.route;
+    // `playbackRoute`, not the raw stored route: in Mute a speaker press always plays on
+    // 'passthrough' so a silenced iPhone still hears it (useTTSSettings → playbackRoute).
+    const route = playbackRoute(settings);
     useEffect(() => {
         tts.cloud.setRoute(route);
     }, [route]);
@@ -66,11 +68,20 @@ export function useTTS() {
     // caller does today; Immersive World did, per speaking character — removed 2026-11-09,
     // archived in docs/ARCHIVED_FEATURES.md).
     const settingsVoice = settings.voice;
-    // The text currently being narrated, or null when idle. Buttons compare
-    // their target text to this to decide whether to show the loading spinner,
-    // so only the clicked button spins when multiple are visible at once.
+    // The text of the MANUAL narration currently in flight (a speaker-button press),
+    // or null when idle. Buttons compare their target text to this to decide whether
+    // to show the loading spinner, so only the pressed button spins when several are
+    // visible at once. Automatic narration ('auto' / 'surface') never sets it: a
+    // speaker button enters its playing state only from its own tap, not because the
+    // app happened to narrate the same word (docs/AUDIO_PLAYBACK.md § 4
+    // "Only a press lights the speaker").
     const [speakingKey, setSpeakingKey] = useState<string | null>(null);
     const isSpeaking = speakingKey !== null;
+    // Identifies the speakText call that set `speakingKey`, so its `finally` clears the
+    // key only if no later call has claimed it. Compared by call, not by text: an
+    // autoplay of 你好 cancelled by a press on 你好's speaker ends with the same text,
+    // and a text check let the autoplay's `finally` wipe the press's spinner.
+    const speakingOwnerRef = useRef(0);
     // Track the active provider so cancel() hits the right one even after
     // settings change mid-playback.
     const activeProviderRef = useRef<TTSProvider | null>(null);
@@ -117,7 +128,9 @@ export function useTTS() {
         // is the fallback. There is no user engine choice anymore.
         const primary = tts.cloud;
         activeProviderRef.current = primary;
-        setSpeakingKey(text);
+        // Only a speaker press lights a speaker (see `speakingKey`).
+        const owner = ++speakingOwnerRef.current;
+        if (trigger === 'manual') setSpeakingKey(text);
 
         try {
             await primary.speak({
@@ -159,10 +172,11 @@ export function useTTS() {
             if (activeProviderRef.current === primary || activeProviderRef.current === tts.browser) {
                 activeProviderRef.current = null;
             }
-            // Only clear if this invocation still owns the speakingKey — a
-            // subsequent speak() may have already overwritten it via cancel()
-            // + setSpeakingKey(newText) before our finally ran.
-            setSpeakingKey(prev => (prev === text ? null : prev));
+            // Only clear if this invocation is still the latest — a subsequent
+            // speakText() may have already cancelled us and claimed speakingKey
+            // before our finally ran. (A non-manual call never set it, but if it
+            // is still the latest, the key is already null.)
+            if (speakingOwnerRef.current === owner) setSpeakingKey(null);
         }
     }, [settings.autoplay, cancel, ttsLang, settingsVoice]);
 

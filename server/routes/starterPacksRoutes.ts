@@ -13,6 +13,9 @@ const router = Router();
 // Sort a card into a bucket
 router.post('/api/starterPacks/sort', authenticateToken, handle(starterPacksController.sortCard, starterPacksController));
 
+// Move an already-sorted card to another bucket (acp: picked up off one bin, dropped on another)
+router.post('/api/starterPacks/amendSort', authenticateToken, handle(starterPacksController.amendSort, starterPacksController));
+
 // Undo last card sort
 router.post('/api/starterPacks/undo', authenticateToken, handle(starterPacksController.undoSort, starterPacksController));
 

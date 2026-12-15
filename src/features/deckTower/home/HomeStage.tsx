@@ -106,6 +106,14 @@ interface HomeStageProps {
     wash: IsoWash;
     /** Space's colour (SpaceBackdrop's `palette.space`): the backdrop, and the title's cast shadow is a shade of it. */
     space: string;
+    /**
+     * How long a change of `space` eases, ms (0 = take it at once). The launch cover opens
+     * onto the home without waiting for the weather (docs/LAUNCH_SCREEN.md § When it opens),
+     * and space is the night sky UNDER the weather, so the weather's arrival would otherwise
+     * jump the home's backdrop. The host passes SpaceBackdrop's SKY_FADE_MS once the cover
+     * has opened, and 0 while it is still closed.
+     */
+    spaceFadeMs?: number;
     shiftY: number;
     /** Keys dead (the shift has started). */
     busy: boolean;
@@ -163,7 +171,7 @@ const SLIDE_KEYFRAME_MS = 16;
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 const matrixCss = (m: readonly number[]) => `matrix(${m.map((v) => v.toFixed(5)).join(",")},0,0)`;
 
-const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, shiftY, busy, masteredCount, landing = false, landingGo = true, nightShare, onDictionary, onEnter }) => {
+const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, spaceFadeMs = 0, shiftY, busy, masteredCount, landing = false, landingGo = true, nightShare, onDictionary, onEnter }) => {
     const stageRef = useRef<HTMLDivElement>(null);
     // The landing pan: "pending" (its first frame, waiting for the circle) → "panning" → "landed".
     // Under reduced motion the stage opens at rest.
@@ -457,6 +465,8 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, 
                     right: 0,
                     bottom: -skirtPx,
                     backgroundColor: space,
+                    // td's sky fade, as a CSS transition (sRGB, ease-in-out ≈ SpaceBackdrop's smoothstep).
+                    transition: spaceFadeMs > 0 ? `background-color ${spaceFadeMs}ms ease-in-out` : undefined,
                     pointerEvents: "none",
                     maskImage: skirtPx > 0 ? `linear-gradient(to bottom, #000 calc(100% - ${skirtPx}px), transparent)` : undefined,
                     WebkitMaskImage: skirtPx > 0 ? `linear-gradient(to bottom, #000 calc(100% - ${skirtPx}px), transparent)` : undefined,

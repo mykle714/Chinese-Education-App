@@ -9,6 +9,23 @@ import type { DashLaunch, ScreenPoint } from "../utils/pageTransition";
 import { runPageDash } from "../hooks/pageDash";
 import type { FooterTab } from "./MobileFooter";
 import { useFooterTabOverride } from "./footerTabOverride";
+import FloatingCornerPlate from "./FloatingCornerPlate";
+import type { FloatingPlateWalls } from "../theme/floatingPlate";
+
+/**
+ * A NodePage's Back drawn as the gold floating corner plate (FloatingCornerPlate,
+ * `placement="absolute"`) instead of the header's back arrow — for a FOOTERLESS node page
+ * whose way out is the flp's exit button. The plate plays the SAME exit as the arrow did
+ * (`onBack`, with `exitDash` / `exitCircleTo`). Today: acp (features/discover/AddCardsPage).
+ */
+export interface NodePageBackPlate {
+    /** Material Symbols glyph name, e.g. "logout" (the flp's exit sign). */
+    icon: string;
+    /** The plate's accessible name. */
+    label: string;
+    /** Wall form (FloatingCornerPlate § The skin). Default "diagonal". */
+    walls?: FloatingPlateWalls;
+}
 
 // NODE PAGE — a hub that is still part of lateral navigation. See
 // docs/LEAF_NODE_PAGES.md.
@@ -16,6 +33,8 @@ import { useFooterTabOverride } from "./footerTabOverride";
 // Design rules encoded here:
 //   • KEEPS THE FOOTER. Built on MobileTabScreen, so it retains the scroll-away
 //     header, floating-footer pill, and edge fade. Lateral nav stays available.
+//     Exceptions are footerless (`footerless` + no routeMeta `footerTab`): /reader/:id,
+//     Imposter, and acp — whose Back is the gold corner plate (`backPlate`).
 //   • LEFT arrow (arrowDirection="left") — or NO arrow when `onBack` is omitted
 //     (a Menu destination that is a lateral peer, e.g. /reader: the footer is the
 //     way out). It still slides in from the right.
@@ -58,9 +77,15 @@ interface NodePageProps {
      */
     exitDash?: DashLaunch;
     /**
+     * Draw Back as the bottom-right gold corner plate instead of the header arrow (see
+     * `NodePageBackPlate`). Needs `onBack`; the header then has no arrow but keeps the
+     * "node" title size unless `headerSize` says otherwise. Pair it with `footerless`.
+     */
+    backPlate?: NodePageBackPlate;
+    /**
      * A footer tab whose tap plays this page's Back (the back arrow's exit, circle
      * or dash included) instead of the footer's plain jump — for a page whose Back leads where that
-     * tab does (footerTabOverride.ts). Today: acp opened from the Deck Tower, on "deck".
+     * tab does (footerTabOverride.ts). Today: Community opened from the Deck Tower, on "deck".
      * Undefined: the footer navigates as usual.
      */
     backOnFooterTab?: FooterTab;
@@ -121,6 +146,7 @@ const NodePage: React.FC<NodePageProps> = ({
     onBack,
     exitCircleTo,
     exitDash,
+    backPlate,
     backOnFooterTab,
     headerExtraActions,
     headerSize,
@@ -158,11 +184,12 @@ const NodePage: React.FC<NodePageProps> = ({
         <Surface ref={surfaceRef} className="node-page" style={style}>
             <MobileTabScreen
                 title={title}
-                showBack={onBack !== undefined}
+                // A back plate replaces the arrow; the title keeps the arrowed "node" size.
+                showBack={onBack !== undefined && !backPlate}
                 arrowDirection="left"
                 onBack={handleBack}
                 headerExtraActions={headerExtraActions}
-                headerSize={headerSize}
+                headerSize={headerSize ?? (onBack && backPlate ? "node" : undefined)}
                 headerTitleColor={headerTitleColor}
                 headerLeadingContent={headerLeadingContent}
                 surfaceColor={surfaceColor}
@@ -180,6 +207,16 @@ const NodePage: React.FC<NodePageProps> = ({
                 {children}
             </MobileTabScreen>
             {overlay}
+            {onBack && backPlate && (
+                <FloatingCornerPlate
+                    className="node-page__back-plate"
+                    placement="absolute"
+                    walls={backPlate.walls ?? "diagonal"}
+                    icon={backPlate.icon}
+                    label={backPlate.label}
+                    onTap={handleBack}
+                />
+            )}
         </Surface>
     );
 };

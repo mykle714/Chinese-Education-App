@@ -8,6 +8,8 @@ import type {
 } from '../types/arena.js';
 import { ValidationError } from '../types/dal.js';
 import { ARENA_SIZE } from '../contracts/wire.js';
+import type { StickerKind, FlameTier } from '../contracts/stickers.js';
+import { streakDateOf } from '../utils/streakDate.js';
 import {
   arenaWeekStart,
   arenaCloseFor,
@@ -52,6 +54,14 @@ export interface ArenaUserLookup {
 const GEOCELL_PATTERN = /^[0-9bcdefghjkmnpqrstuvwxyz]{5}$/;
 
 /**
+ * The narrow slice of StickerService the arena needs: queue a promoted player's trophy
+ * (docs/CALENDAR_STICKERS.md § 2a). A shape rather than the class, like ArenaUserLookup.
+ */
+export interface ArenaStickerQueue {
+  enqueue(userId: string, language: string, streakDate: string, kind: StickerKind, tier: FlameTier | null): Promise<void>;
+}
+
+/**
  * Arena — the weekly global division leaderboard (docs/ARENA_FEATURE.md).
  *
  * ALL POLICY LIVES HERE: clustering orchestration, opt-in rules, promotion and
@@ -75,6 +85,8 @@ export class ArenaService {
   constructor(
     private readonly arenaDAL: IArenaDAL,
     private readonly userLookup: ArenaUserLookup,
+    // Optional: the promotion trophy sticker. Absent in tests that don't exercise it.
+    private readonly stickers?: ArenaStickerQueue,
   ) {}
 
   // ── Reads ──────────────────────────────────────────────────────────────────
@@ -717,11 +729,39 @@ export class ArenaService {
         );
       }
 
-      await this.arenaDAL.resolveArena(arena.id, rows);
+      const stamped = await this.arenaDAL.resolveArena(arena.id, rows);
+      // The trophy sticker for each promoted human (owner, 2026-12-14), queued only by the
+      // run that stamped the arena so a retry never queues a second one after the first was
+      // placed. It goes on the streak day of the CLOSE in the arena's zone — Sunday's cell,
+      // the calendar's "Last day for arena!" — not the day the cron happened to run.
+      if (stamped) await this.queuePromotionTrophies(arena, ranked, cutoffs);
       resolved++;
     }
 
     return resolved;
   }
 
+  /**
+   * Queue a trophy sticker for every human who PROMOTED (zone 'promote' — so the top
+   * division's finishers, who cannot move up, earn none). Best-effort, like the minute
+   * write's flame: the ladder move is already committed, so a queue failure is logged per
+   * member and never un-resolves the arena. Docs: docs/CALENDAR_STICKERS.md § 2a.
+   */
+  private async queuePromotionTrophies(
+    arena: { id: string; division: number; timezone: string; closesAt: Date },
+    ranked: ReadonlyArray<{ m: { userId: string | null; language: string }; score: number }>,
+    cutoffs: ReturnType<typeof computeZoneCutoffs>,
+  ): Promise<void> {
+    if (!this.stickers) return;
+    const streakDate = streakDateOf(arena.closesAt, arena.timezone);
+    for (const row of ranked) {
+      if (!row.m.userId) continue; // bots earn nothing
+      if (zoneForScore(row.score, arena.division, cutoffs) !== 'promote') continue;
+      try {
+        await this.stickers.enqueue(row.m.userId, row.m.language, streakDate, 'trophy', null);
+      } catch (err) {
+        console.error(`[ARENA] trophy enqueue failed for user ${row.m.userId.substring(0, 8)}… (arena ${arena.id}, ${streakDate})`, err);
+      }
+    }
+  }
 }

@@ -1,9 +1,10 @@
-import { useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { Box } from "@mui/material";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../../AuthContext";
 import { BootCoverContext, type BootCoverRenderProps, type BootPhase, type BootSceneRenderProps } from "../../hooks/useBootCover";
 import { useHideFooter } from "../../hooks/useHideFooter";
+import { clearBootSky } from "./bootCoverGround";
 
 /**
  * The boot cover's provider, slot and route-mounted signal. The gate's rules and rationale
@@ -49,6 +50,12 @@ export function BootCoverProvider({ children, renderCover, renderScene }: BootCo
     const done = useCallback(() => setPhase("done"), []);
 
     const ready = !isLoading && mountedPath === pathname && holds === 0;
+
+    // index.html's pre-paint (bootCoverGround.ts → BOOT_SKY_ATTR) has done its job once the
+    // cover has gone: hand the page its own grounds back.
+    useEffect(() => {
+        if (phase === "done") clearBootSky();
+    }, [phase]);
 
     const value = useMemo(
         () => ({ phase, ready, acquireHold, markRouteMounted, open, done, renderCover, renderScene }),

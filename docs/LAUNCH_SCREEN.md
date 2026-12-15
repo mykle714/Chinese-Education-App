@@ -12,6 +12,12 @@ pawn and reveals it: td when signed in, `/login` when not, or the page a deep li
 td, the sky then **fades** from the cover's colour to the real one: the true twilight blend
 and the weather.
 
+**A launch that opens on the home stage gets no pawn** (owner, 2026-12-14): the drop exists to
+hide td's API waits (the weather, the deck counts), and the home has none. It gets the **quiet
+cover** instead (§ The quiet cover): the home's space and stars, painted before anything else
+(its colour even before the JS bundle, from `index.html`), fading the moment td has mounted. The
+pawn plays on every other cold start: straight onto the tower, `/login`, a deep link.
+
 Why: td's look depends on things that arrive late, the weather (`GET /api/weather` sets
 main's sky hue) and the deck counts (the tower's height). Without a cover the sky visibly
 jumped colour a moment after opening.
@@ -43,6 +49,8 @@ start that lands on `/`, the circle opens onto td's home stage instead of the to
 | Composition root | `src/routes/registry.ts` → `preloadDeckTower`, `loadDeckTower`; `src/App.tsx` (module level); `src/features/deckTower/home/homeLaunch.ts` → `launchedOnTd` | Downloads td's chunk at boot on a launch on `/` (§ td chunk preload) |
 | td | `src/features/deckTower/DeckTowerPage.tsx` → `launchReady`, `useHoldBootCover`, `launchUp`, `launchCovering` | Holds the cover until td is ready, holds td's events while it is up, snaps the sky while td is hidden |
 | Hold | `src/minutePoints/dailyBanking/DailyBankingContext.tsx` → `DailyBankingProvider` `held` | The banking run waits for the cover to go (§ What waits) |
+| Composition root + shared view | `src/App.tsx` → `LAUNCH_OPENS_ON_HOME`, `renderQuietCover`; `src/features/deckTower/home/homeLaunch.ts` → `launchOpensOnHome`, `homeShowsFor`; `src/components/bootCover/QuietBootCover.tsx`; `src/components/bootCover/bootCoverGround.ts` → `HOME_COVER_GROUND`, `BOOT_SKY_ATTR`, `clearBootSky`; `index.html` → `#boot-sky-script`, `#boot-sky-style`; `src/features/deckTower/StarField.tsx` | The quiet cover for a launch onto the home, its stars and the pre-paint before the bundle (§ The quiet cover) |
+| Shared state | `src/AuthContext.tsx` → the cold-start restore effect, `sessionEpoch`; `src/utils/tokenRefresh.ts` → `restoreSession`; `src/utils/cachedUser.ts` → `readCachedUser`, `writeCachedUser`, `clearCachedUser` | Auth settles at once on a cached user, the session restored in one background round trip (§ Auth on a cold start) |
 
 ## When it shows
 
@@ -56,15 +64,23 @@ which was deleted.)
 
 `BootCoverProvider` → `ready` requires all three (src/hooks/useBootCover.ts):
 
-1. **Auth has settled** (`useAuth().isLoading` false): the silent refresh has either restored
-   the session or failed.
+1. **Auth has settled** (`useAuth().isLoading` false): at once when the device has a cached
+   user (§ Auth on a cold start), else once the silent refresh has restored the session or
+   failed.
 2. **The current path's page has mounted.** `BootRouteMounted` sits beside every page inside
    its Suspense boundary (and inside `ProtectedRoute`), so it commits only once the lazy chunk
    has loaded and auth has let the page render. It records the pathname, and `ready` compares
    it to the current one, so a redirect under the cover (`/` → `/login`) waits for the
    destination's chunk instead of opening onto a blank frame.
-3. **No page holds it.** td holds it while `!launchReady` (below). Holds are layout effects,
-   so td's first hold lands in the same commit as its mount signal.
+3. **No page holds it.** td holds it while `!launchReady` (below), **except on a launch that
+   opens on the home stage** (`homeOnLaunch`, [HOME_SCREEN.md](./HOME_SCREEN.md)), which holds
+   nothing: the home stands on the device's saved count, the clock and bundled assets, and
+   hides the tower and its weather (owner, 2026-12-14). Holds are layout effects, so td's first
+   hold lands in the same commit as its mount signal.
+
+So a signed-in launch onto the home, on a device that has a cached user and a saved count,
+opens with **no API call on its critical path**: only the static files (the main bundle, td's
+chunk, the globe) and the animation's own floor (§ Timing).
 
 LaunchScreen keeps its own floor (one full drop) and ceiling (`MAX_WAIT_MS`), § Timing.
 
@@ -115,6 +131,50 @@ not (§ The sky fade).
 - Sky: `COLORS.bluMk`, main's sky (in the colour framework).
 - The platform and the pawn take day's wash (`litWorld` / `towerLight`), like td's.
 
+## The quiet cover (a launch onto the home)
+
+Chosen **once at boot** (`App.tsx` → `LAUNCH_OPENS_ON_HOME`, from `homeLaunch.ts` →
+`launchOpensOnHome`): the document loaded on `/`, the device holds a cached user
+(§ Auth on a cold start), and that user's saved Mastered count is above 0 (`homeShowsFor`, the
+same rule td applies at mount for `homeOnLaunch`). The provider is then handed
+`QuietBootCover` instead of `BootLaunchScreen`, whose chunk is not even loaded.
+
+- A plain ground in `HOME_COVER_GROUND` (`#113a5f`): main's night sky under clear weather,
+  which is the colour the home's landing pan opens on. It is derived from `bluMk` by td's
+  `NIGHT_SKY` turn rather than a `COLORS` token, and kept as a literal because computing it
+  needs the iso kit. `launchLook.test.ts` keeps it equal to `phaseSky(…core, "night")`.
+- Over the ground, space's **stars**: td's `StarField`, passed in by `App.tsx` →
+  `renderQuietCover` as the cover's `sky` (`src/components/` may not import td). So the whole
+  sky is up from the main chunk's first paint while td's chunk still loads (owner, 2026-12-14:
+  "load the sky first"). `StarField` imports `iso/palette` directly, not the `iso` barrel, so
+  drawing it in the main chunk does not pull in the iso kit. The home's space draws the same
+  star tiles from the same top-left, so only the scene arrives at the hand-off.
+- Over the sky, the app's **loader** (`PawnLoader`; owner, 2026-12-14), so a slow launch reads as
+  loading rather than an empty sky. Its usual 800 ms show delay keeps a fast launch from
+  flashing it, but counted from **navigation start** (`delayFromMs={0}`), so the main bundle's
+  download counts. It is removed the moment the cover starts to leave (it portals to the
+  phone frame, above the cover, so it would not fade with it). Not part of the pre-paint: before
+  the bundle there is only the colour.
+- **The pre-paint**, before any JS: `index.html`'s inline `#boot-sky-script` makes the same call
+  (path `/`, a version-1 `auth.cachedUser` entry, a saved all-languages count above 0) and sets
+  `data-boot-sky="home"` on `<html>`; `#boot-sky-style` then paints `html` and `body`
+  `HOME_COVER_GROUND`. So the page is the sky's colour, not white, while the main chunk
+  downloads; the stars arrive with it. `BootCoverProvider` removes the attribute when the cover's
+  phase reaches `done` (`bootCoverGround.ts` → `BOOT_SKY_ATTR`, `clearBootSky`). The script
+  cannot import, so `src/components/bootCover/__tests__/bootSkyPrepaint.test.ts` runs it against
+  the storage the modules read and fails if it disagrees with `homeShowsFor`/`readCachedUser`,
+  or if its colour drifts. A change to either storage key or the cached-user version must be
+  made in `index.html` too. On desktop the whole window is the sky until the phone card's
+  cover has gone (the desktop backdrop is drawn by the bundle).
+- The same gate (§ When it opens) and the same phases, so everything that waits for the cover
+  still waits: the footer, td's held events, the home's `landingGo`.
+- As soon as `ready` holds (auth settled at once on the cached user, td mounted, no hold):
+  `onOpen`, a `QUIET_FADE_MS` (160 ms) opacity fade, `onDone`. No floor, no circle.
+- A `QUIET_MAX_WAIT_MS` (4 s) ceiling, reached only if td holds it after all (the boot guess
+  was wrong, e.g. the restore came back as another account).
+- Net: a signed-in launch onto the home is **API-free and animation-free**; what remains is the
+  main bundle and td's chunk (preloaded at boot).
+
 ## The animation (placeholder)
 
 A fixed dimetric scene (`makeProjector(UNIT)`, `UNIT = 30`), centred across the screen with
@@ -164,9 +224,10 @@ drove an `IsoPawn` entrance from a per-frame JS loop and stalled mid-fall (owner
 
 1. It always plays **one full drop and recoil**, plus `SETTLE_MS` (180 ms), so it never
    flickers in and out.
-2. Then it waits for **`ready`** (§ When it opens). On td that includes td's hold:
-   `useTowerWeather` → `settled` (the first weather answer, or the setting off) **and** the
-   shown world's `useFlpReadyCounts` → `loaded`.
+2. Then it waits for **`ready`** (§ When it opens). On a launch straight onto the tower that
+   includes td's hold: `useTowerWeather` → `settled` (the first weather answer, or the setting
+   off) **and** the shown world's `useFlpReadyCounts` → `loaded`. A launch onto the home has no
+   hold; the weather and counts land behind it.
 3. It waits at most **`MAX_WAIT_MS`** (4 s from mount), then opens anyway, but never before
    step 1 has finished.
 4. **The circle:** a hole cut in the cover with a radial-gradient `mask-image`, centred on
@@ -226,6 +287,40 @@ While the cover is up (`useBootCover().up`, read by td as `launchUp`):
   whatever sky is on screen. Until 2026-11-15 it was an opaque fill in the new sky's shade,
   which showed as a wrong-coloured patch for the whole ten seconds.
 
+### Behind the home
+
+When the cover opens onto the home before the weather and counts are in:
+
+- **The home's space** is the night sky under the weather (`pan.palette.space`), so the
+  weather's arrival changes it. `HomeStage` `spaceFadeMs` eases it over `SKY_FADE_MS` (a CSS
+  `background-color` transition) once the cover has opened, and 0 while it is still closed.
+  The home's `--home-ground-shadow` tone still steps at once.
+- **td's own sky** fades as always (§ The sky fade); it is hidden by the home until Enter.
+- **"Loading your cards"** (`DeckTowerPage` → `loadingLabel`) waits on `towerHeld` (the cover
+  OR the home), so it never paints over the home; an Enter before the count lands shows it on
+  the tower.
+
+## Auth on a cold start
+
+The access token is held in memory only, so every cold start has to restore the session from
+the httpOnly refresh cookie. Two things keep that off the cover's critical path
+(TOKEN_EXPIRATION_IMPLEMENTATION.md § `src/AuthContext.tsx`):
+
+- **One round trip.** `POST /api/auth/refresh` returns `{ user, token }`
+  (`UserController.refresh`); `restoreSession` hands both to AuthContext, so there is no
+  `GET /api/auth/me` after it. The refresh body carries the timezone, so `POST /api/auth/onLogin`
+  is skipped too (`markTimezoneSent`).
+- **Optimistic.** A device that has signed in before holds the last user in localStorage
+  (`auth.cachedUser`, `src/utils/cachedUser.ts`). AuthContext adopts it at mount and ends
+  `isLoading` at once; the restore runs in the background and replaces it. A failed restore
+  clears the cache and sends the learner to `/login` with the session-expired notice, so a
+  session that died while the app was closed shows the app briefly before the login screen.
+  td's own requests made before the restore lands 401 if the access cookie has lapsed, and the
+  fetch interceptor waits on the same shared rotation and retries them.
+
+A first launch on a device (or after a logout, which clears the cache) still waits on the
+refresh.
+
 ## Weather prefetch
 
 `useWeatherPrefetch` (mounted app-wide by `App.tsx` → `AppPrefetch`, inside `AuthProvider`)
@@ -260,6 +355,8 @@ figure (all languages summed) refreshed by its own read, `useHomeMasteredCount`.
 chunk would start downloading only after the silent refresh. `App.tsx` calls
 `preloadDeckTower()` at module load when `launchedOnTd()`, so the chunk downloads under the
 falling pawn alongside the refresh. The `/` route's `lazy` uses the same `loadDeckTower`
-loader and finds the module already loaded. A failed preload is dropped; the route's own
+loader and finds the module already loaded. It also starts the home globe's lazy chunk
+(`HomeGlobe`) and its static atlas (`globeData` → `loadGlobeData`, cached), since a launch onto
+the home no longer holds the cover long enough for them to arrive behind it. A failed preload is dropped; the route's own
 import retries and surfaces the error. A signed-out launch on `/` preloads too (the learner
 lands on td after the sign-in).

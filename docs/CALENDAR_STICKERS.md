@@ -17,8 +17,8 @@ scene lock), [FLP_GAME_BREAKS.md](./FLP_GAME_BREAKS.md), [PRACTICE_WRITING.md](.
 
 Learners **collect stickers on their calendar**. An accomplishment earns a sticker and
 raises the **sticker scene**: the calendar slides on screen, zooms into the day the sticker
-was earned on, and the learner places it by touch. The flame is the only sticker kind so
-far; more kinds come later (owner, 2026-12-12).
+was earned on, and the learner places it by touch. Two kinds exist: the **flame** (§ 2, the
+day's minutes) and the **trophy** (§ 2a, an arena promotion).
 
 - **The calendar is a free canvas.** A sticker is stored at a point, not in a slot. Only
   PLACEMENT is regulated: the centre must land inside its day's cell. Once placed, a sticker
@@ -52,6 +52,39 @@ The tiers ARE the progress brackets (`server/contracts/wire.ts` → `PROGRESS_BR
 - **Penalties never take a sticker.** The cron penalises only a day under 3 minutes, and
   that day never earned a flame (owner, 2026-12-12).
 
+## 2a. The trophy sticker (an arena promotion; owner, 2026-12-14)
+
+A sparkly gold trophy cup, earned by **promoting** in the arena ([ARENA_FEATURE.md](./ARENA_FEATURE.md) § 7).
+
+- **Who earns it:** every human whose final score is in the promotion zone
+  (`server/services/arenaZones.ts` → `zoneForScore` = `'promote'`), the tie-grown zone
+  included. The top division (12) cannot promote, so its top finishers earn none. Bots earn
+  nothing.
+- **Which cell:** the streak day of the arena's CLOSE, in the arena's timezone
+  (`streakDateOf(closesAt, timezone)`). That is Sunday, the cell the calendar captions "Last day
+  for arena!". It is not the day the cron happened to run.
+- **Queued by the arena cron**, not the minute write: `ArenaService.resolveDue` →
+  `queuePromotionTrophies` → `StickerService.enqueue(…, 'trophy', null)`. It is queued only by the
+  run that STAMPED the arena (`ArenaDAL.resolveArena` returns whether it did), so a retried
+  tick never queues a second trophy after the first was placed. It is best-effort: a failure is
+  logged (`[ARENA] trophy enqueue failed`), and the ladder move it follows is already committed.
+  Like every owed sticker, it never lapses, and the scene offers it at the learner's next chance.
+- **Tierless, one per (day, language).** One live arena per (user, language) a week means at
+  most one promotion per Sunday. It sits beside the day's flame, and the newest is drawn on top.
+  It is placed with `CalendarStickersDAL.writeTierless`, which dequeues first and inserts only
+  if a row was owed, in one transaction.
+- **The art is `src/stickers/TrophySticker.tsx`**, at the purple flame's level of
+  embellishment (owner: "a purple-flame-level embellishment sparkly trophy"):
+  - three tones in the arena's metal: `gld` body, `gldFrame` shaded flank, and a white
+    highlight;
+  - a `fireSpark` star emblem;
+  - six twinkling sparkles;
+  - a gentle rock-and-swell.
+
+  It has no aura and no glint; those are the gold flame's. The bronze edge borrows
+  `fireGoldRim`, because the arena metal has no dark tone (see the file header).
+  `src/stickers/StickerArt.tsx` maps a kind to its art for the layer and the scene.
+
 ## 3. When the scene plays
 
 ### 3a. Locked activities (owner, 2026-12-12)
@@ -70,6 +103,7 @@ scene is up, nothing takes it down.
 | the **Menu popover** | `src/components/menuPopover/MenuPopover.tsx` |
 | any **MUI modal** (Dialog, Drawer, Popover, Menu) | ambient: `.MuiModal-root` under `<body>` |
 | the td **daily banking run** | `DailyBankingContext` → `acquireStickerSceneLock()` while a run plays |
+| the td **home stage** (owner, 2026-12-14: the home is never a place to get a sticker), from the moment it is up until the descent onto the tower has landed, and again on every return home. A sticker owed at launch therefore plays on the tower, after the learner taps Enter | `DeckTowerPage` → `useLockStickerScene(homeUp)` (docs/HOME_SCREEN.md) |
 | the **login / register** screens (any `access: "open"` route), or signed out | `StickerSceneHost` |
 
 Holders bump a counter: `useLockStickerScene(active)`, or `acquireStickerSceneLock()` for a
@@ -128,11 +162,12 @@ and the hook only reads it, so one crossing raises one signal.
 
 ### 3d. Rehearsal (the test chip)
 
-td's feature-tester actions row has a **🔥 Sticker** chip
+td's feature-tester actions row has a **🔥 Sticker** chip (and a **🏆 Trophy** chip)
 (`src/features/deckTower/StickerTestChip.tsx`; docs/DECK_TOWER.md § Feature-tester rows). It calls `requestStickerRehearsal()` (`src/stickers/stickerStore.ts`), and
 `StickerSceneHost` opens the scene at once, skipping both the lock and the pending check:
 
-- One flame at a random tier (`FLAME_TIERS`), on today's cell (`streakDayLabel`).
+- One flame at a random tier (`FLAME_TIERS`), on today's cell (`streakDayLabel`). A second
+  chip, **🏆 Trophy**, rehearses the arena trophy instead (`requestStickerRehearsal("trophy")`).
 - If today already holds a flame in the loaded month (`peekMonthStickers`), the scene plays
   the upgrade's erase on it first.
 - `StickerScene`'s `rehearsal` prop stops it before `placeSticker`: the placement is drawn
@@ -206,7 +241,7 @@ notifications (2000). It calls `useBlockEdgeSwipe(true)` and takes every touch
 | `userId` | uuid → users (cascade) | |
 | `language` | text | the calendar it belongs to |
 | `streakDate` | date | the streak day whose cell holds it, named after `userminutepoints."streakDate"` |
-| `kind` | text | `'flame'` |
+| `kind` | text | `'flame'` or `'trophy'` (§ 2a) |
 | `tier` | text, null | `'lit'` / `'bright'` / `'blazing'` / `'radiant'`; null for a tierless kind |
 | `x`, `y` | real, CHECK 0–1 | centre, as a fraction of the cell |
 | `angle` | real | degrees clockwise, normalised to (−180, 180] |
@@ -227,7 +262,7 @@ The queue of § 3b. One row per sticker earned but not yet placed.
 | `userId` | uuid → users (cascade) | |
 | `language` | text | the calendar it belongs to |
 | `streakDate` | date | the streak day it was earned on, i.e. the cell it must be placed in |
-| `kind` | text | `'flame'` |
+| `kind` | text | `'flame'` or `'trophy'` (§ 2a) |
 | `tier` | text, null | the tier owed; raised in place by a later bracket; null for a tierless kind |
 | `earnedAt` | timestamptz | queue order within a day (the first earning's slot) |
 
@@ -245,7 +280,8 @@ Index: unique `uq_owed_stickers_user_lang_day_kind` (`userId`, `language`, `stre
 - **Controller:** `server/controllers/StickerController.ts`. Its `language` is required on
   `place`, since a sticker placed on the wrong calendar is permanent.
 - **Service:** `server/services/StickerService.ts`. It owns the queue (`noteMinutesEarned`,
-  `enqueue`, `listPending`) and enforces immutability. The day a flame is owed for is the
+  `enqueue`, `listPending`) and enforces immutability. `ArenaService` calls `enqueue` for the
+  trophy, through the narrow `ArenaStickerQueue` shape. The day a flame is owed for is the
   minute write's own streak day (already clamped to server time there), so the sticker
   routes take no timezone.
 - **DAL:** `server/dal/implementations/CalendarStickersDAL.ts` (`ICalendarStickersDAL`).
@@ -255,7 +291,9 @@ Index: unique `uq_owed_stickers_user_lang_day_kind` (`userId`, `language`, `stre
 - **Wire contract:** `server/contracts/stickers.ts` (`STICKER_PLACEMENT`, `FLAME_TIERS`),
   shared by both halves.
 - **Client API:** `src/api/stickers.ts`.
-- **Tests:** `server/__tests__/stickerService.test.ts`.
+- **Tests:** `server/__tests__/stickerService.test.ts` and
+  `server/__tests__/arenaPromotionTrophy.test.ts` (who gets a trophy, which day, and that
+  only the stamping run queues one).
 
 ## Question log
 

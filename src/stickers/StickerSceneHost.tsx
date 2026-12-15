@@ -4,7 +4,7 @@ import { useAuth } from "../AuthContext";
 import { findRoute } from "../routes/routeMeta";
 import { fetchPendingStickers, type PendingSticker } from "../api/stickers";
 import { installAmbientStickerLocks, isStickerSceneLocked, useIsStickerSceneLocked } from "./stickerSceneLock";
-import { peekMonthStickers, useStickerRehearsalSignal, useStickersOwedSignal } from "./stickerStore";
+import { peekMonthStickers, peekStickerRehearsalKind, useStickerRehearsalSignal, useStickersOwedSignal } from "./stickerStore";
 import { FLAME_TIERS } from "../../server/contracts/stickers";
 import { streakDayLabel } from "../minutePoints/streakDay";
 import StickerScene from "./StickerScene";
@@ -27,7 +27,7 @@ import StickerScene from "./StickerScene";
  * exit before the scene slides in, and the lock is re-read after it.
  *
  * REHEARSAL (test only): td's feature-tester "🔥 Sticker" chip
- * (src/features/deckTower/StickerTestChip.tsx → stickerStore → requestStickerRehearsal) opens the scene at once for a random flame tier
+ * (src/features/deckTower/StickerTestChip.tsx → stickerStore → requestStickerRehearsal) opens the scene at once for a random flame tier (or, from the 🏆 chip, the arena trophy)
  * on today's cell. If today already holds a flame, it plays the upgrade's erase too. The
  * scene sends nothing to the server, so a rehearsal never changes what is stored or owed.
  *
@@ -107,6 +107,11 @@ export default function StickerSceneHost() {
         lastRehearsal.current = rehearsalSignal;
         if (scene) return; // one scene at a time
         const streakDate = streakDayLabel(new Date());
+        // The arena trophy (tierless, never an upgrade) or a flame at a random tier.
+        if (peekStickerRehearsalKind() === "trophy") {
+            setScene({ pending: [{ streakDate, kind: "trophy", tier: null, replacesId: null }], language, rehearsal: true });
+            return;
+        }
         const existing = (peekMonthStickers(language, streakDate.slice(0, 7)) ?? []).find(
             (s) => s.kind === "flame" && s.streakDate === streakDate
         );

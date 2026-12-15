@@ -1205,7 +1205,8 @@ column that changes a box's height. A measured center within `MEASURED_CENTER_EP
   when "below" would run past the panel's bottom is the text row lifted by the overrun.
   **Multi-line glosses stay centered**: CSS can't shrink-wrap wrapped text, so
   `useShrinkWrapWrappedText` (`src/features/flashcards/card/useShrinkWrapWrappedText.ts`) binary-
-  searches the narrowest width that keeps the line count and writes it to the gloss's
+  searches the narrowest width that keeps the line count (floored at the longest word's
+  `min-content` width, so the gloss's `overflow-wrap: break-word` can't split a word to save width) and writes it to the gloss's
   `style.width`, which the text row then hugs, so the chip sits beside the lines. It measures with
   `offsetWidth`/`offsetHeight` only (the faces are flipped/scaled/rotated), is a no-op on single-
   line text, and re-runs on text change, block resize and font load. A side effect is balanced

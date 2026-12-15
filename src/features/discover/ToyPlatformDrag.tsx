@@ -6,6 +6,9 @@ import React, { useEffect, useRef } from "react";
  * into place with a small wobble when let go (docs/SORT_CARDS_REQUIREMENTS.md § 5.3
  * "Bins → Toy drag"; user request 2026-12-13).
  *
+ * Only an EMPTY bin is a toy: on a bin holding cards a press picks its top card back up
+ * (`disabled`; useBinCardMove).
+ *
  * Layer: feature UI (`src/features/discover`). Purely cosmetic: it never sorts, never
  * moves the bin's hit-test geometry (SortBins → `SortBinsHitTester` still reads the
  * resting `LAYOUT.origins`, so the offset is visual only),
@@ -66,10 +69,16 @@ const prefersReducedMotion = () =>
 
 interface ToyPlatformDragProps {
     className?: string;
+    /**
+     * No new tug starts (a wobble already playing finishes). SortBins sets it while the
+     * bin holds cards: a press there picks the top card back up instead
+     * (useBinCardMove, docs/SORT_CARDS_REQUIREMENTS.md § 5.3 "Moving a sorted card").
+     */
+    disabled?: boolean;
     children: React.ReactNode;
 }
 
-const ToyPlatformDrag: React.FC<ToyPlatformDragProps> = ({ className, children }) => {
+const ToyPlatformDrag: React.FC<ToyPlatformDragProps> = ({ className, disabled = false, children }) => {
     const groupRef = useRef<SVGGElement>(null);
     // All drag/spring state lives in refs: it changes every frame and nothing renders from it.
     const offset = useRef({ x: 0, y: 0 });
@@ -124,7 +133,7 @@ const ToyPlatformDrag: React.FC<ToyPlatformDragProps> = ({ className, children }
     };
 
     const handlePointerDown = (e: React.PointerEvent<SVGGElement>) => {
-        if (grab.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+        if (disabled || grab.current || (e.pointerType === "mouse" && e.button !== 0)) return;
         const parent = groupRef.current?.parentNode as SVGGraphicsElement | null;
         // Screen px per scene unit (the scene is scaled uniformly, no rotation).
         const pxPerUnit = parent?.getScreenCTM?.()?.a;

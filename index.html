@@ -51,6 +51,38 @@
          COLORS.background. -->
     <meta name="theme-color" content="#FBFAF8" />
     <title>Globetrotter</title>
+    <!-- THE SKY PRE-PAINT (docs/LAUNCH_SCREEN.md § "The quiet cover"). On a launch that will
+         open on the HOME stage, paint the home's space colour before any JS bundle has
+         downloaded, so the sky is the first thing on screen instead of a white page. The same
+         decision as launchOpensOnHome (src/features/deckTower/home/homeLaunch.ts), duplicated
+         because this runs before the bundle: the page loaded on `/`, the device has a cached
+         user (src/utils/cachedUser.ts, entry version 1) and that user's saved all-languages
+         Mastered count is above 0 (src/utils/savedMasteredCount.ts). The colour is
+         HOME_COVER_GROUND and the attribute is BOOT_SKY_ATTR
+         (src/components/bootCover/bootCoverGround.ts); BootCoverProvider removes it once the
+         boot cover has gone. Kept in step by
+         src/components/bootCover/__tests__/bootSkyPrepaint.test.ts. -->
+    <style id="boot-sky-style">
+      html[data-boot-sky="home"],
+      html[data-boot-sky="home"] body {
+        background-color: #113a5f;
+      }
+    </style>
+    <script id="boot-sky-script">
+      (function () {
+        try {
+          if (location.pathname !== "/") return;
+          var entry = JSON.parse(localStorage.getItem("auth.cachedUser") || "null");
+          var id = entry && entry.v === 1 && entry.user && entry.user.id;
+          if (typeof id !== "string") return;
+          var raw = localStorage.getItem("deckTower.savedMasteredCountAllLanguages." + id);
+          var n = raw === null ? NaN : Number(raw);
+          if (Number.isInteger(n) && n > 0) document.documentElement.setAttribute("data-boot-sky", "home");
+        } catch (e) {
+          // Storage unavailable or a corrupt entry: no pre-paint, the page loads as before.
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <!-- Shelf redesign (docs/SHELF_REDESIGN.md, D1/D3). These back the FONTS.* stacks

@@ -252,6 +252,7 @@ internal helper for fallback-card selection). Algorithm:
 | POST | `/api/starterPacks/sort` | `{ cardId, bucket, language, packId?, lastInPack? }` | `{ success, level }` (+ marks pack seen when `lastInPack`) |
 | POST | `/api/starterPacks/skipPack` | `{ cardIds[], language, packId? }` | `{ nextPack, exhausted, level }` |
 | POST | `/api/starterPacks/nextPack` | `{ language, excludeIds[] }` | `{ nextPack, exhausted, level }` |
+| POST | `/api/starterPacks/amendSort` | `{ cardId, bucket, language }` (a card bucket, not `skip`) | `{ success, bucket }`; 404 unless the card is a sorted Learning row. Re-seeds its history to the new band (acp's bin-to-bin move, SORT_CARDS_REQUIREMENTS.md § 5.3) |
 | POST | `/api/starterPacks/undo` | `{ cardId, bucket, language, packId? }` | `{ success }` |
 | GET  | `/api/starterPacks/:language/skipped` | — | `DiscoverCard[]` |
 | POST | `/api/starterPacks/:language/recycleSkips` | — | `{ recycled: number }` |

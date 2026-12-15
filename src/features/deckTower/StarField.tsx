@@ -1,6 +1,8 @@
 import React from "react";
 import { Box } from "@mui/material";
-import { ISO } from "./iso";
+// The palette module only, NOT the `./iso` barrel: App.tsx draws StarField in the main chunk
+// (the quiet boot cover), and the barrel would pull the whole iso kit in with it.
+import { ISO } from "./iso/palette";
 
 /**
  * StarField — the night sky's stars: two tiled layers of different tile sizes (so the
@@ -15,8 +17,9 @@ import { ISO } from "./iso";
  * `fieldRef` / `layerRefs`, because they change on every scroll frame. A page that does
  * not scroll just passes `opacity`.
  *
- * Depends on: iso/palette.ts (`ISO.star`). Depended on by: SpaceBackdrop.tsx,
- * features/discover/AddCardsPage.tsx.
+ * Depends on: iso/palette.ts (`ISO.star`). Depended on by: SpaceBackdrop.tsx, home/HomeStage.tsx,
+ * features/discover/AddCardsPage.tsx, src/App.tsx (the quiet boot cover's stars,
+ * docs/LAUNCH_SCREEN.md § "The quiet cover").
  */
 
 /**

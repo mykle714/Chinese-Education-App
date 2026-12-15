@@ -37,7 +37,7 @@ import { useFlpReadyCounts } from "../../hooks/useFlpReadyCounts";
 import { useFocusLever, type FocusLever } from "./useFocusLever";
 import { useSwipeCommit, type SwipeDirection } from "../../hooks/useSwipeCommit";
 import { builtinCollectionCount } from "../flashcards/builtinCollections";
-import SpaceBackdrop, { type SpaceBand } from "./SpaceBackdrop";
+import SpaceBackdrop, { SKY_FADE_MS, type SpaceBand } from "./SpaceBackdrop";
 import SpeedLines from "./SpeedLines";
 import CardsCue from "./CardsCue";
 import WorldDots, { WORLD_DOTS_FOOTER_GAP_PX, WORLD_DOTS_HEIGHT_PX } from "./WorldDots";
@@ -68,6 +68,7 @@ import { useTowerSnow } from "./useTowerSnow";
 import type { SnowComponent } from "./towerSnow";
 import BalloonSpawnChip from "./BalloonSpawnChip";
 import StickerTestChip from "./StickerTestChip";
+import { useLockStickerScene } from "../../stickers/stickerSceneLock";
 import LoaderPreviewChip from "./LoaderPreviewChip";
 import PawnLoader from "../../components/PawnLoader";
 import ShootingStarChip from "./ShootingStarChip";
@@ -119,7 +120,7 @@ import HomeStage from "./home/HomeStage";
 import { useHomeEntrance } from "./home/useHomeEntrance";
 import { useHomePull, type PullRelease } from "./home/useHomePull";
 import { useScrollEdgeBand } from "../../hooks/useScrollEdgeBand";
-import { homeDueOnLaunch, markHomeTaken } from "./home/homeLaunch";
+import { homeDueOnLaunch, homeShowsFor, markHomeTaken } from "./home/homeLaunch";
 import type { ScreenPoint } from "../../utils/pageTransition";
 import { TOWER_SCENE_CLASS, TOWER_SECTION_CLASS, heightAbovePlatform, platformScrollTop, towerSceneOf } from "./towerScroll";
 import { useTowerPager } from "./towerPager";
@@ -1137,8 +1138,15 @@ const DeckTowerPage: React.FC = () => {
     const [homeLaunchCount] = useState(() =>
         launchDue && user ? readSavedHomeMasteredCount(user.id) : null,
     );
-    const homeOnLaunch = launchDue && homeLaunchCount !== null && homeLaunchCount > 0;
-    useHoldBootCover(!launchReady);
+    // The same rule App.tsx reads at boot to pick the quiet cover (homeLaunch.ts → `homeShowsFor`).
+    const [homeOnLaunch] = useState(() => launchDue && !!user && homeShowsFor(user.id));
+    // A launch that opens on the HOME holds nothing: the home stands on the saved count, the
+    // clock and bundled assets, and hides the tower and its weather, so the cover opens as soon
+    // as auth has settled and td has mounted (docs/LAUNCH_SCREEN.md § When it opens). The
+    // weather and the deck count finish loading behind the home; its space eases to the
+    // weather's colour (HomeStage `spaceFadeMs`), and the tower's events wait for the home to
+    // go (`towerHeld`). A launch straight onto the tower still holds for `launchReady`.
+    useHoldBootCover(!launchReady && !homeOnLaunch);
     const { up: launchUp, covering: launchCovering } = useBootCover();
     // A page dash bringing td in (acp's Back, docs/DECK_TOWER.md § "Back from Add Cards"):
     // td mounts hidden under the dash's sky, so a grow started now would play unseen.
@@ -1220,6 +1228,11 @@ const DeckTowerPage: React.FC = () => {
     homePhaseRef.current = home.phase;
     // td's own events wait while EITHER cover is up: the launch screen, then the home stage.
     const towerHeld = launchUp || homeUp;
+    // The home is never a place a sticker is placed (owner, 2026-12-14): the home stage is a
+    // LOCKED activity (docs/CALENDAR_STICKERS.md § 3a) from the moment it is up until the
+    // descent onto the tower has finished, so a sticker owed at launch (or earned meanwhile)
+    // waits and plays on the tower once the learner has left the home. A return home locks again.
+    useLockStickerScene(homeUp);
     // The sky's altitude override through a shift, once its cruise has measured it (null = follow the scroll).
     const homeAltitudeY =
         homeShifting && homeAltitudes.current
@@ -1835,9 +1848,11 @@ const DeckTowerPage: React.FC = () => {
     const loadingLabel =
         study.phase === "preparing"
             ? "Opening your session"
-            : !launchUp && !study.active && towerCounts[worldId] === undefined && !countsFailed
+            : // `towerHeld`, not just `launchUp`: the home stage hides the tower, and on a launch
+              // onto the home the counts are still loading under it (§ The launch screen).
+              !towerHeld && !study.active && towerCounts[worldId] === undefined && !countsFailed
               ? "Loading your cards"
-              : !launchUp && !study.active && resize.holdVersion !== null && resize.holdVersion === readyCounts[worldId].version
+              : !towerHeld && !study.active && resize.holdVersion !== null && resize.holdVersion === readyCounts[worldId].version
                 ? "Updating your cards"
                 : null;
 
@@ -2392,7 +2407,7 @@ const DeckTowerPage: React.FC = () => {
                     )}
 
                     {/* THE HOME STAGE (docs/HOME_SCREEN.md) — over everything td draws, on its own space backdrop.
-                        Under the launch cover on a cold start: the cover's circle opens onto it. */}
+                        Under the launch cover on a cold start: the quiet cover (no pawn) fades onto it. */}
                     {homeStageShown && (
                         <HomeStage
                             proj={proj}
@@ -2402,6 +2417,9 @@ const DeckTowerPage: React.FC = () => {
                             wash={light.wash}
                             // Always space (owner, 2026-12-08): td's space colour, no weather.
                             space={pan.palette.space}
+                            // Under the closed cover the home takes the weather at once (like td's
+                            // `snapSky`); once open, the weather landing eases in like td's sky.
+                            spaceFadeMs={launchCovering ? 0 : SKY_FADE_MS}
                             shiftY={homeShifting ? home.frame.homeY : 0}
                             busy={home.phase !== "home" || launchUp}
                             // The core Mastered deck, all languages summed, stands on the home platform (HomeScene):

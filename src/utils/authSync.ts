@@ -14,7 +14,8 @@
  *
  * THE FRESHNESS CONTRACT — four triggers, deliberately overlapping:
  *   1. account creation (`POST /api/auth/register` sends `tz`);
- *   2. login + session restore (`notifyLogin` below);
+ *   2. login (`notifyLogin` below); a cold-start session restore carries the zone in
+ *      its refresh body instead and only marks it sent (`markTimezoneSent`);
  *   3. every access-token rotation (`utils/tokenRefresh.ts`, ~15 min) — the only
  *      trigger that catches a zone changing mid-session;
  *   4. a foregrounded tab whose zone no longer matches what it last sent
@@ -63,6 +64,15 @@ export async function notifyLogin(token?: string | null): Promise<void> {
   } catch (e) {
     authError('notifyLogin: timezone sync failed', e);
   }
+}
+
+/**
+ * Record that the server already has this zone, without a request. A cold-start restore
+ * (tokenRefresh.ts → `restoreSession`) carried the zone in the refresh body, so the
+ * restore path skips `notifyLogin`'s POST /api/auth/onLogin and marks it sent here instead.
+ */
+export function markTimezoneSent(tz: string): void {
+  lastSentTimezone = tz;
 }
 
 /**

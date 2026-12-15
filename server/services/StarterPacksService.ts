@@ -447,6 +447,49 @@ export class StarterPacksService {
   }
 
   /**
+   * Re-sort a card the learner already sorted on acp into a DIFFERENT bucket (a "sort
+   * amend": the card picked back up off one bin's deck and dropped on another —
+   * docs/SORT_CARDS_REQUIREMENTS.md § 5.3 "Moving a sorted card").
+   *
+   * Why not just call `sortCard` again: `sortCard` leaves an existing Learning row's
+   * history alone when the bucket seeds nothing (`library`, Unfamiliar), so a Target →
+   * Unfamiliar re-sort would silently keep the Target seed. An amend instead REWRITES
+   * the row's history to exactly what a fresh sort into `bucket` would have seeded
+   * (`sortSeedTypedMarkHistory`; `{}` for Unfamiliar) — the learner is correcting their
+   * verdict, so the card must land in the band they now chose.
+   *
+   * ⚠️ Like the sort seed itself, this REPLACES the whole history. A card that was a
+   * promoted provisional (marks earned while lent) and sorted as Unfamiliar kept those
+   * marks; amending it loses them. Accepted: the learner is declaring the band.
+   *
+   * Only a visible `library` row can be amended: the card must have been sorted. Anything
+   * else (no row, a hidden provisional/tracked row) is a 404 — an amend never CREATES or
+   * promotes a row. No pack bookkeeping: the card's pack was already marked seen (or not)
+   * by its sort, and a move between bins does not change whether the pack is finished.
+   *
+   * Depended on by: StarterPacksController.amendSort (POST /api/starterPacks/amendSort).
+   */
+  async amendSort(userId: string, cardId: number, bucket: string, language: string): Promise<{ success: true; bucket: string }> {
+    if (bucket === 'skip' || !(DISCOVER_SORT_BUCKETS as readonly string[]).includes(bucket)) {
+      throw new ValidationError(`Invalid bucket: ${bucket}`);
+    }
+    const dictEntry = await this._findDiscoverCardById(cardId, language);
+    if (!dictEntry) {
+      throw new NotFoundError(`Card ${cardId} not found`);
+    }
+    const existing = await this.vocabEntryDAL.findBucketRowByUserAndKey(userId, dictEntry.word1, dictEntry.language);
+    if (!existing || isHiddenBucket(existing.starterPackBucket)) {
+      throw new NotFoundError(`Card ${cardId} is not sorted`);
+    }
+    await this.vocabEntryDAL.updateTypedMarkHistory(
+      existing.id,
+      sortSeedTypedMarkHistory(bucket as Exclude<DiscoverSortBucket, 'skip'>, Date.now())
+    );
+    console.log(`[StarterPacks] Amended VocabEntry id=${existing.id} to bucket '${bucket}' for entryKey=${dictEntry.word1}`);
+    return { success: true, bucket };
+  }
+
+  /**
    * Ensure `entryKey` exists as a `library` vet row for this user, and return its id.
    *
    * Keyed by WORD, not by det id, because the caller that needs it — Study Challenge's

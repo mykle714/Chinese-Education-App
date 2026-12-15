@@ -66,7 +66,8 @@ import { useScrollSafeTap } from "../hooks/useScrollSafeTap";
  * wore the white tower floor-plate skin (towerPlate.ts).
  *
  * Layer: shared component (src/components). Depended on by:
- * features/deckTower/TowerCardsPage.tsx, features/flashcards/FlashcardsLearnPage/FlashcardsLearnPage.tsx.
+ * features/deckTower/TowerCardsPage.tsx, features/flashcards/FlashcardsLearnPage/FlashcardsLearnPage.tsx,
+ * components/NodePage.tsx (`backPlate` — acp's exit, features/discover/AddCardsPage.tsx).
  * Docs: docs/DECK_TOWER.md § "The cards page" → "The up plate", § "Studying the tower" →
  * "The buttons".
  */

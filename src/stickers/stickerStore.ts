@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { fetchMonthStickers, type PlacedSticker } from "../api/stickers";
+import { fetchMonthStickers, type PlacedSticker, type StickerKind } from "../api/stickers";
 
 /**
  * stickerStore — the client's copy of placed stickers, and the "a sticker may be owed" signal
@@ -25,6 +25,8 @@ const loading = new Set<string>();
 let owedSignal = 0;
 /** Bumped by td's feature-tester "🔥 Sticker" chip (a rehearsal; see below). */
 let rehearsalSignal = 0;
+/** What the latest rehearsal asked for (see requestStickerRehearsal). */
+let rehearsalKind: StickerKind = "flame";
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -97,13 +99,20 @@ export function peekMonthStickers(language: string, yearMonth: string): PlacedSt
 }
 
 /**
- * Ask the scene host for a REHEARSAL: the scene plays for a random flame tier on today's
- * cell, and the placement is never sent to the server (it vanishes when the board is
- * closed). Test-only — raised by src/features/deckTower/StickerTestChip.tsx.
+ * Ask the scene host for a REHEARSAL: the scene plays for `kind` on today's cell (a flame
+ * at a random tier, or the arena trophy), and the placement is never sent to the server
+ * (it vanishes when the board is closed). Test-only — raised by
+ * src/features/deckTower/StickerTestChip.tsx.
  */
-export function requestStickerRehearsal(): void {
+export function requestStickerRehearsal(kind: StickerKind = "flame"): void {
+    rehearsalKind = kind;
     rehearsalSignal += 1;
     emit();
+}
+
+/** The kind the latest rehearsal asked for (read by StickerSceneHost on the signal). */
+export function peekStickerRehearsalKind(): StickerKind {
+    return rehearsalKind;
 }
 
 /** The rehearsal request counter; 0 until the first request. */

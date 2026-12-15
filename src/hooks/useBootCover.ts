@@ -5,7 +5,9 @@ import { createContext, useContext, useLayoutEffect, type ReactNode, type Ref } 
  * docs/LAUNCH_SCREEN.md).
  *
  * The cover (the pawn drop + circle, `src/features/deckTower/launch/LaunchScreen.tsx`) plays
- * on EVERY cold start (owner, 2026-11-13), BEFORE auth has resolved. It is mounted by the app
+ * on every cold start (owner, 2026-11-13), BEFORE auth has resolved, except a launch that
+ * opens on td's home stage, which gets the animation-free QuietBootCover instead (owner,
+ * 2026-12-14; App.tsx → `LAUNCH_OPENS_ON_HOME`). It is mounted by the app
  * shell (`BootCoverSlot` in Layout), not by a page, so it can open onto whichever route the
  * launch resolves to underneath: td when signed in, `/login` when not.
  *
@@ -16,7 +18,8 @@ import { createContext, useContext, useLayoutEffect, type ReactNode, type Ref } 
  *      redirect (`/` → `/login`, `/login` → `/`) cannot open the cover onto the blank frame of
  *      the destination's still-loading chunk using the previous route's signal;
  *   3. no page holds it (`useHoldBootCover`): td holds it until its weather and deck counts
- *      are in, so the circle never reveals the sky jumping colour.
+ *      are in, so the circle never reveals the sky jumping colour (not on a launch onto the
+ *      home, which hides the tower and holds nothing).
  * LaunchScreen adds its own floor (one full drop) and ceiling (MAX_WAIT_MS), unchanged.
  *
  * The context + hooks live HERE, in a plain .ts module; the provider and the slot live in

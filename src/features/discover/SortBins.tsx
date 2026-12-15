@@ -25,7 +25,7 @@ import { KEYCAP_POP_TRANSITION } from "../../theme/keycapPress";
 import MiniCardSvg from "../../components/MiniCardSvg";
 import { MINI_CARD_WIDTH } from "../../components/miniCardFace";
 import { useFontLoadEpoch } from "../../hooks/useFontLoadEpoch";
-import { measureAdvance } from "../../utils/canvasText";
+import { baselineInLineBox, fontLineMetrics, measureAdvance } from "../../utils/canvasText";
 import type { DiscoverCard } from "../../types";
 import { stripParentheses } from "../../utils/definitionUtils";
 import ToyPlatformDrag from "./ToyPlatformDrag";
@@ -56,18 +56,25 @@ import ToyPlatformDrag from "./ToyPlatformDrag";
  * ghost top card hovering PLACE_DROP_PX over its deck (HoverGhost), while the page fades
  * the flat held card out (user request 2026-11-22). Let go there, and the flat card
  * despawns and the ghost falls onto the deck from where it hovered
- * (`.sort-bins__placed--from-hover`).
+ * (`.sort-bins__placed--from-hover`). Everywhere else during a drag the held card is drawn
+ * in iso at the pointer (the carried card, SortBinsHitTester `carry`): a drag goes straight
+ * into iso and stays iso, between bins and back over the dock alike.
  *
  * The page hit-tests drops through `hitTesterRef` (SortBinsHitTester): the pointer is
  * mapped back onto the world floor and matched to the nearest platform, so the test
  * follows the iso diamonds rather than their overlapping screen boxes.
  *
+ * A bin holding cards hands a press to the page (`onTopCardGrab`), which picks its top
+ * card back up and lets the learner carry it to another bin (useBinCardMove, § 5.3
+ * "Moving a sorted card"); while the card is in the hand, `heldFromBinId` draws its deck
+ * without it.
+ *
  * Each bin sits in a `.sort-bins__bin-slot--<index>` group the page animates for its
- * per-platform entrance; inside it a ToyPlatformDrag group lets the learner tug the
+ * per-platform entrance; inside it a ToyPlatformDrag group lets the learner tug an EMPTY
  * platform a little and springs it back (§ 5.3 "Toy drag"); `--sort-bins-units-per-px` (useUnitsPerScreenPx) lets that
  * animation cover a true screen distance inside the scaled SVG.
  *
- * Depends on: deckTower/iso, sortTimeOfDay.ts, ToyPlatformDrag.tsx. Depended on by: AddCardsPage.tsx.
+ * Depends on: deckTower/iso, sortTimeOfDay.ts, ToyPlatformDrag.tsx. Depended on by: AddCardsPage.tsx, useBinCardMove.ts.
  */
 
 /**
@@ -93,6 +100,16 @@ export interface SortBinsHitTester {
      * deck (HoverGhost) while the page hides the flat card. Omitted/null = no ghost.
      */
     highlight: (binId: string | null, card?: DiscoverCard | null) => void;
+    /**
+     * The held card's pointer, every drag move (null `card` = let go): the scene draws
+     * `card` in iso, centred on the pointer (the carried card), for the WHOLE drag (user
+     * request 2026-12-14: a drag goes straight into iso, with no flat step). Returns true
+     * while it is drawn — always, once `snapshot` has run — so the caller hides its flat
+     * card. Over a bin the carried card fades out and the bin's hover ghost takes over, so
+     * `highlight` must be called too. Writes the position straight to the element: a move
+     * re-renders nothing.
+     */
+    carry: (clientX: number, clientY: number, card: DiscoverCard | null) => boolean;
 }
 
 export interface SortBinSpec {
@@ -101,6 +118,12 @@ export interface SortBinSpec {
     color: string;
     /** The bin's sentence: said in its speech bubble while a card is held over it, and its accessible name. */
     label: string;
+    /**
+     * An emoji/emoticon shown in the caption only, on a line of its own under the sentence
+     * (not in the accessible name, so a screen reader never spells out "¯\_(ツ)_/¯").
+     * Kept out of the caption's lowercasing and line balancing.
+     */
+    emoticon?: string;
 }
 
 interface SortBinsProps {
@@ -114,6 +137,20 @@ interface SortBinsProps {
      * the page calls from the held card's drag handlers.
      */
     hitTesterRef: React.MutableRefObject<SortBinsHitTester | null>;
+    /**
+     * A press on a bin that holds cards: the page may pick its top card back up and carry
+     * it to another bin (useBinCardMove, § 5.3 "Moving a sorted card"). Omitted = every
+     * bin is only a toy.
+     */
+    onTopCardGrab?: (binId: string, e: React.PointerEvent<SVGGElement>) => void;
+    /**
+     * The bin whose top card is in the learner's hand right now: its deck is drawn without
+     * that card (it snaps off — no lift-off, see `topCardHeld`; a release that is not a
+     * move sets it back down). `decks` itself still holds it — the page's stacks change only on a move.
+     */
+    heldFromBinId?: string | null;
+    /** The bin under a press that has not become a drag yet: its top card lifts (`topCardPressed`). */
+    pressedBinId?: string | null;
     className?: string;
 }
 
@@ -150,31 +187,38 @@ const LAYER_SOLID = 0.34;
  */
 const MAX_LAYERS = 10;
 
-// ── The speech bubble (viewBox px ≈ screen px: the scene is ~390 wide on a phone) ─────
+// ── The bin's caption (viewBox px ≈ screen px: the scene is ~390 wide on a phone) ────
 /**
- * While a card is held over a bin, its sentence pops up in a speech bubble whose tail
- * rises from the bin's top (user request 2026-11-09: "a speech bubble sourced from the
- * hovered platform itself"; the sentences used to be printed on the platforms). Flat
- * white card-stock bubble, no outline (the iso style has none), lowercase grey type.
+ * While a card is held over a bin, its sentence pops up in a CAPTION just above the bin's
+ * top (user request 2026-11-09 sourced it from the hovered platform; redrawn 2026-12-14,
+ * "don't look like speech bubbles": the tail is gone and the body is a capsule — a label
+ * tag, not someone talking). Flat white card stock, no outline (the iso style has none),
+ * lowercase grey type. Still named "bubble" in code (SpeechBubble, layoutBubble, the
+ * bubble layer).
  */
 const BUBBLE_TEXT_PX = 14;
 const BUBBLE_LINE_PX = 17;
 const BUBBLE_PAD_X = 12;
-const BUBBLE_PAD_Y = 9;
-/** The widest the bubble's text runs before it wraps. */
-const BUBBLE_MAX_TEXT_W = 170;
+const BUBBLE_PAD_Y = 7;
+/** The widest the caption's text runs before it wraps; every current label fits one line. */
+const BUBBLE_MAX_TEXT_W = 240;
+/**
+ * The widest caption kept on ONE line. A sentence wider than this splits into two evenly
+ * balanced lines (`balanceTwoLines`) rather than running long or wrapping greedily:
+ * Unfamiliar's and Comfortable's captions are two even lines, Target's and Mastered's
+ * one (user, 2026-12-14).
+ */
+const BUBBLE_ONE_LINE_MAX_W = 200;
+/** A wrapped (multi-line) caption's corner radius; a one-line caption is a full capsule. */
 const BUBBLE_RADIUS = 10;
 /**
- * The tail: its base width on the bubble, its length, and the gap left between its tip and
- * the bin's top. Lifted clear of the bin (user requests 2026-11-09: 14 / 14 / 0 → a 56px
- * tail, "too long" → 28 with a 28px gap, gap "a little too big" → 16), so the bubble sits
- * ~44px above the bin — above
- * most of the held card (a mini card is 132 tall, held near its middle), its text
- * readable mid-drag.
+ * The gap between the caption's bottom and the bin's top (or the hover ghost's back corner,
+ * bubbleTipFor). The old speech bubble stood ~44px up on its tail to clear a FLAT held
+ * card; the held card is iso now (the carried card), so the caption sits close.
  */
-const BUBBLE_TAIL_W = 16;
-const BUBBLE_TAIL_H = 28;
-const BUBBLE_TIP_GAP = 16;
+const BUBBLE_TIP_GAP = 12;
+/** The caption's type, for its measured baseline (`fontLineMetrics`). */
+const BUBBLE_FONT = { family: FONTS.sans, sizePx: BUBBLE_TEXT_PX, weight: WEIGHT.semibold };
 /** The least gap between the bubble and the scene box's sides, so it never leaves the screen. */
 const BUBBLE_EDGE = 8;
 const BUBBLE_FILL = COLORS.white;
@@ -190,6 +234,12 @@ const BUBBLE_POP_MS = 160;
  * local to the page.
  */
 const BUBBLE_LAYER_Z = 999;
+/**
+ * The carried card's layer (SortBinsHitTester `carry`): over the on-deck cards
+ * (DraggableCard's 1000, same stacking context): a carried card starts over the dock and
+ * must not slide under its neighbours there.
+ */
+const CARRIED_LAYER_Z = 1001;
 
 /**
  * The nearest ancestor of `el` that starts a stacking context AND is a containing block
@@ -333,6 +383,8 @@ const PLACE_MS = 320;
  * 2026-10-29). The `both` fill holds the keyframes' 0% (invisible, raised) during it.
  */
 const PLACE_DELAY_MS = 120;
+/** A press's lift of the top card (`.sort-bins__press`), and its settle back. */
+const PRESS_LIFT_MS = 180;
 
 /**
  * The hover ghost's crossfade (user request 2026-11-22): it fades in over the deck as the
@@ -378,6 +430,15 @@ const BIN_CSS = `
 /* Undo: the place animation BACKWARDS — the old top card lifts off and fades out. */
 .sort-bins__lifted { animation: sort-bins-place ${PLACE_MS}ms cubic-bezier(0.3, 0.6, 0.4, 1) reverse both; }
 @media (prefers-reduced-motion: reduce) { .sort-bins__placed, .sort-bins__placed--from-hover, .sort-bins__lifted, .sort-bins__ghost { animation: none; } }
+/* The carried card crossfades with a bin's hover ghost (HOVER_GHOST_FADE_MS each way). */
+.sort-bins__carried { transition: opacity ${HOVER_GHOST_FADE_MS}ms ease-out; }
+.sort-bins__carried--over-bin { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .sort-bins__carried { transition: none; } }
+/* A press on a bin's top card: it rises to the hover-ghost height on the place curve, and
+   settles back when the press ends without a drag (useBinCardMove → pressedBinId). */
+.sort-bins__press { transition: transform ${PRESS_LIFT_MS}ms cubic-bezier(0.3, 0.6, 0.4, 1); }
+.sort-bins__press--lifted { transform: translateY(-${PLACE_DROP_PX}px); }
+@media (prefers-reduced-motion: reduce) { .sort-bins__press { transition: none; } }
 .sort-bins__bin {
     transform-box: fill-box;
     transform-origin: 50% 50%;
@@ -389,7 +450,7 @@ const BIN_CSS = `
     0%   { transform: scale(0.6); opacity: 0; }
     100% { transform: scale(1); opacity: 1; }
 }
-/* The bubble pops out of its tail's tip (transform-origin set per bubble). */
+/* The caption pops up from its bottom centre (transform-origin set per caption). */
 .sort-bins__bubble {
     transform-box: view-box;
     animation: sort-bins-bubble-pop ${BUBBLE_POP_MS}ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
@@ -425,50 +486,94 @@ function wrapWords(words: string[], size: number, maxWidth: number): string[] | 
     if (line) lines.push(line);
     return lines;
 }
+/**
+ * A two-line caption split evenly: of every break between two words, the one whose
+ * longer line is shortest. Greedy wrap fills the first line and strands a word or two
+ * on the second ("i could pick this word out in a" / "sentence"); a caption reads as one
+ * block when its lines are near-equal (user, 2026-12-14). Only the two-line case: the
+ * caller falls back to greedy wrap when either balanced line would exceed
+ * BUBBLE_MAX_TEXT_W.
+ */
+function balanceTwoLines(words: string[]): [string, string] {
+    let best: [string, string] = [words.slice(0, -1).join(" "), words[words.length - 1]];
+    let bestW = Infinity;
+    for (let i = 1; i < words.length; i++) {
+        const a = words.slice(0, i).join(" ");
+        const b = words.slice(i).join(" ");
+        const w = Math.max(measureWidth(a), measureWidth(b));
+        if (w < bestW) {
+            bestW = w;
+            best = [a, b];
+        }
+    }
+    return best;
+}
 
-/** A bin's speech bubble, laid out in scene (viewBox) px. */
+/** A bin's caption, laid out in scene (viewBox) px. */
 interface BubbleLayout {
     x: number;
     y: number;
     w: number;
     h: number;
+    radius: number;
     lines: string[];
-    /** The tail: a triangle from the bubble's bottom edge down to `tip`. */
-    tail: string;
+    /** Each line's ALPHABETIC baseline (scene y), from the font's measured metrics. */
+    baselines: number[];
+    /** Where the caption pops from: its bottom centre, over the bin. */
     tip: { x: number; y: number };
 }
 
 /**
- * Lays `sentence` out as a speech bubble whose tail ends BUBBLE_TIP_GAP above `source` (the
- * bin's top, scene px):
- * lowercase, word-wrapped to BUBBLE_MAX_TEXT_W, the bubble centred over the tip but slid
- * inward to stay BUBBLE_EDGE inside the scene's width, the tail's base slid along with it
- * (kept clear of the rounded corners) so it still points at the tip.
+ * Lays `sentence` out as a caption whose bottom sits BUBBLE_TIP_GAP above `source` (the
+ * bin's top, scene px): lowercase, one line up to BUBBLE_ONE_LINE_MAX_W, else two even
+ * lines (`balanceTwoLines`), else word-wrapped to BUBBLE_MAX_TEXT_W; centred over the
+ * source but slid inward to stay BUBBLE_EDGE inside the scene's width.
+ *
+ * The lines sit on measured ALPHABETIC baselines — the font's ascent/descent centred in
+ * each line box, as CSS would (`baselineInLineBox`) — not `dominant-baseline: central`.
+ * `central` centres the em box, which WebKit computes differently: on iPhones the text
+ * rode high, leaving a gap between it and the caption's bottom (user report 2026-12-14;
+ * docs/ISO_ART_FRAMEWORK.md § "Text in the iso kit").
  */
-function layoutBubble(sentence: string, source: { x: number; y: number }): BubbleLayout {
-    const tip = { x: source.x, y: source.y - BUBBLE_TIP_GAP };
+function layoutBubble(
+    sentence: string,
+    source: { x: number; y: number },
+    emoticon?: string,
+): BubbleLayout {
     const words = sentence.toLowerCase().split(/\s+/).filter(Boolean);
-    const lines = wrapWords(words, BUBBLE_TEXT_PX, BUBBLE_MAX_TEXT_W) ?? words;
+    // One line when it fits BUBBLE_ONE_LINE_MAX_W; else two even lines when each fits
+    // BUBBLE_MAX_TEXT_W; else (a sentence too long for two) greedy wrap.
+    const fitsW = (text: string, max: number) => measureWidth(text) * BUBBLE_TEXT_PX <= max;
+    const whole = words.join(" ");
+    const balanced = words.length > 1 ? balanceTwoLines(words) : null;
+    const lines = fitsW(whole, BUBBLE_ONE_LINE_MAX_W)
+        ? [whole]
+        : balanced && balanced.every((l) => fitsW(l, BUBBLE_MAX_TEXT_W))
+          ? balanced
+          : (wrapWords(words, BUBBLE_TEXT_PX, BUBBLE_MAX_TEXT_W) ?? words);
+    // The emoticon gets its own last line, added AFTER the sentence is split so it never
+    // shifts the balanced break.
+    if (emoticon) lines.push(emoticon);
     const textW = Math.max(...lines.map((l) => measureWidth(l) * BUBBLE_TEXT_PX), 0);
     const w = Math.ceil(textW) + 2 * BUBBLE_PAD_X;
     const h = lines.length * BUBBLE_LINE_PX + 2 * BUBBLE_PAD_Y;
-    const x = Math.min(Math.max(tip.x - w / 2, BUBBLE_EDGE), SCENE_WIDTH - BUBBLE_EDGE - w);
-    const bottom = tip.y - BUBBLE_TAIL_H;
-    const half = BUBBLE_TAIL_W / 2;
-    const baseX = Math.min(Math.max(tip.x, x + BUBBLE_RADIUS + half), x + w - BUBBLE_RADIUS - half);
-    // The base dips 1px into the body so no hairline shows between the two shapes.
-    const tail = `M ${baseX - half} ${bottom - 1} L ${tip.x} ${tip.y} L ${baseX + half} ${bottom - 1} Z`;
-    return { x, y: bottom - h, w, h, lines, tail, tip };
+    const x = Math.min(Math.max(source.x - w / 2, BUBBLE_EDGE), SCENE_WIDTH - BUBBLE_EDGE - w);
+    const bottom = source.y - BUBBLE_TIP_GAP;
+    const y = bottom - h;
+    const baselineInLine = baselineInLineBox(BUBBLE_LINE_PX, fontLineMetrics(BUBBLE_FONT));
+    const baselines = lines.map((_, i) => y + BUBBLE_PAD_Y + i * BUBBLE_LINE_PX + baselineInLine);
+    const radius = lines.length === 1 ? h / 2 : BUBBLE_RADIUS;
+    return { x, y, w, h, radius, lines, baselines, tip: { x: x + w / 2, y: bottom } };
 }
 
 /**
- * Where a bin's bubble tail ends, relative to the bin's origin: the back corner of its top
+ * Where a bin's caption rises from, relative to the bin's origin: the back corner of its top
  * — the deck's top card when it has one (its back corner sits higher than the platform's),
- * else the bare platform's — so the bubble rises off the back edge without covering it.
+ * else the bare platform's — so the caption sits off the back edge without covering it.
  */
 function bubbleTipFor(count: number, ghost: boolean): { x: number; y: number } {
-    // With a hover ghost the bubble rises off the GHOST's back corner instead — one layer
-    // above the deck, lifted PLACE_DROP_PX — so the tail never covers the hovering card.
+    // With a hover ghost the caption rises off the GHOST's back corner instead — one layer
+    // above the deck, lifted PLACE_DROP_PX — so it never covers the hovering card.
     if (ghost) {
         const back = proj.project(DECK.x, DECK.y, Math.min(count + 1, MAX_LAYERS) * LAYER_PITCH);
         return { x: back.x, y: back.y - PLACE_DROP_PX };
@@ -480,31 +585,24 @@ function bubbleTipFor(count: number, ghost: boolean): { x: number; y: number } {
     return deckBack.y < platformBack.y ? deckBack : platformBack;
 }
 
-/** The speech bubble: the white body and tail, then the sentence's lines, centred. */
+/** The bin's caption: the white capsule, then the sentence's lines, centred. */
 const SpeechBubble: React.FC<{ layout: BubbleLayout }> = ({ layout }) => (
     <g
         className="sort-bins__bubble"
         aria-hidden
         style={{ transformOrigin: `${layout.tip.x}px ${layout.tip.y}px` }}
     >
-        <path className="sort-bins__bubble-body" d={g2RoundedRectPath(layout.x, layout.y, layout.w, layout.h, BUBBLE_RADIUS)} fill={BUBBLE_FILL} />
-        <path className="sort-bins__bubble-tail" d={layout.tail} fill={BUBBLE_FILL} />
-        {/* The one iso-scene text still on `central`, on purpose: it is set in FONTS.sans
-            (Instrument Sans, a Latin face), not the CJK face whose em box WebKit misplaces,
-            and it is multi-line mixed-case prose with no single ink centre to measure.
-            docs/ISO_ART_FRAMEWORK.md § "Text in the iso kit". */}
+        <path className="sort-bins__bubble-body" d={g2RoundedRectPath(layout.x, layout.y, layout.w, layout.h, layout.radius)} fill={BUBBLE_FILL} />
         <text
             className="sort-bins__bubble-text"
             textAnchor="middle"
-            // eslint-disable-next-line no-restricted-syntax -- Latin face; see the comment above
-            dominantBaseline="central"
             fontFamily={FONTS.sans}
             fontSize={BUBBLE_TEXT_PX}
             fontWeight={WEIGHT.semibold}
             fill={PRINT_INK}
         >
             {layout.lines.map((line, i) => (
-                <tspan key={i} x={layout.x + layout.w / 2} y={layout.y + BUBBLE_PAD_Y + (i + 0.5) * BUBBLE_LINE_PX}>
+                <tspan key={i} x={layout.x + layout.w / 2} y={layout.baselines[i]}>
                     {line}
                 </tspan>
             ))}
@@ -531,6 +629,19 @@ interface SortBinProps {
     active: boolean;
     /** The held card, while it is over THIS bin: drawn as the hover ghost. Null otherwise. */
     hoverCard: DiscoverCard | null;
+    /**
+     * This bin's top card is in the player's hand (`heldFromBinId`). The card it drops
+     * from `cards` then SNAPS off the deck — no Undo lift-off, since the hand (the carried card,
+     * SortBinsHitTester `carry`) is already drawing it (user request 2026-12-14).
+     */
+    topCardHeld: boolean;
+    /**
+     * A press is resting on this bin and has not become a drag yet (`pressedBinId`): the
+     * top card rises off the deck to the hover-ghost height, like the start of the Undo
+     * lift-off but without fading (user request 2026-12-14). Released there, it settles
+     * back; dragged off, `topCardHeld` takes over and the card leaves the deck at once.
+     */
+    topCardPressed: boolean;
     look: SortLook;
 }
 
@@ -601,7 +712,7 @@ const TopCard: React.FC<{ card: DiscoverCard | undefined; layersShown: number }>
 );
 
 // Memoized: a highlight change re-renders only the bins whose `active` flipped.
-const SortBin = memo(function SortBin({ spec, number, cards, active, hoverCard, look }: SortBinProps) {
+const SortBin = memo(function SortBin({ spec, number, cards, active, hoverCard, topCardHeld, topCardPressed, look }: SortBinProps) {
     const count = cards.length;
     const shown = Math.min(count, MAX_LAYERS);
     // The platform takes the band colour through the tower's wash (SortLook.wash), so it is
@@ -654,7 +765,9 @@ const SortBin = memo(function SortBin({ spec, number, cards, active, hoverCard, 
         } else if (count < prevCount) {
             // Undo mid-placement: drop the placement hold and lift the card off instead.
             setPlacingFrom(null);
-            const oneBack = animate && count === prevCount - 1;
+            // A pickup (`topCardHeld`) is not an Undo: the card is in the hand, so it just
+            // leaves the deck.
+            const oneBack = animate && count === prevCount - 1 && !topCardHeld;
             if (oneBack) setLiftKey((k) => k + 1);
             setLifted(oneBack ? { card: prevCards[prevCount - 1], from: prevCount } : null);
         }
@@ -712,13 +825,22 @@ const SortBin = memo(function SortBin({ spec, number, cards, active, hoverCard, 
                         <TopCard card={cards[(placingFrom ?? 0) - 1]} layersShown={oldShown} />
                     </g>
                 )}
-                {/* The top card and its face, set down together (PLACE_DROP_PX). */}
+                {/* The press lift (`topCardPressed`), outside the place animation's group so
+                    the two transforms compose. Keyed by the top card: when the pressed card
+                    leaves for the hand, the card under it mounts at rest instead of riding
+                    the lift's transition back down. */}
                 <g
-                    key={placeKey}
-                    className={placeKey === 0 ? "sort-bins__top" : placeFromHover ? "sort-bins__top sort-bins__placed--from-hover" : "sort-bins__top sort-bins__placed"}
-                    onAnimationEnd={handlePlaceEnd}
+                    key={`press-${cards[count - 1]?.id ?? "none"}`}
+                    className={topCardPressed ? "sort-bins__press sort-bins__press--lifted" : "sort-bins__press"}
                 >
-                    {shown > 0 && <TopCard card={cards[count - 1]} layersShown={shown} />}
+                    {/* The top card and its face, set down together (PLACE_DROP_PX). */}
+                    <g
+                        key={placeKey}
+                        className={placeKey === 0 ? "sort-bins__top" : placeFromHover ? "sort-bins__top sort-bins__placed--from-hover" : "sort-bins__top sort-bins__placed"}
+                        onAnimationEnd={handlePlaceEnd}
+                    >
+                        {shown > 0 && <TopCard card={cards[count - 1]} layersShown={shown} />}
+                    </g>
                 </g>
                 {/* The held card, in iso, hovering where it will be set down from. */}
                 {ghost && (
@@ -767,6 +889,17 @@ function useUnitsPerScreenPx(ref: React.RefObject<SVGGElement | null>) {
     }, [ref]);
 }
 
+/**
+ * The CARRIED card (SortBinsHitTester → `carry`): the held card drawn in iso — a top card
+ * of one layer, the same slab and face a deck shows — centred on the pointer, so the
+ * learner holds the very card a bin will show. `CARRIED_CENTER` is that card's face centre
+ * in its own drawing (a one-layer deck at the scene origin); `carriedTransform` moves it
+ * onto the pointer's scene point.
+ */
+const CARRIED_CENTER = proj.project(DECK.x + DECK.w / 2, DECK.y + DECK.d / 2, faceZ(1));
+const carriedTransform = (x: number, y: number) =>
+    `translate(${(x - CARRIED_CENTER.x).toFixed(2)} ${(y - CARRIED_CENTER.y).toFixed(2)})`;
+
 /** Distance (world units) from a floor point to a world rect; 0 inside it. */
 function distanceToRect(x: number, y: number, r: WorldRect): number {
     const dx = Math.max(r.x - x, 0, x - (r.x + r.w));
@@ -774,8 +907,19 @@ function distanceToRect(x: number, y: number, r: WorldRect): number {
     return Math.hypot(dx, dy);
 }
 
-const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, className }) => {
+const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, onTopCardGrab, heldFromBinId = null, pressedBinId = null, className }) => {
     const sceneRef = useRef<SVGGElement>(null);
+    // The CARRIED card (SortBinsHitTester → `carry`): the held card in iso at the pointer,
+    // for the whole drag. The card is state (set once per drag); its position
+    // is written straight to `carriedElRef` (`carriedPos` holds it for the mount frame).
+    const [carried, setCarried] = useState<DiscoverCard | null>(null);
+    const carriedElRef = useRef<SVGGElement | null>(null);
+    const carriedPos = useRef<{ x: number; y: number } | null>(null);
+    const placeCarried = (el: SVGGElement | null) => {
+        carriedElRef.current = el;
+        const pos = carriedPos.current;
+        if (el && pos) el.setAttribute("transform", carriedTransform(pos.x, pos.y));
+    };
     // The bin a held card is over (SortBinsHitTester → `highlight`). Local state, not a
     // prop, so a crossing re-renders this scene only.
     // `card` is the held card, drawn as the active bin's hover ghost.
@@ -787,12 +931,23 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, cl
     // with its deck). Re-laid once web fonts load (fontEpoch).
     const activeIndex = bins.findIndex((b) => b.id === activeBinId);
     const activeSpec = activeIndex >= 0 ? bins[activeIndex] : null;
-    const activeCount = activeSpec ? decks[activeSpec.id]?.length ?? 0 : 0;
+    // The decks as drawn: the held card (useBinCardMove) is off its deck while in the hand.
+    // Memoized per hold, so a highlight change hands every SortBin the same arrays.
+    const shownDecks = useMemo(() => {
+        const from = heldFromBinId ? decks[heldFromBinId] : undefined;
+        if (!heldFromBinId || !from || from.length === 0) return decks;
+        return { ...decks, [heldFromBinId]: from.slice(0, -1) };
+    }, [decks, heldFromBinId]);
+    const activeCount = activeSpec ? shownDecks[activeSpec.id]?.length ?? 0 : 0;
     const bubble = useMemo(() => {
         const origin = LAYOUT.origins[activeIndex];
         if (!activeSpec || !origin) return null;
         const tip = bubbleTipFor(activeCount, hover.card != null);
-        return layoutBubble(activeSpec.label, { x: origin.x + tip.x, y: origin.y + tip.y });
+        return layoutBubble(
+            activeSpec.label,
+            { x: origin.x + tip.x, y: origin.y + tip.y },
+            activeSpec.emoticon,
+        );
         // eslint-disable-next-line react-hooks/exhaustive-deps -- fontEpoch re-measures with the loaded font
     }, [activeSpec, activeIndex, activeCount, hover.card, fontEpoch]);
     // Where the bubble layer is portalled (BUBBLE_LAYER_Z), and the scene's user space →
@@ -807,7 +962,7 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, cl
     const layerRef = useRef<SVGSVGElement>(null);
     const [sceneToLayer, setSceneToLayer] = useState<string | null>(null);
     useLayoutEffect(() => {
-        if (!bubble) return;
+        if (!bubble && !carried) return;
         const host = stackingRootOf(sceneRef.current?.ownerSVGElement ?? null);
         if (host !== layerHost) return setLayerHost(host);
         const scene = sceneRef.current?.getScreenCTM();
@@ -815,7 +970,7 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, cl
         if (!scene || !layer) return setSceneToLayer(null);
         const m = layer.inverse().multiply(scene);
         setSceneToLayer(`matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`);
-    }, [bubble, layerHost]);
+    }, [bubble, carried, layerHost]);
 
     // The drop hit test (SortBinsHitTester). `bins` is read through a ref so the tester
     // object stays stable for the page.
@@ -823,28 +978,41 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, cl
     binsRef.current = bins;
     useLayoutEffect(() => {
         let screenToScene: DOMMatrix | null = null;
+        const binAt = (clientX: number, clientY: number): string | null => {
+            if (!screenToScene) return null;
+            const p = new DOMPoint(clientX, clientY).matrixTransform(screenToScene);
+            let best: string | null = null;
+            let bestDist = HIT_MARGIN;
+            binsRef.current.forEach((spec, i) => {
+                const origin = LAYOUT.origins[i];
+                if (!origin) return;
+                // Invert the floor projection (z 0): screen x = (x − y)·u, y = (x + y)·u·slope.
+                const a = (p.x - origin.x) / UNIT;
+                const b = (p.y - origin.y) / (proj.project(1, 1, 0).y / 2);
+                const dist = distanceToRect((a + b) / 2, (b - a) / 2, PLATFORM);
+                if (dist <= bestDist) {
+                    bestDist = dist;
+                    best = spec.id;
+                }
+            });
+            return best;
+        };
         hitTesterRef.current = {
             snapshot: () => {
                 screenToScene = sceneRef.current?.getScreenCTM()?.inverse() ?? null;
             },
-            binAt: (clientX, clientY) => {
-                if (!screenToScene) return null;
+            binAt,
+            carry: (clientX, clientY, card) => {
+                if (card == null || !screenToScene) {
+                    carriedPos.current = null;
+                    setCarried((prev) => (prev === null ? prev : null));
+                    return false;
+                }
                 const p = new DOMPoint(clientX, clientY).matrixTransform(screenToScene);
-                let best: string | null = null;
-                let bestDist = HIT_MARGIN;
-                binsRef.current.forEach((spec, i) => {
-                    const origin = LAYOUT.origins[i];
-                    if (!origin) return;
-                    // Invert the floor projection (z 0): screen x = (x − y)·u, y = (x + y)·u·slope.
-                    const a = (p.x - origin.x) / UNIT;
-                    const b = (p.y - origin.y) / (proj.project(1, 1, 0).y / 2);
-                    const dist = distanceToRect((a + b) / 2, (b - a) / 2, PLATFORM);
-                    if (dist <= bestDist) {
-                        bestDist = dist;
-                        best = spec.id;
-                    }
-                });
-                return best;
+                carriedPos.current = { x: p.x, y: p.y };
+                carriedElRef.current?.setAttribute("transform", carriedTransform(p.x, p.y));
+                setCarried((prev) => (prev === card ? prev : card));
+                return true;
             },
             // Stable; returns the previous state when nothing changed, so React bails out
             // and the drag handler can call it on every move.
@@ -874,20 +1042,31 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, cl
                                 attribute, and the bin's <g> below owns the active-scale
                                 transform. */}
                             <g className={`sort-bins__bin-slot sort-bins__bin-slot--${i}`}>
-                                {/* The toy layer: grab the platform and it gives a
-                                    little (rubber band), then springs back on release.
-                                    Between the slot (entrance) and the bin (active scale)
-                                    so its offset composes with both (ToyPlatformDrag). */}
-                                <ToyPlatformDrag className="sort-bins__toy">
-                                    <SortBin
-                                        spec={spec}
-                                        number={i + 1}
-                                        cards={decks[spec.id] ?? NO_CARDS}
-                                        active={activeBinId === spec.id}
-                                        hoverCard={activeBinId === spec.id ? hover.card : null}
-                                        look={look}
-                                    />
-                                </ToyPlatformDrag>
+                                {/* The pickup layer: a press on a bin holding cards picks its
+                                    top card back up (onTopCardGrab → useBinCardMove). A
+                                    persistent group, so the page can capture the pointer
+                                    on it while the card's own shapes unmount. */}
+                                <g
+                                    className="sort-bins__grab"
+                                    onPointerDown={onTopCardGrab && (decks[spec.id]?.length ?? 0) > 0 ? (e) => onTopCardGrab(spec.id, e) : undefined}
+                                >
+                                    {/* The toy layer: grab an EMPTY platform and it gives a
+                                        little (rubber band), then springs back on release.
+                                        Between the slot (entrance) and the bin (active scale)
+                                        so its offset composes with both (ToyPlatformDrag). */}
+                                    <ToyPlatformDrag className="sort-bins__toy" disabled={!!onTopCardGrab && (decks[spec.id]?.length ?? 0) > 0}>
+                                        <SortBin
+                                            spec={spec}
+                                            number={i + 1}
+                                            cards={shownDecks[spec.id] ?? NO_CARDS}
+                                            active={activeBinId === spec.id}
+                                            hoverCard={activeBinId === spec.id ? hover.card : null}
+                                            topCardHeld={heldFromBinId === spec.id}
+                                            topCardPressed={pressedBinId === spec.id}
+                                            look={look}
+                                        />
+                                    </ToyPlatformDrag>
+                                </g>
                             </g>
                         </g>
                     );
@@ -897,18 +1076,42 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, cl
                 toolbar but under the held card (BUBBLE_LAYER_Z). Keyed by bin, so moving
                 to another bin pops a fresh one. */}
             {layerHost && createPortal(
-                <svg
-                    ref={layerRef}
-                    className="sort-bins__bubble-layer"
-                    aria-hidden
-                    style={{ position: layerHost === document.body ? "fixed" : "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none", zIndex: BUBBLE_LAYER_Z }}
-                >
-                    {bubble && activeSpec && sceneToLayer && (
-                        <g transform={sceneToLayer}>
-                            <SpeechBubble key={activeSpec.id} layout={bubble} />
-                        </g>
-                    )}
-                </svg>,
+                <>
+                    <svg
+                        ref={layerRef}
+                        className="sort-bins__bubble-layer"
+                        aria-hidden
+                        style={{ position: layerHost === document.body ? "fixed" : "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none", zIndex: BUBBLE_LAYER_Z }}
+                    >
+                        {bubble && activeSpec && sceneToLayer && (
+                            <g transform={sceneToLayer}>
+                                <SpeechBubble key={activeSpec.id} layout={bubble} />
+                            </g>
+                        )}
+                    </svg>
+                    {/* The carried card's own layer, over the on-deck cards (CARRIED_LAYER_Z):
+                        it is iso over the dock too. The same
+                        box as the bubble layer, so `sceneToLayer` maps into it too. Over a bin
+                        the card fades out as the bin's hover ghost fades in (the ghost marks
+                        where it will land). React context crosses the portal, so the iso pieces
+                        still read this IsoScene's projector and palette. */}
+                    <svg
+                        className="sort-bins__carried-layer"
+                        aria-hidden
+                        style={{ position: layerHost === document.body ? "fixed" : "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none", zIndex: CARRIED_LAYER_Z }}
+                    >
+                        {carried && sceneToLayer && (
+                            <g transform={sceneToLayer}>
+                                <g
+                                    ref={placeCarried}
+                                    className={activeBinId ? "sort-bins__carried sort-bins__carried--over-bin" : "sort-bins__carried"}
+                                >
+                                    <TopCard card={carried} layersShown={1} />
+                                </g>
+                            </g>
+                        )}
+                    </svg>
+                </>,
                 layerHost,
             )}
         </IsoScene>

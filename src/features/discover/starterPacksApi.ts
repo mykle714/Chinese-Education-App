@@ -82,6 +82,21 @@ export function skipPack(input: {
     return apiPost<unknown>("/api/starterPacks/skipPack", input, { retry: true });
 }
 
+/**
+ * Move a card already sorted this session to another bucket (acp: picked up off one bin's
+ * deck and dropped on another). The server rewrites the card's seeded history to the new
+ * band (StarterPacksService → amendSort). Also how Undo reverses such a move: an amend
+ * back to the old bucket.
+ */
+export function amendSort(input: {
+    cardId: number;
+    bucket: SortBucket;
+    language: Language;
+}): Promise<unknown> {
+    // Quietly retried: idempotent — a repeat writes the same band's seed again.
+    return apiPost<unknown>("/api/starterPacks/amendSort", input, { retry: true });
+}
+
 /** Reverse one sort/skip action. */
 export function undoSort(input: {
     cardId: number;

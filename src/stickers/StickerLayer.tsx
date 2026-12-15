@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Box } from "@mui/material";
 import { keyframes } from "@mui/system";
-import BracketFlame from "../minutePoints/BracketFlame";
-import { flameMinutesFor, STICKER_ERASE_MS, STICKER_PLACE_MS, type StickerAnimation } from "./stickerArt";
+import StickerArt from "./StickerArt";
+import { STICKER_ERASE_MS, STICKER_PLACE_MS, type StickerAnimation } from "./stickerArt";
 import type { PlacedSticker } from "../api/stickers";
 
 /**
@@ -20,8 +20,8 @@ import type { PlacedSticker } from "../api/stickers";
  * and its width is `size` cell-widths = size / 7 of the grid. Every calendar size, the
  * scene's zoom included, follows for free. Cells are 7:6, so `size` is in cell WIDTHS.
  *
- * THE STICKER IS THE LIVE FLAME (owner, 2026-12-12): `BracketFlame` at the tier's floor,
- * animation and all. OFF SCREEN, ITS ANIMATIONS PAUSE: a month can hold 30+ burning
+ * THE STICKER IS THE LIVE ART (owner, 2026-12-12), animation and all: `StickerArt` draws the
+ * flame (`BracketFlame` at the tier's floor) or the arena trophy (`TrophySticker`). OFF SCREEN, ITS ANIMATIONS PAUSE: a month can hold 30+ burning
  * flames, so an IntersectionObserver pauses every CSS animation in the layer while it is
  * out of view (e.g. the AccountSheet's calendar scrolled away).
  *
@@ -110,10 +110,11 @@ export default function StickerLayer({ stickers, leadingBlanks, rows, animations
                                 ...(animation === "erase" && { animation: `${PEEL} ${STICKER_ERASE_MS}ms ease-in both` }),
                             }}
                         >
-                            {/* The sticker IS the app's flame (see header); its px size is overridden to fill the box. */}
-                            <BracketFlame
-                                className="sticker-layer__flame"
-                                minutes={flameMinutesFor(sticker.tier)}
+                            {/* The sticker IS the live art (see header); its px size is overridden to fill the box. */}
+                            <StickerArt
+                                className={`sticker-layer__art-${sticker.kind}`}
+                                kind={sticker.kind}
+                                tier={sticker.tier}
                                 size={24}
                                 phaseOffsetMs={sticker.id * 137}
                                 sx={{ display: "block", width: "100%", height: "100%", overflow: "visible" }}

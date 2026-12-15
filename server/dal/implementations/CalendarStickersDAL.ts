@@ -129,6 +129,36 @@ export class CalendarStickersDAL implements ICalendarStickersDAL {
     return row ? CalendarStickersDAL.toSticker(row) : null;
   }
 
+  async writeTierless(
+    userId: string,
+    language: string,
+    streakDate: string,
+    kind: Exclude<StickerKind, 'flame'>,
+    placement: { x: number; y: number; angle: number; size: number }
+  ): Promise<PlacedSticker | null> {
+    if (!userId) throw new ValidationError('userId is required');
+    const { x, y, angle, size } = placement;
+    return this.dbManager.executeInTransaction(async (tx) => {
+      const client = tx.getClient();
+      // Dequeue FIRST and place only if a row was owed: two devices racing on the same owed
+      // trophy serialise on the row lock, and the loser deletes nothing and places nothing.
+      const dequeued = await client.query(
+        `DELETE FROM owed_stickers
+          WHERE "userId" = $1 AND language = $2 AND "streakDate" = $3 AND kind = $4`,
+        [userId, language, streakDate, kind]
+      );
+      if ((dequeued.rowCount ?? 0) === 0) return null;
+      const result = await client.query(
+        `INSERT INTO calendar_stickers ("userId", language, "streakDate", kind, tier, x, y, angle, size)
+         VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8)
+         RETURNING ${CalendarStickersDAL.COLS}`,
+        [userId, language, streakDate, kind, x, y, angle, size]
+      );
+      const row = result.rows[0];
+      return row ? CalendarStickersDAL.toSticker(row) : null;
+    });
+  }
+
   async writeFlame(
     userId: string,
     language: string,

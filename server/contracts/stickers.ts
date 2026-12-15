@@ -13,8 +13,16 @@
  */
 import type { ProgressBracketId } from './wire.js';
 
-/** Every sticker kind. Only the flame exists so far (owner, 2026-12-12: more later). */
-export type StickerKind = 'flame';
+/**
+ * Every sticker kind.
+ *   flame   one per day, tiered by the day's minutes (FLAME_TIERS); upgradable.
+ *   trophy  tierless; earned by being PROMOTED in the arena, queued by the arena cron on the
+ *           streak day of the arena's close (owner, 2026-12-14; docs/CALENDAR_STICKERS.md § 2a).
+ */
+export type StickerKind = 'flame' | 'trophy';
+
+/** Every kind, for validating a wire value. */
+export const STICKER_KINDS: readonly StickerKind[] = ['flame', 'trophy'];
 
 /** The flame's tiers: the progress brackets a day can EARN a flame in (not 'penalty'). */
 export type FlameTier = Exclude<ProgressBracketId, 'penalty'>;
@@ -28,7 +36,7 @@ export interface PlacedSticker {
   /** The streak day (YYYY-MM-DD) whose cell holds it. */
   streakDate: string;
   kind: StickerKind;
-  /** The flame's tier; null for a tierless kind. */
+  /** The flame's tier; null for a tierless kind (the trophy). */
   tier: FlameTier | null;
   /** Centre, as a fraction of the cell's width / height (0–1). */
   x: number;

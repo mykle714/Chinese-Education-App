@@ -363,9 +363,9 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
      * The prompt bar's speaker: replay the target's word (§ 3.1a). MANUAL narration
      * (`speakSentence`, not `autoSpeakSentence`), so it speaks even when the autoplay setting
      * says mute — the speaker is the learner's explicit request (AUDIO_PLAYBACK.md § 4).
-     * The speaker's spinner reads `speakingKey`, which `useTTS` sets for any narration
-     * that actually RUNS — so it also lights while the prompt's autoplay is sounding the
-     * same word, and stays dark when a muted autoplay was suppressed.
+     * The speaker's spinner reads `speakingKey`, which `useTTS` sets only for MANUAL
+     * narration — so it lights for this press alone, never while the prompt's autoplay
+     * is sounding the same word.
      */
     function replayTarget() {
         const target = run.target;

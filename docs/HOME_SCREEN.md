@@ -63,6 +63,7 @@ it up when the first real unlock arrives — § The platform). The pawn was remo
 | Host | `src/features/deckTower/DeckTowerPage.tsx` → `home`, `homeUp`, `towerHeld`, `cardsScrollRef`, `pullHome`, `pinnedPull`, `homeShifting`, `homeStageShown`, `altitudeAt`, `homeAltitudeY`, `bankingHeld`, `openDictionaryFromHome`, `homeWorld` | Mounts the stage, hides the chrome, holds td's events, owns the scroller |
 | Destination | `src/features/dictionary/DictionaryPage.tsx` → `readHomeBack`, `backToTower` | The back arrow shown only when the page was opened from home (§ Dictionary) |
 | Hold | `src/minutePoints/dailyBanking/DailyBankingContext.tsx` → `DailyBankingProvider` `held` | The banking run waits for the home screen to go (§ What waits) |
+| Hold | `src/stickers/stickerSceneLock.ts` → `useLockStickerScene` (called by DeckTowerPage with `homeUp`) | The sticker scene never starts on the home (§ What waits) |
 
 ## When it shows
 
@@ -75,8 +76,9 @@ the server's (§ The saved count). So the launch decides at td's mount, with not
 - **Saved as 0, or nothing saved on this device yet** (first launch, a new account or language
   on this device, storage cleared): **no home**, the launch lands straight on td (owner:
   "just don't show the home page until we have it"). The next launch has a saved count.
-- The cover does **not** wait for the Mastered count any more; it holds only for td's own
-  `launchReady` (LAUNCH_SCREEN.md).
+- The cover does **not** wait for the Mastered count, nor (since 2026-12-14) for td's
+  `launchReady`: a launch onto the home holds the cover for nothing, and the weather and the
+  deck count load behind the home (LAUNCH_SCREEN.md § When it opens, § Behind the home).
 
 **The pull home** is off only while the home's count (`homeTowerCount`, below) is **known to be
 0** (`DeckTowerPage` → `homeReachable`, gating `useHomePull` `enabled`). An unknown count (a
@@ -104,8 +106,10 @@ written by `src/features/deckTower/home/useHomeMasteredCount.ts`; read by `DeckT
   live count, falling back to the saved one while the live one is unknown.
 
 **Behind the launch screen.** The launch screen ([LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md)) is the
-app shell's boot cover on every cold start; td mounts under it already on the home stage, and
-the cover's circle opens onto the home rather than the tower. While the cover is up the stage
+app shell's boot cover on every cold start; td mounts under it already on the home stage.
+Since 2026-12-14 a launch that will open on the home (known at boot from the cached user and the
+saved count) gets the **quiet** cover: no pawn, no circle, the home's space and stars (its colour
+painted by `index.html` before the bundle), with the app's loader after 800 ms, that fades as td mounts (LAUNCH_SCREEN.md § The quiet cover). While the cover is up the stage
 is inert (`HomeStage` `busy` includes `launchUp`), so a swipe under the closing circle cannot
 start Enter. A signed-out launch on `/` goes to `/login` under the cover; the first td mount
 after the sign-in still finds the home due, so the learner lands on it.
@@ -202,6 +206,7 @@ learner can see them:
 | The opening grow (main's tower opening at its last height, then growing to today's count — DECK_TOWER.md § Opening at the last height) | The `resolveRecount` effect returns early while `towerHeld` and re-runs on its change |
 | Cooldown releases (sky drops) | `releaseCooldowns` skips the shown tower while `towerHeld` (it is in the effect's deps) |
 | The daily banking run (header flame → avatar embers) | `DailyBankingProvider held={bankingHeld}` (`launchUp ||` the home hold): held only until the learner first leaves the launch's home (`homeLeftOnce`). The run is stamped seen as it starts, so starting it unseen would lose it for the day, and a later return home must not cancel a run already playing |
+| The sticker scene (docs/CALENDAR_STICKERS.md) | `useLockStickerScene(homeUp)` in `DeckTowerPage`: the home is a locked activity (owner, 2026-12-14: never a place to get a sticker), on EVERY visit, not just the launch's, and through the descent until it has landed. An owed sticker plays on the tower once the learner has entered |
 
 ## The platform
 

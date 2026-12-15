@@ -32,10 +32,33 @@ export type AudioRoute = 'passthrough' | 'media';
  * The single user-facing narration setting: a 3-state control.
  *
  * 'off' is NOT a third route — it is the autoplay flag turned off. Audio still
- * plays from a deliberate speaker-button press, using whichever route is
- * remembered, which is why `route` survives an off → on round trip.
+ * plays from a deliberate speaker-button press — always on 'passthrough' (see
+ * `playbackRoute`). `route` survives an off → on round trip so the learner's
+ * audible choice comes back.
  */
 export type AudioMode = 'off' | AudioRoute;
+
+/**
+ * The route audio ACTUALLY plays on, given the stored setting. Not the same as the
+ * stored `route`: in Mute (`autoplay: false`) the only sound is a deliberate speaker
+ * press, and that press must be heard, so Mute plays on 'passthrough' (ignores the
+ * iOS silent switch) whatever route is remembered.
+ *
+ * Why it matters: the header chip cycles off → passthrough → media → off, so a
+ * learner who reaches Mute by tapping the chip ALWAYS has `route: 'media'`
+ * remembered — and 'media' obeys the silent switch, so every speaker press in Mute
+ * on a silenced iPhone played into nothing (found on the eip's example sentences,
+ * 2026-12-14). The stored `route` still decides where audio plays once autoplay is
+ * back on.
+ *
+ * Read by every route consumer: `useTTS` (→ CloudTTSProvider.setRoute),
+ * `CloudTTSProvider.unlock` (session type + element priming) and
+ * `useReaderAudioSettings` (the Reader's own route claim).
+ * docs/AUDIO_PLAYBACK.md § 1 "A speaker press in Mute is always heard".
+ */
+export function playbackRoute(settings: { autoplay: boolean; route: AudioRoute }): AudioRoute {
+    return settings.autoplay ? settings.route : 'passthrough';
+}
 
 /**
  * WHICH voice reads to the learner. Two values because there are two voices to choose

@@ -150,10 +150,9 @@ describe("footer tab matches the old FOOTER_ROUTES behaviour", () => {
       ? ([["/community", "deck"]] as Array<[string, string | undefined]>)
       : []),
     ["/reader", "menu"],
-    // Prefix-matched node pages. Add Cards and the card detail page are drill-ins
-    // from the Deck Tower, so they light the Flashcards tab.
-    ["/discover/sort/zh", "deck"],
-    // Footerless.
+    // Footerless. Add Cards (a drill-in from the Deck Tower) lost its footer 2026-12-14:
+    // its way out is the gold exit plate.
+    ["/discover/sort/zh", undefined],
     ["/reader/abc", undefined],
     ["/tester-dashboard", undefined],
     ["/settings", undefined],

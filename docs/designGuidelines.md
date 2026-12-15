@@ -32,7 +32,7 @@ One module owns the curve: `src/theme/corners.ts`. Three renderers draw the same
 | Renderer | How | Engines |
 |---|---|---|
 | HTML boxes (`border-radius`) | `src/index.css`'s global `corner-shape: superellipse(var(--corner-superellipse-k))` rule, behind `@supports`; `--corner-superellipse-k` mirrors `CORNER_SUPERELLIPSE_K` | **Chromium only** (Android app, desktop Chrome/Edge). WebKit (iOS app, Safari) and Firefox keep circular corners until they ship `corner-shape` |
-| SVG shapes | `g2RoundedRectPath` / `g2CornerPoints` paths instead of `<rect rx>` / `A` arcs: `MiniCardSvg`, the sort-bin speech bubble + number box (`SortBins`, `SortBinPrint`), `HoldProgressRing`, the mastery bar outline (`TowerMasteryPanel` → `BarOutline`), the pawn's scarf (`PawnIdleProps`), the key balloon (`balloonLayout.ts`) | every engine |
+| SVG shapes | `g2RoundedRectPath` / `g2CornerPoints` paths instead of `<rect rx>` / `A` arcs: `MiniCardSvg`, the sort-bin caption + number box (`SortBins`, `SortBinPrint`), `HoldProgressRing`, the mastery bar outline (`TowerMasteryPanel` → `BarOutline`), the pawn's scarf (`PawnIdleProps`), the key balloon (`balloonLayout.ts`) | every engine |
 | The iso world | `iso/geometry.ts` → `roundedRectWorld` (every platform, card, shadow, decal) | every engine |
 
 Rules:

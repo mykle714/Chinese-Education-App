@@ -8,7 +8,7 @@ import { Label } from "./primitives";
 import { useCalendarMinutePoints, type CalendarDayData } from "../hooks/useCalendarMinutePoints";
 import { streakDayLabel } from "../minutePoints/streakDay";
 import { bracketPaintFor } from "../minutePoints/progressBracket";
-import { COLORS } from "../theme/colors";
+import { COLORS, RAMP } from "../theme/colors";
 import { DATA_TYPE, FONTS } from "../theme/fonts";
 import { LEADING, SIZE, WEIGHT } from "../theme/scale";
 import { halfKeycapSx } from "../theme/halfKeycap";
@@ -19,6 +19,8 @@ import { useMonthStickers } from "../stickers/stickerStore";
 import StickerLayer from "../stickers/StickerLayer";
 import type { StickerAnimation } from "../stickers/stickerArt";
 import type { PlacedSticker } from "../api/stickers";
+import { ARENA_CLOSE_DOW, ARENA_WEEK_START_DOW } from "../utils/arenaWeek";
+import { isFeatureEnabled } from "../../server/contracts/featureFlags";
 
 /**
  * MonthlyCalendar — this month's study days for the selected language, drawn as a BOARD
@@ -137,6 +139,18 @@ import type { PlacedSticker } from "../api/stickers";
  * placements and upgrades, and finds a day's cell by its `data-day` attribute. Stickers
  * cover the DATE figures; in minutes mode the MINUTES figures are lifted over them.
  *
+ * ARENA DAYS (user, 2026-12-14): a FUTURE day that is an arena boundary carries a small faint
+ * caption centred under its date — "Arena opens!" on Tuesday (the week forms at 04:00) and "Last
+ * day for arena!" on Sunday (scoring closes at 16:00) — docs/ARENA_FEATURE.md § 3 — and the
+ * cell is TINTED a near-white warm orange (`RAMP.org.tint`; user, 2026-12-14: "much lighter" than
+ * `RAMP.gld.tint`, the arena's gold — gold has no near-white tier, and org's 97.5% tint is
+ * the nearest hue). The only tinted cells on the board: an explicit exception
+ * (user, 2026-12-14) to NO CELL TINTS above. Shown to everyone
+ * while `FEATURE_FLAGS.arena` is on, opted in or not; today and past days never carry it.
+ * Derived from the weekday alone (`arenaWeek.ts` → `ARENA_WEEK_START_DOW` / `ARENA_CLOSE_DOW`):
+ * both boundaries fall at 04:00 or later, so the streak day and the arena's local day agree.
+ * Sits under the stickers like the date does.
+ *
  * LAYER: shared presentational component (src/components); data via the
  * `useCalendarMinutePoints` hook (language-scoped to `user.selectedLanguage`).
  *
@@ -177,6 +191,19 @@ const BOARD_OUTLINE_COLORS = [
 ] as const;
 /** One colour's run, px — pure at its start, faded into the next by its end (nudged so the ring holds whole red→blue cycles; see SegmentedOutline). */
 const BOARD_OUTLINE_SEGMENT_PX = 72;
+
+/**
+ * The arena caption a FUTURE day carries (ARENA DAYS), or null. `dow` is the cell's column
+ * (0 = Sunday, the grid is Sunday-first).
+ */
+function arenaCaptionFor(dow: number): string | null {
+    if (!isFeatureEnabled("arena")) return null;
+    if (dow === ARENA_WEEK_START_DOW) return "Arena opens!";
+    // Broken by hand so it always sets as two lines, "Last day" over "for arena!" (user,
+    // 2026-12-14); the caption's `pre-line` honours the \n.
+    if (dow === ARENA_CLOSE_DOW) return "Last day\nfor arena!";
+    return null;
+}
 
 /** The visual state a day cell is drawn in — see THE MINUTES FIGURE above. */
 type DayTone = "met" | "under" | "penalty" | "quiet" | "inactive";
@@ -606,6 +633,7 @@ function MonthlyCalendar({
                     const isFuture = dayNumber > todayNumber;
                     const cellShowsMinutes = showMinutes && !isFuture;
                     const figure = cellFigure(dayNumber, day, tone, cellShowsMinutes, isToday);
+                    const arenaCaption = isFuture ? arenaCaptionFor(index % COLUMNS) : null;
                     return (
                         <Box
                             key={dayNumber}
@@ -618,6 +646,8 @@ function MonthlyCalendar({
                                 // 7:6 cells (user, 2026-12-12; 5:4 and 6:5 were a little too flat, 8:7 too tall): a touch flatter than square, so
                                 // the board takes less height. The height follows the column width.
                                 aspectRatio: "7 / 6",
+                                // ARENA DAYS: the board's only cell tint.
+                                ...(arenaCaption && { backgroundColor: RAMP.org.tint }),
                                 ...DATA_TYPE,
                             }}
                         >
@@ -648,6 +678,39 @@ function MonthlyCalendar({
                                     }}
                                 >
                                     {figure.text}
+                                </Box>
+                            )}
+
+                            {/* ARENA DAYS: a future boundary day's caption, centred under the date. */}
+                            {arenaCaption && (
+                                <Box
+                                    component="span"
+                                    className="monthly-calendar__arena-caption"
+                                    sx={{
+                                        // Centred (user, 2026-12-14) in the cell's space BELOW the date
+                                        // figure (which ends 22px down), so a two-line caption never
+                                        // runs into a two-digit date.
+                                        position: "absolute",
+                                        top: 22,
+                                        left: 2,
+                                        right: 2,
+                                        bottom: 2,
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        textAlign: "center",
+                                        fontFamily: FONTS.sans,
+                                        // Below the type scale (SIZE.micro is 11px): the caption must fit
+                                        // two lines in a ~50px-wide cell on a phone.
+                                        fontSize: 8,
+                                        lineHeight: 1.1,
+                                        fontWeight: WEIGHT.semibold,
+                                        color: COLORS.onSurface,
+                                        overflowWrap: "normal",
+                                        whiteSpace: "pre-line",
+                                    }}
+                                >
+                                    {arenaCaption}
                                 </Box>
                             )}
 

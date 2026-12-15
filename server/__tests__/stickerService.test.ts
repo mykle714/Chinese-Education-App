@@ -9,7 +9,7 @@ import type { PlacedSticker } from '../contracts/stickers.js';
  * A placement is never moved except by an upgrade.
  */
 
-type Owed = { streakDate: string; kind: 'flame'; tier: OwedStickerRow['tier'] };
+type Owed = { streakDate: string; kind: OwedStickerRow['kind']; tier: OwedStickerRow['tier'] };
 
 /** In-memory DAL honouring the same queue upsert, compare-and-set and dequeue as the SQL. */
 function memory(): ICalendarStickersDAL & { rows: PlacedSticker[]; owed: Owed[] } {
@@ -17,7 +17,8 @@ function memory(): ICalendarStickersDAL & { rows: PlacedSticker[]; owed: Owed[] 
   const owed: Owed[] = [];
   let nextId = 1;
   const join = (o: Owed): OwedStickerRow => {
-    const placed = rows.find((r) => r.streakDate === o.streakDate && r.kind === 'flame');
+    // Like the SQL's LEFT JOIN: only a queued flame joins the day's placed flame.
+    const placed = o.kind === 'flame' ? rows.find((r) => r.streakDate === o.streakDate && r.kind === 'flame') : undefined;
     return { ...o, placedId: placed?.id ?? null, placedTier: placed?.tier ?? null };
   };
   return {
@@ -27,11 +28,19 @@ function memory(): ICalendarStickersDAL & { rows: PlacedSticker[]; owed: Owed[] 
     async findOwed(_u, _l, d, k) { const o = owed.find((x) => x.streakDate === d && x.kind === k); return o ? join(o) : null; },
     async enqueueOwed(_u, _l, d, kind, tier, order) {
       const cur = owed.find((x) => x.streakDate === d && x.kind === kind);
-      if (!cur) { owed.push({ streakDate: d, kind: kind as 'flame', tier }); return; }
+      if (!cur) { owed.push({ streakDate: d, kind, tier }); return; }
       if (tier && order.indexOf(tier) > (cur.tier ? order.indexOf(cur.tier) : -1)) cur.tier = tier;
     },
     async listBetween(_u, _l, from, to) { return rows.filter((r) => r.streakDate >= from && r.streakDate <= to); },
     async findFlame(_u, _l, d) { return rows.find((r) => r.streakDate === d && r.kind === 'flame') ?? null; },
+    async writeTierless(_u, _l, d, kind, p) {
+      const i = owed.findIndex((x) => x.streakDate === d && x.kind === kind);
+      if (i < 0) return null;
+      owed.splice(i, 1);
+      const written: PlacedSticker = { id: nextId++, streakDate: d, kind, tier: null, placedAt: new Date().toISOString(), ...p };
+      rows.push(written);
+      return written;
+    },
     async writeFlame(_u, _l, d, previousTier, p) {
       const cur = rows.find((r) => r.streakDate === d && r.kind === 'flame');
       let written: PlacedSticker | null = null;
@@ -111,6 +120,20 @@ describe('StickerService', () => {
     dal.owed.push({ streakDate: DAY, kind: 'flame', tier: 'lit' }); // a stale row (a missed dequeue)
     expect(await svc.listPending('u', 'zh')).toEqual([]);
     await expect(svc.place('u', place)).rejects.toThrow(/owed/);
+  });
+
+  it('a queued trophy (the arena promotion) places once, beside the day\'s flame', async () => {
+    const dal = memory();
+    const svc = new StickerService(dal);
+    await svc.noteMinutesEarned('u', 'zh', DAY, 2, 3);
+    await svc.place('u', place);
+    await svc.enqueue('u', 'zh', DAY, 'trophy', null);
+    await svc.enqueue('u', 'zh', DAY, 'trophy', null); // a repeat queues nothing more
+    expect(await svc.listPending('u', 'zh')).toEqual([{ streakDate: DAY, kind: 'trophy', tier: null, replacesId: null }]);
+    const trophy = await svc.place('u', { ...place, kind: 'trophy' });
+    expect(trophy).toMatchObject({ kind: 'trophy', tier: null });
+    expect(dal.rows.map((r) => r.kind)).toEqual(['flame', 'trophy']);
+    await expect(svc.place('u', { ...place, kind: 'trophy' })).rejects.toThrow(/owed/);
   });
 
   it('rejects a point outside the cell', async () => {

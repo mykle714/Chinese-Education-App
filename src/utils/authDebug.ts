@@ -5,7 +5,7 @@
  * the fetch interceptor, the refresh core, and LoginPage alike.
  *
  * Why this exists: the auth path is spread across four modules that mutate each
- * other's state asynchronously (LoginPage -> AuthContext.login -> checkAuth
+ * other's state asynchronously (LoginPage -> AuthContext.login / the cold-start restore
  * effect -> fetchInterceptor -> tokenRefresh), so a failed login is almost never
  * explained by a single stack trace. Every step logs one line with a stable
  * `[auth]` prefix and a monotonic ms clock, so the console reads as an ordered

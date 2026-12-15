@@ -17,7 +17,9 @@ import { useBlockZoom } from "./hooks/useBlockZoom";
 import { useChineseFont } from "./hooks/useChineseFont";
 import { useWeatherPrefetch } from "./hooks/useWeatherPrefetch";
 import { useMasteredCountsPrefetch } from "./hooks/useMasteredCountsPrefetch";
-import { launchedOnTd } from "./features/deckTower/home/homeLaunch";
+import { launchedOnTd, launchOpensOnHome } from "./features/deckTower/home/homeLaunch";
+import QuietBootCover from "./components/bootCover/QuietBootCover";
+import StarField from "./features/deckTower/StarField";
 import { BootCoverProvider, BootRouteMounted } from "./components/bootCover/BootCover";
 import NotificationProvider from "./components/notifications/NotificationProvider";
 import type { BootCoverRenderProps, BootSceneRenderProps } from "./hooks/useBootCover";
@@ -101,6 +103,19 @@ const BootSceneStill = lazy(() =>
   import("./features/deckTower/launch/BootLaunchScreen").then((m) => ({ default: m.BootSceneStill })),
 );
 
+/**
+ * Which boot cover this launch gets, decided once at boot (docs/LAUNCH_SCREEN.md):
+ *   - a launch that will open on the HOME stage → the QUIET cover (QuietBootCover): no pawn,
+ *     the home's space (its ground and td's StarField, so the sky is the first thing painted)
+ *     that fades as soon as td has mounted. The home makes no API call before it can show, so
+ *     there is nothing for an animation to hide;
+ *   - every other launch (straight onto the tower, `/login`, a deep link) → the pawn drop.
+ */
+const LAUNCH_OPENS_ON_HOME = launchOpensOnHome();
+function renderQuietCover(props: BootCoverRenderProps) {
+  return <QuietBootCover {...props} sky={<StarField opacity={1} />} />;
+}
+
 /** The boot cover, as BootCoverProvider draws it. Module-level so its identity is stable. */
 function renderBootCover(props: BootCoverRenderProps) {
   return (
@@ -162,7 +177,7 @@ function App() {
               <NotificationProvider>
               {/* The app-opening cover, played on every cold start before auth resolves
                   (docs/LOGIN_REWORK.md § 1). Layout mounts its slot in both shells. */}
-              <BootCoverProvider renderCover={renderBootCover} renderScene={renderBootScene}>
+              <BootCoverProvider renderCover={LAUNCH_OPENS_ON_HOME ? renderQuietCover : renderBootCover} renderScene={renderBootScene}>
                 <Layout>
                   <Routes>{APP_ROUTES.map(renderRoute)}</Routes>
                 </Layout>

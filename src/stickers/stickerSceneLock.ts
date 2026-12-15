@@ -17,6 +17,8 @@ import { useEffect, useSyncExternalStore } from "react";
  *       - every SheetPanel sheet      (components/sheet/SheetPanel — eip, Compare, AccountSheet, …)
  *       - the Menu popover            (components/menuPopover/MenuPopover)
  *       - the td daily banking run    (minutePoints/dailyBanking/DailyBankingContext)
+ *       - the td HOME stage           (features/deckTower/DeckTowerPage → `homeUp`; through
+ *                                      the descent onto the tower too)
  *       - the scene host's own routes (login/register — StickerSceneHost)
  *   • AMBIENT locks — read off the document, installed once by the scene host
  *     (`installAmbientStickerLocks`), because they belong to no one component:

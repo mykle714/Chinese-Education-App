@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '../../constants';
 import * as authStorage from '../../utils/authStorage';
-import { readTTSSettings, type AudioRoute } from '../../hooks/useTTSSettings';
+import { playbackRoute, readTTSSettings, type AudioRoute } from '../../hooks/useTTSSettings';
 import type { TTSProvider, TTSRequest, TTSVoice } from './types';
 
 /**
@@ -450,7 +450,8 @@ export class CloudTTSProvider implements TTSProvider {
         // Read the route LIVE from the settings store, not `this.route`: that mirror is
         // only pushed by a mounted useTTS, and this runs on every tap app-wide.
         // A surface's own route (routeOverride) outranks the app-wide setting.
-        const route = this.routeOverride ?? readTTSSettings().route;
+        // `playbackRoute`: Mute plays a speaker press on 'passthrough', so prime for that.
+        const route = this.routeOverride ?? playbackRoute(readTTSSettings());
         applyAudioSessionType(route);
         this.unlockContext();
         // ⛔ The media-element sinks are primed ONLY on the passthrough route. Priming

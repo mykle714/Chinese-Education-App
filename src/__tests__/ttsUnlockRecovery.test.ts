@@ -5,8 +5,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
  * switch to 'media'; reset to the app default ('passthrough') before each test.
  */
 let mockRoute: 'passthrough' | 'media' = 'passthrough';
-vi.mock('../hooks/useTTSSettings', () => ({
-    readTTSSettings: () => ({ autoplay: true, route: mockRoute, voice: 'female' }),
+/** The live autoplay flag; false = Mute. Reset to on before each test. */
+let mockAutoplay = true;
+// playbackRoute is the REAL implementation (the rule under test in the Mute case below);
+// only the stored settings are faked.
+vi.mock('../hooks/useTTSSettings', async (importOriginal) => ({
+    playbackRoute: (await importOriginal<typeof import('../hooks/useTTSSettings')>()).playbackRoute,
+    readTTSSettings: () => ({ autoplay: mockAutoplay, route: mockRoute, voice: 'female' }),
 }));
 
 /**
@@ -105,6 +110,7 @@ beforeEach(() => {
     elements = [];
     playResolves = true;
     mockRoute = 'passthrough';
+    mockAutoplay = true;
     const target = {
         addEventListener(type: string, handler: Listener, options?: AddEventListenerOptions) {
             registrations.push({ type, handler, options });
@@ -242,6 +248,26 @@ describe('CloudTTSProvider gesture unlock', () => {
             mockRoute = 'passthrough';
             provider.unlock();
             expect(audioSession.type).toBe('auto');
+        } finally {
+            if (nav) Object.defineProperty(globalThis, 'navigator', nav);
+            else delete (globalThis as Record<string, unknown>).navigator;
+        }
+    });
+
+    // The 2026-12-14 bug: the chip reaches Mute from media, so Mute remembers 'media', and a
+    // speaker press in Mute played on an ambient session — silent on a silenced iPhone.
+    it('in Mute, primes passthrough even when media is the remembered route', async () => {
+        const audioSession = { type: 'auto' };
+        const nav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+        Object.defineProperty(globalThis, 'navigator', { value: { audioSession }, configurable: true });
+        try {
+            mockRoute = 'media';
+            mockAutoplay = false;
+            const provider = await makeProvider();
+            provider.unlock();
+            expect(audioSession.type).toBe('auto');
+            await flush();
+            expect(elements.reduce((n, el) => n + el.playCalls, 0)).toBeGreaterThan(0);
         } finally {
             if (nav) Object.defineProperty(globalThis, 'navigator', nav);
             else delete (globalThis as Record<string, unknown>).navigator;

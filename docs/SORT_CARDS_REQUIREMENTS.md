@@ -205,8 +205,8 @@ A **sort pack** is a small group of vocabulary cards shown together:
 - **Each card levitates over the ground with a tier tag above and two actions below**
   (Tower Tier 2 design, 2026-10-29 — see §4.9 for the page's colours). There is no
   platform under the pack any more: the on-deck zone (`OnDeckSection`) is transparent, so
-  the cards sit straight on the page ground, a row along the bottom above the slab
-  footer. Each card lives in a `CardSlot` column: a **tier tag** on top, the draggable
+  the cards sit straight on the page ground, a row along the bottom above the exit
+  plate's band (acp is footerless since 2026-12-14 — see the Footer row of the layout table). Each card lives in a `CardSlot` column: a **tier tag** on top, the draggable
   card in the middle, and an **action row** (`CardActionRow`) underneath.
     - **The card is the app's mini preview card.** `DraggableCard` renders the shared
       `MiniCard` (`src/components/MiniCard.tsx`) through react-spring's `animated()` —
@@ -275,7 +275,8 @@ A **sort pack** is a small group of vocabulary cards shown together:
     - **Play-audio action.** A bare 28px `volume_up` glyph **below the card**
       (`.add-cards__card-audio-button`, a 36px round hit target, no keycap) that narrates
       just that card's word on tap (`handlePlayCardAudio` → `tts.speakSentence`); it
-      becomes a spinner while that card is speaking (`tts.speakingKey === entryKey`). A tap
+      becomes a spinner while its own tap's narration runs (`tts.speakingKey === entryKey`;
+      the pack autoplay never lights it — AUDIO_PLAYBACK.md § 4). A tap
       **ends** any pack autoplay still in progress (`stopPackAutoplay`) so the next
       autoplay word can't cut the replay off; the eip's speaker buttons do the same
       (`handleEipSpeak`, `handleEipSpeakSentence`). Every queued card's audio is
@@ -304,7 +305,7 @@ A **sort pack** is a small group of vocabulary cards shown together:
   centred horizontally in that space** (user request 2026-12-07 — hugging the card left a
   lopsided margin on the dock side). Done in CSS: the slot spans the row as
   [panel][card][`::after` spacer], panel (basis = content + 24px padding) and spacer
-  (basis 0) both `flex-grow: 1`, so the spare width splits evenly. The card sits `SINGLE_CARD_BOTTOM_GAP_PX` (12) above the slab footer so its
+  (basis 0) both `flex-grow: 1`, so the spare width splits evenly. The card sits `SINGLE_CARD_BOTTOM_GAP_PX` (12) above the exit plate's band so its
   wall and cast shadow clear it. (Earlier revisions: first the card hugged the
   bottom-right corner with a narrow bottom-aligned label column; then a panel filling the
   free width with its ends pinned to the card's edges; then a content-width panel hugging
@@ -351,8 +352,8 @@ A **sort pack** is a small group of vocabulary cards shown together:
       CARD_LIBRARY.md § "Long words in the definition"). Both faces set every glyph (word, pinyin, dd) in 975 Maru SC
       (`FONTS.cjk`), which `MiniCard` owns. No other surface uses the compact face (the
       other exception to "every mini card is 92×132" is the `large` big preview).
-    - The **held card lifts relative to its own face** (compact × `HELD_CARD_SCALE`), and
-      the fall ghost is drawn at the dropped card's size (`FallingCard.size`).
+    - A **held card is never flat**, so the face size does not reach it: a drag goes
+      straight into iso (§ 5.3, the carried card), drawn at the decks' card size.
     - The **tier tag and action row do not shrink** — the tier label, dot meter and
       action glyphs keep their sizes; the gap between slots tightens (24 → 14px,
       `CARDS_ROW_GAP`) and so does the gap between the two action glyphs (12 → 6px,
@@ -380,6 +381,9 @@ A **sort pack** is a small group of vocabulary cards shown together:
   press skips every remaining unsorted card in the pack, so it enqueues **one undoable
   action per card skipped** (both sorts and skips are undoable by the same mechanism).
 - The **4** most recent card actions are undoable — exactly one full pack (a pack holds at most 4 cards; `UNDO_DEPTH = MAX_CARDS_PER_PACK` in `AddCardsPage.tsx`).
+- A **sort amend** (a sorted card moved from one bin to another, §5.3 "Moving a sorted
+  card") is also an undoable action. Undoing it moves the card back to the bin it came
+  from and re-seeds it to that band. It never touches the dock or the pack conveyor.
 - Undo reverses exactly one action: it removes that card's library/skip record and
   **re-shows the card draggable**. If reversing it requires a pack that has already
   advanced off-deck (e.g. undoing a Skip), that pack is brought back on deck; if the
@@ -475,20 +479,16 @@ Gesture/height behavior of the sheet itself: [EIP_SHEET_GESTURES.md](./EIP_SHEET
   both of its load-bearing tricks had already become vestigial **for the sheet**:
   - the `bottom: -FOOTER_CLEARANCE` stretch, which stopped the sheet floating 90px above
     the screen edge (`MobileTabScreen`'s ScrollArea reserves that band for the footer
-    bar; `OnDeckSection` uses the same negative-margin trick to measure its bottom padding from the frame edge);
+    bar; acp has been footerless since 2026-12-14, so no band is reserved at all);
   - the explicit `zIndex: 1100`, which kept the on-deck cards' inline `zIndex: 1000`
     (`CardShell`'s drag lift) from painting straight through the open sheet. The sheet
     now carries `SHEET_BASE_Z_INDEX` (1201) at frame level and clears the cards itself.
 
   The portaled scrim covers the whole frame, so nothing on the page needed the wrapper's
   stacking context either.
-- **The footer pill slides away while the sheet is open.** `SheetPanel` takes the
-  `useHideFooter` hold itself for every modal sheet (2026-08-30); this page's own
-  `useHideFooter(eipOpen)` call was deleted as a duplicate.
-  It is rendered at frame level by `FooterPresenter`, outside this page's DOM, so it
-  *cannot* be layered under the sheet by any z-index here — it would otherwise hover on
-  top of the panel's content. It slides back on close, and on unmount if the user
-  navigates away with the sheet open. See
+- **No footer to hide.** acp is footerless since 2026-12-14 (Footer row of the layout
+  table). `SheetPanel` still takes its `useHideFooter` hold for every modal sheet
+  (2026-08-30), a no-op here. See
   [LEAF_NODE_PAGES.md § Transient suppression](./LEAF_NODE_PAGES.md).
 - **Pinyin display follows the flp's saved preference** (`useFlashcardLearnSettings`'s
   `showPinyin` / `showPinyinColor`) — and that stays true: this key is the **flp's**,
@@ -529,7 +529,7 @@ only way in.
   real `PageHeader` titled "Quick Mark" (no back chevron) with the close cluster — the
   minute-points flame (acp's own is covered) and the ✕ — in its right slot, and
   `SAFE_TOP` padding on the panel surface.
-  It runs down under the floating footer pill, exactly as the platform does.
+  It runs down to the screen's bottom edge.
 - **Contents.** The full Quick Mark supply at one level, with the on-deck pack's
   **still-unsorted cards pinned first**. Pre-sorted (locked) cards and cards already
   resolved this session stay on the platform. The grid opens at the dropdown's pinned
@@ -589,8 +589,8 @@ only way in.
 - **Stacking.** The panel lives in NodePage's `overlay` slot (a sibling of the
   scroll area, whose `touch-action: none` would forbid the grid's vertical pan), at
   z 1100: above the page header and the on-deck cards' 1000, and below the eip (1200+), which a card tap opens
-  over it. It stays inside the Surface's stacking context, so the frame-level footer
-  still floats above it.
+  over it. It stays inside the Surface's stacking context; the exit plate (NodePage
+  `backPlate`, z 2 in the same Surface) sits under it.
 - Client implementation: `src/features/discover/AddCardsPage.tsx` → `quickMark`
   state, `useQuickMarkPreload` (`takeQuickMarkPreload` / `invalidateQuickMarkPreload`), `isResolvedAnywhere`, `handleOpenQuickMark`, `handleSortPinned`, `handleUndoPinned`,
   `handleSupplySorted`, `handleSupplyUnsorted`, `handleCollapseQuickMark`,
@@ -607,12 +607,12 @@ project "Tower Tier 2 - Time of Day", the three "Sort ·" artboards, built on th
 
 | Zone | What | Code |
 |---|---|---|
-| Header | NodePage header: back + "Add Cards" in the look's `ink` (white by day, like the tower's sky ink) and the tower's header type (`TOWER_TYPE_SX`, `src/features/deckTower/towerType.ts`, via `wrapHeader`); `AudioModeChip` (the app-wide outlined skin: pill outline + label) in the same ink, the flame | `AddCardsPage` → `groundChrome` (incl. `wrapHeader`), `headerExtraActions` |
+| Header | NodePage header: "Add Cards" (no back arrow since 2026-12-14 — the exit plate is Back) in the look's `ink` (white by day, like the tower's sky ink) and the tower's header type (`TOWER_TYPE_SX`, `src/features/deckTower/towerType.ts`, via `wrapHeader`); `AudioModeChip` (the app-wide outlined skin: pill outline + label) in the same ink, the flame | `AddCardsPage` → `groundChrome` (incl. `wrapHeader`), `headerExtraActions` |
 | Rating prompt | "Rate each card 1–4 on how well you know it", painted straight on the sky in the look's `ink` (white by day) and the tower's header type at `SIZE.subtitle`, centred horizontally and vertically in the gap between the toolbar's bottom and the tops of the empty platforms: its box is exactly the space above the platforms (`--sort-above`, see Bins). The numbers it names are printed on the platforms (§5.3). Not interactive. A **soft introduction** (`sortRatePrompt`, [SOFT_INTRODUCTION.md](./SOFT_INTRODUCTION.md)): the only text here until 12 acp visits over 12+ days; once graduated the slot shows the **due-today line** (§5.4) when there is one and this prompt otherwise | `SortPrompt`, `TOOLBAR_TOP_PX`, `SOFT_INTROS.sortRatePrompt`, `useDueTodayPrompt` |
 | Bins | The four utcm drop targets as iso decks on floating platforms in a tetromino on the iso grid (§5.3). **Placement:** the bins area runs from the content's top to the dock; the height the EMPTY platform cluster (highest platform top → nearest underside, `SORT_BINS_CLUSTER_WIDTH_FRACTION`) leaves over splits **5 : 1** between the space ABOVE the platforms (prompt, toolbar, deck growth) and BELOW them (to the dock's tier tags), the space below never under **8px** (`SORT_SPACE_ABOVE_SHARE`, `SORT_SPACE_BELOW_SHARE`, `SORT_MIN_SPACE_BELOW_PX`; user 2026-11-14 — it was all spare height above and a fixed ~24px below). Pure CSS: `BinsArea` is a size container and declares `--sort-scene-w` / `--sort-cluster-h` / `--sort-below` / `--sort-above` in `cqw`/`cqh`. The scene box (`BinsScene`, the scene's aspect) is absolutely placed by its platforms: top = `--sort-above` − the deck headroom it reserves above them (`SORT_BINS_HEADROOM_WIDTH_FRACTION`, ~42 viewBox px for a full deck + margin), so a full deck may rise into the prompt's space and the box's 16-viewBox-px bottom margin (`SCENE_BOTTOM_MARGIN`) hangs into the gap below (`overflow: visible`). On a screen too short for the cluster + 8px, the box narrows so they fit | `BinsArea`, `BinsScene`, `SortBins.tsx` → `LAYOUT`, `SORT_BINS_ASPECT_RATIO`, `SORT_BINS_HEADROOM_WIDTH_FRACTION`, `SORT_BINS_CLUSTER_WIDTH_FRACTION` |
 | Toolbar | Undo · skip, keycaps in a row at the top-right, above the Mastered bin (Undo moved here from the header). Lettered in 975 Maru SC (`FONTS.cjk`), like the platforms' numbers | `SortToolbar`, `keycapSx` |
-| On deck | The pack's levitating cards (§4.5), their action glyphs sitting right on the slab footer (`ON_DECK_FOOTER_GAP_PX` 0 — the glyphs are inset 4px in their 36px targets; the section's negative margin hands back the ScrollArea's **slab** reservation, `SLAB_FOOTER_TOTAL_CLEARANCE`), `SLOT_ACTIONS_GAP_PX` (12px) below the card | `OnDeckSection` |
-| Footer | The floating **slab** footer (the app's only footer), casting its shadow on the ground | `src/routes/routeMeta.ts`, `setFooterCastShadow` |
+| On deck | The pack's levitating cards (§4.5), their action glyphs sitting where the slab footer's top used to be (`ON_DECK_FOOTER_GAP_PX` 0 — the glyphs are inset 4px in their 36px targets). The padding is still the old footer's footprint, `SLAB_FOOTER_TOTAL_HEIGHT`, measured from the frame's bottom edge (the footerless ScrollArea reserves nothing). It's kept on purpose (owner 2026-12-14): the row and the bins stay where they were, and the exit plate gets that band, bottom-right, with room to breathe. Shrinking it to the plate's own band dropped the row 14–40px and cramped the plate., `SLOT_ACTIONS_GAP_PX` (12px) below the card | `OnDeckSection` |
+| Footer → exit plate | **No nav footer** (owner 2026-12-14; the route has no `footerTab`). The way out is the flp's exit button: the gold `FloatingCornerPlate` with the `logout` door, bottom-right, standing in the band under the pack row — with **diagonal** walls (the flp's are one-sided `down`). It replaces the header's back arrow too, and plays the same Back (`leave`: the dash onto the tower when launched from it; `exitToOrigin` on the set-complete branch) | `NodePage` → `backPlate`, `AddCardsPage` → `ACP_BACK_PLATE`, `groundChrome`, `src/routes/routeMeta.ts` |
 
 - **Keycaps.** Undo and skip are keycaps — both fully rounded pills,
   `TOOLBAR_KEY_HEIGHT_PX` (30) tall (skip's hold ring follows `SKIP_BUTTON_RADIUS_PX`, half
@@ -665,9 +665,7 @@ project "Tower Tier 2 - Time of Day", the three "Sort ·" artboards, built on th
   The ground also becomes the status-bar `theme-color` (`useThemeColor`), and every branch
   (spinner, set-mode done, no cards) paints it, so the page never flashes paper.
   ⚠️ **Outside the colour framework:** night's slate keycap/ink tones are design-picked hexes that live only in `sortTimeOfDay.ts`.
-- **Footer at night.** The slab footer stays **cream** at night, as on the Deck Tower; the
-  artboard's night CSS paints it slate, but its own note says the footer keeps its day
-  colours, and the slab is shared with the tower.
+- **Exit plate at night.** The plate stays action gold (`COLORS.gld`) at night, as on the flp.
 - **The iso kit is now imported by a second feature** (`features/discover` →
   `features/deckTower/iso`). docs/FRONTEND_LAYERING.md § 1 says it then moves to
   `src/components/iso/`; that move is tracked in DEFERRED_WORK.md.
@@ -684,8 +682,8 @@ two, To Learn and Already Learned):
 | --- | --- | --- | --- | --- |
 | `library` | "I’ve never seen this word in my life" | none | **Unfamiliar** | −1 |
 | `target` | "This word feels familiar" | 3/3 (pbh 4.0) | **Target** | 0 |
-| `comfortable` | "Pretty sure I could pick this word out in a sentence" | 5/5 (pbh 6.67) | **Comfortable** | +1 |
-| `already-learned` | "Oh yeah I got this" | 8/8 (pbh 8) | **Mastered** | +1 |
+| `comfortable` | "I could pick this word out in a sentence" | 5/5 (pbh 6.67) | **Comfortable** | +1 |
+| `already-learned` | "Oh yeah I know this" | 8/8 (pbh 8) | **Mastered** | +1 |
 
 Each seed puts the same number of correct marks on **both** core tracks (recognition and
 production), so the card sits mid-band rather than on a cut line and has no lopsided
@@ -787,34 +785,46 @@ platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2
   platforms 10% at night with `platformShade`). The deck cards are not washed — they stay the dock's cream stock.
   *Code:* `AddCardsPage.tsx` → `SORT_BINS`; `SortBins.tsx` → `SortBin` (`tone`,
   `printInk`); `sortTimeOfDay.ts` → `SortLook.wash`.
-- **The sentence is a speech bubble on hover.** A bin's sentence (§5) is **not printed on
+- **The sentence is a caption on hover.** A bin's sentence (§5) is **not printed on
   the platform** (it was until 2026-11-09). While a held card is over a bin (the same
-  highlight that grows it), the bin says its sentence in a **speech bubble** whose
-  tail points down at the bin's top — the back corner of the bare platform, or of the
-  deck's top card once it has one (`bubbleTipFor`), so it climbs with the deck. The tail
-  is `BUBBLE_TAIL_H` (28px, 16px base) and its tip stops `BUBBLE_TIP_GAP` (16px) short
-  of the bin, so the bubble sits ~44px above the bin, mostly clear of the held card
-  (132px tall, held near its middle) and readable mid-drag (user request 2026-11-09). On
-  the farther bins it reaches up into the rating prompt's space, which it covers. It is
-  drawn in its own page-covering SVG **portalled into the page's stacking root**
+  highlight that grows it), the bin shows its sentence in a **caption**: a flat white
+  (`COLORS.white`) **capsule with no tail**, `BUBBLE_TIP_GAP` (12px) above the bin's top
+  — the back corner of the bare platform, or of the deck's top card once it has one, or
+  of the hover ghost while there is one (`bubbleTipFor`), so it climbs with the deck.
+  It was a speech bubble on a 28px tail ~44px up (2026-11-09) until the 2026-12-14
+  redesign ("don't look like speech bubbles"); the held card is iso now (the carried
+  card), so the caption no longer needs to clear a flat card. The same day "Pretty sure"
+  was dropped from Comfortable and Mastered became "Oh yeah I know this" (the table above). The sentence is lowercase grey (`PRINT_INK`) at 14px,
+  centred, one line up to 200px (`BUBBLE_ONE_LINE_MAX_W`); a wider sentence splits into **two
+  evenly balanced lines** (`balanceTwoLines` — the break whose longer line is shortest,
+  not a greedy fill), so Unfamiliar's and Comfortable's captions are two even lines and
+  Target's and Mastered's one. A one-line caption is a capsule; a two-line one takes 10px
+  corners. Each caption also carries an **emoticon** on a line of its own under the
+  sentence (`SortBinSpec.emoticon`, set in `AddCardsPage.tsx` → `SORT_BINS`), added after
+  the sentence is split so it never shifts the balanced break, and kept out of the bin's
+  accessible name: Unfamiliar `¯\_(ツ)_/¯`, Target 👀, Comfortable 🧐🧐, Mastered 💪💪💪
+  (default yellow). So Unfamiliar's and Comfortable's captions are three lines, Target's
+  and Mastered's two. Each line sits on its **measured alphabetic
+  baseline** (`fontLineMetrics` + `baselineInLineBox`, the font's ascent/descent centred
+  in the 17px line box as CSS does), not `dominant-baseline: central`: on iPhones
+  `central` set the text high, leaving a gap above the caption's bottom edge (user report
+  2026-12-14). The caption is centred over the tip but slid inward to stay 8px inside the
+  scene's width (the edge bins; `layoutBubble`).
+  It is drawn in its own page-covering SVG **portalled into the page's stacking root**
   (`stackingRootOf` — the NodePage slide wrapper, transformed by usePageSlide), at
   `BUBBLE_LAYER_Z` (999), mapped onto the scene by composing the scene's and the layer's
   screen CTMs (read in a layout effect as it appears; the host is looked up then too, not
   on mount, because the bins area is itself transformed during its entrance). So it
-  paints over the page header and the toolbar keycaps but **under the held card**
-  (DraggableCard's 1000, same stacking context — user request 2026-11-09). Portalled to
-  `<body>` it covered the card: the page's transform keeps the card's 1000 local to it. Flat white
-  (`COLORS.white`) body and tail, no outline, the sentence in lowercase grey
-  (`PRINT_INK`) at 14px, centred, wrapped at 170px. The bubble is centred over the tip but
-  slid inward to stay 8px inside the scene's width (the edge bins), its tail base sliding
-  with it to keep pointing at the tip (`layoutBubble`). It pops out of the tail's tip
-  (160 ms overshoot, none under reduced motion), is re-keyed per bin so moving to another
-  bin pops a fresh one, ignores the pointer, and goes the moment
-  the card is let go or leaves the bins. Measured on a canvas in the page font, re-laid
-  once web fonts load. Touch has no hover, so the bubble only shows **during a drag**.
+  paints over the page header and the toolbar keycaps, and under the carried card
+  (`CARRIED_LAYER_Z`). It pops up from its bottom centre (160 ms overshoot, none under
+  reduced motion), is re-keyed per bin so moving to another bin pops a fresh one, ignores
+  the pointer, and goes the moment the card is let go or leaves the bins. Measured on a
+  canvas in the page font, re-laid once web fonts load. Touch has no hover, so the
+  caption only shows **during a drag**.
   There is **no "0"** on an empty bin (user request 2026-11-09); its footprint is drawn
-  **dotted** round the number (below). *Code:* `SortBins.tsx` → `SpeechBubble`, `layoutBubble`, `bubbleTipFor`,
-  `BUBBLE_*`; `src/hooks/useFontLoadEpoch.ts` → `useFontLoadEpoch`.
+  **dotted** round the number (below). *Code:* `SortBins.tsx` → `SpeechBubble` (the caption — still named for the bubble it was), `layoutBubble`,
+  `bubbleTipFor`, `BUBBLE_*`, `BUBBLE_FONT`; `src/utils/canvasText.ts` → `fontLineMetrics`,
+  `baselineInLineBox`; `src/hooks/useFontLoadEpoch.ts` → `useFontLoadEpoch`.
 - **The deck is the cards themselves; no count (2026-11-09).** Each bin gains one card
   layer per card sorted into it this visit, in **cream card stock** (`ISO.card`; the
   layers under the top take `ISO.cardSeam` on their tops so the seams read as lines).
@@ -876,13 +886,10 @@ platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2
   `KEYCAP_POP_TRANSITION`), and settles back the moment the card is let go. The growth never moves the hit test (the rects are snapshotted at drag
   start, below). **Nothing changes colour** (user request 2026-10-29): the other bins no
   longer desaturate, and the held card no longer takes a `COLORS.scrim` wash.
-  On the held card itself: it lifts once to `HELD_CARD_SCALE` (1.12, borrowed from the
-  archived Bubble Match's held bubble) — **no tilt** (the artboard's −5° `.held` rotate was dropped, user
-  request 2026-10-29) — and its **cast shadow grows** as it rises off the ground (`lift`
-  0 → 1 eases its offset out to `HELD_SHADOW_GROWTH` × the resting one, ≈ 4.7 → 11.7px;
-  back to 0 on a miss). The lift and shadow are
-  driven by the card's spring, never React state, because the card must not re-render
-  mid-drag. **The active bin is SortBins' own state**, not the page's: the drag handler
+  The flat held card itself shows nothing of the drag: it hides from the first move,
+  because the scene draws the card in iso instead (the carried card, below). It still
+  tracks the pointer, hidden, on its spring (never React state, because the card must not
+  re-render mid-drag) as the fallback if the scene cannot draw it. **The active bin is SortBins' own state**, not the page's: the drag handler
   calls `onHighlight` → the page's `highlightBucket` → `SortBinsHitTester.highlight`, so
   crossing platforms re-renders only the scene, and only the two memoized `SortBin`s
   whose `active` flipped. (As page state it re-rendered all of AddCardsPage on every
@@ -893,17 +900,36 @@ platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2
   bin (the same highlight that grows it), the bin draws **that card in iso**: a card-stock
   top card with the card's mini face (`TopCard`, the same one a sort places), one layer
   above the deck and lifted `PLACE_DROP_PX` (28px), hovering where a drop would set it down
-  from (user request 2026-11-22). The flat held card under the finger fades out (its
-  spring's `opacity`) and the ghost fades in, both over `HOVER_GHOST_FADE_MS` (120 ms); leaving
-  the bin reverses both (the ghost fades back out, `leaving`). The bin still grows and says
-  its sentence, and the speech bubble's tail moves up to the **ghost's** back corner
+  from (user request 2026-11-22). The carried card under the finger fades out
+  (`.sort-bins__carried--over-bin`) and the ghost fades in, both over
+  `HOVER_GHOST_FADE_MS` (120 ms); leaving the bin reverses both (the ghost fades back out, `leaving`). The bin still grows and says
+  its sentence, and its caption moves up to the **ghost's** back corner
   (`bubbleTipFor(count, ghost)`) so it never covers the hovering card. `highlight(binId, card)`
   carries the held card; only the active `SortBin` gets a non-null `hoverCard`, so the
   memo still re-renders just the two bins whose state flipped. A drop falls from the ghost
   (next bullet).
   *Code:* `SortBins.tsx` → `HOVER_GHOST_FADE_MS`, `.sort-bins__ghost`, `.sort-bins__ghost-lift`,
-  `SortBin` (`ghost`, `prevHoverCard`), `bubbleTipFor`; `AddCardsPage.tsx` → `DraggableCard`
-  (`opacity` while `overBucket`), `highlightBucket`.
+  `SortBin` (`ghost`, `prevHoverCard`), `bubbleTipFor`; `AddCardsPage.tsx` → `DraggableCard`,
+  `highlightBucket`.
+- **A drag goes straight into iso (the carried card).** From a drag's first move the
+  held card is drawn **in iso**, a one-layer `TopCard` (the decks' card stock and face)
+  centred on the pointer, and the flat card hides at once; there is no flat step and no
+  held lift or scale (user requests 2026-12-14: first iso inside the platform area only,
+  then one-way, then from the start). It stays iso wherever it is dragged, the dock
+  included. Over a bin the carried card fades out and the bin's hover ghost (above) fades
+  in, so a move between platforms stays iso throughout. Letting go ends it: a drop on a
+  bin falls from the ghost; a miss makes the flat card **snap** back into its on-deck slot
+  and pop in there (scale 0.9 → 1, fading in — the Undo re-show's `settleIn` motion).
+  Both drags use it: a dock card (`DraggableCard` → `onCarry`) and a card picked up off a
+  bin (`useBinCardMove`, which has no flat card at all). `SortBinsHitTester.carry(x, y,
+  card)` writes the card's position straight to its element (the screen → scene transform
+  is read once, by `snapshot`), so a move renders nothing; only the drag's start and end
+  render. The carried card has its own portalled layer (`CARRIED_LAYER_Z`, 1001, beside
+  the bubble layer), so it paints over the toolbar, the bin's caption and the on-deck
+  cards (z 1000).
+  *Code:* `SortBins.tsx` → `SortBinsHitTester.carry`, `CARRIED_CENTER`,
+  `carriedTransform`, `.sort-bins__carried`, `CARRIED_LAYER_Z`; `AddCardsPage.tsx` →
+  `carryCard`, `DraggableCard` (`onCarry`); `useBinCardMove.ts`.
 - **Hit test.** On the diagonal the bins' screen boxes overlap heavily, so the drop test
   is done on the **iso floor**: SortBins hands the page a `SortBinsHitTester` through
   `hitTesterRef`; at drag start it snapshots the scene's screen transform (`snapshot`),
@@ -938,7 +964,59 @@ platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2
   *Code:* `AddCardsPage.tsx` → `DraggableCard`, `handleSortCard`, `adjustTally`;
   `SortBins.tsx` → `PLACE_DROP_PX`, `PLACE_MS`, `PLACE_DELAY_MS`, `.sort-bins__placed`,
   `.sort-bins__placed--from-hover`, `SortBin` (`placingFrom`, `lifted`, `placeFromHover`).
-- **Toy drag.** A platform can be grabbed and tugged like a toy (user request 2026-12-13).
+- **Moving a sorted card (a sort amend)** (owner request 2026-12-14). Dragging on a bin
+  that holds cards **picks its top card back up**: the last word sorted there this visit.
+  **Pressing** the bin (a tap and hold) lifts its top card off the deck to the
+  hover-ghost height, like the Undo lift-off but without fading, and it rests there while
+  the finger does; released without a drag, it settles back (user request 2026-12-14;
+  `useBinCardMove` → `pressedBinId`, `SortBin` → `topCardPressed`, `.sort-bins__press`).
+  The press must travel `PICKUP_SLOP_PX` (6px) to become a drag, so a tap moves nothing.
+  At that point the card **snaps** off the deck, mid-lift or not: SortBins draws the deck without the held card (`heldFromBinId`),
+  and `SortBin`'s `topCardHeld` suppresses the Undo lift-off that a one-card drop would
+  otherwise play, since the card is already in the hand (user request 2026-12-14). It
+  follows the finger in iso as the carried card (the bullet above). Over **any** bin, the
+  one it came from included (user request 2026-12-14), it behaves like a dock drag: the
+  bin grows, speaks its sentence and draws the card as its iso hover ghost. Released over its own bin, the card is
+  set back down from the ghost with **no** server call (`useBinCardMove` → `finish`
+  sends `onMove` only for a different bin).
+  - **The only release that does anything is on another bin.** The card moves to the top of
+    that bin's deck, set down from the ghost. The page issues a **sort amend**,
+    `POST /api/starterPacks/amendSort { cardId, bucket, language }`
+    (`StarterPacksService.amendSort`). It rewrites the card's history to exactly what a
+    fresh sort into the new bucket seeds: `sortSeedTypedMarkHistory`, and `{}` for
+    Unfamiliar. A re-`sort` cannot do this, because `sortCard` leaves an existing Learning
+    row's history alone when the bucket seeds nothing, so a Target → Unfamiliar move would
+    keep the Target seed. The amend 404s unless the card is a visible `library` row; it
+    never creates or promotes a row. ⚠️ Like the sort seed, it **replaces** the whole
+    history: a promoted provisional card sorted as Unfamiliar kept its earned marks, and an
+    amend loses them.
+  - **Any other release** (the bin it came from, the dock, the sky, a cancelled pointer):
+    the card drops back onto its own deck (the normal set-down).
+  - **The client keeps the stacks.** The move is made in the session decks at once and
+    nothing is re-read. The pack's leveling record (§6, `packBucketsRef`) follows the card.
+    A pack still on deck completes with the bin the card ended in. A pack that has already
+    completed keeps the level its signal set: no recompute (owner 2026-12-14).
+  - **An amend is its own Undo step** (owner 2026-12-14, §4.6). Undo moves the card back to
+    the bin it came from (an amend back to the old bucket), and a further Undo un-sorts it.
+    Amends share the 4-deep stack with sorts and skips.
+  - **Ordering.** Every request about one card (sort, amend, undo) is queued behind the
+    previous one for that card (`chainCardRequest`), so an amend never reaches the server
+    before the sort that made the row. An amend queued behind a request that **failed** is
+    not sent (`SKIPPED_AFTER_FAILURE`), because that failure's rollback takes the amend back
+    too. A failed sort takes back every later amend of its card and lifts the card off
+    whichever bin it is on now. A failed amend sends the card back to the bin it came from,
+    together with any later amends. A failed Undo of an amend puts the card back on the
+    bin it was moved to.
+  - An **empty** bin stays a toy (below): `ToyPlatformDrag` is `disabled` while its bin
+    holds cards.
+  *Code:* `useBinCardMove.ts` → `useBinCardMove`, `PICKUP_SLOP_PX`;
+  `SortBins.tsx` → `onTopCardGrab`, `heldFromBinId`, `shownDecks`, `.sort-bins__grab`;
+  `AddCardsPage.tsx` → `handleAmendSort`, `moveCardBetweenDecks`, `chainCardRequest`,
+  `handleUndo` (the `amend` branch), `handleSortCard` (its rollback);
+  `starterPacksApi.ts` → `amendSort`; `server/services/StarterPacksService.ts` →
+  `amendSort`; `server/controllers/StarterPacksController.ts` → `amendSort`.
+- **Toy drag.** An EMPTY platform can be grabbed and tugged like a toy (user request
+  2026-12-13). A platform holding cards picks its top card up instead (above).
   It follows the finger through a **rubber band**: it moves `TOY_GIVE` (0.9) of the
   finger's travel near rest, and less the farther it gets, approaching but never reaching
   `TOY_REACH` (64 viewBox px). A 20px pull moves it ~14px, 60px ~29px and 150px ~43px (loosened from 28 / 0.7 the same day). The

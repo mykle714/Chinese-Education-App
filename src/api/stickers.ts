@@ -4,9 +4,9 @@
  * server/contracts/stickers.ts.
  */
 import { apiGet, apiPost } from "./http";
-import type { PendingSticker, PlacedSticker, PlaceStickerRequest } from "../../server/contracts/stickers";
+import type { FlameTier, PendingSticker, PlacedSticker, PlaceStickerRequest, StickerKind } from "../../server/contracts/stickers";
 
-export type { PendingSticker, PlacedSticker, PlaceStickerRequest };
+export type { FlameTier, PendingSticker, PlacedSticker, PlaceStickerRequest, StickerKind };
 
 /** One month's placements (YYYY-MM) on `language`'s calendar, oldest placement first. */
 export async function fetchMonthStickers(language: string, yearMonth: string): Promise<PlacedSticker[]> {

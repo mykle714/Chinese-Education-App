@@ -28,7 +28,7 @@ from `AUDIO_MODE_ORDER` — the picker lists it, the chip cycles it. Three state
 
 | State | Autoplay | Route | iOS silent switch | Other audio | Lock-screen controls |
 |---|---|---|---|---|---|
-| **Mute** (`off`) | no | (remembered) | — | — | — |
+| **Mute** (`off`) | no | `passthrough` for a speaker press (stored route remembered) | **ignored** — a press plays | **pauses** music/video | **appear** |
 | **Default** (`passthrough`) | yes | media element | **ignored** — plays anyway | **pauses** music/video | **appear** |
 | **Media** (`media`) | yes | Web Audio | **honored** — silent | **mixes**, undisturbed | none |
 
@@ -48,6 +48,25 @@ type AudioMode = 'off' | 'passthrough' | 'media'   // the UI projection
 
 Selecting Mute clears `autoplay` and **leaves `route` untouched**, so an
 off → on round trip returns to the route the user picked.
+
+### A speaker press in Mute is always heard
+
+The stored `route` and the route audio **plays on** differ in Mute: there the only sound
+is a deliberate speaker press, so it always plays on `passthrough`, which ignores the
+silent switch, whatever route is remembered. `playbackRoute(settings)` (`autoplay ? route
+: 'passthrough'`) is that rule, and every route consumer reads it instead of the raw
+`route`: `useTTS` (→ `CloudTTSProvider.setRoute`), `CloudTTSProvider.unlock` (audio
+session type + element priming) and `useReaderAudioSettings` (the Reader's own Mute and
+route claim).
+
+Why this was needed: the chip cycles off → passthrough → media → off, so a learner who reaches
+Mute through the chip **always** has `media` remembered. Before 2026-12-14 a press in Mute
+then played on the ambient Web Audio sink, and on a silenced iPhone it made no sound at all
+(first seen on the eip's example-sentence speaker; it affected every speaker button).
+Sound effects are unaffected, because `countdownSounds` plays nothing in Mute.
+
+*Code:* `src/hooks/useTTSSettings.ts` → `playbackRoute`; `src/hooks/useTTS.ts`;
+`src/services/tts/CloudTTSProvider.ts` → `unlock`; `src/reading/useReaderAudioSettings.ts`.
 
 ### The chip
 
@@ -439,8 +458,25 @@ breaks the silence of `off`.
 
 > Calling the manual pair from an automatic site is a real bug, not a style slip:
 > it plays audio in `off` **and** lights the speaker button's spinner, because
-> `speakingKey` is only ever set for a narration that actually runs. Speed
+> `speakingKey` is set for manual narration (see below). Speed
 > Reading's round-landing effect did exactly this until 2026-08-28.
+
+### Only a press lights the speaker
+
+`speakingKey`, the text every speaker button compares against to show its playing
+spinner, is set **only by manual narration** (`speak` / `speakSentence`). Automatic
+narration (`autoSpeak*`, `surfaceAutoSpeak*`) plays without setting it, so a speaker
+button enters its playing state only from its own tap, never because the app happened
+to narrate the same word (the acp pack autoplay, a flp card flip, Memory Map's prompt).
+Until 2026-12-14 any narration that ran set it, and the acp's speaker glyphs spun one
+after another through every pack autoplay.
+
+Ownership of the key is by **call**, not by text (`speakingOwnerRef`): each `speakText`
+call takes a new owner number, and its `finally` clears the key only if it is still the
+latest. A text comparison let an autoplay of 你好, cancelled by a press on 你好's own
+speaker, clear the press's spinner as it unwound.
+
+*Code:* `src/hooks/useTTS.ts` → `speakText`, `speakingKey`, `speakingOwnerRef`.
 
 ### Only the speaker stops on unmount
 

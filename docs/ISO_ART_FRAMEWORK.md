@@ -361,10 +361,12 @@ switch left desktop rendering unchanged to within 0.004 em and moved only WebKit
   engine-independent, but their ink centre is the fallback's. Note glyphs usually run from
   the baseline to about cap height, so 0.34 em is close but not measured. Drawing them as
   paths would make them exact.
-- **Exemption.** acp's speech bubble (`SortBins` → `SpeechBubble`'s `sort-bins__bubble-text`)
-  stays on `central` behind an `eslint-disable` comment. It is set in `FONTS.sans`
-  (Instrument Sans, a Latin face without the CJK em-box disagreement), and it is multi-line
-  mixed-case prose with no single ink centre to measure.
+- **No exemption any more.** acp's bin caption (`SortBins` → `SpeechBubble`'s
+  `sort-bins__bubble-text`) was exempt and stayed on `central` (Latin `FONTS.sans`, so no
+  CJK em-box disagreement was expected). It still rode high on iPhones, leaving a gap under
+  the text (user report 2026-12-14), so it now sets each line on a measured alphabetic
+  baseline (`canvasText.ts` → `fontLineMetrics`, `baselineInLineBox`; SortBins →
+  `layoutBubble`). `central` is unreliable on WebKit for Latin faces too.
 
 **Users of `IsoText`:** `IsoCard` (figure + caption), `IsoCardImprint` ("0" / "cards", or "↻" / "retry" for a failed count),
 `IsoPawn` (the emote "!"), `PawnIdleProps` (sing notes, doze Z's), acp's `SortBins` →

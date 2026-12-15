@@ -66,6 +66,14 @@ const loadDeckTower = () => import("../features/deckTower/DeckTowerPage");
  */
 export function preloadDeckTower(): void {
   loadDeckTower().catch(() => {});
+  // The home stage's globe too (docs/LAUNCH_SCREEN.md § "td chunk preload"): a launch onto the
+  // home no longer holds the cover for the weather or the counts, so the globe's lazy chunk and
+  // its static atlas (globeData → `loadGlobeData`, which caches its promise for HomeGlobe) must
+  // be in by the time the circle opens, or the globe pops in under the learner. Static files
+  // only, no API call. Fetched on every launch onto `/`, even one that will show no home (a
+  // first launch on the device): the atlas is small and the next launch shows it.
+  import("../features/deckTower/home/HomeGlobe").catch(() => {});
+  import("../features/deckTower/home/globeData").then((m) => m.loadGlobeData()).catch(() => {});
 }
 
 /**

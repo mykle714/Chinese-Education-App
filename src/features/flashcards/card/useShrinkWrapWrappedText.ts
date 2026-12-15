@@ -12,9 +12,11 @@ import React from "react";
  *
  * ── How ───────────────────────────────────────────────────────────────────────────────
  * Clear the width, read the natural wrap's height, and if it is more than one line, binary
- * search the smallest width with the same height. Uses `offsetWidth`/`offsetHeight` only
- * (layout values), never `getBoundingClientRect` — the card faces are rotateY-flipped,
- * scaled and rotated, and client rects would measure those transforms rather than layout.
+ * search the smallest width with the same height, floored at the longest word's width so
+ * `overflow-wrap: break-word` can never split a word to save width. Uses
+ * `offsetWidth`/`offsetHeight` only (layout values), never `getBoundingClientRect` — the
+ * card faces are rotateY-flipped, scaled and rotated, and client rects would measure
+ * those transforms rather than layout.
  * Searching on height instead of reading line boxes means the result is also BALANCED
  * (lines as even as the line count allows), the same effect as `text-wrap: balance`.
  *
@@ -53,10 +55,26 @@ export function useShrinkWrapWrappedText(
             // Single line → leave the natural (centered) layout alone.
             if (!Number.isFinite(lineHeight) || naturalHeight < lineHeight * 1.5) return;
 
+            // Width of the longest unbreakable word. The gloss carries `overflow-wrap:
+            // break-word` (so a single word wider than the card can still break), which
+            // means a width narrower than a word keeps the same line count by splitting
+            // that word mid-letters ("completio" / "n particle"). Height alone cannot
+            // catch that, so the search is floored here: it never goes below a whole word.
+            // Measured with breaking switched off and `min-content` (= longest word).
+            const priorOverflowWrap = textEl.style.overflowWrap;
+            textEl.style.overflowWrap = 'normal';
+            textEl.style.width = 'min-content';
+            const longestWordWidth = textEl.offsetWidth;
+            textEl.style.overflowWrap = priorOverflowWrap;
+            textEl.style.width = '';
+
             // Smallest integer width whose height does not grow (i.e. no extra line).
-            // `hi` always satisfies the invariant; `lo` never does.
-            let lo = 0;
+            // `hi` always satisfies the invariant; `lo` never does (or is the word floor
+            // minus one, which is never tried). When one word is wider than the natural
+            // width (genuine overflow), the floor clamps to `hi` and no search runs, so
+            // `break-word` still handles that case.
             let hi = Math.ceil(naturalWidth);
+            let lo = Math.max(0, Math.min(Math.ceil(longestWordWidth), hi) - 1);
             while (hi - lo > 1) {
                 const mid = (lo + hi) >> 1;
                 textEl.style.width = `${mid}px`;

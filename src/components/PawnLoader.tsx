@@ -51,6 +51,7 @@ import { ROUND_CORNERS } from "../theme/corners";
  * Depends on: components/overlayHost.ts (`dialogContainer`), theme/colors.ts; the pawn
  * snapshot mirrors src/features/deckTower/iso/pawnFigure.ts (`pawnFigure`, `REST_POSE`).
  * Callers: DeckTowerPage, FlashcardsLearnPage, AddCardsPage, App.tsx (`renderRoute`),
+ * QuietBootCover (the launch onto the home, over the night sky, timed from navigation start),
  * WritingNotebookPage (the last-word lookup), NotebookGrid (the "Next empty" lookup),
  * the study session's own waits (GameBreakArea, useWritingFlashcard, and
  * ProvisionalSortOffer's `showLoader` — all gated on FlashcardsLearnPage's `loaderAllowed`),
@@ -101,6 +102,12 @@ export interface PawnLoaderProps {
     label?: string;
     /** The overlay's stacking order (it is centred on the screen, portalled to the phone frame). */
     zIndex?: number;
+    /**
+     * Count `delayMs` from this `performance.now()` time rather than from mount. The quiet boot
+     * cover passes 0 (the page's navigation start), so the launch's loader shows `delayMs` into
+     * the LAUNCH, not `delayMs` after the main bundle happened to arrive.
+     */
+    delayFromMs?: number;
 }
 
 /**
@@ -109,13 +116,17 @@ export interface PawnLoaderProps {
  */
 const DEFAULT_DELAY_MS = 800;
 
-const PawnLoader: React.FC<PawnLoaderProps> = ({ delayMs = DEFAULT_DELAY_MS, label = "Loading", zIndex = 1300 }) => {
-    const [visible, setVisible] = useState(delayMs <= 0);
+const PawnLoader: React.FC<PawnLoaderProps> = ({ delayMs = DEFAULT_DELAY_MS, label = "Loading", zIndex = 1300, delayFromMs }) => {
+    // What is left of the delay at mount: all of it, or what remains counted from `delayFromMs`.
+    const [waitMs] = useState(() =>
+        delayFromMs === undefined ? delayMs : Math.max(0, delayMs - (performance.now() - delayFromMs)),
+    );
+    const [visible, setVisible] = useState(waitMs <= 0);
     useEffect(() => {
-        if (delayMs <= 0) return;
-        const t = window.setTimeout(() => setVisible(true), delayMs);
+        if (waitMs <= 0) return;
+        const t = window.setTimeout(() => setVisible(true), waitMs);
         return () => window.clearTimeout(t);
-    }, [delayMs]);
+    }, [waitMs]);
 
     if (!visible) return null;
     // The phone frame when one is on screen (absolute fills it), else body (fixed fills the viewport).

@@ -351,7 +351,7 @@ runs the page's handler and the footer does not navigate. The claim is dropped o
 
 `NodePage` `backOnFooterTab` is the one packaged use: a tap on that tab plays the page's own
 Back (`exit(onBack, exitCircleTo)`, or the dash with `exitDash`), so a page whose Back leads where the tab does leaves the
-same way either way. Today **acp and the Community page, opened from the Deck Tower**, set it (`"deck"`), so
+same way either way. Today **the Community page, opened from the Deck Tower**, sets it (acp did until it went footerless, 2026-12-14) (`"deck"`), so
 the Flashcards tab dashes back onto the tower rather than jumping
 ([DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). The Deck Tower claims `"deck"` itself while its
 cards page is on screen (`DeckTowerPage` → `useFooterTabOverride`): the tap climbs one stop like
@@ -416,7 +416,7 @@ own-animation pages) are neither archetype.
 
 | Route | Page | Archetype |
 |---|---|---|
-| `/discover/sort/:language` | `AddCardsPage` | Node |
+| `/discover/sort/:language` | `AddCardsPage` | Node (footerless since 2026-12-14; Back is the gold corner plate, NodePage `backPlate`, not a header arrow) |
 | `/dictionary` | `DictionaryPage` | Footer tab; tapping a result raises the **eip sheet** over the results (`EipSheet`) — no navigation (2026-10-10) |
 | `/reader` | `ReaderPage` | Node (document list; footer kept, Menu tab) — opening a document routes to `/reader/:id`, a footerless node-style surface, see § below |
 | `/reader/:id` | `ReaderDocumentPage` | Node-style (footerless) — the open-document cdp-style page, see § below |

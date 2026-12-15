@@ -14,8 +14,11 @@
  * Layer: feature page logic (src/features/deckTower/home). Pure module state, no React.
  * Depended on by: DeckTowerPage.tsx (`homeDueOnLaunch` read once per mount, `markHomeTaken` on mount),
  * src/App.tsx (`launchedOnTd`: the launch prefetches, docs/LAUNCH_SCREEN.md § "Mastered count
- * prefetch" and § "td chunk preload").
+ * prefetch" and § "td chunk preload"; `launchOpensOnHome`: the quiet boot cover).
  */
+
+import { readCachedUser } from "../../../utils/cachedUser";
+import { readSavedHomeMasteredCount } from "../../../utils/savedMasteredCount";
 
 /** Set once the launch's home screen has been taken (td mounted with it due). */
 let homeTaken = false;
@@ -51,4 +54,28 @@ export function homeDueOnLaunch(): boolean {
 /** The launch's home screen is spent: every later td mount opens straight on the tower. */
 export function markHomeTaken(): void {
     homeTaken = true;
+}
+
+/**
+ * Whether the launch's home shows for this user: a saved all-languages Mastered count above 0
+ * on this device (docs/HOME_SCREEN.md § "When it shows"). The ONE rule, read both by td at
+ * mount (`DeckTowerPage` → `homeOnLaunch`) and at boot (`launchOpensOnHome`).
+ */
+export function homeShowsFor(userId: string): boolean {
+    const saved = readSavedHomeMasteredCount(userId);
+    return saved !== null && saved > 0;
+}
+
+/**
+ * Read at BOOT, before auth or td exist (App.tsx → the boot cover's choice): will this launch
+ * open on the home stage? It lands on `/`, the device has a cached user (utils/cachedUser.ts —
+ * AuthContext adopts it at once, so td mounts as that user), and that user's home shows. Then
+ * the boot cover is the quiet one, with no pawn (docs/LAUNCH_SCREEN.md § "The quiet cover").
+ * A wrong guess (the restore finds another account) is safe: td then holds the quiet cover
+ * like the pawn one, up to its ceiling.
+ */
+export function launchOpensOnHome(): boolean {
+    if (!LAUNCHED_ON_TD) return false;
+    const cached = readCachedUser();
+    return !!cached && homeShowsFor(cached.id);
 }

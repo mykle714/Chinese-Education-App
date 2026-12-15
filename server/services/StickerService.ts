@@ -1,6 +1,7 @@
 import type { ICalendarStickersDAL, OwedStickerRow } from '../dal/interfaces/ICalendarStickersDAL.js';
 import {
   FLAME_TIERS,
+  STICKER_KINDS,
   STICKER_PLACEMENT,
   type FlameTier,
   type PendingSticker,
@@ -26,7 +27,8 @@ import { addDaysToDateString, isValidDateString } from '../utils/streakDate.js';
  *     same transaction.
  *
  * Depended on by: server/controllers/StickerController.ts,
- * server/services/UserMinutePointsService.ts (noteMinutesEarned).
+ * server/services/UserMinutePointsService.ts (noteMinutesEarned),
+ * server/services/ArenaService.ts (enqueue: the promotion trophy).
  * Docs: docs/CALENDAR_STICKERS.md § 3b, § 6.
  */
 export class StickerService {
@@ -79,13 +81,22 @@ export class StickerService {
    */
   async place(userId: string, request: PlaceStickerRequest): Promise<PlacedSticker> {
     const { language, streakDate, kind } = request;
-    if (kind !== 'flame') throw new ValidationError(`unknown sticker kind: ${String(kind)}`);
+    if (!STICKER_KINDS.includes(kind)) throw new ValidationError(`unknown sticker kind: ${String(kind)}`);
     if (!isValidDateString(streakDate)) throw new ValidationError('streakDate must be YYYY-MM-DD');
     const placement = StickerService.validatePlacement(request);
 
     const row = await this.stickersDAL.findOwed(userId, language, streakDate, kind);
     const owed = row ? StickerService.toPending(row) : null;
-    if (!owed || !owed.tier) throw new ConflictError('No sticker is owed for that day');
+    if (!owed) throw new ConflictError('No sticker is owed for that day');
+
+    // A tierless kind (the trophy): a plain insert that dequeues its owed row. Only one row is
+    // ever owed per (day, kind), so it can only be placed once.
+    if (kind !== 'flame') {
+      const placed = await this.stickersDAL.writeTierless(userId, language, streakDate, kind, placement);
+      if (!placed) throw new ConflictError('That sticker was already placed');
+      return placed;
+    }
+    if (!owed.tier) throw new ConflictError('No sticker is owed for that day');
 
     const written = await this.stickersDAL.writeFlame(
       userId,

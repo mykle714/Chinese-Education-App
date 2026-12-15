@@ -5,10 +5,11 @@ import { useTesterInline } from "./TesterSharedRow";
 import { requestStickerRehearsal } from "../../stickers/stickerStore";
 
 /**
- * StickerTestChip — the FEATURE-TESTER action chip "🔥 Sticker" (docs/DECK_TOWER.md
- * § "Feature-tester rows"; the rehearsal: docs/CALENDAR_STICKERS.md § 3d). Each tap plays
- * the calendar sticker scene now, for a random flame tier on today's cell. Nothing is saved:
- * the placement disappears when the scene is closed.
+ * StickerTestChip — the FEATURE-TESTER action chips "🔥 Sticker" and "🏆 Trophy"
+ * (docs/DECK_TOWER.md § "Feature-tester rows"; the rehearsal: docs/CALENDAR_STICKERS.md
+ * § 3d). Each tap plays the calendar sticker scene now on today's cell: a random flame tier,
+ * or the arena promotion trophy. Nothing is saved: the placement disappears when the scene
+ * is closed.
  *
  * Layer: page-private component (feature module `src/features/deckTower`). It calls
  * `requestStickerRehearsal` (src/stickers/stickerStore.ts); StickerSceneHost opens the scene.
@@ -22,8 +23,11 @@ const StickerTestChip: React.FC = () => {
     const inline = useTesterInline();
     return (
         <Box className="deck-tower-page__sticker-actions" role="group" aria-label="Calendar sticker (feature testing)" sx={inline ? TESTER_GROUP_SX : TESTER_ROW_SX}>
-            <ButtonBase className="deck-tower-page__sticker-chip deck-tower-page__sticker-chip--rehearse" onClick={requestStickerRehearsal} sx={testerChipSx(false)}>
+            <ButtonBase className="deck-tower-page__sticker-chip deck-tower-page__sticker-chip--rehearse" onClick={() => requestStickerRehearsal("flame")} sx={testerChipSx(false)}>
                 🔥 Sticker
+            </ButtonBase>
+            <ButtonBase className="deck-tower-page__sticker-chip deck-tower-page__sticker-chip--trophy" onClick={() => requestStickerRehearsal("trophy")} sx={testerChipSx(false)}>
+                🏆 Trophy
             </ButtonBase>
         </Box>
     );

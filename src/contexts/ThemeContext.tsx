@@ -468,7 +468,10 @@ interface ThemeContextProviderProps {
 // reference is stable and doesn't need to be a dependency in useEffect calls.
 const availableThemes = [
     { value: 'light' as ThemeMode, label: 'Light', description: 'Clean and bright theme' },
-    { value: 'dark' as ThemeMode, label: 'Dark', description: 'Easy on the eyes in low light' },
+    // Dark was delisted 2026-12-14 along with the Settings theme picker: its tokens were never
+    // re-derived for the shelf redesign (decision D4). A device that saved 'dark' now loads
+    // Light, the same fallback Ocean/Nature got. ThemeMode keeps 'dark' and createAppTheme
+    // keeps its branch so re-listing it is a one-line revert.
 ];
 
 export function ThemeContextProvider({ children }: ThemeContextProviderProps) {

@@ -56,7 +56,7 @@ happened. Consequences for the build:
 
 Plays in td's header, where the flame sits right beside the corner avatar:
 `[flame] [avatar]` (PageHeader `trailingContent` → `DeckTowerAvatar`). td has no Settings
-gear, so the embers fly a short way into the 40px avatar.
+gear, so the embers fly a short way into the 48px avatar plate.
 
 **Ember path — burst then home.** Each ember shoots out of the flame along its own launch
 angle (any of 360°, picked per ember id by a deterministic hash so it holds one path for
@@ -151,7 +151,7 @@ and decay.
 | **Client state** | `src/minutePoints/dailyBanking/DailyBankingContext.tsx` → `DailyBankingProvider`, `DailyBankingOptOut`, `useBankingFrame`, `useBankingAnchorRef`, `useBankingAnchors` | DeckTowerPage mounts the provider around its `MobileTabScreen`, `held` while td's launch screen is up, and then while the launch's home screen is up until the learner first leaves it (`DeckTowerPage` → `bankingHeld`; the run waits for them to go, since it is stamped seen as it starts — docs/LAUNCH_SCREEN.md, docs/HOME_SCREEN.md § What waits). It works in two steps (`useDailyBankingRun`). **The plan**: on mount, *even while held*, it fetches the summary itself and, if a run is owed, puts the run's opening frame (yesterday's figure on a full flame) in the store and holds it, so the header flame is the run's flame from its first paint and never paints today's live flame first. **The clock**: once released, it fires `markBankingSeen` (fire-and-forget) and drives the timeline with rAF. Where no cover is up (a warm return to td), the fetch can still lose the race to the header's first paint. Frames go into a small external store read through `useSyncExternalStore`, so only the three leaf views re-render at 60 fps, never the tower scene. Outside the provider — or inside a `DailyBankingOptOut`, which td puts around its flp sessions so their own header flames neither draw the run nor steal the `flame` anchor — `useBankingFrame()` is always null. |
 | **Client view-model** | `src/minutePoints/dailyBanking/bankingAnimation.ts` → `BANKING_ANIMATION`, `bankingIntensity`, `planBankingRun`, `sampleBankingRun` | Pure maths for the timeline. Tests: `src/minutePoints/__tests__/bankingAnimation.test.ts`. |
 | **Client view** | `MinutePointsFireBadge` | While a frame is live, draws the run's `displayCount`, fill and scale instead of the live readout, and registers itself as the `flame` anchor. |
-| **Client view** | `HeaderAvatarButton` (`glowPx`, `buttonRef` props) + `src/minutePoints/dailyBanking/BankingAvatarButton.tsx` | `HeaderAvatarButton` draws a `glowColor` halo (default `fireActive`; `BankingAvatarButton` passes the last-landed ember's bracket colour) of `glowPx`, appended to any `restShadow`. `DeckTowerAvatar` renders the `BankingAvatarButton` wrapper (forwarding `sizePx` 40 and `SHADOW.float`), which subscribes to the run and registers the `avatar` anchor, so per-frame updates stay inside that leaf. |
+| **Client view** | `HeaderAvatarButton` (`glowPx`, `buttonRef` props) + `src/minutePoints/dailyBanking/BankingAvatarButton.tsx` | `HeaderAvatarButton` draws a `glowColor` halo (default `fireActive`; `BankingAvatarButton` passes the last-landed ember's bracket colour) of `glowPx` on a layer BEHIND its floating plate (`header-avatar-button__glow`) — not on the button's own box-shadow, which an inline per-frame style would override (wall, cast shadow and press with it). `DeckTowerAvatar` renders the `BankingAvatarButton` wrapper (forwarding td's `nightShare` for the plate's cast shadow), which subscribes to the run and registers the `avatar` anchor, so per-frame updates stay inside that leaf. |
 | **Client view** | `src/minutePoints/dailyBanking/BankingEmbers.tsx` | A `position: fixed` layer portaled to `<body>` that flies flame glyphs along a burst-then-home cubic Bézier (§ 3) between the two anchors' live rects. Rects are re-read every frame, so scrolling and any header movement are tracked. |
 | **Client view** | `src/minutePoints/BankBanner.tsx`, rendered by `AccountSheet` | § 6. |
 
@@ -165,46 +165,43 @@ mount.
 Sits **directly under the profile row** (Q4 answered), tying it to the avatar the embers
 flew into.
 
+One centered figure printed **straight on the sheet's ground**, with today's minutes as a
+**pill badge on its top-right corner** — no card, no title, no today box or label
+(user, 2026-12-14).
+
 ```
-┌────────────────────────────┬────────────┐
-│    Accumulated minutes     │  TODAY'S   │  ← today column: today's minutes (unbanked)
-│                            │  MINUTES   │
-│        🔥 21h 24m          │+(🔥 1h 26) │  ← big figure: NET through end of yesterday
-│                            │            │
-└────────────────────────────┴────────────┘
+       🔥 21h 24m (+🔥 1h 26m)    ← big figure: NET through end of yesterday;
+                                    pill: today's minutes (unbanked), top edge level
+                                    with the digits' top
 ```
 
 - **Both figures read as durations** ("1h 26m"), not raw counts — `minutesAsDurationParts` /
   `formatMinutesAsDuration` in `src/utils/formatDuration.ts`, on the full y-w-d-h-m ladder
   (flat 365-day year, no month — its suffix would clash with minutes). The big figure sets
-  its unit letters at 20px in `COLORS.textSecondary` against 38px digits, which keeps a long
-  balance inside the accumulated column at phone width. The pill figure uses the same split
-  at 15px digits / 11px units in its own flame ink (today's progress-bracket colour), but **drops the trailing "m"**
-  (`DurationFigure`'s `hideMinuteUnit`, `src/minutePoints/BankBanner.tsx`) — the "Today's
-  minutes" label already names the unit; larger units (`h`, `d`, …) keep their letters. The main figure's flame sits in the flow, so the
+  its unit letters at 24px in `COLORS.textSecondary` against 48px digits, which keeps a long
+  balance inside the accumulated column at phone width. The today figure uses the same split
+  at 15px digits / 11px units in the pill's flame ink (today's progress-bracket colour),
+  **with** its trailing "m" (it was dropped while a "Today's minutes" label named the unit;
+  that label went 2026-12-14). The main figure's flame sits in the flow, so the
   **flame + duration are centered together** as one unit.
 - **Main figure = banked** = `max(0, totalMinutePoints − todayMinutes)`. Clamped because
   the template-author `−N` dev tool debits NET without lowering today's `minutesEarned`,
   so in principle NET < today; nothing a learner can do produces that.
-- **Structure: a two-column grid on `SectionCard`** (`gridTemplateColumns: "1fr auto"`,
-  padding 0, `overflow: hidden` so the today column's tint clips to the card's rounded
-  corners). Each column pads itself; DOM order is reading order. Not built on `StatCard`:
-  that is one centered figure under a mono overline, and this card is two columns with a
-  header-style title — the old StatCard build needed the today column smuggled through its
-  `lead` slot, a hand-computed padding reserve and seven overridden label styles.
-- **Accumulated column (`1fr`)**: the title "Accumulated minutes" as a **header** (an `h3`:
-  sans, sentence case, `SIZE.subtitle` 18px, `WEIGHT.semibold`, `COLORS.onSurface`) over the
-  big figure (StatCard's numeral recipe: 38px / 600 / −0.035em), both centered in the
-  column. With today at 0 there is no today column and this one spans the card. **No caption.**
-- **Today column (`auto`, sized by its content)** — the card's full-height right side:
-  a tint ground in today's progress bracket (`orgTint` under 10m, `bluTint` 10m+, `purTint` 20m+), one `rowBorder` hairline on its inner edge. It holds, centered, a
-  "Today's / minutes" `Label` overline (two lines so the column stays narrow; `textSecondary`
-  ink, since Label's default `textFaint` washes out on the tint) over a
-  **pill on the bracket's surface** (`org` / `blu` / `pur`) reading `+🔥 26` — a `+` sign tucked
-  directly against a 19px flame, then the today figure, all in the bracket's flame ink
-  (`src/minutePoints/progressBracket.ts` → `bracketPaintFor`) —
-  `todayMinutes` from the same summary. **Not rendered** while `todayMinutes` is 0 (Q11b);
-  it appears with the first minute of the day.
+- **Structure: a bare centered block** carrying `SectionCard`'s `14px 18px 0` gutter so it
+  lines up with the library panel below. Not built on `StatCard`: that is one centered
+  figure under a mono overline inside a card.
+- **Big figure**: StatCard's numeral recipe (600 / −0.035em) set at **48px** with a 40px
+  flame. **No title** and **no caption**.
+- **Today pill**: absolutely positioned on the figure's inline box (`left: 100%`,
+  `top: 8px`, 4px off the figure), so it hangs off the right and **never moves the banked
+  figure off centre**. `top: 8px` puts the pill's top edge level with the top of the
+  digits (Instrument Sans's cap line sits ~0.17em below the 48px / 1.05 line box's top) —
+  retune it if the figure's size or line-height changes. The pill sits on the bracket's
+  **surface** (`iconBg` under 3m, `org` 3m+, `blu` 10m+, `pur` 20m+, `yel` 60m+) and reads
+  `+🔥 26m` — a `+` sign tucked directly against a 19px `BracketFlame`, then the today
+  figure, all in the bracket's flame ink (`src/minutePoints/progressBracket.ts` →
+  `bracketPaintFor`) — `todayMinutes` from the same summary. **Not rendered** while
+  `todayMinutes` is 0 (Q11b); it appears with the first minute of the day.
 - Both figures come from one `fetchLanguageSummary` call made when the banner mounts. The
   sheet is mounted only while open, so every open is fresh, like its library counts and
   velocity. It does not read `useMinutePoints`: the banner shows a snapshot, not the live clock.
@@ -214,14 +211,13 @@ flew into.
 
 Constraints:
 
-- Built from shelf-system primitives like the rest of the sheet — `SectionCard` (the
-  shell under `StatCard`) plus `Label` — carrying `SectionCard`'s own page gutter, since
-  the sheet body has no side padding (see `AccountSheet`'s header comment).
+- The row is unboxed but carries `SectionCard`'s page gutter, since the sheet body has no side
+  padding (see `AccountSheet`'s header comment). Uses the shelf system's `Label`.
 - Language-scoped to `user.selectedLanguage`, like every minute figure since migration 130.
 - The main figure's flame is `Icon name="local_fire_department"` in `COLORS.fireActive`; the
   today pill's flame is `BracketFlame` in today's progress bracket (one-tone orange,
   two-tone blue, three-tone burning purple, or four-tone roaring gold — MINUTE_POINTS_SYSTEM.md § "Bracketed progress").
-- Outline rule (CLAUDE.md "Buttons & cards") applies only if it is tappable.
+- Not tappable and unboxed, so no outline (CLAUDE.md "Buttons & cards").
 
 ## 7. Color & motion tokens
 
@@ -286,7 +282,7 @@ Answered 2026-10-10:
 | Q1 | Where is "already seen today" recorded? | **Server-side, once per user across devices.** |
 | Q2 | Already earned today before reaching Home — drain to today's count or to 0? | **Revised 2026-10-10: always drain to 0, then count up to today's minutes** as a separate final beat (§ 3 phase 3). The first answer was "today's count". |
 | Q4 | Banner placement in AccountSheet? | **Directly under the profile row.** |
-| Q5 | Banner content? | **NET through yesterday** as the main figure, plus today's minutes beside it (originally a small `+🔥 N` chip; since 2026-11-14 the "Today's minutes" right-side column, § 6); the real total is the sum. |
+| Q5 | Banner content? | **NET through yesterday** as the main figure, plus today's minutes beside it (originally a small `+🔥 N` chip; since 2026-11-14 the "Today's minutes" right-side column; since 2026-12-14 a pill on the figure's top-right corner, § 6); the real total is the sum. |
 | Q3 | Does a language switch replay it for the other language the same day? | **Yes** — one run per (user, language, streak day). |
 | Q10 | Seen-today column shape? | **`user_languages."lastBankingShownDate" DATE NULL`** (per language). |
 | Q6 | Does anything count up as embers land? | **No — only the avatar glow grows.** |

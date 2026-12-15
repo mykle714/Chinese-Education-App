@@ -44,7 +44,8 @@ const POP_EASING = KEYCAP_POP_TRANSITION.slice(KEYCAP_POP_TRANSITION.indexOf(" "
  * Depended on by: features/deckTower/TowerMenuRow.tsx (`floatingPlateSx`, the snap press),
  * features/community/CommunityPlateKey.tsx (`floatingPlateSquishParts` + `playFloatingPlateSquish`),
  * features/deckTower/home/HomeButtons.tsx (the home screen's Dictionary key; `floatingPlateSx`),
- * components/FloatingCornerPlate.tsx (both skins: diagonal on td's cards page, one-sided `walls: "down"` in the flp).
+ * components/FloatingCornerPlate.tsx (both skins: diagonal on td's cards page, one-sided `walls: "down"` in the flp),
+ * components/HeaderAvatarButton.tsx (td's header avatar, on the blue MID face).
  * Docs: docs/DECK_TOWER.md § "The menu row", docs/COMMUNITY_PAGE.md § Look,
  * docs/HOME_SCREEN.md § "The buttons".
  */
@@ -121,7 +122,7 @@ function plateShadow(wall: string, castPx: number, sunk: number, nightShare: num
  * on the element holding both, from its tap handler.
  *
  * Used by: features/community/CommunityPlateKey.tsx, and (the motion only — `playFloatingPlateSquish`
- * on a BentoTile, not the plate parts) features/friends/FriendActionTiles.tsx. td's menu row keeps the snap press
+ * on a BentoTile, not the plate parts) features/follows/FollowActionTiles.tsx. td's menu row keeps the snap press
  * (`floatingPlateSx`).
  */
 export const FLOATING_PLATE_SQUISH_MS = 300;

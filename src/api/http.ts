@@ -287,7 +287,7 @@ export async function apiPostBlob(path: string, body?: unknown, options: Request
 
 /**
  * DELETE. Accepts an optional body — a few endpoints require one (e.g.
- * `/api/auth/deleteAccount` takes the confirming password), which is legal HTTP and
+ * `/api/auth/deleteAccount` takes the typed confirmation phrase), which is legal HTTP and
  * which `fetch` supports.
  */
 export const apiDelete = <T>(path: string, body?: unknown, options?: RequestOptions): Promise<T> =>

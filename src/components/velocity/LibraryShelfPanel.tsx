@@ -10,10 +10,10 @@ import LibraryShelfWithVelocity, { type LibraryShelfVelocity } from "./LibrarySh
  * panel now stands directly on the page / row background.
  *
  * ── ONE PANEL, TWO HOSTS ──────────────────────────────────────────────────────
- * A friend's expanded leaderboard row and the signed-in user's own Account tab both show
+ * A friend's expanded leaderboard row and the signed-in user's own General tab both show
  * "how is this learner's library doing", and they present it the same way so the two
  * read as the same thing:
- *   * `src/features/friends/FriendExpandedDetail.tsx` — one panel, for the friend's active
+ *   * `src/features/follows/FollowExpandedDetail.tsx` — one panel, for the friend's active
  *     language, filling `header` (flag over language name) and `corner` (the banked-
  *     minutes flame), because the numbers are in THEIR language and the panel must say so.
  *   * `src/pages/account/AccountPane.tsx` — one panel, NO header and NO corner: the sheet
@@ -38,7 +38,7 @@ import LibraryShelfWithVelocity, { type LibraryShelfVelocity } from "./LibrarySh
  * the counts/velocity they loaded (`null` while loading — see LibraryShelfWithVelocity's
  * LOADING note).
  *
- * Referenced by: docs/VELOCITY.md § 4; docs/USER_PROFILE_PAGE.md; docs/FRIENDS_FEATURE.md.
+ * Referenced by: docs/VELOCITY.md § 4; docs/USER_PROFILE_PAGE.md; docs/FOLLOW_FEATURE.md.
  */
 
 export interface LibraryShelfPanelProps {
@@ -57,7 +57,7 @@ export interface LibraryShelfPanelProps {
 
 /**
  * The page margin (`14px 18px 0`, the same as `SectionCard`'s, so the panel lines up with
- * the cards around it — e.g. `BankBanner` above it on the Account tab). A host's `sx`
+ * the cards around it — e.g. `BankBanner` above it on the General tab). A host's `sx`
  * (e.g. `{ m: 0 }`) overrides it.
  */
 const PANEL_MARGIN = "14px 18px 0";

@@ -23,7 +23,7 @@ import { DAY_PHASES, timeOfDayAt, type DayPhase, type TimeOfDay } from "./dayPha
  *     page must never show two different hours.
  *
  * Depends on: dayPhase.ts, sunTimes.ts. Depended on by: features/deckTower/useTimeOfDay.ts,
- * useTier2Look.ts.
+ * useTier2Look.ts, features/deckTower/launch/bootSky.ts (`readTimeOfDayOverride`).
  */
 
 /** How often the clock is re-sampled. */
@@ -66,6 +66,14 @@ function writeOverride(v: TimeOfDayOverride): void {
     }
     storedOverride = v;
     listeners.forEach((listener) => listener());
+}
+
+/**
+ * The stored pin, outside React (its owner's gate still applies: pass it only for a tester —
+ * the cold-start cover reads it once at boot, features/deckTower/launch/bootSky.ts).
+ */
+export function readTimeOfDayOverride(): TimeOfDayOverride {
+    return storedOverride;
 }
 
 /** Two samples this close in blend are the same look (1/200 of the hour-long twilight ≈ 18 s). */

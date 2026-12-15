@@ -9,7 +9,8 @@ import {
     weekOpen,
 } from '../shared/challengeWeek.js';
 import type { IStudyChallengeDAL } from '../dal/interfaces/IStudyChallengeDAL.js';
-import type { IFriendshipDAL } from '../dal/interfaces/IFriendshipDAL.js';
+import type { IFollowDAL } from '../dal/interfaces/IFollowDAL.js';
+import type { IUserBlockDAL } from '../dal/interfaces/IUserBlockDAL.js';
 import type { StudyChallengeRow } from '../types/studyChallenge.js';
 
 /**
@@ -95,15 +96,9 @@ function serviceFor(
         },
     } as unknown as IStudyChallengeDAL;
 
-    const friendshipDAL = {
-        findBetween: async () => ({
-            requesterId: ALICE,
-            addresseeId: BOB,
-            status: 'accepted',
-            requesterChallengesBlocked: false,
-            addresseeChallengesBlocked: false,
-        }),
-    } as unknown as IFriendshipDAL;
+    // Since migration 219 a challenge needs no follow — only the absence of a block.
+    const followDAL = { listFollowing: async () => [] } as unknown as IFollowDAL;
+    const blockDAL = { isBlockedEitherWay: async () => false } as unknown as IUserBlockDAL;
 
     const userDAL = {
         findById: async (id: string) => ({
@@ -126,7 +121,7 @@ function serviceFor(
     };
     const unused = {} as never;
     const service = new StudyChallengeService(
-        challengeDAL, friendshipDAL, userDAL as never, starterPacks as never, txRunner as never
+        challengeDAL, followDAL, blockDAL, userDAL as never, starterPacks as never, txRunner as never
     );
     return { service, created };
 }

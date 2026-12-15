@@ -41,11 +41,13 @@ export interface IIcons8DAL {
   iconExists(icons8Id: string): Promise<boolean>;
 
   /**
-   * List downloaded icons for the avatar picker, ordered stably (name, then id) so
-   * offset-based infinite scroll never skips/repeats. Returns the slice plus the
+   * List downloaded icons for the icon picker's empty-search browse, ordered by how many
+   * OTHER users wear each as their avatar (`excludeUserId` — the requester — is not
+   * counted), then name, then id — a stable order so offset-based infinite scroll never
+   * skips/repeats. Returns the slice plus the
    * total count and a hasMore flag.
    */
-  listIcons(offset: number, limit: number): Promise<Icons8Page>;
+  listIcons(offset: number, limit: number, excludeUserId?: string): Promise<Icons8Page>;
 
   /**
    * Ensure an icon's SVG bytes are cached locally so GET /api/icons8/<id>/image can

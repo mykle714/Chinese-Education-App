@@ -41,7 +41,7 @@ router.get('/api/auth/me', authenticateToken, handle(userController.getCurrentUs
 // Change user password
 router.post('/api/auth/changePassword', authenticateToken, handle(userController.changePassword, userController));
 
-// Delete user account — with { password } or { stepUpToken } (SignInController.deleteAccount).
+// Delete user account — with { confirmation: "Please delete my account" } (SignInController.deleteAccount).
 router.delete('/api/auth/deleteAccount', authenticateToken, handle(signInController.deleteAccount));
 
 // ── Identifier-first sign-in (docs/LOGIN_REWORK.md § 4; SignInController) ──────────────

@@ -105,3 +105,13 @@ export const TOWER_WORLDS: Record<TowerWorldId, TowerWorld> = {
 
 /** Left to right. A swipe LEFT moves the camera right (core → writing); a swipe RIGHT, left. */
 export const WORLD_ORDER: readonly TowerWorldId[] = ["reading", "core", "writing"];
+
+/**
+ * TOWER_WORLDS with main's day sky set by the weather (weatherSky.ts → `weatherDaySky`). Memoise
+ * on that hex: `towerLight().skyOf` caches per world OBJECT, so a new object per render would
+ * defeat it. Here rather than in weatherSky.ts since 2026-12-14, so weatherSky.ts stays a leaf
+ * module the main chunk can import (the boot cover, launch/bootSky.ts).
+ */
+export function worldsUnderWeather(daySky: string): Record<TowerWorldId, TowerWorld> {
+    return { ...TOWER_WORLDS, core: { ...TOWER_WORLDS.core, sky: daySky } };
+}

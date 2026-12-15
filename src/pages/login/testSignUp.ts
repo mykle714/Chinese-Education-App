@@ -76,13 +76,13 @@ const TEST_TICKET = "test-sign-up-dry-run";
 /** The stand-in for the server's "verified, no account yet" answer, per channel. */
 export function testSignUpNext(channel: SignUpNext["channel"]): SignUpNext {
     // suggestedUsername: what UserService.suggestUsername derives ("4444" from the email's
-    // local part; "learner" with no seed, as for a phone).
+    // local part; "" with no seed, as for a phone).
     // verified: false mirrors startUnverifiedSignUp while the verificationCodes flag is off (the
     // email window's "Create an account"), so DetailsStep asks for the password as it would.
     return {
         status: "sign-up",
         signUpTicket: TEST_TICKET,
-        suggestedUsername: channel === "email" ? "4444" : "learner",
+        suggestedUsername: channel === "email" ? "4444" : "",
         channel,
         verified: isFeatureEnabled("verificationCodes"),
     };

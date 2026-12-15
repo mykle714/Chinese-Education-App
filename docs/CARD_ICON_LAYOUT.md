@@ -1062,18 +1062,37 @@ All in `src/features/flashcards/FlashcardsLearnPage/`.
 
 5. **Icon picker dialog** (`src/components/IconPickerDialog.tsx`) — the shared icon
    search + browser used by both this editor and the avatar picker (Account page). One
-   search box (default empty): an **empty query browses all downloaded icons** (paged
-   `GET /api/icons8`, rendered via our cached `/image` endpoint, like the old avatar
-   picker), while a **typed query runs the icons8 search proxy** with tiles previewing
+   search box (default empty): an **empty query browses all downloaded icons, most popular
+   avatar first** (paged `GET /api/icons8`, rendered via our cached `/image` endpoint;
+   order: `server/dal/implementations/Icons8DAL.ts` → `listIcons` — how many OTHER users
+   wear the icon as their `avatarIconId` (the requester's own avatar is not counted;
+   dictionary, card and document icons deliberately are not), then name, then id), while a **typed query runs the icons8 search proxy** with tiles previewing
    from the icons8 CDN (`https://img.icons8.com/?id=<id>&format=png&size=96`, public,
    no token). On select the icon is **downloaded + cached** into our `icons8` table
    (idempotent — a no-op for already-downloaded icons) and handed to `onPick`
    (`handlePickIcon`). What `onPick` does depends on the mode: **advanced** appends the
    icon to the canvas at center; **basic** replaces the whole draft with that one icon
    at the default spot (the "change icon" swap). Avatar-only extras (`currentIconId`
-   highlight, `onRemove` button) are optional props. 3-column grid. There is **no
-   Cancel button** — tapping the backdrop closes the dialog (`onClose`); the actions bar
-   renders only when `onRemove` is supplied (the avatar "Remove" action).
+   highlight, `onRemove` button) are optional props. There is **no Cancel button** —
+   tapping the backdrop closes the dialog (`onClose`); the actions bar renders only when
+   `onRemove` is supplied (the avatar / Reader document / cyoa story "Remove icon" action).
+
+   **Look** (2026-12-14, replaced the stock MUI dialog): a flat white card (the Reader /
+   cyoa confirm dialogs' shell — `COLORS.rowBorder` hairline, 18px corner, no shadow),
+   capped at **380px wide × min(520px, 75vh) tall** (`PICKER_MAX_WIDTH_PX`,
+   `PICKER_MAX_HEIGHT_PX`). A fixed header (bold sentence-case title + small `SearchField`)
+   sits over a scrolling **4-column** grid (`PICKER_COLUMNS`). Each icon is a white **half
+   keycap** (`theme/halfKeycap.ts` → `halfKeycapSx`: `COLORS.grey` lip, 12px corner, icon at
+   80% of the tile); the current pick (`currentIconId`) rests **latched** (flush) on
+   `COLORS.bluTint` with an ink ring. The Remove action is a red MID half-keycap pill
+   (`RAMP.red.mid` on `RAMP.red.mark`). Errors show as a `redTint` line under the search.
+   White in every theme.
+
+   **While a keyboard is up** (handwriting or OS — `useKeyboardInset() > 0`) the picker
+   **pans up**: it pins to the top of the space above the keyboard (the Dialog container's
+   `align-items: flex-start`), grows to fill that space (≤ 520px), and hides the Remove row,
+   so the grid keeps a usable height. The shared Dialog rule alone (docs/UX_AND_NAVIGATION.md
+   § Keyboard and popups) only re-centred and squeezed it — to half a row on a 672px screen.
 
    The optional **`prefetched`** prop (`{ term, icons }`) lets the editor hand the dialog
    the warmed default-query first page: when the box's term equals `prefetched.term`, page 0
@@ -1392,7 +1411,7 @@ SnapConfig | null`, and `TextColors` (`{foreign,english}` of `TextColorMode =
 - Icon image serving + storage: [Icons8Controller.ts](../server/controllers/Icons8Controller.ts),
   `icons8` table (migration 71), representative-icon backfill
   `server/scripts/backfill/backfill-icons.js`.
-- Avatar picker (shares `IconPickerDialog`; consumed in `src/pages/AccountSheet.tsx`):
+- Avatar picker (shares `IconPickerDialog`; consumed in `src/pages/account/AccountPane.tsx`):
   `users."avatarIconId"` (migration 77).
 - vet read plumbing: `server/dal/shared/vetTable.ts`, `server/dal/shared/dictJoin.ts`,
   `server/dal/implementations/VocabEntryDAL.ts`.

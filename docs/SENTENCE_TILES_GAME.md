@@ -10,7 +10,7 @@
 >
 > "Scrabble" is a trademark, so it must not appear in the game's user-facing name.
 
-A two-player **correspondence** word-tile game between friends. Each tile is one whole HSK 1–3
+A two-player **correspondence** word-tile game between two players (friends until 2026-12-14; now anyone not blocked either way). Each tile is one whole HSK 1–3
 det word of 1–2 characters (`SENTENCE_TILES_MAX_WORD_CHARS`, § 2). A play is a straight line of tiles, and the line must
 read as a **natural, complete Chinese sentence**. An AI judge on the server decides that, because
 sentences cannot be checked against a dictionary. It exercises composition (choosing and ordering
@@ -35,7 +35,7 @@ That is what the testing phase is for.
 | 2026-11-21 | **Crossing rule lifted**: only the line a player places is judged; tiles that end up side by side across it are not |
 | 2026-11-21 | Judge consistency is not a goal. Correspondence play, so a few seconds of judging is fine. Every verdict is logged as training data for a future in-house scorer |
 | 2026-11-22 | Bag admits only tiles with connectivity ≥ 3; rack 11 (raised to 12 the same day for an even two-row layout); stuck nouns stay in, priced by play rate |
-| 2026-11-22 | **Friends only.** The challenger plays the first turn to send the challenge; the friend's first move is the accept |
+| 2026-11-22 | **Friends only** — superseded 2026-12-14 by the follow system: **anyone not blocked either way** may be challenged, the picker lists the people you follow, and blocking cancels the pair's open games (`SentenceTilesService.endSharedStateForBlock`, docs/FOLLOW_FEATURE.md). The challenger plays the first turn to send the challenge; the friend's first move is the accept |
 | 2026-11-22 | Spend limits as in § 6; four new tables (§ 7); feature testers only while testing |
 | 2026-11-22 | Updates by **polling** (a cheap heartbeat), not a WebSocket |
 | 2026-12-02 | **Four bottomless POS bags** (§ 2): noun (+ pronouns) / verb / describer / misc, repeats allowed. Core words keep their old per-rack frequency; the rest are weighted by playability, interjections down-weighted. The rack is split 3 per bag and refilled per slot from the same bag. The game ends after **10 turns each**; going out and the 4-scoreless-turn end are gone |
@@ -220,7 +220,7 @@ Code: `server/services/sentenceTiles/rules.ts` → `resolvePlay`, `scoreLine`; t
 | Pass | Scores 0 |
 | Ending | After **10 turns each** (`SENTENCE_TILES_TURNS_PER_PLAYER`; turn 20 = the 20th play, pass or (pre-2026-12-09) exchange; rejected lines and free swaps not counted; `SentenceTilesService.ts` → `advanceTurn`). Higher score wins; equal is a draw. Nothing is added or taken for tiles left in a rack. A game dealt earlier that is already past turn 20 ends on its next completed move. (Until 2026-12-02: going out with the bag empty, or 4 scoreless turns in a row) |
 | Resign | Active games only; the opponent wins |
-| One game per pair | **Two players may have only one pending or active game between them**, whoever started it (owner, 2026-12-09). Checked under the pair's advisory lock when a game is created and when a draft's opening (play or pass) sends it, so two crossing drafts can't both go out; a draft itself doesn't count. Error: "You already have a game going with this friend. Finish it first." (`SentenceTilesService.ts` → `assertNoOpenGameBetween`, `openDraftOrThrow`; `ISentenceTilesDAL` → `countOpenGamesBetween`). The friend picker shows **Open game** for such a friend and goes to that game (`SentenceTilesPage.tsx` → `openGameByFriend`) |
+| One game per pair | **Two players may have only one pending or active game between them**, whoever started it (owner, 2026-12-09). Checked under the pair's advisory lock when a game is created and when a draft's opening (play or pass) sends it, so two crossing drafts can't both go out; a draft itself doesn't count. Error: "You already have a game going with this player. Finish it first." (`SentenceTilesService.ts` → `assertNoOpenGameBetween`, `openDraftOrThrow`; `ISentenceTilesDAL` → `countOpenGamesBetween`). The opponent picker shows **Open game** for such a player and goes to that game (`SentenceTilesPage.tsx` → `openGameByOpponent`) |
 
 There are no premium squares.
 
@@ -232,7 +232,7 @@ There are no premium squares.
 | `pending` | The challenger moved; waiting for the friend | Both. The friend can **decline** or make any move to accept |
 | `active` | The friend accepted by moving | Both |
 | `finished` | Ended by § 3 "Ending" or a resignation | Both |
-| `declined` / `cancelled` | The friend declined / the challenger withdrew before an accept | Both |
+| `declined` / `cancelled` | The opponent declined / the challenger withdrew before an accept, **or** either player blocked the other (any unfinished game, no winner — `SentenceTilesDAL.cancelOpenGamesBetween`, 2026-12-14) | Both |
 
 The challenger can withdraw a `pending` game (`cancel` → `cancelled`).
 
@@ -366,7 +366,7 @@ Constants: `server/contracts/sentenceTiles.ts`. Order of checks in `SentenceTile
 
 | # | Guard | How it is enforced |
 |---|---|---|
-| 0 | Feature testers only, both players, and they must be accepted friends | `assertTester` on every endpoint; `createGame` checks the friendship and the opponent's flag |
+| 0 | Feature testers only, both players, and neither may have blocked the other (migration 219; accepted friends until 2026-12-14) | `assertTester` on every endpoint; `createGame` checks `UserBlockDAL.isBlockedEitherWay` and the opponent's flag |
 | 1 | **No client text reaches the model** | The client sends tile ids + cells (and free words, checked against `SENTENCE_TILES_FREE_WORD_SET`); the server builds the line from its own rack/board state (all words from the fixed tile set or the free list) |
 | 2 | Cached lines are free | `findVerdict` before any call |
 | 3 | ~~3 rejected lines per turn~~ — **removed 2026-12-09** (owner), when guard 6 dropped to 10; a player may retry a turn until their daily checks run out | — |
@@ -426,7 +426,7 @@ violations (player-facing message), 409 game moved / judge busy, 429 daily or gl
 
 | Route | Page | Notes |
 |---|---|---|
-| `/sentence-tiles` | `src/features/sentenceTiles/SentenceTilesPage.tsx` | Node page with the footer (Menu tab); Back arrow (`navigateBackOr` → `/`). Groups: Your move / Their move — **live games only** (owner, 2026-12-09). The header's **Past games** button (`history` icon) raises `SentenceTilesPastGamesSheet.tsx`, a SheetPanel listing finished and declined games; **withdrawn challenges (`cancelled`) are shown nowhere**. Rows are shared through `SentenceTilesGameRows.tsx` (`GameGroup`). **New game** → inline friend picker → creates the draft and opens it (a friend you already have a pending / active game with shows **Open game** instead, which opens that game) |
+| `/sentence-tiles` | `src/features/sentenceTiles/SentenceTilesPage.tsx` | Node page with the footer (Menu tab); Back arrow (`navigateBackOr` → `/`). Groups: Your move / Their move — **live games only** (owner, 2026-12-09). The header's **Past games** button (`history` icon) raises `SentenceTilesPastGamesSheet.tsx`, a SheetPanel listing finished and declined games; **withdrawn challenges (`cancelled`) are shown nowhere**. Rows are shared through `SentenceTilesGameRows.tsx` (`GameGroup`). **New game** → inline picker of the people you follow (`fetchFollowing`) → creates the draft and opens it (a friend you already have a pending / active game with shows **Open game** instead, which opens that game) |
 | `/sentence-tiles/:gameId` | `src/features/sentenceTiles/SentenceTilesGamePage.tsx` | Footerless, **non-scrolling** node page (`NodePage footerless scrollable={false}`; the board fills the free height so the rack and buttons stay pinned to the bottom edge, and only the board pans): Back arrow (`navigateBackOr` → `/sentence-tiles`), no title; header scores (left) + History button + judge counter + Pass + forfeit flag (right); board with the turn fraction over its top-right corner; tapped-word info strip (word, short definition, and at its right edge the Reader's **More Info** key — `src/reading/ReaderMoreInfoKey.tsx`, compact — which opens the word's eip in the Dictionary page's configuration via `src/hooks/useWordEip.ts` + `EipSheet`; owner, 2026-12-09); rack; Play / Recall / Swap / Free, or the waiting line in the same always-reserved row; the History sheet (`SentenceTilesHistorySheet.tsx`, the move log, below); the verdict popup (`SentenceTilesVerdictPopup.tsx`, below); the game-over popup (`SentenceTilesGameOverPopup.tsx`, below); the forfeit confirmation (`SentenceTilesForfeitPopup.tsx`, below); the judge-limit popup (`SentenceTilesJudgeLimitPopup.tsx`, below) |
 
 Entry point: the Menu popover row **Sentence Tiles** (`menuDestinations.ts`), shown only when the

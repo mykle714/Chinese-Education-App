@@ -63,7 +63,7 @@ There is **no hamburger / nav drawer** and **no desktop sidebar** (both removed 
      (`src/features/deckTower/DeckTowerAvatar.tsx` → `DeckTowerAvatar`, over
      `src/components/HeaderAvatarButton.tsx`) → raises the **AccountSheet**
      (`src/pages/AccountSheet.tsx`), a maximizable `SheetPanel` with three tabs: Account,
-     Friends and Settings (Friends is `FriendsBody`, which has no page of its own since
+     Friends and Settings (Friends is `FollowBody`, which has no page of its own since
      `/friends` was deleted 2026-11-06; Settings is the `/settings` body; their
      drill-ins leave the sheet and return to those routes). It shows the icons8
      `avatarIconId`, falling back to the name's initial on `COLORS.bluM`. Settings is
@@ -86,7 +86,7 @@ There is **no hamburger / nav drawer** and **no desktop sidebar** (both removed 
      (`chrome: "node"`, `footerTab: "deck"`, back → history else `/`). Arena (`/arena`,
      [ARENA_FEATURE.md](./ARENA_FEATURE.md)) came back to this list the same day. Every row navigates to
      its `route`. There is **no Friends row**: the `/friends` page was deleted 2026-11-06,
-     and Friends lives only in the AccountSheet's Friends tab (td's header avatar). There is
+     and Friends lives only in the AccountSheet's Follow tab (labelled Friends until 2026-12-14) (td's header avatar). There is
      **no Games row**: the Games hub (`/games`) was deleted 2026-11-06 and the routed games'
      pages are off behind the `standaloneGames` flag; games are played only as flp breaks
      inside the Deck Tower ([GAMES_FEATURE.md](./GAMES_FEATURE.md)).
@@ -130,7 +130,7 @@ There is **no hamburger / nav drawer** and **no desktop sidebar** (both removed 
    - Dashed from td's menu row (`DeckTowerPage` → `dashTo`): `/discover/sort/:language` and
      `/community` → Back dashes back onto the tower world they were opened from
      (`state.exitTo`, NodePage `exitDash`); a deep link falls back to the slide.
-   - Friends drill-in (`/friends/challenges`), opened from the AccountSheet's Friends tab → back one history
+   - Friends drill-in (`/friends/challenges`), opened from the AccountSheet's Follow tab → back one history
      entry (`navigateBackOr(navigate, "/")`), landing on the page the sheet was over with
      the sheet closed. (They used to `slideNavigate("/friends")`.)
    - Deck (td) drill-ins → back to `/`: Add Cards
@@ -159,10 +159,17 @@ The drawer's two global controls first moved onto the Account page; since Accoun
 became a sheet (2026-10-09) they are:
 - **Settings** → the AccountSheet's Settings tab, raised from td's header avatar (see
   2 above). Code: `src/pages/AccountSheet.tsx`; `DeckTowerAvatar.tsx`.
-- **Log Out** → a button at the bottom of the AccountSheet body
-  (`account-sheet__logout-button`), with the same confirm-then-`logout()` flow the
-  drawer used. Logging out unmounts the sheet immediately rather than animating it
-  away. Code: `src/pages/AccountSheet.tsx` → `handleLogout`.
+  Its **Account & security** row slides `AccountSecurityBody` in place inside the tab (a
+  "‹ Back" row slides back) rather than navigating to `/settings/account` (2026-12-14).
+  Code: `src/pages/settings/SettingsBody.tsx` → `showView`;
+  `src/pages/account/AccountSecurityBody.tsx`. The **Blocked accounts** row above it does the
+  same with `src/features/follows/BlockedAccountsBody.tsx` (docs/FOLLOW_FEATURE.md).
+- **Log Out** → the last thing on the Settings body (`settings-page__logout-button`), so
+  it shows both in the AccountSheet's Settings tab and on `/settings`; moved there from the
+  General tab 2026-12-14. Same confirm-then-`logout()` flow the drawer used. In the sheet,
+  logging out unmounts it immediately rather than animating it away (the sheet passes its
+  `onClose` as `onBeforeLogout`). Code: `src/pages/settings/SettingsBody.tsx` →
+  `handleLogout`; `src/pages/AccountSheet.tsx`.
 
 ## Layout / frame
 

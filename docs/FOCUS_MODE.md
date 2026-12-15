@@ -137,7 +137,9 @@ less.
 A break is a change of scene from the day's cards, so a pool request marked `?flpBreak=1`
 in a focused world substitutes `{ kind: 'outside-focus', setIds, remainingIds }` for the
 `focus` collection, on the opening board and on every top-up. `applyFocus` is the only place
-that chooses between the two; the games menu's rounds stay narrowed to the set.
+that chooses between the two; a standalone game route's rounds stay narrowed to the set. (No
+such route exists while the `standaloneGames` flag is off; padding them from outside the set
+when they return is DEFERRED_WORK.md § 72.)
 
 Fill order (`getGameVocabPool`):
 
@@ -179,11 +181,10 @@ Search's raw fetch calls it itself).
 | Lever motion | `src/features/deckTower/useLeverMotion.ts`, `usePopUpMotion.ts` | `pull` tween; `sink` / `hatch` / sky fall from `usePopUpMotion`. The sweep's flinch is `IsoLever` → `flinch`, fed by `useTowerResize` → `sweep.landed` (DeckTowerPage → `lever.flinch`) |
 | Lever logic | `src/features/deckTower/useFocusLever.tsx` | when it shows, taps, its popups; one per world in `DeckTowerPage`. `onRecount` fires just before a flip's re-read, so the page holds the tower and resizes it when the new figure lands (`useTowerResize`, DECK_TOWER.md § Tower resizes) |
 | Placement | `towerPlatforms.ts` → `leverAt` (1.2, 9.85) | the floor's left corner on screen (low x, high y), beside the floor plate's near end; its hatch is a pawn obstacle drawn after the stack |
-| Popups | `src/features/focusMode/FocusDialog.tsx` | turn-on / turn-off / auto-on (§ 1a) / ended / game-blocked |
+| Popups | `src/features/focusMode/FocusDialog.tsx` → `copyFor` | turn-on / turn-off / auto-on (§ 1a) / ended — copy in § 5a |
 | Auto-on debt | `src/features/focusMode/autoFocusNotice.ts` | per-device localStorage list of worlds owed the auto-on popup (§ 1a) |
 | Auto-off popup | `src/features/focusMode/FocusEndedNoticeHost.tsx` (mounted in `App.tsx`) | checks `GET /api/focus` on sign-in and on every `focus-mode-ended` event; dismiss acknowledges |
-| Games menu | `src/features/focusMode/FocusGameGuard.tsx`, wrapping every game route in `src/routes/registry.ts` | refuses a launch with the game-blocked popup, then returns to the menu |
-| flp breaks | `useGameBreak` | drops break candidates that `breakCards` (outside cards + remaining, § 6) cannot fill; none left → the break is skipped |
+| flp breaks | `useGameBreak` | in a focused world, drops only the candidates flagged `FlpBreakGame.skipWhenFocused` (Memory Map); every other game is offered, since a break draws from the whole pile (§ 4a) |
 
 **The lever's life:**
 
@@ -222,17 +223,33 @@ Search's raw fetch calls it itself).
   lever being pulled, so the turn-on popup holding it down leaves it red until *Yes*. The colour
   switches at once, no fade.
 
-**A game is refused** when, in every world it can mark (a moded game picks its mode in-game),
-focus is on and fewer than `focusGameMinimum(gameId)` cards remain: its `CARD_BASELINES` entry,
-or 1 for a game with none (Memory Map, Writing Grid). An flp break with a
-smaller board than the game's own uses its adapter's `focusMinimum` instead: a Word Search
-break in a tower session needs 7 (`src/games/flpBreak/wordSearchBreak.ts`).
+**Focus mode never refuses a game** (owner, 2026-12-14). A focused flp break pads from
+outside today's set (§ 4a) rather than skipping a game for a short card count. The only game
+that sits a focused break out is Memory Map (`skipWhenFocused`), because it opens the
+learner's whole map and cannot keep to cards outside the set. A break whose board the server
+still cannot deal moves on to another game through the adapter's `isPlayable`, as in any
+session (FLP_GAME_BREAKS.md § 4). Until 2026-12-14 a "Not enough focus cards" popup refused
+a menu launch, and a break skipped any game its cards could not fill.
+
+### 5a. Popup copy
+
+The copy names no world (owner, 2026-12-14). `{cap}` is the world's `FOCUS_DAILY_CARDS`.
+
+| Popup | Title | Body | Buttons |
+|---|---|---|---|
+| turn-on | Turn on focus mode? | Focus mode recommends {cap} cards for you to focus on each day. When you complete all {cap} cards, you're done for the day! | Not now · **Turn on** |
+| turn-off | Turn off focus mode? | *(none)* | Keep it on · **Turn off** |
+| auto-on (§ 1a) | Focus mode is on | We turned on focus mode for you, because you have a lot of cards here. You can turn it off manually. *(new paragraph)* + the turn-on body | **Got it** |
+| ended | Focus mode is off | Congratulations! You've worked your way back to a manageable deck size. We're turning focus mode off. Cards will be added back into the deck as they come off cooldown again. | **Nice** |
+
+The lever's accessible label is "Turn on focus mode" / "Focus mode is on. Turn it off"
+(`useFocusLever`).
 
 ## 6. API
 
 | Endpoint | Body | Returns |
 |---|---|---|
-| `GET /api/focus` | — | `FocusStatusResponse`: per world `{ on, remaining, breakCards }` + `endedNotices` |
+| `GET /api/focus` | — | `FocusStatusResponse`: per world `{ on, remaining }` + `endedNotices` |
 | `POST /api/focus` | `{ world, on }` | `FocusSetResponse`: the new `FocusStatusResponse` + `setAside` (below) |
 | `POST /api/focus/notices/ack` | `{ worlds }` | 204 |
 | `PUT /api/users/goals` (not a focus route) | `{ readingGoal?, writingGoal? }` | the updated user + `focusAutoEnabled: MasteryWorldId[]` (§ 1a) |

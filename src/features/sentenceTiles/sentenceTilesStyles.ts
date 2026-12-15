@@ -172,5 +172,5 @@ export const sectionLabelSx: SxProps<Theme> = {
 
 /** "Small User" or "@small_user" — a player's display name. */
 export function playerName(p: { name: string | null; username: string }): string {
-    return p.name?.trim() || (p.username ? `@${p.username}` : "Your friend");
+    return p.name?.trim() || (p.username ? `@${p.username}` : "Your opponent");
 }

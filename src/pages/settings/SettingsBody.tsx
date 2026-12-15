@@ -1,15 +1,15 @@
-import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Box, Typography, Switch } from '@mui/material';
-import { useNotify } from '../../components/notifications/useNotify';
+import { useRef, useState } from 'react';
+import { Box, Button, ButtonBase, Typography, Switch, useMediaQuery } from '@mui/material';
+import { keyframes } from '@mui/system';
 import Icon from '../../components/Icon';
-import { SettingsSection, OptionRow, SwitchRow } from '../../components/primitives';
+import { SettingsSection, OptionRow, OptionTileGrid, OptionTile, SwitchRow } from '../../components/primitives';
 import { AboutYouSections } from './AboutYouSections';
-import { useTheme, type ThemeMode } from '../../contexts/ThemeContext';
 import { useAuth } from '../../AuthContext';
-import { LANGUAGE_FLAGS, LANGUAGE_NAMES } from '../../types';
+import { useConfirmation } from '../../contexts/ConfirmationContext';
 import type { Language } from '../../types';
-import { useSlideNavigate } from '../../hooks/useSlideNavigate';
-import { AUDIO_MODE_ORDER, NARRATION_VOICE_ORDER, type AudioMode, type NarrationVoice } from '../../hooks/useTTSSettings';
+import AccountSecurityBody from '../account/AccountSecurityBody';
+import BlockedAccountsBody from '../../features/follows/BlockedAccountsBody';
+import { NARRATION_VOICE_ORDER, type NarrationVoice } from '../../hooks/useTTSSettings';
 import { useTTS } from '../../hooks/useTTS';
 import { useFlashcardLearnSettings } from '../../hooks/useFlashcardLearnSettings';
 import { useWeatherEffectsSetting, type WeatherEnableError } from '../../hooks/useWeatherEffectsSetting';
@@ -20,37 +20,6 @@ import type { SoftIntroOverride } from '../../softIntro/softIntroStorage';
 import { COLORS } from '../../theme/colors';
 import { FONTS } from '../../theme/fonts';
 
-// The narration control's three states, in the order they appear.
-//
-// The TITLE is the mode's own name — the same word the header chip shows and the
-// same word `AudioMode` uses — so the picker and the chip cannot be read as two
-// different controls. The SUBTITLE does the explaining, and stays concrete about
-// the COST of each route rather than naming the mechanism: a learner cannot act on
-// "media element vs Web Audio", but can act on "pauses your music" and "follows the
-// silent switch". See docs/AUDIO_PLAYBACK.md.
-const AUDIO_MODE_COPY: Record<AudioMode, { title: string; subtitle: string }> = {
-    // 'Mute' rather than 'Off' — the only title that is not the mode's literal value.
-    // 'Off' names the setting's state; 'Mute' names what it does to the phone in the
-    // learner's hand. The header chip says 'mute' too, so the two still agree.
-    off: {
-        title: 'Mute',
-        subtitle: 'Nothing plays on its own. Tap a speaker button to hear a word.',
-    },
-    // 'Default' rather than 'Passthrough': it IS the default route, and "passthrough"
-    // names the iOS audio-session mechanism, which no learner can act on. The subtitle
-    // does the explaining. Matches the header chip's label.
-    passthrough: {
-        title: 'Default',
-        subtitle: 'Plays even when your phone is on silent. Pauses music, and adds playback controls to your lock screen.',
-    },
-    media: {
-        title: 'Media',
-        subtitle: "Mixes with music and video without interrupting them, but stays silent when your phone's silent switch is on.",
-    },
-};
-
-// Order comes from AUDIO_MODE_ORDER, the same constant the header chip cycles
-// through — so the list here and the tap sequence there can never disagree.
 /** The Soft introductions section's three choices (docs/SOFT_INTRODUCTION.md § 5). */
 const SOFT_INTRO_OVERRIDE_OPTIONS: { value: SoftIntroOverride; title: string; subtitle: string }[] = [
     { value: 'auto', title: 'Auto', subtitle: 'Your real progress on this device decides each one.' },
@@ -58,25 +27,13 @@ const SOFT_INTRO_OVERRIDE_OPTIONS: { value: SoftIntroOverride; title: string; su
     { value: 'graduated', title: 'Force graduated', subtitle: 'Every one shows its quiet, learned style.' },
 ];
 
-const AUDIO_MODE_OPTIONS = AUDIO_MODE_ORDER.map((value) => ({ value, ...AUDIO_MODE_COPY[value] }));
-
-// The voice picker. Two options because there are two voices per language, not three — see
-// `NarrationVoice`. Titles are the plain gendered word: it is what the learner hears, and any
-// attempt to name the provider voice ("Wavenet A") describes nothing they can judge.
-//
-// The subtitles carry the ONE thing that is not audible from the sample: that this is the
-// app's reading voice, not a character's. That distinction was written for Immersive World's
-// NPCs (removed 2026-11-09 — docs/ARCHIVED_FEATURES.md); the copy still says it. Said once, on
-// the default row, rather than twice.
-const NARRATION_VOICE_COPY: Record<NarrationVoice, { title: string; subtitle: string }> = {
-    female: {
-        title: 'Female',
-        subtitle: 'Reads words and sentences to you. Characters in a story keep their own voices.',
-    },
-    male: {
-        title: 'Male',
-        subtitle: 'The same, in a male voice.',
-    },
+// The voice picker: two side-by-side tiles. Two options because there are two voices per
+// language, not three — see `NarrationVoice`. Titles are the plain gendered word: it is what the
+// learner hears, and any attempt to name the provider voice ("Wavenet A") describes nothing they
+// can judge. Title only (2026-12-14): the tapped sample does the explaining.
+const NARRATION_VOICE_COPY: Record<NarrationVoice, { title: string }> = {
+    female: { title: 'Female' },
+    male: { title: 'Male' },
 };
 
 const NARRATION_VOICE_OPTIONS = NARRATION_VOICE_ORDER.map((value) => ({ value, ...NARRATION_VOICE_COPY[value] }));
@@ -100,9 +57,11 @@ const VOICE_SAMPLE: Record<Language, { text: string; pronunciation?: string }> =
  * `/settings` LeafPage (SettingsPage) and the AccountSheet's Settings tab. Artboard 11 of
  * the shelf redesign (docs/SHELF_REDESIGN.md entry 11).
  *
- * The READ-heavy half of settings: theme, learning language, narration, display, and a
- * chevron row down to `/settings/account` (artboard 11b, `AccountSecurityPage`) which
- * holds the write-heavy half — the password form and the danger zone.
+ * The READ-heavy half of settings: about you, narration voice, display, Log Out (moved here
+ * from the AccountSheet's General tab 2026-12-14), and two chevron rows that slide a view in
+ * place: Blocked accounts (BlockedAccountsBody, the follow system's block list — docs/FOLLOW_FEATURE.md)
+ * and Account & security (AccountSecurityBody, artboard 11b) — the password form and the
+ * danger zone.
  *
  * Everything here is a `SettingsSection` (`.set`) holding `OptionRow`s (`.opt`) and
  * `SwitchRow`s (`.sw`). It replaced a 675-line stack of MUI `Paper` + `CardContent` +
@@ -111,9 +70,14 @@ const VOICE_SAMPLE: Record<Language, { text: string; pronunciation?: string }> =
  * ⚠️ NO `Container`, NO page padding. `.set`'s own `14px 18px 0` margin is the gutter;
  * the old `<Container maxWidth="sm" sx={{ py: 4 }}>` would double it.
  *
- * Its language-change result is an app notification (useNotify, docs/NOTIFICATIONS.md),
- * drawn by the shell at the phone frame — so the sheet's transformed pane track cannot
- * trap it (the retired Snackbars needed a `<Portal>` for that).
+ * Removed 2026-12-14 (one option each, or editable elsewhere):
+ *   • Color theme — Light is the only supported theme (Dark was never re-derived, D4), so
+ *     ThemeContext's `availableThemes` lists Light alone and a saved 'dark' falls back.
+ *   • Learning language — Chinese is the only language offered while Spanish is paused.
+ *     ⚠️ This was the ONLY client surface that called `updateLanguage`; an account
+ *     already on 'es' has no way back to 'zh' in the UI.
+ *   • Narration mode — the `AudioModeChip` in every audio-bearing header (PageHeader,
+ *     TowerStudyHeader, the games, Reader, CYOA, acp) sets it in place.
  *
  * Depended on by: SettingsPage, AccountSheet, docs/SHELF_REDESIGN.md entry 11,
  * docs/LEAF_NODE_PAGES.md, docs/UX_AND_NAVIGATION.md, docs/EXAMPLE_SENTENCES.md (the
@@ -130,32 +94,118 @@ const WEATHER_SUBTITLE: Record<WeatherEnableError | 'none', string> = {
     failed: "Couldn't turn on weather right now. Please try again.",
 };
 
-/** Gap between theme swatches; also feeds each swatch's quarter-row width. */
-const SWATCH_GAP_PX = 9;
+interface SettingsBodyProps {
+    /**
+     * Runs after the learner confirms Log Out and before `logout()`. The AccountSheet passes
+     * its `onClose`, which tears the sheet down at once (no dismiss animation): the host page
+     * is about to lose its signed-in state, so there is nothing to slide back to. The
+     * `/settings` page passes nothing; ProtectedRoute moves it off the route on sign-out.
+     */
+    onBeforeLogout?: () => void;
+}
+
+// ── The in-place drill-ins: Account & security, Blocked accounts ────────────────────────
+// Tapping either chevron row SLIDES its body in where the settings list was, inside
+// whichever scroller hosts this body (the AccountSheet's Settings pane, under its tabs; or the
+// /settings page) — it does not navigate. A "‹ Back" row at the top of it slides back.
+// Same motion as the Follow tab's in-place views (FollowBody → VIEW_SLIDE_MS / slideInFrom*),
+// duplicated rather than imported because FollowBody keeps those module-private.
+type SettingsView = 'main' | 'account' | 'blocked';
+const VIEW_SLIDE_MS = 280;
+const VIEW_SLIDE_EASING = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+const slideInFromRight = keyframes`from { transform: translateX(100%); } to { transform: translateX(0); }`;
+const slideInFromLeft = keyframes`from { transform: translateX(-100%); } to { transform: translateX(0); }`;
 
 /**
- * The swatch each theme is represented by in the swatch row (Light and Dark since the
- * Ocean and Nature themes were removed 2026-11-15).
- *
- * ⚠️ THESE ARE NOT THE THEMES' REAL PALETTES. Each is the one colour that best says
- * "this is what the app will look like" at 44px — the ground for each theme. Dark's own
- * tokens are not re-derived for this design yet (D4). Until then a swatch is a signpost,
- * not a preview.
+ * Scroll the nearest vertically-scrolling ancestor of `el` to its top, so a swapped-in view
+ * starts at its first line rather than at the old view's scroll depth. A walk rather than
+ * `scrollIntoView`, which would also scroll the AccountSheet's overflow-hidden tab clip
+ * sideways and knock its pane track off its resting transform.
  */
-const THEME_SWATCHES: Record<ThemeMode, string> = {
-    light: COLORS.background,
-    dark: COLORS.onSurface, // artboard 11: the ink swatch
-};
+function scrollHostToTop(el: HTMLElement | null) {
+    for (let node = el?.parentElement ?? null; node; node = node.parentElement) {
+        const overflowY = getComputedStyle(node).overflowY;
+        if (overflowY === 'auto' || overflowY === 'scroll') {
+            node.scrollTop = 0;
+            return;
+        }
+    }
+}
 
-function SettingsBody() {
-    const slideNavigate = useSlideNavigate();
-    const { themeMode, setThemeMode, availableThemes } = useTheme();
-    const { user, updateLanguage, updateDisplaySettings } = useAuth();
-    const { notify } = useNotify();
-    // One hook for the whole Narration group: it carries the mode, the voice, and the
-    // `autoSpeakSentence` the voice sample plays through — so the sample cannot drift from the
-    // route and autoplay rules the mode above it just set.
-    const { mode: audioMode, setMode: setAudioMode, voice: narrationVoice, setVoice, autoSpeakSentence } = useTTS();
+/**
+ * A `.set` collapsed to one tappable row — what the artboard draws for a section whose only
+ * job is to open another view (Account & security, Blocked accounts). Opens the view in
+ * place (SettingsBody → showView); it does not navigate.
+ */
+function SettingsDrillInRow({ className, icon, label, onClick }: {
+    className: string;
+    icon: string;
+    label: string;
+    onClick: () => void;
+}) {
+    return (
+        <Box
+            component="button"
+            type="button"
+            className={`settings-page__drill-in-row ${className}`}
+            onClick={onClick}
+            sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                width: 'calc(100% - 36px)',
+                margin: '14px 18px 0',
+                padding: '15px 16px',
+                borderRadius: '18px',
+                backgroundColor: COLORS.white,
+                border: `1px solid ${COLORS.rowBorder}`,
+                cursor: 'pointer',
+                textAlign: 'left',
+            }}
+        >
+            <Icon name={icon} size={19} color={COLORS.iconColor} />
+            <Typography
+                sx={{
+                    flex: 1,
+                    fontFamily: FONTS.sans,
+                    fontSize: 14,
+                    fontWeight: 600,
+                    color: COLORS.onSurface,
+                }}
+            >
+                {label}
+            </Typography>
+            <Icon name="chevron_right" size={18} color={COLORS.textFaint} />
+        </Box>
+    );
+}
+
+function SettingsBody({ onBeforeLogout }: SettingsBodyProps = {}) {
+    // Which view is showing, and which side the incoming one slides from (null = no slide,
+    // the first render).
+    const [view, setView] = useState<SettingsView>('main');
+    const [slideFrom, setSlideFrom] = useState<'left' | 'right' | null>(null);
+    const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+    const viewportRef = useRef<HTMLDivElement | null>(null);
+    const showView = (next: SettingsView) => {
+        // A drill-in arrives from the right; the list comes back from the left.
+        setSlideFrom(next === 'main' ? 'left' : 'right');
+        setView(next);
+        scrollHostToTop(viewportRef.current);
+    };
+    const { user, updateDisplaySettings, logout } = useAuth();
+    const { confirm } = useConfirmation();
+
+    const handleLogout = async () => {
+        const confirmed = await confirm("Are you sure you want to log out?");
+        if (confirmed) {
+            onBeforeLogout?.();
+            logout();
+        }
+    };
+    // The voice and the `autoSpeakSentence` the voice sample plays through — the automatic
+    // path, so the sample obeys the narration mode the header chips set (silent in Mute).
+    const { voice: narrationVoice, setVoice, autoSpeakSentence } = useTTS();
     // Tone coloring lives in the flp learn-settings blob (it is read by every surface
     // that renders a reading); this page is simply where it is now EDITED.
     const { settings: learnSettings, update: updateLearnSettings } = useFlashcardLearnSettings();
@@ -166,32 +216,6 @@ function SettingsBody() {
     const testingFeaturesOn = useTestingFeatures();
     // The soft-introduction override (docs/SOFT_INTRODUCTION.md § 5) — app-wide, device-local.
     const [softIntroOverride, setSoftIntroOverride] = useSoftIntroOverride();
-
-    const activeTheme = availableThemes.find((t) => t.value === themeMode);
-
-    /**
-     * Arrow-key navigation for the theme swatch row.
-     *
-     * A `role="radiogroup"` of `role="radio"` buttons is only half a radio group
-     * without this: the ARIA contract is ONE tab stop for the group, with arrows moving
-     * (and moving the selection) inside it. Paired with the roving `tabIndex` below —
-     * only the selected swatch is tabbable, so Tab enters the group once and leaves it
-     * once instead of stopping four times.
-     *
-     * Both axes are handled because the row is horizontal on screen but a
-     * screen-reader user may drive it either way.
-     */
-    const handleSwatchKeyDown = (e: ReactKeyboardEvent, index: number) => {
-        const delta = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-        if (delta === 0) return;
-        e.preventDefault();
-        const next = availableThemes[(index + delta + availableThemes.length) % availableThemes.length];
-        setThemeMode(next.value);
-        // Focus has to follow the selection or the next arrow press comes from the old
-        // element and the group appears to jump.
-        const row = (e.currentTarget as HTMLElement).parentElement;
-        row?.querySelector<HTMLElement>(`.settings-page__theme-swatch--${next.value}`)?.focus();
-    };
 
     // Display preferences (docs/EXAMPLE_SENTENCES.md). Word spacing is account-level
     // (users."showSegmentSpaces", migration 129) rather than a device-local flp toggle,
@@ -215,40 +239,46 @@ function SettingsBody() {
         }
     };
 
-    const handleLanguageChange = async (newLanguage: Language) => {
-        try {
-            await updateLanguage(newLanguage);
-            // One id for both outcomes: a retry's result replaces the last one in place.
-            notify({ id: 'settings-language-result', tone: 'success', message: 'Language preference updated successfully!' });
-        } catch (error: unknown) {
-            notify({
-                id: 'settings-language-result',
-                tone: 'error',
-                message: error instanceof Error ? error.message : 'Failed to update language preference',
-                autoHideMs: 5000,
-            });
-        }
-    };
-
-    // The FLAG + NAME both come from the shared contract (server/contracts/wire.ts) so
-    // this picker cannot drift from every other place a language is named — it used to
-    // hardcode its own copy, which is how "Chinese (Mandarin)" survived here after the
-    // rename. Only the description, which is picker-specific prose, lives locally.
-    const availableLanguages: { value: Language; label: string; description: string }[] = [
-        {
-            value: 'zh',
-            label: `${LANGUAGE_FLAGS.zh} ${LANGUAGE_NAMES.zh}`,
-            description: 'Simplified and traditional, with pinyin',
-        },
-        {
-            value: 'es',
-            label: `${LANGUAGE_FLAGS.es} ${LANGUAGE_NAMES.es}`,
-            description: 'Plain text — no pronunciation overlay',
-        },
-    ];
+    if (view !== 'main') {
+        return (
+            <Box ref={viewportRef} className="settings-page__view-viewport" sx={{ overflow: 'hidden' }}>
+                <Box
+                    key={view}
+                    className={`settings-page__view settings-page__view--${view}`}
+                    sx={slideFrom && !reduceMotion ? { animation: `${slideInFromRight} ${VIEW_SLIDE_MS}ms ${VIEW_SLIDE_EASING}` } : undefined}
+                >
+                    {/* Back to the settings list — a quiet text row, not a header: the
+                        sheet's own header and tabs stay above it untouched. */}
+                    <ButtonBase
+                        className="settings-page__drill-in-back-row"
+                        onClick={() => showView('main')}
+                        sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            margin: '12px 14px 0',
+                            padding: '6px 8px 6px 4px',
+                            borderRadius: '10px',
+                        }}
+                    >
+                        <Icon name="chevron_left" size={20} color={COLORS.iconColor} />
+                        <Typography sx={{ fontFamily: FONTS.sans, fontSize: 13.5, fontWeight: 600, color: COLORS.onSurface }}>
+                            Back
+                        </Typography>
+                    </ButtonBase>
+                    {view === 'account' ? <AccountSecurityBody /> : <BlockedAccountsBody />}
+                </Box>
+            </Box>
+        );
+    }
 
     return (
-        <>
+        <Box ref={viewportRef} className="settings-page__view-viewport" sx={{ overflow: 'hidden' }}>
+        <Box
+            key="main"
+            className="settings-page__view settings-page__view--main"
+            sx={slideFrom && !reduceMotion ? { animation: `${slideInFromLeft} ${VIEW_SLIDE_MS}ms ${VIEW_SLIDE_EASING}` } : undefined}
+        >
                 {/* ── Soft introductions (testers, while testing features are on) ────
                     Its own card rather than a radio group inside Testing: the page's
                     one-control-per-card rule (see Voice below). Shown only while
@@ -277,169 +307,21 @@ function SettingsBody() {
                     </SettingsSection>
                 )}
 
-                {/* ── Colour theme — a swatch row (Light · Dark) ───────────────────
-                    The artboard's argument, and it is a good one: full option cards
-                    cost a third of the screen for a choice made once. The row is a
-                    radiogroup so arrow keys still move between the swatches. */}
-                <SettingsSection
-                    className="settings-page__theme-section"
-                    icon="palette"
-                    title="Color Theme"
-                    description="Choose a theme that suits your learning environment."
-                >
-                    <Box
-                        className="settings-page__theme-swatches"
-                        role="radiogroup"
-                        aria-label="Color theme"
-                        // Centred: the quarter-width swatches don't fill the row, so they sit in its middle.
-                        sx={{ display: 'flex', justifyContent: 'center', gap: `${SWATCH_GAP_PX}px`, marginTop: '11px' }}
-                    >
-                        {availableThemes.map((theme, index) => {
-                            const selected = themeMode === theme.value;
-                            return (
-                                <Box
-                                    key={theme.value}
-                                    component="button"
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={selected}
-                                    aria-label={`${theme.label} — ${theme.description}`}
-                                    className={`settings-page__theme-swatch settings-page__theme-swatch--${theme.value}`}
-                                    onClick={() => setThemeMode(theme.value)}
-                                    onKeyDown={(e: ReactKeyboardEvent) => handleSwatchKeyDown(e, index)}
-                                    // Roving tabindex — see handleSwatchKeyDown.
-                                    tabIndex={selected ? 0 : -1}
-                                    sx={{
-                                        // A QUARTER of the row, not `flex: 1`: the row held four
-                                        // themes until Ocean and Nature were removed (2026-11-15),
-                                        // and the chips keep that original aspect (user) rather than
-                                        // stretching to half the row each. Width = (row − 3 gaps) / 4.
-                                        flex: `0 0 calc((100% - ${3 * SWATCH_GAP_PX}px) / 4)`,
-                                        minWidth: 0,
-                                        textAlign: 'center',
-                                        background: 'none',
-                                        border: 'none',
-                                        padding: 0,
-                                        cursor: 'pointer',
-                                    }}
-                                >
-                                    <Box
-                                        className="settings-page__theme-swatch-chip"
-                                        sx={{
-                                            height: 44,
-                                            borderRadius: '12px',
-                                            backgroundColor: THEME_SWATCHES[theme.value],
-                                            // Selection is a RING rather than a border so the
-                                            // swatch's own 44px height never changes — the
-                                            // chips in a row must stay on one baseline.
-                                            boxShadow: selected ? `0 0 0 1.5px ${COLORS.onSurface}` : 'none',
-                                            border: selected ? 'none' : `1px solid ${COLORS.rowBorder}`,
-                                        }}
-                                    />
-                                    <Typography
-                                        className="settings-page__theme-swatch-label"
-                                        sx={{
-                                            fontFamily: FONTS.sans,
-                                            fontSize: 11.5,
-                                            fontWeight: selected ? 600 : 400,
-                                            color: selected ? COLORS.onSurface : COLORS.textSecondary,
-                                            marginTop: '5px',
-                                            overflow: 'hidden',
-                                            textOverflow: 'ellipsis',
-                                            whiteSpace: 'nowrap',
-                                        }}
-                                    >
-                                        {theme.label}
-                                    </Typography>
-                                </Box>
-                            );
-                        })}
-                    </Box>
-                    {/* The chosen theme's description, which the swatch row has no room
-                        for. This is also where the old "your preference is saved
-                        automatically" Alert went: an info banner for a control that
-                        applies instantly is a banner nobody needs. */}
-                    {activeTheme && (
-                        <Typography
-                            className="settings-page__theme-active-note"
-                            sx={{
-                                fontFamily: FONTS.sans,
-                                fontSize: 12,
-                                color: COLORS.textSecondary,
-                                lineHeight: 1.45,
-                                marginTop: '9px',
-                            }}
-                        >
-                            {activeTheme.label} · {activeTheme.description}
-                        </Typography>
-                    )}
-                </SettingsSection>
-
-                {/* ── Learning language ──────────────────────────────────────────── */}
-                <SettingsSection
-                    className="settings-page__language-section"
-                    icon="language"
-                    title="Learning Language"
-                    description="Filters your vocabulary entries and dictionary lookups."
-                >
-                    {availableLanguages.map((lang) => (
-                        <OptionRow
-                            key={lang.value}
-                            className={`settings-page__language-option settings-page__language-option--${lang.value}`}
-                            name="learning-language"
-                            value={lang.value}
-                            checked={(user?.selectedLanguage ?? 'zh') === lang.value}
-                            onChange={(value) => handleLanguageChange(value as Language)}
-                            title={lang.label}
-                            subtitle={lang.description}
-                        />
-                    ))}
-                </SettingsSection>
-
                 {/* ── About you — gender + date of birth (migration 164) ──────────
                     Asked at signup; editable here. Collected for Immersive World
                     (removed 2026-11-09); nothing reads it today. Its own component —
                     see AboutYouSections — to keep this page from growing further. */}
                 <AboutYouSections />
 
-                {/* ── Narration (TTS) ─────────────────────────────────────────────
-                    The app's ONE narration setting. Three states on one axis for the
-                    reader, two fields underneath (autoplay + route) so that turning
-                    audio off and back on restores the route they picked — see
-                    useTTSSettings and docs/AUDIO_PLAYBACK.md. Rendered as OptionRows
-                    (not a Switch) to match the Learning Language section, the app's
-                    other pick-one control. A speaker button always speaks, in every
-                    state, which is why "Off" describes autoplay rather than silence. */}
-                <SettingsSection
-                    className="narration-settings-section"
-                    icon="volume_up"
-                    title="Narration"
-                    description="How the app plays audio on your phone."
-                >
-                    {AUDIO_MODE_OPTIONS.map((option) => (
-                        <OptionRow
-                            key={option.value}
-                            className={`narration-mode-option narration-mode-option--${option.value}`}
-                            name="narration-mode"
-                            value={option.value}
-                            checked={audioMode === option.value}
-                            onChange={(value) => setAudioMode(value as AudioMode)}
-                            title={option.title}
-                            subtitle={option.subtitle}
-                        />
-                    ))}
-                </SettingsSection>
-
                 {/* ── Voice ───────────────────────────────────────────────────────
-                    Its own section rather than a second radio group inside Narration:
-                    the page's pattern is one control per card, and two unlabelled groups
-                    in one card read as one broken group. Sits directly under Narration
-                    because it is the other half of the same question — that one is
-                    WHETHER and WHERE audio plays, this one is WHO says it.
+                    WHO reads to you. The other half of narration — WHETHER and WHERE
+                    audio plays — is the narration mode, set by the AudioModeChip in each
+                    audio-bearing header rather than here (the Narration section was
+                    removed 2026-12-14). The voice has no other control in the app.
 
                     Tapping an option plays a sample, and plays it through
-                    `autoSpeakSentence` — the AUTOMATIC path. So the sample obeys the mode
-                    set directly above: silent in Mute, and on whichever route is selected.
+                    `autoSpeakSentence` — the AUTOMATIC path. So the sample obeys the
+                    current mode: silent in Mute, and on whichever route is selected.
                     That keeps § 1's "changing a setting must not make a sound" rule intact
                     where it matters (a muted phone stays muted) while still letting the
                     choice be made by ear, which for a voice is the only way to make it. */}
@@ -449,26 +331,27 @@ function SettingsBody() {
                     title="Voice"
                     description="Who reads to you."
                 >
-                    {NARRATION_VOICE_OPTIONS.map((option) => (
-                        <OptionRow
-                            key={option.value}
-                            className={`narration-voice-option narration-voice-option--${option.value}`}
-                            name="narration-voice"
-                            value={option.value}
-                            checked={narrationVoice === option.value}
-                            onChange={(value) => {
-                                const next = value as NarrationVoice;
-                                setVoice(next);
-                                // Pass `next` explicitly rather than relying on the store write
-                                // above: this callback closes over the PREVIOUS render's voice,
-                                // so the sample would otherwise demo the voice being replaced.
-                                const sample = VOICE_SAMPLE[user?.selectedLanguage ?? 'zh'];
-                                void autoSpeakSentence(sample.text, sample.pronunciation, next);
-                            }}
-                            title={option.title}
-                            subtitle={option.subtitle}
-                        />
-                    ))}
+                    <OptionTileGrid className="narration-voice-tiles" ariaLabel="Voice" columns={2}>
+                        {NARRATION_VOICE_OPTIONS.map((option) => (
+                            <OptionTile
+                                key={option.value}
+                                className={`narration-voice-option narration-voice-option--${option.value}`}
+                                name="narration-voice"
+                                value={option.value}
+                                checked={narrationVoice === option.value}
+                                onChange={(value) => {
+                                    const next = value as NarrationVoice;
+                                    setVoice(next);
+                                    // Pass `next` explicitly rather than relying on the store write
+                                    // above: this callback closes over the PREVIOUS render's voice,
+                                    // so the sample would otherwise demo the voice being replaced.
+                                    const sample = VOICE_SAMPLE[user?.selectedLanguage ?? 'zh'];
+                                    void autoSpeakSentence(sample.text, sample.pronunciation, next);
+                                }}
+                                title={option.title}
+                            />
+                        ))}
+                    </OptionTileGrid>
                 </SettingsSection>
 
                 {/* ── Display ───────────────────────────────────────────────────────
@@ -548,44 +431,41 @@ function SettingsBody() {
                 )}
                 </SettingsSection>
 
-                {/* ── Down to the write-heavy half (artboard 11b) ─────────────────
-                    A `.set` with no body: the artboard collapses the section card into
-                    a single tappable row when all it does is navigate. */}
-                <Box
-                    component="button"
-                    type="button"
+                {/* ── The drill-ins: Blocked accounts, then the write-heavy half ───
+                    (artboard 11b). Each is a `.set` with no body: the artboard collapses
+                    the section card into a single tappable row when all it does is open
+                    another view. */}
+                <SettingsDrillInRow
+                    className="settings-page__blocked-accounts-row"
+                    icon="block"
+                    label="Blocked accounts"
+                    onClick={() => showView('blocked')}
+                />
+                <SettingsDrillInRow
                     className="settings-page__account-security-row"
-                    onClick={() => slideNavigate('/settings/account')}
-                    sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px',
-                        width: 'calc(100% - 36px)',
-                        margin: '14px 18px 0',
-                        padding: '15px 16px',
-                        borderRadius: '18px',
-                        backgroundColor: COLORS.white,
-                        border: `1px solid ${COLORS.rowBorder}`,
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                    }}
-                >
-                    <Icon name="lock" size={19} color={COLORS.iconColor} />
-                    <Typography
-                        sx={{
-                            flex: 1,
-                            fontFamily: FONTS.sans,
-                            fontSize: 14,
-                            fontWeight: 600,
-                            color: COLORS.onSurface,
-                        }}
+                    icon="lock"
+                    label="Account & security"
+                    onClick={() => showView('account')}
+                />
+
+                {/* ── Log Out — the `.btn3` outlined block, last on the page ─────────
+                    Moved from the AccountSheet's General tab (2026-12-14). Same gutter as
+                    the section cards (`.set`'s 18px side margin). */}
+                <Box className="settings-page__logout" sx={{ margin: '14px 18px 0' }}>
+                    <Button
+                        className="settings-page__logout-button"
+                        fullWidth
+                        variant="outlined"
+                        color="primary"
+                        startIcon={<Icon name="logout" size={17} color="inherit" />}
+                        onClick={() => { void handleLogout(); }}
                     >
-                        Account &amp; security
-                    </Typography>
-                    <Icon name="chevron_right" size={18} color={COLORS.textFaint} />
+                        Log Out
+                    </Button>
                 </Box>
 
-        </>
+        </Box>
+        </Box>
     );
 }
 

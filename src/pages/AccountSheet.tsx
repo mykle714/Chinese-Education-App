@@ -6,7 +6,7 @@ import SheetSegmentedTabs from "../components/sheet/SheetSegmentedTabs";
 import { TAB_SWIPE_TRANSITION } from "../components/sheet/sheetStyled";
 import { restingTabTransform, useTabSwipeTrack } from "../components/sheet/useTabSwipeTrack";
 import OverlayScrollbar, { hiddenNativeScrollbarSx } from "../components/OverlayScrollbar";
-import FriendsBody from "../features/friends/FriendsBody";
+import FollowBody from "../features/follows/FollowBody";
 import AccountPane from "./account/AccountPane";
 import SettingsBody from "./settings/SettingsBody";
 import { COLORS } from "../theme/colors";
@@ -20,14 +20,15 @@ import { SAFE_BOTTOM } from "../theme/safeArea";
  * Settings tab is the app's only way into Settings (the old Home header's gear went
  * with that page on 2026-11-04).
  *
- * THREE TABS on the eip's selector (SheetSegmentedTabs): Account · Friends · Settings. The
+ * THREE TABS on the eip's selector (SheetSegmentedTabs): General · Follow · Settings. The
  * header title follows the tab, so a maximized panel reads as that page. A sideways swipe
  * over the panes changes tab exactly as in the eip — the same gesture (useTabSwipeTrack). Friends is the
- * ONLY home of FriendsBody since the `/friends` page was deleted (2026-11-06); Settings is
- * the same body `/settings` shows. Tapping a drill-in inside one (Send, Account &
- * security) navigates away, which unmounts this sheet. A Friends drill-in's back arrow
- * goes back one history entry (to the page under the sheet, sheet closed); Settings'
- * returns to `/settings`.
+ * ONLY home of FollowBody since the `/friends` page was deleted (2026-11-06); Settings is
+ * the same body `/settings` shows. Settings' Account & security row slides its body in
+ * IN PLACE, inside the Settings pane under the tabs (SettingsBody, 2026-12-14), and Log Out
+ * lives at the foot of that pane (it gets `onClose` as `onBeforeLogout`, so the sheet tears
+ * down at once). A drill-in that is still a route (Friends' Challenges) navigates away,
+ * which unmounts this sheet; its back arrow goes back one history entry.
  *
  * The header is a leaf PageHeader with a down caret (SheetPageHeader, the eip's close
  * control — no ✕) under SheetPanel's grabber pill (the drag bar, added 2026-11-08), and the
@@ -40,10 +41,12 @@ import { SAFE_BOTTOM } from "../theme/safeArea";
  *
  * Depended on by: DeckTowerAvatar, docs/SHELF_REDESIGN.md entry 5,
  * docs/DECK_TOWER.md, docs/UX_AND_NAVIGATION.md, docs/NAVIGATION.md,
- * docs/FRIENDS_FEATURE.md, docs/EIP_SHEET_GESTURES.md § Page-style sheet header.
+ * docs/FOLLOW_FEATURE.md, docs/EIP_SHEET_GESTURES.md § Page-style sheet header.
  */
 
-const TAB_LABELS = ["Account", "Friends", "Settings"] as const;
+// "General" was "Account" and "Follow" was "Friends" until 2026-12-14 (user). The labels
+// also name the tab/pane classes (`account-sheet__pane--general`).
+const TAB_LABELS = ["General", "Follow", "Settings"] as const;
 
 // The selector, one per panel: its segments never change, so it is built once.
 const SELECTOR_TABS = TAB_LABELS.map((label) => ({
@@ -242,7 +245,7 @@ function AccountSheet({ onClose }: AccountSheetProps) {
                         onSelect={selectTab}
                         onWarm={warmNeighbours}
                         visited={visited}
-                        panes={[<AccountPane onClose={onClose} />, <FriendsBody />, <SettingsBody />]}
+                        panes={[<AccountPane />, <FollowBody />, <SettingsBody onBeforeLogout={onClose} />]}
                     />
                 </>
             )}

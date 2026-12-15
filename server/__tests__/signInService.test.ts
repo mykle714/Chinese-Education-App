@@ -82,7 +82,7 @@ function makeService(opts: { phone?: Partial<PhoneVerifier> } = {}) {
   const signIns: { identifier: object; password: string }[] = [];
   const userService = {
     issueSession: (user: { id: string }) => ({ user, token: `session-for-${user.id}` }),
-    suggestUsername: async (seed: string | null) => `${seed ?? 'learner'}_s`,
+    suggestUsername: async (seed: string | null) => (seed ? `${seed}_s` : ''),
     validateEmail: (e: string) => {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) throw new ValidationError('Invalid email format');
     },
@@ -98,7 +98,6 @@ function makeService(opts: { phone?: Partial<PhoneVerifier> } = {}) {
       created.push(input);
       return { id: 'new-user', ...input };
     },
-    deleteUserUnchecked: async () => {},
     authenticateWithPassword: async (identifier: object, p: string) => {
       signIns.push({ identifier, password: p });
       return { user: { id: ACCOUNT.id }, token: 'session-for-u1' };

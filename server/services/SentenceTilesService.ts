@@ -1,3 +1,4 @@
+import type { PoolClient } from 'pg';
 import {
   SENTENCE_TILES_CHAT_MAX_CHARS,
   SENTENCE_TILES_CHAT_MAX_MESSAGES,
@@ -29,7 +30,8 @@ import type {
   SentenceTilesMoveRow,
   SentenceTilesVerdictRow,
 } from '../dal/interfaces/ISentenceTilesDAL.js';
-import type { IFriendshipDAL } from '../dal/interfaces/IFriendshipDAL.js';
+import type { IUserBlockDAL } from '../dal/interfaces/IUserBlockDAL.js';
+import type { BlockSeveranceHook } from './FollowsService.js';
 import type { IDictionaryDAL } from '../dal/interfaces/IDictionaryDAL.js';
 import { dbManager } from '../dal/base/DatabaseManager.js';
 import {
@@ -94,8 +96,10 @@ import { judgeLine, SENTENCE_JUDGE_VERSION } from './sentenceTiles/sentenceJudge
  * that re-checks the version it was judged against; if the game moved on meanwhile the play is
  * refused with a 409.
  *
- * LAYER: service. Depends on ISentenceTilesDAL, IFriendshipDAL, IDictionaryDAL (word display
- * facts), a user lookup (tester flag), and a TransactionRunner.
+ * LAYER: service. Depends on ISentenceTilesDAL, IUserBlockDAL (a block forbids games both
+ * ways, migration 219), IDictionaryDAL (word display facts), a user lookup (tester flag), and
+ * a TransactionRunner. Implements BlockSeveranceHook: FollowsService.block ends the pair's
+ * open games through it.
  */
 
 /** The slice of IUserDAL this service reads. */
@@ -110,13 +114,13 @@ const LIST_LIMIT = 50;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export class SentenceTilesService {
+export class SentenceTilesService implements BlockSeveranceHook {
   /** word → display facts, loaded once per process for the whole tile set (see wordInfo). */
   private wordInfoPromise: Promise<Map<string, SentenceTilesWordInfo>> | null = null;
 
   constructor(
     private dal: ISentenceTilesDAL,
-    private friendshipDAL: IFriendshipDAL,
+    private blockDAL: IUserBlockDAL,
     private dictionaryDAL: IDictionaryDAL,
     private userDAL: SentenceTilesUserLookup,
     private txRunner: TransactionRunner = dbManager
@@ -207,18 +211,30 @@ export class SentenceTilesService {
   // Lifecycle
   // ───────────────────────────────────────────────────────────────────────────
 
-  /** Create a draft against a friend and deal both racks. The challenger moves first. */
+  /**
+   * BlockSeveranceHook: cancel every unfinished game between the pair, inside the block's
+   * transaction (FollowsService.block). No winner — a block is a safety exit, not a forfeit.
+   */
+  async endSharedStateForBlock(userA: string, userB: string, client: PoolClient): Promise<void> {
+    await this.dal.cancelOpenGamesBetween(userA, userB, client);
+  }
+
+  /**
+   * Create a draft against another player and deal both racks. The challenger moves first.
+   * Anyone not blocked either way may be challenged (migration 219; it had to be a friend
+   * until then). A block answers the same as an unknown account, so it is never disclosed.
+   */
   async createGame(userId: string, opponentId: string, usageDate: string): Promise<SentenceTilesGameView> {
     await this.assertTester(userId);
     if (typeof opponentId !== 'string' || !UUID_RE.test(opponentId)) throw new ValidationError('opponentId is required');
     if (opponentId === userId) throw new ValidationError("You can't challenge yourself");
 
-    const friendship = await this.friendshipDAL.findBetween(userId, opponentId);
-    if (!friendship || friendship.status !== 'accepted') {
-      throw new ValidationError('You can only challenge a friend');
-    }
-    const opponent = await this.userDAL.findById(opponentId);
-    if (!opponent?.isFeatureTester) {
+    const [opponent, blocked] = await Promise.all([
+      this.userDAL.findById(opponentId),
+      this.blockDAL.isBlockedEitherWay(userId, opponentId),
+    ]);
+    if (!opponent || blocked) throw new NotFoundError('User not found');
+    if (!opponent.isFeatureTester) {
       throw new ValidationError("Sentence Tiles is still in testing; your friend can't play yet");
     }
 
@@ -572,7 +588,7 @@ export class SentenceTilesService {
    */
   private async assertNoOpenGameBetween(userA: string, userB: string, excludeGameId: string | null, client?: any): Promise<void> {
     if ((await this.dal.countOpenGamesBetween(userA, userB, excludeGameId, client)) > 0) {
-      throw new ValidationError('You already have a game going with this friend. Finish it first.');
+      throw new ValidationError('You already have a game going with this player. Finish it first.');
     }
   }
 

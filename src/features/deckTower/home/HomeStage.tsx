@@ -57,7 +57,7 @@ const HomeGlobe = lazy(() => import("./HomeGlobe"));
  * THE LANDING PAN (docs/HOME_SCREEN.md § "The landing pan"). On the launch, one screen of
  * extra space (`home-stage__landing-space`) stands over the scene, and the scroller starts with the
  * deck's top a third up from the screen's bottom (`LANDING_DECK_TOP_SHARE`, space above it; owner,
- * 2026-12-07). Once `landingGo` (the launch circle has started to open), the camera pans DOWN
+ * 2026-12-07). Once `landingGo` (the boot cover has started to fade), the camera pans DOWN
  * the Mastered tower to the platform's
  * resting line: from rest, up to a top speed, and back down to rest (`landingTimeline`). The title and the
  * footer row are away until it lands, then fade in. The stage takes no gesture meanwhile.
@@ -121,7 +121,7 @@ interface HomeStageProps {
     masteredCount?: number;
     /** Open on empty space and pan down to the platform (the launch's landing; read at mount). */
     landing?: boolean;
-    /** The landing pan may start (the launch circle has begun to open). */
+    /** The landing pan may start (the boot cover has begun to fade). */
     landingGo?: boolean;
     /** Night's share of the hour's light (TowerLight.nightShare): the Dictionary plate's cast shadow deepens with it. */
     nightShare: number;
@@ -246,7 +246,7 @@ const HomeStage: React.FC<HomeStageProps> = ({ proj, frame, world, wash, space, 
     //
     // ON THE COMPOSITOR (owner, 2026-12-07: the scrollTop-per-rAF pan was "laggy"). A pan that
     // writes scrollTop every frame needs the main thread every frame, and td under the stage,
-    // the launch circle and React all compete for it. So the scroller stays at the first frame
+    // the boot cover and React all compete for it. So the scroller stays at the first frame
     // and the scene box is slid UP by a Web Animation on its `transform`, which the browser
     // plays off the main thread (the box is promoted ahead of time — `willChange` below — so
     // its layer is rasterised during the hold, not mid-pan). The profile is sampled into

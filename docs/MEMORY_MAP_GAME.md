@@ -768,7 +768,7 @@ Played: two-tap answers, narration, the inspect popup, the growth toast, the wor
 finder. There is no header of the game's own (no audio chip, no Restart), no completion
 popup, and the empty state is a defensive fallback with no CTA (the adapter's
 `isPlayable` declines an empty map). **Never on a focused break** (owner, 2026-11-04): the
-adapter's `focusMinimum` is unreachable, because the map cannot keep to cards outside
+adapter sets `skipWhenFocused`, because the map cannot keep to cards outside
 today's set (FLP_GAME_BREAKS.md § 4b).
 
 The run's save is written on unmount as well as on its debounce, so the break's last answer

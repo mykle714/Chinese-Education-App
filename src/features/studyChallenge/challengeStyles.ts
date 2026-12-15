@@ -10,7 +10,7 @@ import { MINI_CARD_HEIGHT, MINI_CARD_WIDTH } from "../../components/miniCardFace
  * Kept out of the page components so each of those files exports only its
  * component — the react-refresh rule this repo lints for (mixing component and
  * constant exports breaks Fast Refresh for the whole module). Same split
- * `friendStyles.ts` uses.
+ * `followStyles.ts` uses.
  */
 
 /** A rounded surface card — the container every section on these pages sits in. */

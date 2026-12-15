@@ -61,8 +61,8 @@ interface AuthContextType {
     replaceUser: (user: User) => void;
     logout: () => Promise<void>;
     changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
-    /** With the password (an email account) or a step-up token (any account; Q24). */
-    deleteAccount: (proof: { password: string } | { stepUpToken: string }) => Promise<void>;
+    /** With the typed DELETE_ACCOUNT_CONFIRMATION_PHRASE ("Please delete my account"); no password. */
+    deleteAccount: (confirmation: string) => Promise<void>;
     updateLanguage: (language: Language) => Promise<void>;
     updateAvatar: (avatarIconId: string | null) => Promise<void>;
     /** Resolves to the worlds whose focus mode the server auto-enabled (docs/FOCUS_MODE.md § 1a). */
@@ -349,9 +349,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
 
     // Delete account function
-    const deleteAccount = async (proof: { password: string } | { stepUpToken: string }) =>
+    const deleteAccount = async (confirmation: string) =>
         withAuth('delete your account', async () => {
-            await apiDelete('/api/auth/deleteAccount', proof);
+            await apiDelete('/api/auth/deleteAccount', { confirmation });
             // Clear local state and redirect
             sessionEpoch.current++;
             clearCachedUser();

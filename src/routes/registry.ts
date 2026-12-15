@@ -1,4 +1,4 @@
-import { createElement, lazy, type ComponentType, type LazyExoticComponent } from "react";
+import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import { ROUTED_GAMES } from "../games/registry";
 import { FLAGGED_OFF_PATHS, ROUTE_META, type RouteMeta } from "./routeMeta";
 
@@ -92,7 +92,7 @@ const PAGE_COMPONENTS: Record<string, RouteComponent> = {
   "/word-map": lazy(() => import("../features/wordMap/WordMapPage")),
   "/lessons": lazy(() => import("../features/lessons/LessonsPage")),
   // No /friends/sent|requests|remove: since 2026-11-13 they are bodies the AccountSheet's
-  // Friends tab slides in under its latching keys (docs/FRIENDS_FEATURE.md § "The action keys").
+  // Friends tab slides in under its latching keys (docs/FOLLOW_FEATURE.md § "The action keys").
   // Study Challenge (docs/STUDY_CHALLENGE.md § 1) — a fourth screen under the friends
   // drill-in. STATIC PATHS FIRST: "history", "new" and "review" would all be legal
   // values for the `:challengeId` segment below. React Router ranks a static segment
@@ -129,20 +129,8 @@ const PAGE_COMPONENTS: Record<string, RouteComponent> = {
 };
 
 /** Game components, keyed by route, from the routed games. Already lazy there. */
-//
-// Each is wrapped in FocusGameGuard (docs/FOCUS_MODE.md § 5): a menu launch in a focused
-// world with too few of today's cards left is refused with a popup before the game mounts.
 const GAME_COMPONENTS: Record<string, RouteComponent> = Object.fromEntries(
-  ROUTED_GAMES.map((g) => [
-    g.route,
-    // Lazy like every route (the guard's module is fetched with the game's); the game's own
-    // component inside stays the registry's lazy one.
-    lazy(() =>
-      import("../features/focusMode/FocusGameGuard").then(({ default: FocusGameGuard }) => ({
-        default: () => createElement(FocusGameGuard, { game: g, children: createElement(g.Component) }),
-      }))
-    ),
-  ])
+  ROUTED_GAMES.map((g) => [g.route, g.Component])
 );
 
 /**

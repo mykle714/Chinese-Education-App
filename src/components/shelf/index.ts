@@ -3,4 +3,4 @@
 // vocabulary — container, header, row, note, spine — in one import.
 export { default as Shelf, ShelfRow, ShelfHeader, ShelfNote } from "./Shelf";
 export { default as Spine, type SpineProps } from "./Spine";
-export { relativeSpineHeights, SPINE_VARIANTS, type SpineVariant } from "./spineGeometry";
+export { SPINE_VARIANTS, type SpineVariant } from "./spineGeometry";

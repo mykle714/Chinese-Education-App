@@ -17,12 +17,13 @@ import type { TowerWorldId } from "./towerWorlds";
 
 /**
  * useTowerSnow — the Deck Tower's settled snow: which component of which world is snowy,
- * clearing it (with or without the brush-off), and each world's channels through the floor's
- * snow and the tower's top cap (docs/TOWER_SNOW.md).
+ * clearing it (with or without the brush-off), and each world's channel through the floor's
+ * snow (docs/TOWER_SNOW.md). The tower's top cap had a channel too until 2026-12-14, when the
+ * pawn's way up there (the poke jump onto the summit) was removed.
  *
  * Layer: page logic (feature module `src/features/deckTower`). The rule and the store are
  * towerSnow.ts; DeckTowerPage calls the clears and hands `cover(…)` / `trail(…)` down to
- * DeckTowerPlatform and TowerCoverCard. Draws nothing.
+ * DeckTowerPlatform, and `cover(…)` to TowerCoverCard. Draws nothing.
  *
  * ── Page entry ────────────────────────────────────────────────────────────────
  * Each world is settled ONCE per mount (the page remounts on every return to `/`), as soon
@@ -35,14 +36,14 @@ import type { TowerWorldId } from "./towerWorlds";
  * the time since the last clearing action that the rule reads. With `brush`, a component
  * that WAS snowy keeps a `shed` cover for `delayMs + SNOW_SHED_MS`, so its brush-off plays;
  * otherwise its snow just goes (it has already left with its object: the count card
- * sliding off). Clearing the floor or the tower also wipes that surface's trail.
+ * sliding off). Clearing the floor also wipes its trail.
  *
  * ── Shown ─────────────────────────────────────────────────────────────────────
  * `shown` false (weather effects off, no tester pin) hides every cover; the clocks are kept.
  */
 
 /** The snow surfaces a pawn walks, each with its own trail (the plate's drift shares the floor's). */
-export type SnowTrailSurface = Extract<SnowComponent, "floor" | "tower">;
+export type SnowTrailSurface = Extract<SnowComponent, "floor">;
 
 export interface TowerSnow {
     /** The cover to draw on a component, or undefined while it is bare (or snow is hidden). */
@@ -76,7 +77,7 @@ export function useTowerSnow({
     const shedTimers = useRef(new Map<string, number>());
     // Worlds already settled on this mount.
     const settled = useRef(new Set<TowerWorldId>());
-    // Trails by snow key, floor and tower only (refs: the recorders write into them every
+    // Trails by snow key, the floor's only (refs: the recorders write into them every
     // frame without renders).
     const trails = useRef(new Map<string, SnowTrail>());
     // Bumped by `reset`, so the entry effect runs again with an emptied `settled`.
@@ -188,7 +189,7 @@ export function useTowerSnow({
             return next;
         });
         // A surface's prints go with its snow.
-        for (const c of list) if (c === "floor" || c === "tower") trails.current.set(snowKey(world, c), newSnowTrail());
+        for (const c of list) if (c === "floor") trails.current.set(snowKey(world, c), newSnowTrail());
     }, []);
 
     const trail = useCallback((world: TowerWorldId, surface: SnowTrailSurface) => {

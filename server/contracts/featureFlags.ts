@@ -40,8 +40,8 @@
  *   4. every client entry point (tiles, shelves, buttons, badge fetches, tips)
  *
  * DI wiring in `server/dal/setup.ts` is deliberately NOT gated. Services are
- * injected into other services (`StudyChallengeService` into `FriendsService` as
- * the unfriend resolver, `CommunityLayoutDAL` into `UserProfileService`,
+ * injected into other services (`StudyChallengeService` into `FollowsService` as
+ * a block hook, `CommunityLayoutDAL` into `UserProfileService`,
  * `ArenaService` into `UserMinutePointsService`), so
  * skipping construction would mean teaching those call sites to tolerate an absent
  * dependency — a much larger change than not answering HTTP requests, and one that

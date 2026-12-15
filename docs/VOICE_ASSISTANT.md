@@ -347,7 +347,9 @@ The assistant's replies are mostly Chinese, with English glosses for beginners.
   abstract role (`male` / `female`) and the server maps it to the provider voice, the same rule as
   `TTSService` → `TTSVoiceKey`: no provider voice name ever crosses the wire. The choice is a separate
   tutor setting (Q21): a male/female toggle in `VoiceSessionSheet`, saved in browser storage on its own
-  key, independent of the card narration voice.
+  key, independent of the card narration voice. **Default Male** (2026-12-14): nothing stored, or any
+  value but `female`, reads as Male (`toTutorVoiceRole` in `server/contracts/voice.ts`, also the
+  server's fallback); the toggle shows Female on the left, Male on the right.
 - **How it was chosen** (three listening rounds, `server/scripts/voice-bench/`, report in the
   "BoHai Voice Check" artifact):
   1. ElevenLabs multilingual vs flash on the voice BoHai: flash preferred, but both misread

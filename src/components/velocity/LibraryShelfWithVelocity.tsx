@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Box } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material/styles";
-import DeckBuckets from "../DeckBuckets";
+import DeckBuckets, { BAND_BOX_HEIGHT } from "../DeckBuckets";
 import VelocityStatCard from "./VelocityStatCard";
 
 /**
@@ -32,23 +32,20 @@ import VelocityStatCard from "./VelocityStatCard";
  * its root already carries the page margin; nothing is boxed since 2026-11-14). The
  * panel is in turn hosted by
  * `src/pages/account/AccountPane.tsx` (the signed-in user) and
- * `src/features/friends/FriendExpandedDetail.tsx` (a friend's expanded leaderboard row). The `gutter={true}`
+ * `src/features/follows/FollowExpandedDetail.tsx` (a friend's expanded leaderboard row). The `gutter={true}`
  * default currently has no caller — it was the Account page's unboxed shelf until
  * 2026-11-13.
  *
- * Referenced by: docs/VELOCITY.md § 4; docs/FRIENDS_FEATURE.md § "Expand in place".
+ * Referenced by: docs/VELOCITY.md § 4; docs/FOLLOW_FEATURE.md § "Expand in place".
  */
 
 /**
- * Reserved height of the shelf slot while the counts load, in px: the tallest spine
- * (140) plus the row's 9px top margin. The row has no board, and nothing closes it off
- * (the hairline dividers were dropped 2026-11-13).
- *
- * Applied ONLY while loading. Once the spines are in, the row sizes to its tallest
- * spine. A permanent minimum would leave a gap between the spines and the Velocity card
- * whenever no band is tall enough for the `tall` spine.
+ * Reserved height of the shelf slot while the counts load, in px: the band boxes'
+ * one fixed height (`BAND_BOX_HEIGHT`) plus the row's 9px top margin. The row has no
+ * board, and nothing closes it off (the hairline dividers were dropped 2026-11-13).
+ * Applied only while loading; once the boxes are in, the row sizes to them.
  */
-const SHELF_RESERVE = 149;
+const SHELF_RESERVE = BAND_BOX_HEIGHT + 9;
 
 /**
  * Reserved height of the velocity slot while velocity loads, in px. The 6px top margin,

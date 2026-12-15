@@ -10,8 +10,7 @@ import { capSnowTrail, type SnowTrail, type TrailPoint } from "./snowTrail";
  *
  * Two halves, joined by the trail store (snowTrail.ts):
  *   useSnowTrailRecorder  one rAF loop per store: reads each walker's live ground point from
- *                         its ref (IsoPawn `floorSpot` for the floor, `summitSpot` for the
- *                         tower's top) and extends that walker's run every `STEP` of travel;
+ *                         its ref (IsoPawn `floorSpot`) and extends that walker's run every `STEP` of travel;
  *                         a walker whose ref is null (off that surface) or that is airborne
  *                         (IsoPawn `airborne`) ends its run, so landing starts a new one. Notifies
  *                         the store's listeners at most every `REDRAW_MS`.

@@ -13,15 +13,15 @@ interface CategoryCountsResult {
     loaded: boolean;
     // Whether the fetch actually SUCCEEDED. `loaded` also flips true on a failed fetch,
     // leaving `counts` empty — which reads as "0 cards". Anything that would tell the
-    // learner they are LOW on cards (the Deck Tower's hopping sort platform, DeckTowerPage →
-    // `learningLow`) must key on this instead, or a network blip nags a full library.
+    // learner they are LOW on cards must key on this instead, or a network blip nags a
+    // full library.
     ok: boolean;
 }
 
 /**
  * Fetches the user's per-category flashcard library counts from the OnDeck service.
- * Shared by the Deck Tower's cards page (useCardLibrary — its filter-key figures), the
- * Deck Tower's "cards low" test (DeckTowerPage → `learningLow`) and the Account page.
+ * Shared by the Deck Tower's cards page (useCardLibrary — its filter-key figures) and the
+ * Account page.
  *
  * `world` is the mastery LENS the four bands are read through. It defaults to `core` —
  * the whole-card question. td's reading / writing cards page passes its own bar, so its

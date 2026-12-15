@@ -47,23 +47,15 @@ export { default as IsoCardLaunch } from "./IsoCardLaunch";
 export type { IsoCardWord } from "./IsoCardWordPrint";
 export { default as IsoSmokePuff } from "./IsoSmokePuff";
 export { default as IsoPawn } from "./IsoPawn";
-export { default as IsoPawnStill } from "./IsoPawnStill";
 export {
     backToFront,
     depthRankAmong,
-    POKE_JUMP_HEIGHT,
     type PawnRoam,
-    type PawnEntranceCue,
     type PawnStretchCue,
     type PawnStep,
     type PawnTapReaction,
 } from "./usePawnMotion";
 export { LASTING_IDLES, type PawnIdleCue, type PawnIdleKind } from "./pawnIdles";
-export {
-    fallFromHeight,
-    type PawnEntrance,
-    type PawnEntranceFrame,
-} from "./pawnEntrances";
 export { default as IsoCloud } from "./IsoCloud";
 export { default as IsoCloudShadow } from "./IsoCloudShadow";
 export { default as IsoBalloon } from "./IsoBalloon";

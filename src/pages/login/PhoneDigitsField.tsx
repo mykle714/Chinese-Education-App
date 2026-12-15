@@ -28,8 +28,9 @@ import { US_PHONE_DIGITS, emptyPhoneDigits, spreadDigits } from "./identifier";
  *     height) while any box holds a digit; it empties all ten and puts the caret in the first
  *     (owner, 2026-11-15);
  *   - a paste or an OS autofill of a whole number ("+1 (555) 123-4567") fills all ten from the
- *     first box, whichever box received it. Only the first box advertises `tel-national` so the
- *     OS offers its autofill once.
+ *     first box, whichever box received it. Only the first box advertises `type="tel"` /
+ *     `name="tel"` / `autocomplete="tel"` so the OS offers its autofill once; every box raises the
+ *     phone pad (`inputmode="tel"`), because iOS's plain number pad has no AutoFill bar.
  *
  * Layer: page view (src/pages/login/). Rendered by IdentifierStep.tsx.
  */
@@ -225,11 +226,22 @@ export default function PhoneDigitsField({ digits, onChange, disabled, autoFocus
                         }}
                         disabled={disabled}
                         autoFocus={autoFocus && i === 0}
+                        // iOS AutoFill: only the first box is advertised as THE phone field, and it
+                        // must look like one to Safari's heuristics. `type="tel"` + `name="tel"` +
+                        // `autocomplete="tel"` (not `tel-national`, which iOS's QuickType bar does
+                        // not reliably offer a contact number for). iOS fills the full "+1 (555)
+                        // 123-4567"; spreadDigits drops the +1 and fills all ten boxes.
+                        type={i === 0 ? "tel" : "text"}
+                        name={i === 0 ? "tel" : undefined}
                         inputProps={{
                             // Boxes past the first empty one are skipped by Tab.
                             tabIndex: i > furthestBox() ? -1 : 0,
-                            inputMode: "numeric",
-                            autoComplete: i === 0 ? "tel-national" : "off",
+                            // `tel`, not `numeric`: iOS's bare number pad (inputmode=numeric) has no
+                            // QuickType bar, so the "My Card" phone suggestion never appears. The
+                            // phone pad does show it. Every box uses it so the keyboard does not
+                            // swap as focus moves; a stray + * # is stripped by spreadDigits.
+                            inputMode: "tel",
+                            autoComplete: i === 0 ? "tel" : "off",
                             "aria-label": `Digit ${i + 1}`,
                             "aria-invalid": !!error,
                             "data-beginner-keyboard": "off",

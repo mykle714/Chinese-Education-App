@@ -7,7 +7,7 @@ import { SIZE, WEIGHT } from "../../theme/scale";
  *
  * Kept out of the components so each of those files exports only its component —
  * the react-refresh rule this repo lints for (mixing component and constant exports
- * breaks Fast Refresh for the whole module). Same split as friendStyles.ts.
+ * breaks Fast Refresh for the whole module). Same split as followStyles.ts.
  */
 
 /** A boxed section — the stats card, the designs header. */

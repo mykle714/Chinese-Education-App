@@ -11,8 +11,9 @@
 
 Four strands, in build order:
 
-1. **Boot cover:** the app-opening animation plays on every app open, *before* auth
-   resolves, and its circle opens onto td (signed in) or `/login` (signed out).
+1. **Boot cover:** the app-opening cover shows on every app open, *before* auth
+   resolves, and opens onto td (signed in) or `/login` (signed out). (Until 2026-12-14 an
+   animation with a circle; now a sky with a fade, LAUNCH_SCREEN.md.)
 2. **Redirect fixes:** six known defects in today's login flow (§ 2).
 3. **Login / register UI** in the design system (today it is stock MUI).
 4. **Phone signup + email / phone verification**, sending mail from `mren.me`.
@@ -25,8 +26,8 @@ native shell"; [DEFERRED_WORK.md](./DEFERRED_WORK.md) item 44).
 
 ## 1. Boot cover (strand 1)
 
-**Today.** The cover (`src/features/deckTower/launch/LaunchScreen.tsx` → `LaunchScreen`,
-[LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md)) is a stage *inside* td
+**Before (as of 2026-11-13).** The cover (then `src/features/deckTower/launch/LaunchScreen.tsx` → `LaunchScreen`,
+[LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md)) was a stage *inside* td
 (`src/features/deckTower/DeckTowerPage.tsx` → `launchUp`). td is code-split and wrapped in
 `ProtectedRoute`, so a signed-out launch never mounts it: blank frame → spinner →
 `<Navigate to="/login">`. It also only shows when the launch landed on `/`
@@ -35,7 +36,7 @@ native shell"; [DEFERRED_WORK.md](./DEFERRED_WORK.md) item 44).
 **As built (2026-11-14).** The cover is the app shell's:
 
 ```
-App.tsx    BootCoverProvider (inside AuthProvider + router; renderCover = lazy BootLaunchScreen)
+App.tsx    BootCoverProvider (inside AuthProvider + router; renderCover = SkyBootCover since 2026-12-14)
 Layout     BootCoverSlot in BOTH shells (frame: absolute over the phone card; plain: fixed)
 routes     <Suspense>{page}<BootRouteMounted/></Suspense>, inside ProtectedRoute for protected pages
 td         useHoldBootCover(!launchReady); reads useBootCover() for its holds and snapSky
@@ -43,16 +44,19 @@ td         useHoldBootCover(!launchReady); reads useBootCover() for its holds an
 
 It opens when auth has settled, the current path's page has mounted, and no page holds it.
 `/login` and `/register` moved into the frame so the signed-out path never switches shells
-under the cover. The scene is lazily loaded over a plain ground in the same sky colour, so the
-main chunk did not grow (571.3 kB vs 570.8 kB). Details: [LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md)
-§ When it shows.
+under the cover. The 2026-11-14 build lazily loaded its pawn scene over a plain ground in the same
+sky colour, so the main chunk did not grow (571.3 kB vs 570.8 kB); since 2026-12-14 the cover
+is `SkyBootCover`, a time-of-day sky worked out in the main chunk (~9.6 kB gzip). Details:
+[LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md) § When it shows, § The sky cover.
 
 | Piece | Layer |
 |---|---|
 | `src/hooks/useBootCover.ts`: context, `useBootCover`, `useHoldBootCover` | Shared state |
 | `src/components/bootCover/BootCover.tsx`: `BootCoverProvider`, `BootCoverSlot`, `BootRouteMounted` | Shared view (app shell) |
-| `src/components/bootCover/bootCoverGround.ts`: `BOOT_COVER_GROUND` | Shared constant |
-| `src/features/deckTower/launch/BootLaunchScreen.tsx` | Feature view, lazy chunk |
+| `src/components/bootCover/SkyBootCover.tsx`: `SkyBootCover` | Shared view (app shell) |
+| `src/components/bootCover/bootCoverGround.ts`: `BOOT_COVER_GROUND`, `HOME_COVER_GROUND` | Shared constant |
+| `src/features/deckTower/launch/bootSky.ts`: `bootSky` | Feature logic (main chunk) |
+| `src/features/deckTower/launch/BootSceneStill.tsx`: the login screen's scene | Feature view, lazy chunk |
 | `src/features/deckTower/DeckTowerPage.tsx`: `useHoldBootCover`, `launchUp`, `launchCovering` | Page (td) |
 
 ## 2. Redirect fixes (strand 2)
@@ -73,12 +77,14 @@ Code: `src/components/ProtectedRoute.tsx`, `src/AuthContext.tsx` (`login`, `logo
 ## 3. The login screen (strand 3, BUILT)
 
 One route, `/login` (`/register` redirects, `src/pages/RegisterRedirect.tsx`), in the phone frame.
-It continues the launch sky (Q12): the day sky (`BOOT_COVER_GROUND`), the launch pawn on its
-platform at rest (`useBootScene` → App.tsx → `BootSceneStill` → `LaunchScreen.tsx` →
-`LaunchSceneStill`, so the page never imports the Deck Tower kit), and the form in a raised white
-card. The scene stays **exactly where the drop left it**: `LaunchSceneStill` places it as the
-cover does (feet `FEET_AT_SCREEN_Y` = 0.8 down the box, pawn centred across), and the form goes in
-the region above it (`BootSceneRenderProps.children`, ending just over the pawn's head).
+It draws the launch scene (Q12): the day sky (`BOOT_COVER_GROUND`), the pawn on its platform at
+rest (`useBootScene` → App.tsx → `BootSceneStill` → `LaunchSceneStill.tsx` → `LaunchSceneStill`,
+so the page never imports the Deck Tower kit), and the form in a raised white card. The scene
+sits with the pawn's feet `FEET_AT_SCREEN_Y` = 0.8 down the box, centred across, and the form
+goes in the region above it (`BootSceneRenderProps.children`, ending just over the pawn's head).
+Until 2026-12-14 the cover dropped that pawn onto that platform and the login screen continued
+it exactly where the drop left it; the cover is now a time-of-day sky (LAUNCH_SCREEN.md), so a
+night launch onto `/login` fades from a night sky onto this day screen (⚠️ open question).
 
 **Layout: a fixed title, windows hung below it** (owner, 2026-11-15). The **app title** has one
 spot and never moves: `TITLE_TOP_SHARE` (14 %) of the way down the sky region, never above
@@ -91,7 +97,7 @@ covers the title. The title sits outside `login-page__scroller`, under it, so it
 a window scrolls; the scroller reaches the bottom of the screen (`belowPx`, measured with a
 ResizeObserver along with the sky height `skyPx`), so a grown window covers the pawn instead of
 being clipped. Title and card **slide in from the top** together once the boot cover has gone
-(after the circle on a cold start, at once otherwise): a 600 ms ease-out, no gravity, no bounce,
+(after the cover's fade on a cold start, at once otherwise): a 600 ms ease-out, no gravity, no bounce,
 the slide distance measured to the card's bottom
 (`src/pages/login/useCardSlideIn.ts`; off under reduced motion; once per visit, not per step).
 
@@ -202,7 +208,7 @@ details: @username (live check) · name (optional) · password (optional, either
 | `src/pages/login/useCardSlideIn.ts` | The card's slide in from the top after the boot cover |
 | `src/api/auth.ts` | Every sign-in / channel call (through `http.ts`) |
 | `src/utils/firebasePhone.ts` | Firebase Phone Auth, lazily loaded; App Check when `VITE_FIREBASE_APPCHECK_SITE_KEY` is set; the dev stand-in in the Vite dev server (§ 4c) |
-| `AuthContext` → `establishSession`, `replaceUser`, `deleteAccount(proof)` | Adopting a session; settings updates |
+| `AuthContext` → `establishSession`, `replaceUser`, `deleteAccount(confirmation)` | Adopting a session; settings updates |
 
 Colours are framework tokens only: the action plate is `gld` / `gldFrame` with ink print, the
 alternative plate white / `card` with the `border` outline, fields white with `border`, every
@@ -214,8 +220,19 @@ text and error ink. The gender choice chips use `bluM` for the selected fill, un
 (`src/pages/account/AccountIdentitySection.tsx`): username and name save in place; email and
 phone run **confirm it's you** (`src/pages/account/StepUpPanel.tsx`: password, email code or
 text code, whichever the account has) → the new address → its code. The password form shows
-only for an account with a password; deleting a passwordless account confirms through the same
-panel and sends the step-up token.
+only for an account with a password.
+
+### Deleting an account
+
+Deleting needs **no password and no step-up** (owner, 2026-12-14). The delete dialog in
+`src/pages/account/AccountSecurityBody.tsx` asks every account to type
+`DELETE_ACCOUNT_CONFIRMATION_PHRASE` ("Please delete my account"); its Delete button stays
+disabled until `isDeleteAccountConfirmation` matches (case and extra whitespace forgiven).
+`DELETE /api/auth/deleteAccount { confirmation }` (`SignInController` → `deleteAccountImpl`)
+re-checks the same phrase, returns 400 `ERR_DELETE_CONFIRMATION_REQUIRED` without it, then
+calls `UserService` → `deleteUser(userId)`; CASCADE removes the account's refresh tokens.
+The signed-in session is the only credential; the phrase guards against a mistaken delete,
+not against someone holding the session. Phrase + matcher: `server/contracts/wire.ts`.
 
 ## 4. Phone signup + verification (strand 4)
 
@@ -266,20 +283,20 @@ bundle. Tests: `server/__tests__/devConsolePhoneVerifier.test.ts`.
 
 | Piece | Layer |
 |---|---|
-| `server/services/auth/SignInService.ts` | Service: email codes, sign-up tickets, phone, step-up, channel changes, step-up delete |
+| `server/services/auth/SignInService.ts` | Service: email codes, sign-up tickets, phone, step-up, channel changes |
 | `server/services/auth/EmailSender.ts` | Adapter: Resend (`RESEND_API_KEY`, `EMAIL_FROM`), or the dev console transport |
 | `server/services/auth/FirebasePhoneVerifier.ts` | Adapter: verifies Firebase ID tokens against Google's keys (`FIREBASE_PROJECT_ID`); no `firebase-admin` |
 | `server/services/auth/DevConsolePhoneVerifier.ts` | Adapter: the dev phone stand-in, and `createPhoneVerifier` (which verifier this process uses) |
 | `server/dal/implementations/EmailCodeDAL.ts` | DAL over `email_codes` (HMACs only) |
 | `server/controllers/SignInController.ts` | HTTP; routes in `server/routes/authRoutes.ts` (the controller header lists them) |
 | `server/controllers/authCookies.ts`, `httpErrors.ts` | Shared cookie + error helpers (were private to UserController) |
-| `UserService` → `createUser(NewAccountInput)`, `issueSession`, `assertUsernameAvailable`, `suggestUsername`, `changeUsername`, `changeName`, `setPassword`, `checkPassword`, `deleteUserUnchecked` | Account rules |
+| `UserService` → `createUser(NewAccountInput)`, `issueSession`, `assertUsernameAvailable`, `suggestUsername`, `changeUsername`, `changeName`, `setPassword`, `checkPassword`, `deleteUser` | Account rules |
 
 The two tickets (sign-up 30 min, step-up 10 min) are JWTs signed with keys DERIVED from
 `JWT_SECRET`, never `JWT_SECRET` itself, so neither can pass `authMiddleware` as an access
 token. Removed: `POST /api/auth/register`, `POST /api/users` (no admin check), the unrouted
-`updateProfile`. `deleteAccount` moved to `SignInController` and now checks the credential
-before revoking sessions (the old handler revoked first). Tests:
+`updateProfile`. `deleteAccount` moved to `SignInController` and checks the typed confirmation phrase
+before anything is touched (§ "Deleting an account"; the old handler revoked sessions first). Tests:
 `server/__tests__/signInService.test.ts`.
 
 ### 4d. Schema (APPROVED 2026-11-13, migrations 188 + 189)
@@ -350,9 +367,9 @@ every failure identically.
 
 ## 5. Code this doc depends on
 
-`src/features/deckTower/launch/LaunchScreen.tsx` → `LaunchScreen`;
-`src/features/deckTower/launch/launchDue.ts` → `launchDueOnMount`;
-`src/features/deckTower/DeckTowerPage.tsx` → `launchUp`, `launchReady`, `endLaunch`;
+`src/components/bootCover/SkyBootCover.tsx` → `SkyBootCover`;
+`src/features/deckTower/launch/LaunchSceneStill.tsx` → `LaunchSceneStill`;
+`src/features/deckTower/DeckTowerPage.tsx` → `launchUp`, `launchReady`, `launchCovering`;
 `src/components/ProtectedRoute.tsx` → `ProtectedRoute`;
 `src/AuthContext.tsx` → `login`, `logout`, `deleteAccount`, `register`;
 `src/utils/fetchInterceptor.ts` → `setupFetchInterceptor`;
@@ -374,7 +391,7 @@ every failure identically.
 | Q8 | Can an email account also sign in with an emailed code? | **Yes, either** (owner, 2026-11-13): the password step offers "Email me a code instead". **Amended (owner, 2026-11-15):** the code is now the default and the password the folded alternative (§ 3 "Verification windows") |
 | Q10 | Entry screen structure | **One screen, identifier first** (owner, 2026-11-13): one "email or phone" field; the server says whether the account exists, then sign-in (password / code) or sign-up continues. One route replaces `/login` + `/register`. **Amended (owner, 2026-11-14): phone first.** Step 1 opens on a ten-digit US / Canada phone field (fixed "+1", boxes grouped 3·3·4; `PhoneDigitsField.tsx`, `identifier.ts` → `spreadDigits`, `parseUsPhoneDigits`) and its gold Continue. Below an "or": "Continue with email" swaps the phone field for the Email box (a mirror "Continue with phone" swaps back), then reserved single-sign-on slots (Apple, Google: disabled placeholders, `IdentifierStep.tsx` → `SSO_PROVIDERS`). While phone sign-in is not configured the phone field stays first but greyed out with "Phone sign-in is coming soon." This reverses the earlier "no guessed country" rule for the login screen only; the settings change-phone field still takes any E.164 number (`parsePhone`). (Superseded the same day's two-box Email + Phone layout.) **Quietened (owner, 2026-11-15):** no subline under "Welcome", no "US and Canada numbers" hint under the phone boxes, the ten digit boxes became **underlined spots** (a 2 px rule, `border` when empty and ink when focused / filled / in error; `PhoneDigitsField.tsx` → `SPOT_*`), and "Continue with email" + the SSO slots fold into the card's closed-by-default bottom section, "Other ways to sign in" (`loginUi.tsx` → `Disclosure`: a full-bleed paper strip under one hairline with a quiet centred caption + chevron that rides the bottom edge: the options unroll at the top seam under the hairline and push the caption down; it replaces the "or" divider on this step). **No "+1" (owner, 2026-11-15):** the fixed country code was dropped too. In its place: the first spot swallows a typed 0 or 1 (the habitual country code; no NANP area code starts with either), typing always starts from the first empty spot (a tap past it lands there; `spreadDigits` never fills past it), the digit that completes the number releases focus (`PhoneDigitsField.tsx` → `put`) rather than leaving the last spot selected, a "Clear" button sits in the field's top-right corner on the label's line while any spot holds a digit (`login-phone-digits__clear`; empties all ten, caret to the first), a COMPLETE number (the learner came back to change it) sends every tap to the first spot, so typing overwrites the old number spot by spot, left to right, old digits visible until typed over (owner, 2026-12-10; `PhoneDigitsField.tsx` → `tapTarget`), and a number failing the NANP shape check is told "Only US and Canada numbers work right now" (`identifier.ts` → `US_ONLY_MESSAGE`), the field's only US-only cue. On the email side, the old "Use phone instead" text link under the form became a "Continue with phone" plate inside "Other ways to sign in", mirroring "Continue with email" on the phone side. **Continue gated (owner, 2026-11-15):** the phone Continue stays greyed out until the ten spots hold a valid number (`IdentifierStep.tsx` → `phoneValid`); since a submit can then no longer explain a bad number, a full-but-invalid one shows its error live (`phoneError`), while a partly typed one shows nothing. The email Continue is gated the same way (`emailValid`); its error (`emailError`) shows once the learner leaves the box with an invalid address, and clears when they type again. **Errors never grow the card (owner, 2026-11-15):** the note line of every field that can show an error (`loginUi.tsx` → `FieldNote`; the caller passes `error`, `null` when clear) is always laid out, one caption line tall even when empty, with the hint and the error stacked in one grid cell (the inactive one invisible), so an error appearing or clearing moves nothing. A field that can never error and has no hint (Name) draws no line, so no blank gap. |
 | Q11 | Forgot password for email accounts? | **In scope** (owner, 2026-11-13): reset via an emailed code, on the same code table and screen |
-| Q12 | Look | **Continue the launch sky** (owner, 2026-11-13): the circle opens onto the same day sky (`COLORS.bluMk`) with the pawn on its platform; the form sits below as outlined, rounded-edge cards |
+| Q12 | Look | **Continue the launch sky** (owner, 2026-11-13): the circle opens onto the same day sky (`COLORS.bluMk`) with the pawn on its platform; the form sits below as outlined, rounded-edge cards. **Amended 2026-12-14:** the cover is no longer the day sky (LAUNCH_SCREEN.md § The sky cover); the login screen keeps it |
 | Q13 | Account enumeration | **Hide it** (owner, 2026-11-13): no response may reveal whether an email or phone has an account. Flow in Q17 |
 | Q14 | Sign-up order | **Verify first, then details** (owner, 2026-11-13): identifier → code → name / gender / DOB (+ password for email) → account created. An unverified account never exists, so "block until verified" needs no gate inside the app |
 | Q15 | Route | **Keep `/login`** as the one screen; `/register` redirects to it (owner, 2026-11-13) |
@@ -383,7 +400,7 @@ every failure identically.
 | Q18 | SMS fraud without a region allowlist | **Layered defenses** (owner, 2026-11-13): Firebase App Check (reCAPTCHA Enterprise, which the Firebase console calls **Fraud Defense** as of 2026-12; its reCAPTCHA v3 provider no longer takes new web apps); reCAPTCHA SMS fraud scoring (Identity Platform SMS defense); a GCP budget alert on SMS spend; and a runbook step to switch on a region **denylist** for the countries an attack comes from. ⚠️ Feature names and pricing to be verified before building |
 | Q19 | Sign-up details | **Name optional; username required (see Q20); gender and DOB as today** (required, with "Prefer not to answer") (owner, 2026-11-13). **Amended (owner, 2026-11-15): gender and DOB are optional** ("Gender (optional)", "Date of birth (optional)"); the date of birth lost its "Prefer not to answer" checkbox, and a blank sends null (`DetailsStep.tsx`). Gender is Female · Male · **Non-binary** (migration 192 widened `chk_users_gender`; Settings → About you shows it too) · **Prefer not to answer** (a chip again; it and a blank both send null). The password box ("Password (optional)", a two-line hint: "At least 8 characters, with a letter and a number." / "A password lets you sign in without a code.") unrolls a **Confirm password** box once it has content, checked on submit ("The passwords don't match"). **Start over** sits in the card's top-right corner, on the heading's line. The step also lost the "Verified <email / phone>" subline, the Immersive World purpose line and the name hint, and the username hint is just "You can change it any time." |
 | Q20 | Username | **Required, a public handle and an add-friend key** (owner, 2026-11-13). It is shown on leaderboards and friends in place of the name, and the add-friend field accepts it as well as the friend code. Email and phone are never shown to other users, and the leaderboard wire stops sending `email` |
-| Q21 | Username rules | **3–20 characters of a–z, 0–9 and `_`, starting with a letter, stored lowercase, unique across all users, with a small reserved list (admin, support, …). Changeable at any time, no cooldown** (owner, 2026-11-13). **Amended (owner, 2026-11-15): Instagram's rules** — 1–30 characters of a–z, 0–9, `_` and `.`; no period at the start or end; no two periods in a row; may start with a digit or `_`. Still lowercase, unique, reserved list, changeable any time. `server/contracts/wire.ts` → `USERNAME_PATTERN` + `usernameProblem` (tests: `server/__tests__/usernameRules.test.ts`) and the `chk_users_username_shape` CHECK of **migration 190** (a superset of 188's, so it auto-runs before the rebuild in a standard `/deploy`; applied on dev 2026-11-15, **not yet on PPE**). `UserService.suggestUsername` no longer adds a `u_` prefix or pads to 3. |
+| Q21 | Username rules | **3–20 characters of a–z, 0–9 and `_`, starting with a letter, stored lowercase, unique across all users, with a small reserved list (admin, support, …). Changeable at any time, no cooldown** (owner, 2026-11-13). **Amended (owner, 2026-11-15): Instagram's rules** — 1–30 characters of a–z, 0–9, `_` and `.`; no period at the start or end; no two periods in a row; may start with a digit or `_`. Still lowercase, unique, reserved list, changeable any time. `server/contracts/wire.ts` → `USERNAME_PATTERN` + `usernameProblem` (tests: `server/__tests__/usernameRules.test.ts`) and the `chk_users_username_shape` CHECK of **migration 190** (a superset of 188's, so it auto-runs before the rebuild in a standard `/deploy`; applied on dev 2026-11-15, **not yet on PPE**). `UserService.suggestUsername` no longer adds a `u_` prefix or pads to 3. **No placeholder (owner, 2026-12-14):** with nothing to derive from (a phone sign-up, or an email local part with no letters or digits) it returns `""` rather than the old `learner` fallback, and DetailsStep (`src/pages/login/DetailsStep.tsx`) shows the field empty with its hint, saying "Enter a username" only on Create. |
 | Q22 | Usernames for existing accounts | **Auto-generated, no prompt** (owner, 2026-11-13): the migration derives one from `name` (lowercased, other characters → `_`, a digit suffix on collision); users change it in settings |
 | Q23 | Overlap with the in-progress friends rework | **Edit alongside** (owner, 2026-11-13): small, targeted edits to `FriendsService` / the friends screens to accept a username in add-friend |
 | Q24 | Settings editing in scope | **All four** (owner, 2026-11-13): change username, change name, add the other channel (email ↔ phone), change email / phone. The last two bring step-up re-auth (formerly DEFERRED_WORK item 46) into scope: password or a fresh code before the change, and a code to the new address |
@@ -393,7 +410,7 @@ every failure identically.
 
 **In scope**
 
-- Boot cover on every cold start, with the circle opening onto td or `/login` (§ 1, Q1).
+- Boot cover on every cold start, opening onto td or `/login` (§ 1, Q1; a circle until 2026-12-14, a fade since).
 - Redirect fixes R1–R6 (§ 2). After a mid-session expiry, a plain redirect and always `/` (Q2).
 - One identifier-first `/login` screen in the launch sky; `/register` redirects to it (Q10, Q12, Q15).
 - Email accounts: password **or** emailed code sign-in, forgot password, hidden enumeration (Q8, Q11, Q13, Q17).

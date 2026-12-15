@@ -589,17 +589,17 @@ mobile browser on 2026-11-13.
 **Trigger.** A Capacitor build is started. It also needs email verification to be built
 ([LOGIN_REWORK.md](./LOGIN_REWORK.md) § 4), because accounts are linked by a verified email.
 
-### 45. The Study Challenge block toggle has no UI, and the profile endpoint over-serves
+### 45. The profile endpoint over-serves
 
-*Added 2026-11-13, when the `/users/:userId` profile page was deleted (a friend's leaderboard row expands in place instead).*
+*Added 2026-11-13, when the `/users/:userId` profile page was deleted (a leaderboard row expands in place instead). Narrowed 2026-12-14: the per-pair Study Challenge block toggle it also tracked was replaced by the general block (migration 219, docs/FOLLOW_FEATURE.md § "Policy rules"), and `requestId` / `friendsSince` / `challengeBlock` left the payload.*
 
 | | |
 |---|---|
-| **What** | (a) Give the per-pair "no challenges with this friend" toggle a new home. Its only UI was the profile page's header toggle; the backend (`PUT /api/studyChallenges/blocks/:friendUserId`) and `src/api/studyChallenges.ts` → `setChallengeBlock` remain, with no caller. (b) Decide whether to trim `GET /api/users/:userId/profile`: `relationship`, `requestId`, `challengeBlock`, `identity.readingGoal` / `writingGoal` / `createdAt`, `stats.activeWorlds` and `isSelected` have no client reader now. (c) Delete or re-home `src/features/profile/ProfileDesignGrid.tsx` + `profileStyles.ts`, `fetchUserDesigns`, and `HeaderIconButton`'s now-callerless `pressed` prop |
-| **Why deferred** | (a) The `studyChallenge` flag is OFF, so nobody can reach a challenge to block. (b) and (c) are cleanup that touches a wire contract or a flag-gated feature (`community`, OFF) |
-| **Cost of leaving it** | (a) Turning `studyChallenge` back on would ship a durable opt-out that users cannot set. (b) A few wasted reads per expanded row (the friendship + challenge-block lookups). (c) Dead files a reader must still understand |
-| **Trigger** | (a) Before `studyChallenge` is switched on. (b)/(c) The next change to `UserProfileService` or the community feature |
-| **References** | [USER_PROFILE_PAGE.md](./USER_PROFILE_PAGE.md), [STUDY_CHALLENGE.md](./STUDY_CHALLENGE.md) § "No challenges with this friend", [FRIENDS_FEATURE.md](./FRIENDS_FEATURE.md) § "Expand in place" |
+| **What** | (b) Decide whether to trim `GET /api/users/:userId/profile`: `relationship`, `identity.readingGoal` / `writingGoal` / `createdAt`, `stats.activeWorlds` and `isSelected` have no client reader. (c) Delete or re-home `src/features/profile/ProfileDesignGrid.tsx` + `profileStyles.ts`, `fetchUserDesigns`, and `HeaderIconButton`'s now-callerless `pressed` prop |
+| **Why deferred** | Cleanup that touches a wire contract or a flag-gated feature (`community`) |
+| **Cost of leaving it** | (b) Two wasted follow lookups per expanded row. (c) Dead files a reader must still understand |
+| **Trigger** | The next change to `UserProfileService` or the community feature |
+| **References** | [USER_PROFILE_PAGE.md](./USER_PROFILE_PAGE.md), [FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md) § "Expand in place" |
 
 ### 47. Keep the refresh token in native secure storage — a Capacitor requirement
 
@@ -631,27 +631,26 @@ the unique `tokenHash` index.
 
 **Trigger.** The table passes about 1 M rows on PPE, or the next time cron work is done on PPE.
 
-### 49. Friend-code cleanup: drop the UUID handle, rate-limit lookups
+### 49. Follow system: drop `friendships` + `users."friendCode"`, rate-limit follow/search
 
-*Added 2026-11-13. Code: `server/services/FriendsService.ts` → `resolveTarget`,
-`server/types/friends.ts` → `SendFriendRequestBody.userId`,
-`server/controllers/FriendsController.ts` → `sendRequest`. Doc: docs/FRIENDS_FEATURE.md
-§ "Friend codes".*
+*Added 2026-12-14 with migration 219 (the friend system became a follow system). Doc:
+[FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md) § 2, § 4. Replaces the 2026-11-13 "friend-code
+cleanup" item — the friend code and its UUID fallback are gone from the code.*
 
-**What.** Migration 187 made the friend code the handle, but `POST /api/friends/requests`
-still accepts a full UUID (as `friendCode` or the legacy `{ userId }` body) so a client built
-before the migration keeps working through a deploy. Remove the UUID branch and the `userId`
-field. Separately, add a per-user rate limit on that endpoint: a 30⁸ code space is far more
-enumerable than UUIDs, and the 404-vs-201 answer confirms an account exists.
+**What.** (a) A **contract migration** dropping what no code reads any more:
+`friendships` (migration 138, with its 148 challenge-block columns) and, on `users`, the
+`"friendCode"` column (migration 187), its `uq_users_friend_code` index and the
+`generate_friend_code()` function (used only as the column's DEFAULT, so drop the column
+first). (b) A per-user rate limit on `GET /api/follows/search` and `PUT /api/follows/:userId`:
+search makes accounts browsable by prefix.
 
-**Why deferred.** The UUID path is needed until every installed client sends `friendCode`
-(the Capacitor app updates slower than the web). The user base is too small for enumeration
-to matter yet.
+**Why deferred.** (a) A column/table drop must follow the new code onto PPE, and needs the
+owner's OK at the time. (b) The user base is too small for scraping to matter yet.
 
-**Cost to leave.** Two handle formats in one endpoint, and no throttle on probing codes.
+**Cost to leave.** (a) Two dead schema objects, and `friendships` silently drifts from the
+graph. (b) No throttle on enumerating usernames.
 
-**Trigger.** One release after migration 187 reaches PPE (UUID path), or before any public
-launch (rate limit).
+**Trigger.** (a) Once migration 219's code is verified on PPE. (b) Before any public launch.
 
 ### 50. OWNER: Resend + mren.me mail DNS (blocks turning `verificationCodes` on)
 
@@ -916,6 +915,23 @@ was left opt-in because Spanish is paused. **Cost to leave:** es words promote w
 icon attempt. **Trigger:** Spanish work resumes — then drop `optional: true` from the es
 entry, and the `optional`/`--with-icons` mechanism has no users left (consider deleting it).
 
+### 72. Pad a focused world's standalone-game rounds from outside today's set
+
+*Added 2026-12-14. Code: `server/controllers/OnDeckVocabController.ts` → `applyFocus`,
+`getGamePool`, `getWordSearchGrid`; `OnDeckVocabService.getGameVocabPool`. Docs:
+[FOCUS_MODE.md](./FOCUS_MODE.md) § 4, § 5.*
+
+**What:** a game launched from its own route (not as an flp break) in a focused world is
+narrowed to today's remaining focus cards (`{ kind: 'focus' }`), so a short set deals a smaller
+board — or, for Word Search, no grid. The owner decided (2026-12-14) that such a round should
+deal the remaining set first and then **pad from the learner's own cards outside the set**
+(ready, then cooling; no lending). The "Not enough focus cards" popup that used to refuse
+the launch (`FocusGameGuard`) was deleted the same day.
+**Why deferred:** standalone game routes do not exist while the `standaloneGames` flag is
+OFF (`src/games/registry.ts` → `ROUTED_GAMES` is empty), so no learner can reach the path.
+**Cost to leave:** none while the flag is off.
+**Trigger:** `standaloneGames` is switched back on.
+
 ## Recently closed
 
 ### 69. Build the Imposter game (phase 1) (closed 2026-12-12 — built)
@@ -936,7 +952,7 @@ again (`DeckTowerPage` → the home shifts; `home/HomeScene.tsx`).
 The engine moved to `src/reading/`; `src/features/cyoa/cyoaStyles.ts` now re-exports
 `readerMutedTextSx` / `readerMessageSx` / `readerPillButtonSx` from
 `src/reading/readerStyles.ts` under its `cyoa…` names. (Those three still repeat
-`friendStyles.ts`'s recipes, as they did before.)
+`followStyles.ts`'s recipes, as they did before.)
 
 ### 27. Quick Mark has no entry point (closed 2026-11-14 — code DELETED)
 

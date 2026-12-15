@@ -1,7 +1,7 @@
 # Bento System
 
 Shared menu primitive (`src/components/bento/`). Its live callers are
-`src/features/friends/FriendsBody.tsx` (the AccountSheet's Friends tab) and
+`src/features/follows/FollowBody.tsx` (the AccountSheet's Friends tab) and
 `src/features/reader/TextSidebar.tsx` (the Reader list's New document tile). `/` is the Deck
 Tower, not a hub (see [NAVIGATION.md](./NAVIGATION.md)).
 
@@ -9,7 +9,7 @@ All three hub pages that used to be built on it were deleted on 2026-11-06: the 
 bento (`MenuPage`, `/menu`; the Menu tab now raises a popover of ROWS,
 `src/components/menuPopover/MenuPopover.tsx`), the Games hub (`GamesPage`, `/games`;
 games are flp breaks now, their pages off behind the `standaloneGames` flag) and the
-`/friends` page (`FriendsPage`; `FriendsBody` lives on in the AccountSheet). The Games
+`/friends` page (`FriendsPage`; `FollowBody` lives on in the AccountSheet). The Games
 hub's `GameCard` launcher family (`GameCard`, `gameCards`, `WinCountPill`,
 `RoundPlayButton`, Word Search's hub item) was deleted 2026-11-23; it is in git history.
 
@@ -106,7 +106,7 @@ Games hub's win-count pill and has no caller today. **`pinSide="left"`** (defaul
 bleeds off the top-right. Code: `src/components/bento/Bento.tsx` → `BentoTile`.
 
 **`pressed` + `sx`** — for a tile that is a TOGGLE rather than a destination: the Friends
-tab's Send / Accept / Remove tiles (`src/features/friends/FriendActionTiles.tsx`). `pressed`
+tab's Send / Accept / Remove tiles (`src/features/follows/FollowActionTiles.tsx`). `pressed`
 drives `aria-pressed`; `sx` is merged after the tile's own styles so the host can add the
 selected tile's press-and-latch scale. Not for re-skinning the face. Code: `src/components/bento/Bento.tsx` →
 `BentoTileProps.pressed`, `BentoTileProps.sx`.
@@ -174,7 +174,7 @@ control" meaning the strip header had.)*
 |---|---|
 | ~~**Menu**~~ | Deleted 2026-11-06 with `/menu`. Its destinations (and their hues) moved to `src/components/menuPopover/menuDestinations.ts` → `useMenuDestinations`, drawn as popover rows (docs/NAVIGATION.md § 3). |
 | ~~**Games**~~ | Deleted 2026-11-06 with `/games`; its `GameCard` tiles were deleted 2026-11-23. |
-| **Friends** (`src/features/friends/FriendsBody.tsx`, shown in the AccountSheet's Friends tab) | The one `columns={3}` caller, and the one that is a MENU OF ACTIONS rather than of destinations: Send / Accept / Remove as `compact` tiles (blu / grn / red — valence, not decoration), then Challenges as `low` + `fullWidth` with a subtitle. Both counted tiles use `pinTone="alert"`. Its tiles pass `to` **and** an `onClick` that intercepts the plain-click to run the drill-in slide, so they keep real link behaviour for modified clicks. |
+| **Friends** (`src/features/follows/FollowBody.tsx`, shown in the AccountSheet's Friends tab) | The one `columns={3}` caller, and the one that is a MENU OF ACTIONS rather than of destinations: Send / Accept / Remove as `compact` tiles (blu / grn / red — valence, not decoration), then Challenges as `low` + `fullWidth` with a subtitle. Both counted tiles use `pinTone="alert"`. Its tiles pass `to` **and** an `onClick` that intercepts the plain-click to run the drill-in slide, so they keep real link behaviour for modified clicks. |
 | **Reader list** (`src/features/reader/TextSidebar.tsx`, the `/reader` list body) | A single `compact` tile — **New document** (blu, `edit_note`, title only, no subtitle — the Friends action tiles' dress) — one column wide in the default 2-column grid, so it sits in the LEFT column and the right stays empty. `onClick` only (it navigates to `/reader/new` through its host). |
 
 ## Registry fields the hub read

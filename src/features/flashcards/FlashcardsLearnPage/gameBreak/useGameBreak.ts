@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Language } from "../../../../types";
 import type { VocabEntry } from "../../types";
 import type { FlpWorld } from "../../../../../server/contracts/studyMode";
-import { focusGameMinimum } from "../../../../../server/contracts/focusMode";
 import { fetchFocusStatus } from "../../../../api/focusMode";
 import {
     flpBreakCandidatesFor,
@@ -215,42 +214,38 @@ export function useGameBreak(args: {
     // Keyed on `due` only: `workingLoop` changes identity on every refill, and
     // re-planning on one would swap the game under the learner's thumb.
     // FOCUS MODE (docs/FOCUS_MODE.md § 5): a focused break draws from outside today's set
-    // and then from what is left of it (§ 4a); a game needing more cards than those two
-    // hold is SKIPPED. Read once per due break; undefined until read, null when focus is
-    // off. A failed read means "not focused": never lose a break to a network error.
-    const [focusBreakCards, setFocusBreakCards] = useState<number | null | undefined>(undefined);
+    // and then from what is left of it (§ 4a), so it is never short for a card count —
+    // a game is never skipped for one. Only a game that cannot keep to those cards
+    // (`FlpBreakGame.skipWhenFocused`, Memory Map) sits a focused break out. Read once per
+    // due break; undefined until read. A failed read means "not focused": never lose a
+    // break to a network error.
+    const [breakFocused, setBreakFocused] = useState<boolean | undefined>(undefined);
     useEffect(() => {
         if (!due) {
-            setFocusBreakCards(undefined);
+            setBreakFocused(undefined);
             return;
         }
         let cancelled = false;
         fetchFocusStatus()
-            .then((status) => {
-                const own = status.worlds[world];
-                if (!cancelled) setFocusBreakCards(own?.on ? own.breakCards ?? 0 : null);
-            })
-            .catch(() => !cancelled && setFocusBreakCards(null));
+            .then((status) => !cancelled && setBreakFocused(status.worlds[world]?.on === true))
+            .catch(() => !cancelled && setBreakFocused(false));
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [due]);
-    const focusRead = focusBreakCards !== undefined;
+    const focusRead = breakFocused !== undefined;
 
     useEffect(() => {
         if (!due || planned || !focusRead) return;
         // A tester's pin narrows the pool to its one game (§ 10); the focus rule still holds.
         const pool = forced ? [forced] : candidates;
-        // Only games a focused break's cards can fill; none → the break is skipped (§ 5).
         const context: FlpBreakContext = {
             language,
             world,
             seedIds: workingLoop.map((card) => card.id),
         };
-        const breakMinimum = (c: FlpBreakCandidate) =>
-            flpBreakGameFor(c.game.gameId)?.focusMinimum?.(context) ?? focusGameMinimum(c.game.gameId);
-        const playable = focusBreakCards == null
-            ? pool
-            : pool.filter((c) => focusBreakCards >= breakMinimum(c));
+        const playable = breakFocused
+            ? pool.filter((c) => !flpBreakGameFor(c.game.gameId)?.skipWhenFocused)
+            : pool;
         startPlan(playable, context);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [due, focusRead]);

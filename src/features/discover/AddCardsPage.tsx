@@ -40,6 +40,7 @@ import { useElementSize } from "../../hooks/useElementSize";
 import AudioModeChip from "../../components/AudioModeChip";
 import { COLORS } from "../../theme/colors";
 import { INVALID_SHAKE_ANIMATION, INVALID_SHAKE_KEYFRAMES } from "../../theme/invalidShake";
+import { useInvalidShake } from "../../hooks/useInvalidShake";
 import { FLP_CARD_PANEL_RADIUS_RATIO, FLP_CARD_STOCK_INSET_RATIO } from "../flashcards/constants";
 import { BAND_MID } from "../../utils/categoryColors";
 import type { SortBucket } from "./starterPacksApi";
@@ -931,22 +932,12 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
     }, [api]);
 
     // A drag attempted on a SORTED card plays the app's invalid-operation shake
-    // (theme/invalidShake). Each attempt bumps the nonce, and the effect restarts the CSS
-    // animation in place: an inline `animation: none`, a forced reflow, then clearing it
-    // hands the class's animation back from its first frame.
+    // (hooks/useInvalidShake: each attempt restarts the CSS animation in place).
     // NOT by re-keying the card (as it did at first): remounting the element in the
     // middle of a gesture strands use-gesture's drag state on the removed node — its
     // pointerup never arrives — so every later attempt never got a `first` and the shake
     // played only once.
-    const [shakeNonce, setShakeNonce] = useState(0);
-    const cardElRef = useRef<HTMLDivElement | null>(null);
-    useEffect(() => {
-        const el = cardElRef.current;
-        if (shakeNonce === 0 || !el) return;
-        el.style.animation = "none";
-        void el.offsetWidth;
-        el.style.animation = "";
-    }, [shakeNonce]);
+    const { ref: cardElRef, shake: shakeCard, hasShaken } = useInvalidShake<HTMLDivElement>();
 
     const bind = useDrag(
         ({ first, tap, down, movement: [mx, my], xy: [px, py] }) => {
@@ -955,7 +946,7 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
                 // threshold) and a tap on the card itself (`tap`, on release) — user
                 // request 2026-10-29. Its audio/info buttons sit outside the card, so
                 // tapping them never shakes. A tap reports at most one of the two flags.
-                if (sorted && (first || tap)) setShakeNonce((n) => n + 1);
+                if (sorted && (first || tap)) shakeCard();
                 return;
             }
             if (first) onFirstDrag();
@@ -1039,13 +1030,13 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
                 // skip painting it mid-drag at the screen edge.
                 contentVisibility: "visible",
                 // Only floating cards levitate; a sorted card rests on the ground, and
-                // shakes on a drag attempt (never on mount: nonce 0).
+                // shakes on a drag attempt (never on mount).
                 // Hovered (desktop): the bob stops and the card eases up into its raise —
                 // the transition starts from wherever the bob had it. Un-hovered, it eases
                 // back to rest, and the bob resumes FROM rest once it is there (a positive
                 // delay of HOVER_RAISE_MS rather than the slot's phase, which would jump).
                 animation: sorted
-                    ? (shakeNonce > 0 ? INVALID_SHAKE_ANIMATION : "none")
+                    ? (hasShaken ? INVALID_SHAKE_ANIMATION : "none")
                     : hovered
                         ? "none"
                         : `${cardLevitateKeyframes} ${CARD_LEVITATE_MS}ms ease-in-out ${wasHovered ? HOVER_RAISE_MS : levitatePhaseMs}ms infinite`,

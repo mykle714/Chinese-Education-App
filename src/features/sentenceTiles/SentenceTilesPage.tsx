@@ -11,7 +11,7 @@ import { navigateBackOr } from "../../utils/navigateBack";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
-import { fetchFriends, type FriendSummary } from "../../api/friends";
+import { fetchFollowing, type FollowUserSummary } from "../../api/follows";
 import { createSentenceTilesGame, fetchSentenceTilesGames, sentenceTilesErrorMessage } from "../../api/sentenceTiles";
 import type { SentenceTilesGameSummary } from "../../../server/contracts/sentenceTiles";
 import { TILES_HUE, mutedTextSx, pillButtonSx, playerName } from "./sentenceTilesStyles";
@@ -26,17 +26,17 @@ import SentenceTilesPastGamesSheet from "./SentenceTilesPastGamesSheet";
  * features on). Keeps the footer with the Menu tab lit.
  *
  * Two groups of LIVE games: waiting on you (including challenges to answer) and waiting on your
- * friend. Ended games are not on the page (owner, 2026-12-09): the header's **Past games**
+ * opponent. Ended games are not on the page (owner, 2026-12-09): the header's **Past games**
  * button raises SentenceTilesPastGamesSheet with the finished and declined ones. Withdrawn
- * challenges ('cancelled') are shown nowhere. **New game** opens the friend picker inline; picking a friend
+ * challenges ('cancelled') are shown nowhere. **New game** opens the opponent picker (the people you follow) inline; picking someone
  * creates a draft and opens it, because the challenger plays the opening move to send the
- * challenge (the friend never sees a draft). Leaving that draft without an opening scraps it
+ * challenge (the opponent never sees a draft). Leaving that draft without an opening scraps it
  * (useDiscardDraftOnLeave), so no draft ever appears in this list.
  *
  * No polling here — the list refreshes when the page opens. The game page is the one that polls.
  * Load effect keys on `user?.id`, never `token` (CLAUDE.md ⛔ rule).
  *
- * Layer: feature page (src/features/sentenceTiles). Data: src/api/sentenceTiles.ts, src/api/friends.ts.
+ * Layer: feature page (src/features/sentenceTiles). Data: src/api/sentenceTiles.ts, src/api/follows.ts.
  */
 function SentenceTilesPage() {
     usePageTitle("Sentence Tiles");
@@ -48,7 +48,7 @@ function SentenceTilesPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [picking, setPicking] = useState(false);
-    const [friends, setFriends] = useState<FriendSummary[] | null>(null);
+    const [candidates, setCandidates] = useState<FollowUserSummary[] | null>(null);
     const [creatingFor, setCreatingFor] = useState<string | null>(null);
     const [createError, setCreateError] = useState<string | null>(null);
 
@@ -77,22 +77,25 @@ function SentenceTilesPage() {
     const openPicker = useCallback(() => {
         setPicking((open) => !open);
         setCreateError(null);
-        if (friends === null) {
-            fetchFriends()
-                .then(setFriends)
+        if (candidates === null) {
+            // The picker lists the people you FOLLOW. The server accepts any opponent who
+            // isn't blocked either way (migration 219), but the picker needs a list, and
+            // who you follow is the list you chose.
+            fetchFollowing()
+                .then(setCandidates)
                 .catch((err) => {
-                    console.error("SentenceTilesPage: failed to load friends", err);
-                    setFriends([]);
-                    setCreateError("Couldn't load your friends.");
+                    console.error("SentenceTilesPage: failed to load who you follow", err);
+                    setCandidates([]);
+                    setCreateError("Couldn't load the people you follow.");
                 });
         }
-    }, [friends]);
+    }, [candidates]);
 
-    const challenge = useCallback(async (friend: FriendSummary) => {
-        setCreatingFor(friend.userId);
+    const challenge = useCallback(async (opponent: FollowUserSummary) => {
+        setCreatingFor(opponent.userId);
         setCreateError(null);
         try {
-            const game = await createSentenceTilesGame(friend.userId);
+            const game = await createSentenceTilesGame(opponent.userId);
             slideNavigate(`/sentence-tiles/${game.id}`);
         } catch (err) {
             console.error("SentenceTilesPage: failed to create a game", err);
@@ -104,10 +107,10 @@ function SentenceTilesPage() {
 
     /**
      * One open game per pair (docs/SENTENCE_TILES_GAME.md § Rules; the server enforces it): a
-     * friend you already have a pending or active game with gets "Open game" in the picker, which
+     * player you already have a pending or active game with gets "Open game" in the picker, which
      * goes to that game instead of starting a second one.
      */
-    const openGameByFriend = useMemo(() => new Map(
+    const openGameByOpponent = useMemo(() => new Map(
         games.filter((g) => g.status === "pending" || g.status === "active").map((g) => [g.opponent.userId, g.id]),
     ), [games]);
 
@@ -142,19 +145,19 @@ function SentenceTilesPage() {
             </Box>
 
             {picking && (
-                <Box className="sentence-tiles-friend-picker" sx={{ padding: "10px 16px 0", display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {friends === null && <Typography sx={mutedTextSx}>Loading friends…</Typography>}
-                    {friends?.length === 0 && !createError && (
-                        <Typography sx={mutedTextSx}>Add a friend first — Sentence Tiles is played against friends.</Typography>
+                <Box className="sentence-tiles-opponent-picker" sx={{ padding: "10px 16px 0", display: "flex", flexDirection: "column", gap: "8px" }}>
+                    {candidates === null && <Typography sx={mutedTextSx}>Loading…</Typography>}
+                    {candidates?.length === 0 && !createError && (
+                        <Typography sx={mutedTextSx}>Follow someone first (Account → Follow → Search) to challenge them.</Typography>
                     )}
-                    {friends?.map((f) => {
-                        const openGameId = openGameByFriend.get(f.userId);
+                    {candidates?.map((f) => {
+                        const openGameId = openGameByOpponent.get(f.userId);
                         return (
                         <Box
                             key={f.userId}
                             component="button"
                             type="button"
-                            className="sentence-tiles-friend-picker__row"
+                            className="sentence-tiles-opponent-picker__row"
                             disabled={creatingFor !== null}
                             onClick={() => (openGameId ? slideNavigate(`/sentence-tiles/${openGameId}`) : challenge(f))}
                             sx={rowSx}
@@ -170,14 +173,14 @@ function SentenceTilesPage() {
                         </Box>
                         );
                     })}
-                    {createError && <Typography className="sentence-tiles-friend-picker__error" sx={{ ...rowMetaSx, color: COLORS.dangerInk }}>{createError}</Typography>}
+                    {createError && <Typography className="sentence-tiles-opponent-picker__error" sx={{ ...rowMetaSx, color: COLORS.dangerInk }}>{createError}</Typography>}
                 </Box>
             )}
 
             {loading && <Typography className="sentence-tiles-loading" sx={mutedTextSx}>Loading…</Typography>}
             {!loading && error && <Typography className="sentence-tiles-error" sx={mutedTextSx}>{error}</Typography>}
             {!loading && !error && !hasLiveGames && (
-                <Typography className="sentence-tiles-empty" sx={mutedTextSx}>No games going. Challenge a friend to start one.</Typography>
+                <Typography className="sentence-tiles-empty" sx={mutedTextSx}>No games going. Challenge someone you follow to start one.</Typography>
             )}
 
             <GameGroup label="Your move" games={groups.yourTurn} onOpen={(id) => slideNavigate(`/sentence-tiles/${id}`)} userId={user?.id} />

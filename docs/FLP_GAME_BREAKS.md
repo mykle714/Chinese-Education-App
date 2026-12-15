@@ -127,10 +127,10 @@ The candidate set is **derived from `GAME_REGISTRY`**, never hand-listed:
      `markType` prop; its route's pinyin chip is display-only and always marks
      `recognition` (`MATCH_SPEED_BREAK`, `MatchSpeedBreakStage`, `matchSpeedPoolRequest`).
 
-5. **Focus mode** — in a focused world, only games whose
-   minimum (`FlpBreakGame.focusMinimum`, else `focusGameMinimum(gameId)`) the break's cards can meet: everything outside today's set plus
-   what remains of it (§ 4). With none left the break is skipped (`useGameBreak` →
-   `focusBreakCards`, `breakCards` from `GET /api/focus`, read once per due break).
+5. **Focus mode** — in a focused world, every game except one flagged
+   `FlpBreakGame.skipWhenFocused` (Memory Map). A focused break draws from everything outside
+   today's set and then what remains of it (§ 4), so no game is skipped for a card count
+   (`useGameBreak` → `breakFocused`, from `GET /api/focus`, read once per due break).
    [FOCUS_MODE.md](./FOCUS_MODE.md) § 5.
 
 Routed and **break-only** games alike are candidates — Speed Reading, Memory Map, Writing
@@ -238,7 +238,7 @@ run, in whatever state it was left** (owner, 2026-11-04). So `seedIds` does not 
 (`GameDef.languages`).
 
 - **Never on a focused break.** A focused break plays cards from outside today's set
-  (§ 4), which the map cannot do. Its `focusMinimum` is `Infinity`, so the § 3 focus filter
+  (§ 4), which the map cannot do. Its adapter sets `skipWhenFocused`, so the § 3 focus filter
   always drops it, a tester's pin included.
 
 - **Five words, then out.** The break closes once `BREAK_PROMPTS` (5) prompts have resolved,
@@ -427,7 +427,7 @@ A break-capable game is split into:
 
 The flp side is an **adapter** per game (`FlpBreakGame`, `src/games/flpBreak/`):
 `rulesLine`, `prefetch(candidate, context)`, an optional `isPlayable(prefetched)` (§ 4), an optional
-`focusMinimum(context)` for a board smaller than the game's own (§ 3), and a lazy
+`skipWhenFocused` for a game that cannot keep to a focused break's cards (§ 3), and a lazy
 `Stage` taking `FlpBreakStageProps` (`candidate`, `context`, `prefetched`, `Frame`,
 `onDone`, `onRunEnded`, `onCardCleared`). `onRunEnded` replaces the game's end card in a
 break (§ 5b). `onCardCleared(cardId)` fires off a mark's response for a correct,

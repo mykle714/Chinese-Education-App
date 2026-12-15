@@ -2,7 +2,7 @@ import { lazyWithPreload } from "../runtime/lazyWithPreload";
 import { fetchWordSearchGrid } from "../../api/wordSearchGrid";
 import { wordSearchGridRequest } from "../word-search/gridRequest";
 import type { WordSearchResponse } from "../word-search/types";
-import { WORD_SEARCH_BOARDS, type WordSearchBoardId } from "../../../server/contracts/wire";
+import type { WordSearchBoardId } from "../../../server/contracts/wire";
 import type { FlpBreakGame } from "./types";
 
 /**
@@ -30,6 +30,5 @@ export const WORD_SEARCH_BREAK: FlpBreakGame<WordSearchResponse> = {
         })),
     // A grid can fail where a card count passes: it needs short words, none inside another.
     isPlayable: (board) => board.sufficient && board.grid !== null,
-    focusMinimum: () => WORD_SEARCH_BOARDS[WORD_SEARCH_BREAK_BOARD].words,
     Stage: lazyWithPreload(() => import("./WordSearchBreakStage")),
 };

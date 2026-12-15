@@ -15,7 +15,7 @@ import { COLORS } from "../../theme/colors";
  * friends page's ID card is a mono string and a copy button. Before this component
  * existed those screens each kept a private `sectionCardSx` object, and the four numbers
  * that make a `.card` a `.card` were written out three times in three features
- * (`friendStyles.ts`, `arenaStyles.ts`, and inline). All three had already drifted from
+ * (`followStyles.ts`, `arenaStyles.ts`, and inline). All three had already drifted from
  * the design — a `borderRadius: 3` (24px) where the design says 18px, and `p: 1.5`
  * (12px) where it says 14/16.
  *

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../AuthContext";
 import { fetchWeather, fetchWeatherShared, type WeatherNow } from "../../api/weather";
 import { useWeatherEffectsEnabled } from "../../hooks/useWeatherEffectsSetting";
-import { parseWeatherOverride, pinnedWeather, type WeatherOverride } from "./towerWeather";
+import { pinnedWeather, type WeatherOverride } from "./towerWeather";
+import { readWeatherOverride, writeLastWeather, writeWeatherOverride } from "./weatherMemory";
 
 /**
  * useTowerWeather — the weather the Deck Tower's sky draws right now
@@ -21,6 +22,10 @@ import { parseWeatherOverride, pinnedWeather, type WeatherOverride } from "./tow
  *   - `settled`: false only while the setting is on and the FIRST answer (ok, not ok, or a
  *     network failure) has not come back — so a reader that must not act on "no weather
  *     yet" can wait (the aurora's clear-sky roll, towerAurora.ts). Off or pinned = settled.
+ *   - Every real answer is also saved on the device (weatherMemory.ts → `writeLastWeather`),
+ *     for the NEXT cold start's cover to paint before any API call (docs/LAUNCH_SCREEN.md
+ *     § "The sky cover"). td itself does not start from that saved answer: under the cover it
+ *     still waits for this launch's first answer.
  *   - The last real answer outlives the page (`lastAnswer`, module scope): td unmounts
  *     whenever the learner switches tabs, and a remount that started from "no weather"
  *     drew a clear sky and then FADED to the cloudy one when the refetch landed. A remount
@@ -32,14 +37,12 @@ import { parseWeatherOverride, pinnedWeather, type WeatherOverride } from "./tow
  *     real weather keeps its slow fade-in. A pin shows even with the setting off, so a tester can preview
  *     every effect without granting location.
  *
- * Depends on: src/api/weather.ts (`fetchWeather`, `fetchWeatherShared`), src/hooks/useWeatherEffectsSetting.ts, towerWeather.ts.
+ * Depends on: src/api/weather.ts (`fetchWeather`, `fetchWeatherShared`), src/hooks/useWeatherEffectsSetting.ts, towerWeather.ts, weatherMemory.ts.
  * Depended on by: DeckTowerPage.tsx (also towerAurora.ts via the page), discover/AddCardsPage.tsx (the observation only — acp draws no particles).
  */
 
 /** How often a mounted tower re-asks (the server caches per cell for 30 min). */
 const REFRESH_MS = 30 * 60_000;
-
-const OVERRIDE_KEY = "deckTower.weatherOverride";
 
 /**
  * The last real (unpinned) answer, kept across mounts so a remounted td draws the weather it
@@ -53,14 +56,6 @@ let lastAnswer: { userId: string; weather: WeatherNow | null } | null = null;
 function rememberedFor(userId: string | undefined, enabled: boolean): { weather: WeatherNow | null } | undefined {
     if (!enabled || userId === undefined || lastAnswer === null || lastAnswer.userId !== userId) return undefined;
     return lastAnswer;
-}
-
-function readOverride(): WeatherOverride {
-    try {
-        return parseWeatherOverride(localStorage.getItem(OVERRIDE_KEY));
-    } catch {
-        return "auto";
-    }
 }
 
 export function useTowerWeather(allowOverride: boolean): {
@@ -79,7 +74,7 @@ export function useTowerWeather(allowOverride: boolean): {
     // Whether the current load cycle has had its first answer (see `settled` in the header).
     // A remembered answer counts: the launch cover / aurora need not wait on the refetch.
     const [answered, setAnswered] = useState(() => rememberedFor(userId, enabled) !== undefined);
-    const [override, setOverrideState] = useState<WeatherOverride>(readOverride);
+    const [override, setOverrideState] = useState<WeatherOverride>(readWeatherOverride);
     const [pinTaps, setPinTaps] = useState(0);
 
     // When the last fetch was made, read by the visibility listener without re-subscribing.
@@ -109,6 +104,8 @@ export function useTowerWeather(allowOverride: boolean): {
                     const next = res.status === "ok" ? res.weather : null;
                     // Remember even when this mount has gone: the next td mount starts from it.
                     lastAnswer = { userId, weather: next };
+                    // And on the device, for the next cold start's cover (see the header).
+                    writeLastWeather(userId, next);
                     if (cancelled) return;
                     setReal(next);
                     setAnswered(true);
@@ -135,12 +132,7 @@ export function useTowerWeather(allowOverride: boolean): {
     }, [enabled, userId]);
 
     const setOverride = useCallback((v: WeatherOverride) => {
-        try {
-            if (v === "auto") localStorage.removeItem(OVERRIDE_KEY);
-            else localStorage.setItem(OVERRIDE_KEY, v);
-        } catch {
-            // Storage unavailable — the pin just won't persist past this session.
-        }
+        writeWeatherOverride(v);
         setOverrideState(v);
         setPinTaps((n) => n + 1);
     }, []);

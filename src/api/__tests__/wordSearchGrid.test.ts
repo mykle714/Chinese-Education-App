@@ -3,7 +3,6 @@ import { wordSearchGridParams } from "../wordSearchGrid";
 import { wordSearchGridRequest } from "../../games/word-search/gridRequest";
 import { personalBestMode, runResultScore, runResultTiers, runResultTitle } from "../../games/word-search/constants";
 import { WORD_SEARCH_BREAK, WORD_SEARCH_BREAK_BOARD } from "../../games/flpBreak/wordSearchBreak";
-import type { FlpBreakContext } from "../../games/flpBreak/types";
 import type { WordSearchResponse } from "../../games/word-search/types";
 import { cpcdNaturalSize } from "../../components/cpcdLayout";
 
@@ -52,14 +51,8 @@ describe("WORD_SEARCH_BREAK.isPlayable", () => {
 });
 
 describe("Word Search break board", () => {
-    const context = {} as FlpBreakContext;
-
     it("always plays the compact board (the flp runs only inside the Deck Tower)", () => {
         expect(WORD_SEARCH_BREAK_BOARD).toBe("compact");
-    });
-
-    it("needs only the compact board's words from a focused session", () => {
-        expect(WORD_SEARCH_BREAK.focusMinimum?.(context)).toBe(7);
     });
 });
 

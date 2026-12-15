@@ -50,23 +50,40 @@ export class Icons8DAL implements IIcons8DAL {
     return result.recordset[0]?.exists === true;
   }
 
-  async listIcons(offset: number, limit: number): Promise<Icons8Page> {
+  async listIcons(offset: number, limit: number, excludeUserId?: string): Promise<Icons8Page> {
     // Guard the pagination params so a bad query string can't trigger a huge scan or
     // a negative OFFSET error at the DB layer.
     const safeLimit = Math.min(Math.max(Math.trunc(limit) || 0, 1), 100);
     const safeOffset = Math.max(Math.trunc(offset) || 0, 0);
 
     const result = await this.dbManager.executeQuery<{ icons8id: string; name: string; total: string }>(async (client) => {
+      // Ordered by POPULARITY AMONG OTHER USERS' AVATARS — how many other accounts wear
+      // the icon as their avatar — so the picker's empty-search browse opens on the icons
+      // people actually choose rather than on "0", "00s", "10"… alphabetically. The
+      // requester's own avatar is excluded (the owner's call, 2026-12-14: "only take into
+      // account other users' avatars"); dictionary icons, card placements and document /
+      // story icons deliberately do NOT count. Icons nobody wears fall back to name order.
       // Window-function COUNT(*) OVER () returns the full match count alongside the
       // page slice in one round-trip (avoids a separate COUNT query). Stable order:
-      // name then id, so offset paging never skips/repeats across requests.
+      // avatar count, then name, then id, so offset paging never skips/repeats across
+      // requests (unless someone changes avatar between two page fetches — harmless: at
+      // worst one icon shows twice or is skipped in that session's scroll).
+      // Docs: docs/CARD_ICON_LAYOUT.md § "Icon picker dialog".
       return await client.query(`
-        SELECT "icons8Id" AS icons8id, name, COUNT(*) OVER () AS total
-        FROM icons8
-        WHERE "assetBytes" IS NOT NULL
-        ORDER BY name ASC, "icons8Id" ASC
+        WITH popularity AS (
+          SELECT "avatarIconId" AS icon_id, COUNT(*) AS use_count
+            FROM users
+           WHERE "avatarIconId" IS NOT NULL
+             AND ($3::uuid IS NULL OR id <> $3::uuid)
+           GROUP BY "avatarIconId"
+        )
+        SELECT i."icons8Id" AS icons8id, i.name, COUNT(*) OVER () AS total
+        FROM icons8 i
+        LEFT JOIN popularity p ON p.icon_id = i."icons8Id"
+        WHERE i."assetBytes" IS NOT NULL
+        ORDER BY COALESCE(p.use_count, 0) DESC, i.name ASC, i."icons8Id" ASC
         LIMIT $1 OFFSET $2
-      `, [safeLimit, safeOffset]);
+      `, [safeLimit, safeOffset, excludeUserId ?? null]);
     });
 
     const icons: Icons8ListItem[] = result.recordset.map(row => ({

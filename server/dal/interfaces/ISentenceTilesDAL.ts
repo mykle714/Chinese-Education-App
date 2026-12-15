@@ -112,6 +112,13 @@ export interface ISentenceTilesDAL {
   countOpenGamesBetween(userA: string, userB: string, excludeGameId: string | null, client?: PoolClient): Promise<number>;
 
   /**
+   * End every unfinished game (draft, pending, active) between two players, either way round,
+   * as `cancelled` with no winner — the BLOCK's effect on Sentence Tiles (migration 219,
+   * SentenceTilesService.endSharedStateForBlock). Returns how many games ended.
+   */
+  cancelOpenGamesBetween(userA: string, userB: string, client: PoolClient): Promise<number>;
+
+  /**
    * Hard-delete the challenger's drafts (games with no move played; their moves cascade).
    * `gameId` narrows it to one game; null sweeps them all. A draft whose opening is with the
    * judge right now (`judgeStartedAt` newer than `staleSeconds`) is kept. Returns the count.

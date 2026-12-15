@@ -4,6 +4,7 @@ import { styled } from "@mui/material/styles";
 import Icon from "../Icon";
 import { COLORS } from "../../theme/colors";
 import { FONTS, DATA_TYPE } from "../../theme/fonts";
+import { WEIGHT } from "../../theme/scale";
 import { SPINE_SIZES, SPINE_VARIANTS, spineScale, type SpineVariant } from "./spineGeometry";
 import { shadeHex } from "../../theme/shadeHex";
 import { roundedEdgeFillet, roundedEdgeRimLight } from "../../theme/roundedEdge";
@@ -19,8 +20,9 @@ import { roundedEdgeFillet, roundedEdgeRimLight } from "../../theme/roundedEdge"
  * edge-on — 11/11/4/4 corners and a dark strap down its left edge (`.sp::after`). The
  * user chose the bar: inside the then-boxed `LibraryShelfPanel` the book cues read as
  * noise next to the white card, and the band row reads as a bar chart. The box went on
- * 2026-11-14; the bar stayed. The right-edge highlight was kept until 2026-11-15.) Its HEIGHT carries how big the set is, relative
- * to the rest of its row — see `relativeSpineHeights` in ./spineGeometry.
+ * 2026-11-14; the bar stayed. The right-edge highlight was kept until 2026-11-15.) Its height
+ * used to carry how big the set was relative to its row; since 2026-12-14 the band row
+ * draws every spine at one fixed height and the count numeral alone says the size.
  *
  * Purely presentational. It knows a label, a colour, an optional count and some
  * optional slots; it knows nothing about collections, decks, mastery bands or
@@ -60,8 +62,20 @@ export interface SpineProps {
      */
     count?: number;
     /**
-     * Which `.sp` modifier to render. Defaults to `base`. A row whose heights encode
-     * counts passes `height` from `relativeSpineHeights` instead (./spineGeometry).
+     * The STAT layout: a compact, centred box for a row whose spines are all one size and
+     * where the numeral alone carries the set's size (DeckBuckets, user 2026-12-14).
+     *   * the name is centred;
+     *   * `count` is drawn LARGE (`SPINE_SIZES.countFontSizeLarge`) and centred;
+     *   * the vertical padding drops to `SPINE_SIZES.statPadY`, so the box hugs the two
+     *     lines (user: the first cut's 10px padding + air "took too much space").
+     * The caller must give the spine enough height for the bigger numeral
+     * (DeckBuckets → `BAND_BOX_HEIGHT`). A `glyph` sits at the right edge, out of flow,
+     * so it cannot push the count off-centre.
+     */
+    statLayout?: boolean;
+    /**
+     * Which `.sp` modifier to render. Defaults to `base`. A caller may pass an explicit
+     * `height` instead (DeckBuckets passes `BAND_BOX_HEIGHT`).
      */
     variant?: SpineVariant;
     /**
@@ -173,9 +187,8 @@ const SpineRoot = styled(Box, {
     flexDirection: "column",
     justifyContent: "space-between",
     overflow: "hidden",
-    // Spines never shrink — a row that runs out of width wraps or scrolls. A shrunk
-    // spine would break the height encoding, since the reader compares heights across
-    // the row and a narrowed spine reads as a different kind of thing.
+    // Spines never shrink — a row that runs out of width wraps or scrolls. A row that
+    // wants them narrower (DeckBuckets) passes an explicit width instead.
     flexShrink: 0,
     cursor: tappable ? "pointer" : "default",
     // Matches DeckTile's entrance so the swap doesn't change how a row arrives.
@@ -190,6 +203,7 @@ const Spine: React.FC<SpineProps> = ({
     label,
     nameFitWidth,
     count,
+    statLayout = false,
     variant = "base",
     color,
     width,
@@ -246,7 +260,9 @@ const Spine: React.FC<SpineProps> = ({
                 height: height ?? spec.height,
                 // `.sp.vol` has no padding of its own — its contents are absolutely
                 // positioned plates rather than a flow column.
-                padding: isVol ? 0 : `${len(SPINE_SIZES.padY)} ${len(SPINE_SIZES.padX)}`,
+                padding: isVol
+                    ? 0
+                    : `${len(statLayout ? SPINE_SIZES.statPadY : SPINE_SIZES.padY)} ${len(SPINE_SIZES.padX)}`,
                 ...(animationDelay !== undefined && { animationDelay: `${animationDelay}ms` }),
             }}
         >
@@ -335,9 +351,18 @@ const Spine: React.FC<SpineProps> = ({
                             // (padX → namePadRightCompact) so its line is wider. The left
                             // edge stays on the shared inset, and the root's padding — so
                             // the foot row — is untouched.
-                            ...(fitsName && {
-                                mr: `calc(-1 * ${len(SPINE_SIZES.padX - SPINE_SIZES.namePadRightCompact)})`,
-                            }),
+                            // In the stat layout the name is centred, so the same widening is
+                            // split evenly between both sides — the line is exactly as wide
+                            // as above (the font-size calc still holds) but stays centred.
+                            ...(fitsName &&
+                                (statLayout
+                                    ? {
+                                          mx: `calc(-0.5 * ${len(SPINE_SIZES.padX - SPINE_SIZES.namePadRightCompact)})`,
+                                      }
+                                    : {
+                                          mr: `calc(-1 * ${len(SPINE_SIZES.padX - SPINE_SIZES.namePadRightCompact)})`,
+                                      })),
+                            ...(statLayout && { textAlign: "center" }),
                             fontWeight: 700,
                             // The design says -0.005em. Tightened to -0.01em because at
                             // the design's value "Unfamiliar" measures 56.02px into the
@@ -379,7 +404,9 @@ const Spine: React.FC<SpineProps> = ({
                             sx={{
                                 display: "flex",
                                 alignItems: "flex-end",
-                                justifyContent: "space-between",
+                                // A large count is centred; the glyph (if any) is then
+                                // pinned right out of flow so it cannot shift it.
+                                justifyContent: statLayout ? "center" : "space-between",
                                 gap: px(4),
                                 position: "relative",
                                 zIndex: 1,
@@ -389,9 +416,16 @@ const Spine: React.FC<SpineProps> = ({
                                 className="shelf-spine__count"
                                 sx={{
                                     ...DATA_TYPE,
-                                    fontSize: px(SPINE_SIZES.countFontSize),
-                                    color: COLORS.iconColor,
+                                    fontSize: px(statLayout ? SPINE_SIZES.countFontSizeLarge : SPINE_SIZES.countFontSize),
+                                    // ink2 suits the small foot count (a secondary detail, the
+                                    // design's `.sp .k`). In the stat layout the count IS the
+                                    // headline figure, so it takes full ink like the name above
+                                    // it; ink2 there read as greyed-out (user, 2026-12-14).
+                                    color: statLayout ? COLORS.onSurface : COLORS.iconColor,
                                     minWidth: 0,
+                                    // Medium (user, 2026-12-14): semibold read too heavy beside
+                                    // the bold name, regular too thin for the headline figure.
+                                    ...(statLayout && { lineHeight: 1, fontWeight: WEIGHT.medium }),
                                 }}
                             >
                                 {count}
@@ -404,7 +438,12 @@ const Spine: React.FC<SpineProps> = ({
                                     color={COLORS.iconColor}
                                     // Authored px for the opsz axis, rendered in cqw so
                                     // the glyph scales with the spine like everything else.
-                                    sx={{ fontSize: px(SPINE_SIZES.glyphSize), opacity: 0.6, flexShrink: 0 }}
+                                    sx={{
+                                        fontSize: px(SPINE_SIZES.glyphSize),
+                                        opacity: 0.6,
+                                        flexShrink: 0,
+                                        ...(statLayout && { position: "absolute", right: 0, bottom: 0 }),
+                                    }}
                                 />
                             )}
                         </Box>

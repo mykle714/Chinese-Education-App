@@ -23,17 +23,18 @@ Parent: [DECK_TOWER.md](./DECK_TOWER.md) (the flp runs only inside td). Related:
 | flp page presentation | `hintPawn/PawnBubbleTail.tsx` → `PawnBubbleTail` | The bubble's tail, angled at the pawn's head |
 | flp page presentation hook | `hintPawn/useSpaceBelowCard.ts` → `useSpaceBelowCard` | The free height under the card, which caps the bubble |
 | flp page presentation hook | `hintPawn/useHintPawnIdles.ts` → `useHintPawnIdles`, `pickHintPawnIdle`, `HINT_PAWN_IDLES`, `IDLE_EVERY_MS` | When the pawn plays an idle, and which (§ Idle animations) |
-| flp page presentation hook | `hintPawn/usePawnOuch.ts` → `usePawnOuch`, `OUCH_TTL_MS`, `OUCH_EXIT_MS` | The "ouch" bubbles that are up, and their lifetimes (§ Tap reactions) |
-| flp page presentation | `hintPawn/PawnOuchBubble.tsx` → `PawnOuchBubble` | The "ouch" bubble's look and its inflate / fade-and-drop motion |
+| shared td presentation hook | `src/features/deckTower/pawnOuch/usePawnOuch.ts` → `usePawnOuch`, `OUCH_TTL_MS`, `OUCH_EXIT_MS` | The "ouch" bubbles that are up, and their lifetimes (§ Tap reactions). Shared with the Deck Tower's pawns (moved out of `hintPawn/` 2026-12-14) |
+| shared td presentation | `deckTower/pawnOuch/PawnOuchBubble.tsx` → `PawnOuchBubble` | The "ouch" bubble's look and its inflate / fade-and-drop motion |
+| shared td constants | `deckTower/pawnOuch/ouchLines.ts` → `OUCH_LINES`, `OUCH_LINE_BAG` | The tap "ouch" lines, shared with the Deck Tower's pawns |
 | flp page logic (pure) | `hintPawn/pawnHints.ts` → `PawnHint`, `pawnHintFor`, `hasWrongStreak`, `WRONG_STREAK_LENGTH`, `isReviewHeavyDeck`, `PawnBubbleVariant`, `PAWN_BUBBLE_VARIANT` | What the pawn has to say about the front card, as data |
 | flp page presentation hook | `hintPawn/useDeckReviewHint.ts` → `useDeckReviewHint` (pure core: `initialDiveState`, `nextDiveState`, `deckReviewKeyOf`) | When the deck-review line is due: a review-heavy dive's first card (§ Deck review) |
-| flp page constants | `hintPawn/pawnHintLines.ts` → `WRONG_STREAK_LINES`, `DECK_REVIEW_LINES`, `CPCD_LINE_MAX_CHARS`, `OUCH_LINES`, `OUCH_LINE_BAG`, `splitHintKeywords`, `HintBandName` | The line collection each kind draws from, in random order, the tap "ouch" lines, and the `{keyword}` / `[Band]` markup |
+| flp page constants | `hintPawn/pawnHintLines.ts` → `WRONG_STREAK_LINES`, `DECK_REVIEW_LINES`, `CPCD_LINE_MAX_CHARS`, `splitHintKeywords`, `HintBandName` | The line collection each kind draws from, in random order, and the `{keyword}` / `[Band]` markup |
 | feature store | `hintPawn/hintPawnVisit.ts` → `useHintPawnVisit`, `useHintPawnDismissed`, `dismissHintPawn`, `takeHintLineIndex` | State scoped to one td visit: dismissed, and one line shuffle bag per kind (`dealLineBag`) |
 | flp loop hook | `FlashcardsLearnPage/useWorkingLoop.ts` → the miss branch of the mark's `.then` (uses `server/contracts/mastery.ts` → `appendTypedMark`) | Patches a missed card's in-loop `typedMarkHistory`, so a card that fails a 3rd time in-session gets the hint when it comes around (§ Wrong-streak) |
 | shared hook | `src/timeOfDay/useDayClock.ts` → `useDayClock` | The Deck Tower's clock, read for the night vest (§ Night vest) |
 | shared hook | `src/hooks/useHintPawnSetting.ts` → `useHintPawnEnabled`, `setHintPawnEnabled` | The per-device on/off switch |
 | page wiring | `FlashcardsLearnPage.tsx` (mounts `HintPawn`, computes `pawnHint`, shares the card frame via `setCardFrame`), `deckTower/DeckTowerPage.tsx` (calls `useHintPawnVisit`), `pages/settings/SettingsBody.tsx` (the switch row) | |
-| shared framework | `deckTower/iso` → `IsoScene`, `IsoPlatform` (`ground` optional), `IsoPawn` (`idle`, `onTap`), `fallFromHeight`, `pawnIdles.ts`; `components/hintBubble/HintBubbleSurface.tsx` (`tailSide` incl. `"custom"`, `tailY`, `bodySx`, `onSelect`), `useHintBubblePresence`, `HINT_MOTION` | Reused, not forked |
+| shared framework | `deckTower/iso` → `IsoScene`, `IsoPlatform` (`ground` optional), `IsoPawn` (`idle`, `onTap`), `pawnIdles.ts`; `components/hintBubble/HintBubbleSurface.tsx` (`tailSide` incl. `"custom"`, `tailY`, `bodySx`, `onSelect`), `useHintBubblePresence`, `HINT_MOTION` | Reused, not forked |
 
 The flp now imports the iso framework too, which makes it the framework's third importer
 outside td (after acp's bins). This adds weight to moving it to `src/components/iso/`
@@ -173,16 +174,18 @@ its corner in both variants.
 
 ## Arrival
 
-Code: `HintPawn` → `arrival`, `riseIn`, `hintPawnDrop`, `firstBubbleAt`.
+Code: `HintPawn` → `arrival` (`Arrival.settledAt`), `slideIn`, `ARRIVE_MS`, `OFF_LEFT_TRANSFORM`, `SLIDE_IN_EASE`, `firstBubbleAt`.
 
 - Nothing is drawn until the **first hint of a session** is due on a card the learner can
   see (`hint` set, not `unseen`, not `parked`, not dismissed).
-- Then the platform **rises in from below the screen** (`RISE_MS` 520 ms, a slight
-  overshoot), and the pawn **drops onto it from the top of the screen** (owner, 2026-11-08).
-  The drop is `fallFromHeight(h)`, the sky fall's physics (pawnEntrances.ts), with `h`
-  measured per arrival from `window.innerHeight` (`hintPawnDrop`) so the pawn starts with its
-  head just above the screen's top edge on any device. It starts at 80% of the
-  rise. The bubble grows out beside the pawn after it lands (`FIRST_BUBBLE_AFTER_LAND_MS`).
+- Then the platform **slides in from the screen's left edge** with the pawn standing on it
+  (owner, 2026-12-14: "slide in from the left (reverse of its exit)"): the swipe-away's throw
+  played in reverse, the same motion as the return from a game break (`ARRIVE_MS` =
+  `RETURN_MS`, 420 ms, from `OFF_LEFT_TRANSFORM`, tipped −12°, with `SLIDE_IN_EASE`'s slight
+  overshoot; it fades in over the first 60%). The bubble grows out beside the pawn once it has
+  settled (`settledAt` + `FIRST_BUBBLE_AFTER_LAND_MS`). Until 2026-12-14 the platform rose in
+  from below and the pawn dropped onto it from the top of the screen (`fallFromHeight`,
+  removed with every pawn jump and fall).
 - After that the pawn **stays** for the session. A card with no hint pops the bubble, and the
   next hint grows a new one after `HINT_MOTION.enterDelayMs`.
 - **Parking** (the visit to that tower ends) sends the pawn home. The next dive replays the
@@ -191,7 +194,7 @@ Code: `HintPawn` → `arrival`, `riseIn`, `hintPawnDrop`, `firstBubbleAt`.
   without leaving. A game break is different: the pawn stays over the break's card and
   leaves with an animation when the game starts (§ Game breaks). The bubble pops (hidden) and regrows once the
   card is seen again.
-- Reduced motion: the rise becomes a fade.
+- Reduced motion: the slide becomes a fade (`ARRIVE_FADE_MS`, 200 ms).
 
 ## Back stretch
 
@@ -219,7 +222,7 @@ Code: `hintPawn/useHintPawnIdles.ts`; `HintPawn` → `idle`, `idleStretch`, `str
 the iso side is `deckTower/iso/pawnIdles.ts`, `PawnIdleProps.tsx`, `usePawnMotion.ts` (the
 `idle` mode) — docs/ISO_ART_FRAMEWORK.md § IsoPawn → "Idles and the flinch".
 
-- **When:** one idle a minute (`IDLE_EVERY_MS`, 60 s), counted from the landing, then from each
+- **When:** one idle a minute (`IDLE_EVERY_MS`, 60 s), counted from the arrival settling, then from each
   idle, and restarted by every **tap on the pawn** (owner, 2026-11-08: studying cards does not
   reset it). While the pawn is unseen, leaving or parked there is no timer, and the minute
   starts over when it is back.
@@ -238,14 +241,15 @@ the iso side is `deckTower/iso/pawnIdles.ts`, `PawnIdleProps.tsx`, `usePawnMotio
   **tap** on the pawn or a **new line of dialogue** (a new speech bubble, keyed by its
   `stretchKey`) withdraws the cue (owner, 2026-11-08). It then eases back to standing (380 ms):
   a new line goes on to its back stretch, and a tap goes on to its reaction (§ Tap reactions).
-- A new arrival clears every cue (`resetKey`), so a pawn parked asleep lands awake.
+- A new arrival clears every cue (`resetKey`), so a pawn parked asleep arrives awake.
 - Reduced motion: none of it.
 
 ## Tap reactions
 
-Code: `HintPawn` → `onPawnTap`, `OUCH_TIP`; `usePawnOuch.ts`;
-`PawnOuchBubble.tsx`; `pawnHintLines.ts` → `OUCH_LINES`; the iso side is `IsoPawn` → `onTap`,
-`usePawnMotion` → `poke`, the `flinch` mode.
+Code: `HintPawn` → `onPawnTap`, `OUCH_TIP`; `deckTower/pawnOuch/` → `usePawnOuch.ts`,
+`PawnOuchBubble.tsx`, `ouchLines.ts` → `OUCH_LINES`; the iso side is `IsoPawn` → `onTap`,
+`usePawnMotion` → `tap`, the `flinch` mode. The Deck Tower's pawns answer taps with the same
+lines and bubble (DECK_TOWER.md § "Tapping a pawn"), drawn there by `PawnOuchOverlay`.
 
 Every tap restarts the idle minute and ends a doze or knit. Then:
 
@@ -266,13 +270,13 @@ Every tap restarts the idle minute and ends a doze or knit. Then:
     (`ouchInflate`, 560 ms). It leaves by **fading while dropping** 16 px (`ouchLeave`,
     `OUCH_EXIT_MS` 280 ms). Reduced motion: plain fades. Same surface as the hint bubble (white,
     `COLORS.border` outline, `SHADOW.chip`).
-- **No jump** (owner, 2026-11-17): the tower's poke jump (formerly 1 tap in 5,
-  `PAWN_TAP_JUMP_SHARE`) was removed from the hint pawn.
-- **Mid-air taps are ignored.** While the pawn is still dropping onto its platform, a tap
-  answers `"none"` (`usePawnMotion` → `PawnTapReaction`), since a flinch in the air would
-  otherwise become a jump.
-- **No "!"**: passing `onTap` turns off IsoPawn's "!" emote, and the ouch replaces it. The
-  Deck Tower's pawns keep the "!".
+- **No jump** (owner, 2026-11-17 for the hint pawn; 2026-12-14 everywhere): the poke jump is
+  gone from IsoPawn altogether.
+- **Mid-air taps are ignored.** A tap that `usePawnMotion` reports as `airborne` (mid edge hop
+  or startle leap) answers `"none"` (`PawnTapReaction`). The hint pawn never leaves the ground,
+  so in practice every tap is an ouch.
+- **No "!"**: a tap never pops IsoPawn's "!" (that is the startle's); the ouch is the answer.
+- Reduced motion: the pawn does not flinch, but the ouch bubble still shows (as plain fades).
 
 ## Game breaks
 
@@ -327,6 +331,23 @@ Code: `HintPawn` → `wearsVest` (reads `src/timeOfDay/useDayClock.ts` → `useD
   arches with the back stretch. docs/ISO_ART_FRAMEWORK.md § IsoPawn → "Vest" has the
   geometry.
 - Only the hint pawn wears one. The tower's own pawns do not (owner, 2026-11-08).
+- A ghost wears none (§ Ghost hour).
+
+## Ghost hour
+
+Code: `HintPawn` → `isGhost` (reads `src/timeOfDay/ghostHour.ts` → `useGhostHour`),
+`IsoPawn` → `ghost`; the figure is docs/ISO_ART_FRAMEWORK.md § IsoPawn → "Ghost".
+
+- **When:** from 03:00 up to (not including) 05:00 on the device's local clock. This is the
+  plain wall-clock hour, not the day clock's sunset, and the Sky tester pin does not turn
+  it on.
+- **Read once per session:** the clock is read when `HintPawn` mounts. A session open
+  across 03:00 or 05:00 keeps what it started with, so the pawn never turns into a ghost in
+  front of the learner (owner, 2026-12-14). The next session shows the other.
+- **What:** a white, see-through sheet ghost that bobs up and down and glides upright. It wears **no** night
+  vest, even though it is always night at that hour (owner, 2026-12-14).
+- **Tester pin:** the Deck Tower's "Ghost:" chip (`GhostToggle`; DECK_TOWER.md § Feature-tester
+  rows) forces it on or off. The pin is read live, so it applies at once.
 
 ## Dismissing
 

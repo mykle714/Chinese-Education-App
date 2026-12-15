@@ -57,10 +57,10 @@ const COLUMN_GAP_PX = 8;
  * redirect takes the learner on: the cold-start deep link ProtectedRoute recorded, else `/`
  * (R1, R3, Q2).
  *
- * The screen continues the launch sky (Q12): the boot cover's circle opens onto the same day sky
- * (BOOT_COVER_GROUND) and the same pawn on its platform (useBootScene), left exactly where the
- * drop put it (feet a fifth of the way up the screen), with the form in a raised card in the sky
- * above it. The title and the card slide in from the top together when the cover has gone
+ * The screen is a day sky (BOOT_COVER_GROUND) with the launch pawn standing on its platform
+ * (useBootScene; feet a fifth of the way up the screen), with the form in a raised card in the
+ * sky above it (Q12). Until 2026-12-14 it continued the boot cover's pawn drop exactly; the
+ * cover is now the true-time sky (SkyBootCover), which fades onto this screen. The title and the card slide in from the top together when the cover has gone
  * (login/useCardSlideIn.ts). It lives in the phone frame (routeMeta: shell "frame"), so the
  * cover never changes shell under it.
  *
@@ -265,8 +265,8 @@ function LoginPage() {
 
     return (
         <Box ref={pageRef} className="login-page" sx={{ position: 'absolute', inset: 0, backgroundColor: BOOT_COVER_GROUND }}>
-            {/* The launch pawn on its platform, exactly where the drop left it (the circle opened
-                out of it); the form fills the sky above it (useBootScene → BootSceneRenderProps). */}
+            {/* The launch pawn standing on its platform; the form fills the sky above it
+                (useBootScene → BootSceneRenderProps). */}
             {renderScene({
                 className: 'login-page__scene',
                 platformCentreRef,

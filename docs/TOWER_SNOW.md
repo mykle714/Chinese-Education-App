@@ -153,11 +153,11 @@ During that time the snow hops up, drops and fades, while eight flakes spray out
 `snowChannel.ts` (`useSnowTrailRecorder`, `useSnowChannel`); `SnowSlab` `trail`;
 `snowTrail.ts`; `useTowerSnow` → `trail(world, surface)`; `DeckTowerPlatform` (the recorders).
 
-- **Two surfaces, one mechanism.** The floor and the tower's top each keep a trail
-  (`SnowTrailSurface`: "floor", "tower"). The floor's sheet, the drift over the plate (the
-  floor's trail, its channel bottoming out on the plate's top) and the top card's cap
-  (`IsoCardSnow` `trail`; the count card carries it off on `TowerCoverCard` `snowTrail`)
-  each plough theirs through `SnowSlab` `trail`, by the same code.
+- **One surface.** Only the floor keeps a trail (`SnowTrailSurface`: "floor"). The floor's
+  sheet and the drift over the plate (the floor's trail, its channel bottoming out on the
+  plate's top) each plough it through `SnowSlab` `trail`, by the same code. The tower's top
+  had a trail of its own until 2026-12-14 (the pawn's **summit**, removed with every pawn jump
+  and fall); no pawn reaches the top now, so its cap (`IsoCardSnow`) takes no `trail`.
 - The pawn ploughs a **channel** through the snow, as wide as its body
   (`PAWN_BODY_RADIUS` each side), round wherever the body's circle would be: at each end,
   where a pawn has only just touched down (a circle), and at every sharp turn — a run is
@@ -166,25 +166,21 @@ During that time the snow hops up, drops and fades, while eight flakes spray out
   corner. Its floor is
   packed snow in the snow's shadow tone (`shadowTone(snow)`), not the ground; its far wall
   shows the snow's thickness. Clipped to the slab's top, so it never draws past the snow.
-- **Recording.** Each recorder samples its walkers' points every frame while its snow lies
-  (the floor: each live pawn's `floorSpot`, the ref lightning also reads,
-  `lightning.pawnSpot`; the tower: the page's `summitSpot`). Every 0.08 units of travel
-  extends that pawn's run. A pawn off that surface (the floor's: up on the tower; the
-  tower's: down on the floor) ends its run.
-  So does a pawn in the air (IsoPawn `airborne`: a jump, a throw, the flight onto the
-  tower, an edge hop onto the plate; not the walk's step bounce): no channel is ploughed
+- **Recording.** The recorder samples its walkers' points every frame while the snow lies
+  (each live pawn's `floorSpot`, the ref lightning also reads, `lightning.pawnSpot`). Every
+  0.08 units of travel extends that pawn's run. A pawn in the air (IsoPawn `airborne`: an edge
+  hop onto or off the plate; not the walk's step bounce) ends its run: no channel is ploughed
   through the air, and a new run starts — a round hole — where it lands.
 - **Wading.** The pawn is sunk in wherever snow lies under it: `snowDepth` (the floor's,
-  `FLOOR_SNOW_DEPTH`) or its step's own (`PawnStep` `snowDepth`: `SNOW_CAP_DEPTH` on a snowy
-  tower top, 0 on a holed plate; the buried plate inherits the floor's, lifted
+  `FLOOR_SNOW_DEPTH`) or its step's own (`PawnStep` `snowDepth`: 0 on a holed plate; the buried plate inherits the floor's, lifted
   with it, matching its drift). usePawnMotion clips the figure to everything above the
   snow line in front of it (`pawnSnowClip`: the near half of its body's circle at the
   snow's top, which is the channel's near edge). It casts no shadow while wading (owner's
   call, 2026-11-09).
-- Kept for the visit in per-world, per-surface stores owned by `useTowerSnow`, so the
-  channel survives the platform remounting on a pan. Capped at `MAX_TRAIL_POINTS` (1500)
-  each, oldest first. Clearing a surface (the floor's melt clears the floor's; the flp
-  and a sky drop clear the tower) starts a new store. Not persisted.
+- Kept for the visit in a per-world store owned by `useTowerSnow`, so the channel survives
+  the platform remounting on a pan. Capped at `MAX_TRAIL_POINTS` (1500), oldest first. A
+  clear that includes the floor (the floor's melt) starts a new store; clearing the tower
+  (the flp, a sky drop) leaves it. Not persisted.
 
 ## Falling snow
 

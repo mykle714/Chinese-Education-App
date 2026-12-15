@@ -68,7 +68,7 @@ Referenced by: `server/contracts/featureFlags.ts` (the file's own header points 
 | Server mount | `server/server.ts` → `app.use(studyChallengeRoutes)` — gates all of `/api/studyChallenges/*` |
 | **Leak** | `server/controllers/OnDeckVocabController.ts` → `resolveChallengeRound` returns `null` early. One guard covers **both** callers (`gamePool` and `wordSearchGrid`), since the challenge board is the only thing either does differently. Deliberately a silent fall-through to an ordinary pool rather than the 400/404 an unplayable challenge gets — a bookmarked `?challengeId=` URL should still yield a casual board |
 | Routes | `src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS` removes the three `/friends/challenges*` paths |
-| Entry points | `src/features/friends/FriendsBody.tsx` — the Challenges `BentoTile` **and** its `fetchChallengeBadge` call (skipped, not caught: the endpoint is unmounted, so the request would 404 to learn `0`) |
+| Entry points | `src/features/follows/FollowBody.tsx` — the Challenges `BentoTile` **and** its `fetchChallengeBadge` call (skipped, not caught: the endpoint is unmounted, so the request would 404 to learn `0`) |
 
 **NOT gated:** the hourly `database/cron/expire-study-challenges.sql` pass keeps running, so
 a challenge that was already live still resolves or expires on schedule instead of hanging
@@ -299,7 +299,7 @@ the same reason, and its game assertions from `GAME_REGISTRY`, which is already 
    `TIPS` filters on it, so a tip about a switched-off feature never shows.
 
 **DI wiring in `server/dal/setup.ts` is deliberately NOT gated.** Services are injected into
-other services — `StudyChallengeService` into `FriendsService` as the unfriend resolver,
+other services — `StudyChallengeService` (and `SentenceTilesService`) into `FollowsService` as block hooks,
 `CommunityLayoutDAL` into `UserProfileService`, `ArenaService` into
 `UserMinutePointsService` — so skipping construction would mean teaching those call sites to
 tolerate an absent dependency. That is a far larger change than declining to answer HTTP

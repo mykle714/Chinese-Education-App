@@ -24,7 +24,7 @@ import { vetSortedClause, VET_TRACKED_BUCKET } from './vetTable.js';
  *
  * Layer: DAL shared SQL. Referenced by: OnDeckVocabDAL (`findFlpCandidates`,
  * `findReadinessRows`, `materializeWritingIds`), FocusModeDAL (`listWorldCards`,
- * `countWorldCards`, `listCardsByIds`, `materializeWritingIds`), WritingGridDAL
+ * `listCardsByIds`, `materializeWritingIds`), WritingGridDAL
  * (`ensureCharacterRows`).
  * Docs: docs/WRITING_PRACTICE_REWORK.md § 3d, docs/DECK_TOWER.md (writing world counts),
  * docs/FOCUS_MODE.md.

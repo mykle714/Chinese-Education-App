@@ -33,14 +33,16 @@ away for the rest of the td visit (`useHintPawnVisit`), and has a per-device swi
 
 Sub-document: [LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md): the **launch screen**, the app
 shell's boot cover on every cold start (since 2026-11-14, [LOGIN_REWORK.md](./LOGIN_REWORK.md)
-§ 1). A full-screen solid sky colour (always day's) with a placeholder animation, a pawn dropping onto a mini platform, which opens with
-a circle onto the launch's page. On td, td holds it closed until the weather and the shown deck's count are in (`useHoldBootCover`), except on a launch that opens on the home screen, which holds nothing (LAUNCH_SCREEN.md § When it opens). While it is
+§ 1). A full-screen sky, worked out on the device with no API call: main's sky at the
+device's time of day under the last weather the device saw (or, on a launch onto the home,
+the home's night space), its stars at night, and the app's loader; it fades onto the
+launch's page. On td, td holds it closed until the weather and the shown deck's count are in (`useHoldBootCover`), except on a launch that opens on the home screen, which holds nothing (LAUNCH_SCREEN.md § When it opens). While it is
 up the footer is away, the scroller is locked, and td's opening grow, cooldown drops and
-banking run wait. On a cold start that lands on td, its circle opens onto the **home screen**.
+banking run wait. On a cold start that lands on td with a saved count, it fades onto the **home screen**.
 
 Sub-document: [HOME_SCREEN.md](./HOME_SCREEN.md): the **home screen**, a stage of td standing
 ABOVE the tower (td's own platform and pawn on td's sky, a title, a Dictionary key, "Swipe down
-to enter"). The launch's quiet cover (no pawn) fades onto it once per cold start on `/`; a swipe down takes the
+to enter"). The launch's cover (the home's space and stars) fades onto it once per cold start on `/`; a swipe down takes the
 camera to the tower, and a fresh pull past the deck's top goes back up to it. Archived
 2026-11-11, revived 2026-12-07 behind the launch screen (launch → home → td).
 
@@ -80,7 +82,7 @@ Parent: [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md) (sub-documents table).
 | Page logic | `src/features/deckTower/useWorldPan.ts` → `useWorldPan`, `WorldPanView` | The camera dash between worlds: which world is drawn, the scene's slide, speed-line strength, the blending palette (§ Worlds → The pan) |
 | Page | `src/features/deckTower/SpeedLines.tsx` → `SpeedLines`; `src/features/deckTower/WorldDots.tsx` → `WorldDots` | The dash's streaks; the bottom-centre world dots (which world is on screen; a tap pans there) |
 | Page logic | `src/features/deckTower/useBuildProgress.ts` → `useBuildProgress`, `buildTimeline` | A tower's build-up, 0 → 1 (or straight to 1 when `animate` is false — every caller passes false since 2026-11-09, so no tower builds up) |
-| Page | `src/features/deckTower/DeckTowerAvatar.tsx` → `DeckTowerAvatar` (skin: `src/minutePoints/dailyBanking/BankingAvatarButton.tsx` → `BankingAvatarButton` over `src/components/HeaderAvatarButton.tsx` → `HeaderAvatarButton`, whose only skin is 40px with a `SHADOW.float` rest shadow) | The learner's profile picture in the header's far-right corner (`headerTrailingActions`, right of the minute-points flame); a tap raises the `AccountSheet` (`src/pages/AccountSheet.tsx`). It is the daily banking run's ember destination (§ Daily banking) |
+| Page | `src/features/deckTower/DeckTowerAvatar.tsx` → `DeckTowerAvatar` (skin: `src/minutePoints/dailyBanking/BankingAvatarButton.tsx` → `BankingAvatarButton` over `src/components/HeaderAvatarButton.tsx` → `HeaderAvatarButton`, whose only skin is a floating plate — `src/theme/floatingPlate.ts` → `floatingPlateSx`, td's menu-row skin, on the blue MID face — the size of the AccountSheet's avatar square (`ACCOUNT_AVATAR_PX` 48, `ACCOUNT_AVATAR_RADIUS_PX` 15, shared with `src/pages/account/AccountPane.tsx`), its cast shadow darkened by `TowerLight.nightShare`) | The learner's profile picture in the header's far-right corner (`headerTrailingActions`, right of the minute-points flame); a tap raises the `AccountSheet` (`src/pages/AccountSheet.tsx`). It is the daily banking run's ember destination (§ Daily banking) |
 | Page | `src/features/deckTower/TowerMenuRow.tsx` → `TowerMenuRow`, `TowerMenuItem`; `DeckTowerPage` → `menuItems`, `towerExit` | The menu row under the header: equal wide keycaps across the screen (Add Cards, Word Map, Community) (§ The menu row) |
 | Page | `src/features/deckTower/TowerMenuToggle.tsx` → `TowerMenuToggle`; `useTowerMenuShown.ts`; `towerMenuShared.ts` | The header's menu toggle, a bare glyph at the screen's horizontal centre: tucks the menu row into itself and shoots it back out; carries hidden keys' notification dots (§ The menu row) |
 | Page | `src/minutePoints/dailyBanking/DailyBankingContext.tsx` → `DailyBankingProvider`, `DailyBankingOptOut`; `BankingEmbers.tsx` → `BankingEmbers`; `src/features/deckTower/BankingAlwaysPlayToggle.tsx` → `BankingAlwaysPlayToggle` | The once-per-streak-day banking run in td's header, and its feature-tester chip row (§ Daily banking) |
@@ -126,8 +128,7 @@ The platform geometry lives in `towerPlatforms.ts` and the worlds' colours in
 | `TowerPlatformLayout.card` | A portrait 4.8 × ~6.93 (`CARD_W` × `CARD_D`) footprint, centred on the platform. `CARD_D` is derived from the flp card's proportions (`FLP_CARD_ASPECT`, 295 : 426, `src/features/flashcards/constants.ts`) because the study camera lands the top card exactly on the flp card (§ Studying the tower); it was 6.6 until 2026-10-24. Its corner radius, `CARD_W × FLP_CARD_CORNER_RATIO` (= 0.45), is shared with the flp card the same way — the flp sets it as a width-proportional `--card-radius` (`FlashCardSection` → `flpCardRadiusCss`; docs/SHELF_REDESIGN.md D14) |
 | `TowerPlatformLayout.pawnAt`, `.roam` | Where the pawn starts (front right of the tower), and where it wanders: the floor inside the rim, around the tower (the floor label is not an obstacle: the pawn steps up onto it — `DeckTowerPlatform` → `pawnSteps`, `IsoPawn` `steps`). The obstacles are listed back-to-front; `DeckTowerPlatform` keeps `pawnDepthRanks` in state and slots each pawn into the keyed children just before the first obstacle it stands behind (`depthRankAmong` — not a count of those it is in front of, which put a pawn on the tower's back-left in front of the tower because it was past the lever, then at the back-right corner), so it walks behind the tower rather than over it. The order follows the camera (`backToFront`): on the study dive, once the camera is over a face of the tower, what stands past that face — the lever, a pawn — goes behind the tower, whose top now hides the floor round its foot (ISO_ART_FRAMEWORK.md § IsoPawn → "Depth sorting") |
 | `STARTLE_AT_CARDS` (`DeckTowerPlatform.tsx`) | 50. When the build-up puts this many cards on a tower, its pawn is startled: it looks up, leaps away from the tower and a `!` pops over its head, stares up for a few seconds, then goes back to wandering (`IsoPawn` `startled`, `startledBy={layout.card}`). Decks under 50 never trigger it, and neither does a tower that is already at 50+ when the pawn first sees it: arriving in such a world (the remounted pawn was not watching it grow) or loading the page with one (the count reads 0 while it loads, so `DeckTowerPlatform`'s `towerCountKnown` holds `startled` at `null` until it lands, and `usePawnMotion` takes the first known value as a baseline, not a rise). Only a grow past 50 counts: a resize's sky drop landing |
-| `IsoPawn` `tappable` (`DeckTowerPlatform` → `renderPawn`) | Tapping the pawn pops its `!` and makes it jump on the spot; it then stands until the bubble has gone. Taps while it is still in the air chain the jump higher (ISO_ART_FRAMEWORK.md § IsoPawn → "Poke") |
-| `DeckTowerPlatform` → `pawnSteps`, `summitCards`, `summitHeld` | The tower's top is the pawn's **summit**: a tap while its feet are above the top throws it onto the deck, where it wanders (ISO_ART_FRAMEWORK.md § IsoPawn → "Summit"). When the height changes under it: **marks or a focus shrink** — it falls onto the new top, from the shrink's start (`summitCards`); **a sky drop** — it is thrown up as the drop lands; **a study** — it stands still (`summitHeld`), stays out of the platform's fade, and rides the count card off and back on (`summitSpot`, `TowerCoverCard` `pawnAt`, § Studying the tower → "The count card"); **no cards left** — the top closes and it flies back to `pawnAt`, after any study. A world swipe remounts the pawn on the floor. Nothing else brings it down |
+| <a id="tapping-a-pawn"></a>**Tapping a pawn**: `IsoPawn` `tappable`, `onTap`, `headRef` (`DeckTowerPlatform` → `renderPawn`, `onPawnTap`, `headRefFor`); `src/features/deckTower/pawnOuch/` → `usePawnOuch`, `PawnOuchOverlay`, `PawnOuchBubble`, `ouchLines.ts` → `OUCH_LINES` | The pawn flinches on the spot and says one of the flp hint pawn's "ouch" lines, the same bag and the same rules (owner, 2026-12-14: "share the same dialogue options as the flp pawn"; HINT_PAWN.md § "Tap reactions"). The bubble is HTML, portaled to the phone frame (`dialogContainer`, z 90) by `PawnOuchOverlay`, which reads the head circle's screen box each frame (`headRef`) so it follows the pawn. One bubble at a time across the worlds' pawns (`ouchPawn`); a tap mid edge hop or mid startle leap is ignored (`"none"`); the bubble is hushed while the platform fades for a study. Until 2026-12-14 a tap popped a `!` and threw the pawn into a jump, and a tap over the tower's top threw it onto the deck (the **summit**); both were removed with every pawn jump and fall (ISO_ART_FRAMEWORK.md § IsoPawn → "Tap") |
 | `CLOUD_BAND_CARDS` | Clouds (`IsoCloud`, `useCloudDrifts`) are **weather, not altitude**: they fly only under **partly cloudy** (WMO 2; `towerWeather.ts` → `weatherCloudCount`; § Weather), in every world, whatever the card count. Rain, snow, storm, fog and **overcast** draw no clouds, by design (overcast's grey sky is the cloud sheet). They drift slowly (about a minute per crossing) past the tower's four sides, their bases at the height of cards 150–200 (card k's underside is (k − 1) · `CARD_THICKNESS` up). Up to `PARTLY_CLOUDY_CLOUDS` (4) may be in the sky at once, whatever the cloud cover, with 4–14 s gaps between drifts. Every cloud traverses in from off screen; none spawns mid-sky when cloudy weather starts (the one exception is a weather tester pin tap, § Weather → "Tester toggle"), and the slots' first drifts are staggered by ordinary 4–14 s gaps, so the band fills one cloud at a time (cloudy is the commonest weather, so it stays unobtrusive). A deck that stops inside the band lowers its top to `SKY_CEILING_ABOVE_TOP` (3 units) over its settled top (`skyBand`), so they drift by the tower and not empty sky; a deck under 150 keeps the whole band, above the framed scene and so out of sight. Back-side clouds are drawn first (before the stack, which hides them) and front-side clouds last, after the pawn's depth-sorted layers. They sit inside `IsoPlatform`, so they ride its 0.35-unit bob. Within each side they are sorted with `sortCloudsBackToFront`. Under reduced motion they still show, parked and still. **The red balloon:** each drift has a 1-in-100 chance (`BALLOON_CHANCE`) of being a red balloon instead (`IsoBalloon`; ISO_ART_FRAMEWORK.md § IsoBalloon). It takes the cloud's slot and path but flies lower, its body's bottom at cards 110–140 (`BALLOON_BAND_CARDS`, lowered by `skyBand` like the clouds'). Feature testers can send one across on demand (`BalloonSpawnChip`, § Feature-tester rows). Each cloud casts a glaze shadow on the floor and the ground just off the point below it (`IsoCloudShadow`, drawn by `SkyTraffic.tsx` → `SkyTrafficCloudShadows` through `DeckTowerPlatform`'s `cloudShadows` prop; ISO_ART_FRAMEWORK.md § IsoCloud → Shadow). Clouds and wind are scheduled and drawn by `SkyTraffic.tsx` (`SkyTrafficSource` runs both schedulers and publishes into a small store, `skyTrafficStore.ts`; the memoised `SkyTrafficLayer side="behind"|"front"` subscribes and draws one side), so a crossing starting or ending re-renders only those two layers, never the page |
 | `WIND_BAND_CARDS`, `WIND_GUSTS_MAX` | Wind gusts (`IsoWind`, `useWindGusts`) sweep past the tower's four sides with their baselines at the height of cards 350–400, in the empty sky between the clouds and space. A gust is two or three straight white streaks, the main one ending in a curl. It draws on head-first, then erases tail-first, over about 1.5–2.3 s. Up to 2 play at once, with 1–4 s gaps. Wind starts when the 350th card is on the tower (a sky drop counts from its impact), so a deck under 350 never has wind; a deck short of 400 lowers the band's top the same way as the clouds' (`skyBand`). Back-side gusts are drawn after the back-side clouds, front-side gusts before the front-side clouds. Under reduced motion there is no wind |
 | `SPACE_BAND_CARDS` | 450–650. Over this height band the sky darkens into space and stars fade in (§ Sky → space) |
@@ -246,8 +247,10 @@ with routeMeta's `footerStyle` field. The Menu tab's popover
 (`src/components/menuPopover/MenuPopover.tsx`, docs/NAVIGATION.md § 3) is cut from the
 same card stock as the slab. Every slab colour is written `footerVar(<key>, <card colour>)`
 (`src/theme/footerChrome.ts`): unset on the Light theme, so the slab is the card stock below
-on every page; the **Dark theme** in Settings sets them (the design's night slate) on every
-page. The footer **never follows the time of day** (it read the Tier 2 clock until 2026-11-15
+on every page; the **Dark theme** sets them (the design's night slate) on every
+page — dormant since 2026-12-14: the Settings theme picker was removed and Dark delisted
+from `ThemeContext` → `availableThemes`, so every device runs Light; the Dark paths stay in code
+for a one-line revert. The footer **never follows the time of day** (it read the Tier 2 clock until 2026-11-15
 and turned slate at night over the Dictionary).
 
 - **Every footer route.** Any routeMeta row with a `footerTab` shows the slab. Leaving
@@ -528,7 +531,7 @@ floor's right corner. It is the Writing Notebook's only entry point
 ## The menu row
 
 `src/features/deckTower/TowerMenuRow.tsx` → `TowerMenuRow`, `TowerMenuItem`;
-`DeckTowerPage.tsx` (`menuItems`, `towerExit`, `learningLow`, the `wrapHeader` header
+`DeckTowerPage.tsx` (`menuItems`, `towerExit`, `addCardsNotify`, the `wrapHeader` header
 layer); `src/hooks/useDiscoverNavigation.ts` → `sortPath`;
 `src/hooks/useCategoryCounts.ts`; `server/contracts/wire.ts` → `LEARN_NOW_LOW_THRESHOLD`;
 `server/contracts/featureFlags.ts` (`community`); `src/routes/routeMeta.ts` (`/community`,
@@ -543,12 +546,12 @@ column of square keys in the top-right corner with a pull tab that slid it off s
 2026-11-27 → 12-07), which in turn replaced the main world's in-scene sort platform
 (`IsoSortPlatform`, 2026-11-11 → 11-27) and the Menu popover's Arena row.
 
-- **Keys, left to right.** **Add Cards** (labelled "Sort Cards" until 2026-12-10) (`style` icon, `grn`: Comfortable's band hue, the
-  colour the old sort bin wore) opens acp. **Word Map** (`map`, `blu`), the map of all words, is
+- **Keys, left to right.** **Add Cards** (labelled "Sort Cards" until 2026-12-10) (`style` icon, `org`; it wore `grn`, the old sort bin's
+  colour, until 2026-12-14, when it swapped hues with Community) opens acp. **Word Map** (`map`, `blu`), the map of all words, is
   **not built**: a tap hangs a "Coming soon!" bubble under the key (`comingSoon` on its
   `TowerMenuItem`, below). Until 2026-12-10 it opened `/word-map`, a placeholder page
   (`WordMapPage`), which is now unreachable. **Community**
-  (`groups`, `org`: the hue and icon it wore as a Menu row) opens `/community`. Community
+  (`groups`, the icon it wore as a Menu row; `grn` since 2026-12-14, `org` before) opens `/community`. Community
   is shown only while the `community` flag is on, so the key is that feature's whole
   client-side entry gate (FEATURE_FLAGS.md); with it off, the other two keys share the
   width. (Arena held this slot 2026-11-27 → 12-07.)
@@ -581,7 +584,7 @@ column of square keys in the top-right corner with a pull tab that slid it off s
   screen edge (`ROW_GUTTER_PX`) and 10px apart (`KEY_GAP_PX`), the Friends bento's gutter
   and gap, 6px under the header (`TOP_GAP_PX`).
   Each key keeps the **aspect ratio of the Friends tab's 3-up action tiles**
-  (`FriendActionTiles`, the `compact` BentoTile: 74px tall, a third of a 390px phone's
+  (`FollowActionTiles`, the `compact` BentoTile: 74px tall, a third of a 390px phone's
   bento row wide, ≈ 1.52 : 1 — `FRIENDS_TILE_ASPECT`), so it scales with the phone's width.
 - **Tucking: the header's menu toggle** (`src/features/deckTower/TowerMenuToggle.tsx` →
   `TowerMenuToggle`; `useTowerMenuShown.ts` → `useTowerMenuShown`; `towerMenuShared.ts` →
@@ -622,19 +625,22 @@ column of square keys in the top-right corner with a pull tab that slid it off s
   `deck-tower-page__header-controls`, and the row's keys turn events back on, all gated by
   `headerInteractive`). A drag that starts in a gap between keys still scrolls the tower.
   It shows on **every** world.
-- **Cards low: Add Cards hops.** While the core Learning count (U+T+C, cooling or not:
-  `builtinCollectionCount({ kind: "learn-now", world: "core" })` over
-  `useCategoryCounts("core")`) is under `LEARN_NOW_LOW_THRESHOLD`, the key makes one
-  ball-like jump (14px) and two rebounds (0.28 and 0.08 of it) every 2 s (`HOP_PERIOD_MS`).
-  The hop rides a wrapper, so the key's own press still works. It reads `ok`, not `loaded`,
-  so a failed fetch never sets it hopping. It hops on every world, not only main: the count
-  is about the learner's card supply, not the world on screen. None under reduced motion.
 - **Notifications.** Any item can set `notify` (`TowerMenuItem`): its key wears a plain red
   dot on its top-right corner (12px, `COLORS.notificationRed` ringed 2px in white,
   overhanging the corner by 4px; it rides the key's face, so it sinks with the press). It is
-  a flag, not a count. ⚠️ **Add Cards sets `notify: true` unconditionally
-  (DeckTowerPage → `menuItems`, marked `TEST`; Arena did too while it held the third slot).** That is a stand-in to exercise the dots,
-  not a real signal. Replace it with real sources or remove it.
+  a flag, not a count.
+- **Short of cards: Add Cards' dot.** Add Cards' `notify` is `addCardsNotify`
+  (`DeckTowerPage`): the **core** world's cards due today are under `DUE_TODAY_TARGET` (25)
+  — the same rule that puts acp's "Sort at least N new cards…" goal line on its sky
+  ([SORT_CARDS_REQUIREMENTS.md](./SORT_CARDS_REQUIREMENTS.md) § 5.4), read through the same
+  hook (`src/features/discover/useDueTodayCount.ts` → `useDueTodayCount`,
+  `isShortOfDueToday`). "Due today" = every off-cooldown core card in all four bands plus the
+  cooling cards released before the next 04:00, focus mode ignored. Core only, on every
+  world. Re-read each time the core ready counts settle (`readyCounts.core.version`), so it
+  follows a session's marks; an unread or failed count shows no dot. Unlike acp's line it is
+  not gated on the `sortRatePrompt` soft intro. (Until 2026-12-14 the key instead **hopped**
+  while core Learning was under `LEARN_NOW_LOW_THRESHOLD`, and the dot was a standing test
+  value; the hop was dropped for the dot.)
 - **Add Cards tap.** It opens `/discover/sort/:language` (via `DeckTowerPage` → `dashTo`) with the **dash transition**
   ([LEAF_NODE_PAGES.md](./LEAF_NODE_PAGES.md) § The dash transition): the world pan's camera
   dash, travelling RIGHT, in this world's washed `ISO.wind` streaks (`light.wash`). The
@@ -1179,7 +1185,7 @@ the weather actually changed.
 **The sky fades.** A change of main's sky colour (or of its space, the night version of it) that is not a world pan (the weather
 arriving or changing, the clock moving through a twilight) eases over `SKY_FADE_MS` (10 s)
 in `SpaceBackdrop` rather than snapping; a pan still follows the blend at once (`snapSky`),
-and so does td while the launch screen fully hides it, so its circle opens onto the true time
+and so does td while the launch screen fully hides it, so it fades onto the true time
 of day and the weather if known (clear if not), and so does a weather tester pin tap
 (§ Weather → "Tester toggle").
 Only the backdrop and the footer's cast shadow fade. The iso scene's sky-derived ground tone
@@ -1233,11 +1239,30 @@ tap, and the count to `SkyTrafficSource` → `useCloudDrifts` (`fillRequest`) �
 opening cloud already partway across. Particles were already immediate. Settled snow is not
 a tap's concern: it settles on page entry (`SnowResetChip` re-settles it now, TOWER_SNOW.md).
 
+## Ghost hour
+
+Code: `src/timeOfDay/ghostHour.ts` → `isGhostHour`, `useGhostHour`, `useGhostHourPin`;
+`DeckTowerPage` → `ghostPawns`; `DeckTowerPlatform` → `ghostPawns` (passed to every
+`IsoPawn` as `ghost`); the tester chip `GhostToggle.tsx`.
+
+From 03:00 up to (not including) 05:00 on the device's local clock, the tower's pawns are
+sheet ghosts (ISO_ART_FRAMEWORK.md § IsoPawn → "Ghost"). They bob up and down and glide upright, float over
+the snow without ploughing a trail, and cast a faint shadow. The flp's hint pawn follows the
+same hour (HINT_PAWN.md § Ghost hour).
+
+- **Read once per visit**, by `DeckTowerPage`, not the platform. The platform remounts on
+  every world pan, and a pawn must never turn into a ghost in front of the learner (owner,
+  2026-12-14). A visit open across 03:00 or 05:00 keeps its pawns; the next visit shows the
+  other form.
+- **Tester pin:** "Ghost: Auto → On → Off" (§ Feature-tester rows). Stored per device and
+  honoured only under `useTestingFeatures`. It is read live, so it applies at once.
+
 ## Feature-tester rows
 
 `DeckTowerPage.tsx` (inside `wrapHeader`); `TesterSharedRow.tsx` → `TesterSharedRow`,
 `TesterInlineContext`, `useTesterInline`; `TesterChipRow.tsx`; `LightningStrikeChips.tsx`;
 `TesterCycleChip.tsx` → `TesterCycleChip` (the multi-state toggle);
+`GhostToggle.tsx` ("Ghost:" Auto → On → Off: pins the ghost hour, `src/timeOfDay/ghostHour.ts` → `useGhostHourPin`, so every pawn — the tower's and the flp's hint pawn — is a ghost or not, at once — § "Ghost hour");
 `FlameBracketToggle.tsx` ("Flame:" Live → Empty → Orange → Blue → Purple → Gold: pins the header badge's flame bracket, or its unlit look — MINUTE_POINTS_SYSTEM.md § "Bracketed progress" → "Tester override");
 `SnowResetChip.tsx`; `BalloonSpawnChip.tsx` ("🎈 Balloon": sends one red balloon across now, whatever the weather — ISO_ART_FRAMEWORK.md § IsoBalloon → "Tester spawn");
 `ShootingStarChip.tsx` ("☄️ Meteor": fires one burst of shooting stars now, whatever the time of day — § Time of day → "Shooting stars");
@@ -1257,7 +1282,7 @@ each:
 
 | Row | Groups |
 |---|---|
-| `TesterSharedRow name="settings"` | `TimeOfDayToggle` │ `AuroraToggle` │ `FlameBracketToggle` │ `BankingAlwaysPlayToggle` │ `ForcedBreakPicker` (all `TesterCycleChip`s) |
+| `TesterSharedRow name="settings"` | `TimeOfDayToggle` │ `AuroraToggle` │ `FlameBracketToggle` │ `GhostToggle` │ `BankingAlwaysPlayToggle` │ `ForcedBreakPicker` (all `TesterCycleChip`s) |
 | own rows | `WeatherToggle` (family row, plus a variant row while a multi-look family is pinned) |
 | `TesterSharedRow name="actions"` | `LightningStrikeChips` │ `SnowResetChip` │ `BalloonSpawnChip` │ `ShootingStarChip` │ `StickerTestChip` │ `LoaderPreviewChip` |
 
@@ -1518,10 +1543,6 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
   `uncovering` the same way, landing straight in `studying` (§ Running out of ready cards); a back tap mid-dive climbs straight out
   too (the count card never came off). `cameraDown` (uncovering, studying, covering) is
   when the session owns the screen.
-- **A pawn on the deck.** A pawn standing on the tower's top when the session starts stands still
-  (`summitHeld`), keeps out of the platform's fade, and rides the count card both ways:
-  `TowerCoverCard` draws it (`pawnAt`, `IsoPawnStill`) while the scene's own pawn is hidden.
-  A pawn in the air then or on the floor fades with the platform as usual.
 - **Studying.** The session takes input once the count card is off. The tower page's own
   header is UNMOUNTED while the camera is down (`wrapHeader` returns null on
   `cameraDown`): the session's header
@@ -1726,7 +1747,7 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
 `src/hooks/useFlpReadyCounts.ts` (`failed`), `src/features/deckTower/iso/IsoCardImprint.tsx`
 (`variant`), `src/features/flashcards/FlashcardsLearnPage/FlashcardsLearnPage.tsx`,
 `src/features/discover/AddCardsPage.tsx`, `src/App.tsx` (`RouteChunkFallback`),
-`src/components/bootCover/QuietBootCover.tsx`,
+`src/components/bootCover/SkyBootCover.tsx`,
 `src/features/flashcards/writingNotebook/NotebookGrid.tsx` (`jump`, `seeking`);
 the study session's own waits: `FlashcardsLearnPage.tsx` (`loaderAllowed`),
 `src/features/flashcards/FlashcardsLearnPage/gameBreak/useGameBreak.ts` (`PLAY_WAIT_TIMEOUT_MS`),
@@ -1771,7 +1792,7 @@ proportions change.
 | Add Cards' first load / next pack | `AddCardsPage` (`loading`, and `!currentPack && !exhausted`) | | "Loading cards" |
 | The notebook's "Next empty" lookup | `NotebookGrid` → `jump` (`seeking`) | the `GET /nextEmpty` call is out (the button also stays disabled) | "Finding the next empty cell" |
 | A page's code-split chunk downloading | `App.tsx` → `renderRoute`'s Suspense fallback (`RouteChunkFallback`) | not while the boot cover is up (it covers that wait, and the loader's z 1300 would paint over its 200) | "Loading page" |
-| A launch onto the home stage loading (the main bundle, td's chunk) | `QuietBootCover` (the quiet boot cover, LAUNCH_SCREEN.md § The quiet cover) | while the cover is up and not yet leaving; the delay counts from navigation start (`delayFromMs={0}`), so the bundle's download counts toward it. Drawn over the night sky | "Loading" |
+| A cold start loading (the main bundle, the page's chunk, td's hold) | `SkyBootCover` (the boot cover, LAUNCH_SCREEN.md § The sky cover) | while the cover is up and not yet leaving; the delay counts from navigation start (`delayFromMs={0}`), so the bundle's download counts toward it. Drawn over the boot sky | "Loading" |
 
 **The session's gate (`loaderAllowed`).** Every loader mounted from inside the study session is
 gated on `FlashcardsLearnPage` → `loaderAllowed` (`!parked && !tower.cardsCovered`): the loader
@@ -2389,8 +2410,9 @@ the server's once-per-day marker — is [DAILY_MINUTE_BANKING.md](./DAILY_MINUTE
 this is how td hosts it.
 
 - **Path.** `[flame] [avatar]` — td's header has no Settings gear, so the embers fly
-  straight from the flame into the 40px avatar, whose `SHADOW.float` rest shadow keeps
-  showing under the run's glow.
+  straight from the flame into the 48px avatar plate. The run's glow is a layer behind
+  the plate (`header-avatar-button__glow`), so the plate's wall and cast shadow keep
+  showing under it, and its press still works mid-run.
 - **Starts on arrival**, whatever the tower is doing (an opening sky drop plays alongside it).
 - **The study sessions are opted out.** They mount inside td (parked ones on arrival) and
   each has its own header flame. `DailyBankingOptOut` around each `StudySession` keeps

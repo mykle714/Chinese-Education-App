@@ -119,7 +119,6 @@ class FakeFocusDAL implements IFocusModeDAL {
     return snap;
   }
   async listWorldCards() { return [...this.cards.values()]; }
-  async countWorldCards() { return this.cards.size; }
   async listCardsByIds(_u: string, _l: string, _w: MasteryWorldId, ids: number[]) {
     return ids.map((id) => this.cards.get(id)).filter((c): c is FocusCardRow => !!c);
   }
@@ -207,15 +206,9 @@ describe('FocusModeService.getStatus / setFocus', () => {
   it('reports remaining counts for focused worlds and owed notices', async () => {
     const { service } = setup(many('Target', 60));
     const status = await service.getStatus('u', 'zh');
-    expect(status.worlds.core).toEqual({ on: true, remaining: FOCUS_DAILY_CARDS.core, breakCards: 60 });
-    expect(status.worlds.reading).toEqual({ on: false, remaining: null, breakCards: null });
+    expect(status.worlds.core).toEqual({ on: true, remaining: FOCUS_DAILY_CARDS.core });
+    expect(status.worlds.reading).toEqual({ on: false, remaining: null });
     expect(status.endedNotices).toEqual([]);
-  });
-
-  it('breakCards counts the cards outside the set plus the remaining set', async () => {
-    const { service } = setup(many('Target', 60));
-    const status = await service.getStatus('u', 'zh');
-    expect(status.worlds.core).toEqual({ on: true, remaining: FOCUS_DAILY_CARDS.core, breakCards: 60 });
   });
 
   it('turning a world back on clears its owed notice', async () => {

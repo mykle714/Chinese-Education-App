@@ -1037,8 +1037,9 @@ platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2
 
 The Learning tally pill's yellow "you arrived short of cards" halo went with the tally
 (§5.3). The "short of cards" signal now lives on acp's entry point instead: td's menu row
-Add Cards key hops while core Learning is under `LEARN_NOW_LOW_THRESHOLD` (`DeckTowerPage` →
-`learningLow`; [DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). The glow recipe
+Add Cards key wears a red notification dot while the core world is under the due-today
+target — the §5.4 goal line's own condition (`DeckTowerPage` → `addCardsNotify`;
+[DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). It hopped on low core Learning until 2026-12-14. The glow recipe
 (`src/theme/lowSupplyGlow.ts`) outlived it as the dictionary cdp's `LearningToggle` add nudge
 until both were deleted 2026-11-10. Since 2026-11-14 acp's due-today goal counts the
 learner up to the due-today target (§5.4).
@@ -1061,13 +1062,17 @@ The arrival figure is one read of `GET /api/onDeck/flpReadyCounts?ignoreFocus=1`
 (made only once graduated): focus mode would scope it to today's 25-card set, and this is
 about every card due. Cooling cards are filtered to the 04:00 boundary on the client from
 the response's 24 h `upcoming` schedule. The visit's sorts are added on the client from the
-bins' session decks (§5.3), so Undo is accounted for, and nothing is re-read.
+bins' session decks (§5.3), so Undo is accounted for, and nothing is re-read. The read is
+`src/features/discover/useDueTodayCount.ts` → `useDueTodayCount`, shared with td's Add Cards
+notification dot, which is up exactly while a learner would arrive on the **Goal** line
+(core due today under 25; not gated on the soft intro — [DECK_TOWER.md](./DECK_TOWER.md)
+§ "The menu row").
 
-| Graduated learner, cards due today | Sky slot shows | Draft copy (owner to edit) |
+| Graduated learner, cards due today | Sky slot shows | Copy (owner, 2026-12-14) |
 |---|---|---|
-| under `DUE_TODAY_TARGET` (25) | **Goal**, counting down as counted sorts land | "Sort at least {n} new cards to reach 25 due today.", then "{n} more cards to reach 25 due today." |
+| under `DUE_TODAY_TARGET` (25) | **Goal**, counting down as counted sorts land | "Sort at least {n} new cards to get to at least 25 cards!" — one sentence throughout; only {n} updates |
 | 25 – 39 (the target band) | the rate prompt again (owner, 2026-12-13) | "Rate each card 1–4 on how well you know it" |
-| ≥ `DUE_TODAY_WARN_AT` (40): on arrival, or once a counted sort carries it over (owner, 2026-11-14) | **Warning**; Undo back under 40 takes it down | On arrival: "You already have {total} cards due today. You don't need to add any more." After sorting: "You have {total} cards due today. Adding many more may be hard to keep up with." |
+| ≥ `DUE_TODAY_WARN_AT` (40): on arrival, or once a counted sort carries it over (owner, 2026-11-14) | **Warning**; Undo back under 40 takes it down | On arrival: "You already have {total} cards due today. Don't burn yourself out!" After sorting: "You have {total} cards due today. Don't burn yourself out!" |
 
 - The text is not interactive (drags pass through it), so nothing is dismissed: the line
   just tracks the count.

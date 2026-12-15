@@ -19,7 +19,7 @@ import type { Projector, Pt } from "./geometry";
  * shortens its heights a little (`Projector.heightUnit`). Heights are in world z; radii are camera-facing world units, which that view
  * draws at unit·√2 (geometry.ts → `Projector.facingScaleAt`) — hence the √2 below.
  *
- * Pure: no React, no DOM. Depended on by: iso/usePawnMotion.ts (writes it every frame),
+ * Pure: no React, no DOM. Depended on by: iso/usePawnMotion.ts (writes it every frame), iso/ghostFigure.ts (`bendAxis`, the head constants),
  * iso/IsoPawn.tsx (the elements it is written onto). Docs: docs/ISO_ART_FRAMEWORK.md
  * § "IsoPawn" (and its "Vest" for pawnVest), docs/HINT_PAWN.md § "Night vest".
  */
@@ -80,7 +80,7 @@ const DEFAULT_BEND_HEADING = 90;
  * was calibrated with (see `pawnFigure`), so a heading of 90 is exactly (½, −½) — today's
  * lean — and every heading bends the same world distance.
  */
-function bendAxis(pose: PawnPose): { x: number; y: number } {
+export function bendAxis(pose: PawnPose): { x: number; y: number } {
     const a = ((pose.bendHeading ?? DEFAULT_BEND_HEADING) * Math.PI) / 180;
     return { x: (Math.cos(a) + Math.sin(a)) / 2, y: (Math.cos(a) - Math.sin(a)) / 2 };
 }

@@ -1,4 +1,9 @@
-import { hexToOklch, hueTurn, mixHex, oklchToHex, washTone, type IsoWash } from "./iso";
+// Leaf modules, NOT the `./iso` barrel: App.tsx computes the boot cover's sky with
+// `towerLight` in the MAIN chunk (launch/bootSky.ts), and the barrel would pull the whole iso
+// kit in with it (docs/LAUNCH_SCREEN.md § "The sky cover").
+import { hexToOklch, hueTurn, oklchToHex, type IsoWash } from "../../timeOfDay/wash";
+import { mixHex } from "../../theme/shadeHex";
+import { washTone } from "./iso/wash";
 import { phaseShare, type DayPhase, type TimeOfDay } from "../../timeOfDay/dayPhase";
 import { phaseWash } from "../../timeOfDay/wash";
 import type { TowerWorld } from "./towerWorlds";

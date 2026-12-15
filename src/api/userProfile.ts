@@ -16,16 +16,14 @@ import { apiGet, withFallback } from './http';
 import type { CommunityDesign } from '../types';
 
 /**
- * The viewer's relationship to the profiled account — one closed enum, so the page's
- * top bar draws exactly one friend action and never has to prioritise competing
- * booleans.
+ * The viewer's relationship to the profiled account in the follow graph (migration 219) —
+ * mirrors server/types/userProfile.ts. A blocked pair never gets a profile (404).
  */
-export type ProfileRelationship =
-  | 'self'
-  | 'friends'
-  | 'request_sent'
-  | 'request_received'
-  | 'none';
+export interface ProfileRelationship {
+  isSelf: boolean;
+  viewerFollows: boolean;
+  followsViewer: boolean;
+}
 
 /** One account's public identity, as the profile header renders it. */
 export interface ProfileIdentity {
@@ -73,19 +71,10 @@ export interface ProfileStats {
   languages: ProfileLanguageStats[];
 }
 
-/** The viewer's half of the per-pair Study Challenge opt-out. Null unless friends. */
-export interface ProfileChallengeBlock {
-  viewerBlocked: boolean;
-}
-
 export interface UserProfile {
   identity: ProfileIdentity;
   stats: ProfileStats;
   relationship: ProfileRelationship;
-  /** Present only for `request_sent` / `request_received` — those act on the REQUEST. */
-  requestId: string | null;
-  friendsSince: string | null;
-  challengeBlock: ProfileChallengeBlock | null;
 }
 
 /** One account's profile, as seen by the signed-in viewer. */

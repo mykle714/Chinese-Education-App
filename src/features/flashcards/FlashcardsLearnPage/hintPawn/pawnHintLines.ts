@@ -99,31 +99,6 @@ export const DECK_REVIEW_LINES: readonly string[] = [
     "Hey! Most of today's deck is reviewing [Comfortable] & [Mastered] cards. You got this!",
 ];
 
-/**
- * What the pawn says when it is tapped on the ground (HintPawn → `onPawnTap`): a short "ouch" line in its own little bubble, up and to the right
- * of its head (PawnOuchBubble, docs/HINT_PAWN.md § "Tap reactions"). Not a hint: it says
- * nothing about the card, so it never touches the hint bubble. Said from its own shuffle
- * bag (`takeHintLineIndex(OUCH_LINE_BAG, …)`), so no line repeats back to back.
- * Copy is provisional (drafted 2026-11-08, owner approved drafting). Keep each one a few
- * words: the bubble sizes to its line on one line.
- */
-export const OUCH_LINES: readonly string[] = [
-    "Ouch!",
-    "Hey!",
-    "Rude.",
-    "Watch it.",
-    "Ow ow ow",
-    "You're on thin ice.",
-    "I'm watching you",
-    "Chill.",
-    "I hate you.",
-    "We're enemies now",
-    "Bro..."
-];
-
-/** The ouch lines' shuffle-bag key in the td visit store (hintPawnVisit.ts — one bag per key). */
-export const OUCH_LINE_BAG = "ouch";
-
 /** The utcm bands a line may name with `[Band]` markup — the ones with an ink (PawnHintBody → `BAND_INK`). */
 export type HintBandName = "Comfortable" | "Mastered";
 const HINT_BAND_NAMES: readonly string[] = ["Comfortable", "Mastered"] satisfies readonly HintBandName[];

@@ -61,16 +61,16 @@ describe("dueTodayState", () => {
 });
 
 describe("dueTodayGoalCopy", () => {
-    it("names the minimum on arrival and counts down after", () => {
-        expect(dueTodayGoalCopy(12, 0)).toMatch(/at least 12 new cards/);
-        expect(dueTodayGoalCopy(1, 5)).toMatch(/^1 more card /);
+    it("keeps one sentence and only updates the count", () => {
+        expect(dueTodayGoalCopy(12)).toBe("Sort at least 12 new cards to get to at least 25 cards!");
+        expect(dueTodayGoalCopy(1)).toBe("Sort at least 1 new card to get to at least 25 cards!");
     });
 });
 
 describe("dueTodayWarningCopy", () => {
-    it("tells an arriving learner they need not add, and a sorting one to slow down", () => {
-        expect(dueTodayWarningCopy(47, 0)).toMatch(/already have 47 cards.*don't need to add/);
-        expect(dueTodayWarningCopy(41, 3)).toMatch(/have 41 cards.*hard to keep up/);
+    it("says 'already have' on arrival, 'have' after sorting, and ends on the burn-out line", () => {
+        expect(dueTodayWarningCopy(47, 0)).toBe("You already have 47 cards due today. Don't burn yourself out!");
+        expect(dueTodayWarningCopy(41, 3)).toBe("You have 41 cards due today. Don't burn yourself out!");
     });
 });
 

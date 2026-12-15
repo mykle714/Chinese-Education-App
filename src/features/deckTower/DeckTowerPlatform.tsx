@@ -1,4 +1,6 @@
-import React, { useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { usePawnOuch } from "./pawnOuch/usePawnOuch";
+import PawnOuchOverlay from "./pawnOuch/PawnOuchOverlay";
 import type { SnowComponent } from "./towerSnow";
 import {
     CARD_THICKNESS,
@@ -17,7 +19,6 @@ import {
     IsoFloorSnow,
     IsoSnowSkirt,
     FLOOR_SNOW_DEPTH,
-    SNOW_CAP_DEPTH,
     useSnowTrailRecorder,
     type SnowWalker,
     IsoBurnMark,
@@ -49,6 +50,7 @@ import {
     type IsoSurface,
     type FogCloud,
     type PawnStep,
+    type PawnTapReaction,
     type WorldRect,
 } from "./iso";
 import { useIsoPalette, useIsoProjector, useIsoWash } from "./iso/sceneContext";
@@ -243,6 +245,11 @@ interface DeckTowerPlatformProps {
     imprintVariant?: "count" | "retry";
     /** Every pawn to draw. */
     pawns: TowerPawn[];
+    /**
+     * Draw every pawn as a ghost (IsoPawn `ghost`) — the ghost hour, which the page reads
+     * once per visit (DeckTowerPage → `ghostPawns`, src/timeOfDay/ghostHour.ts). Default false.
+     */
+    ghostPawns?: boolean;
     /** Cards standing on this tower right now: the startle threshold reads it. */
     cardsOnTower: number;
     /**
@@ -251,15 +258,6 @@ interface DeckTowerPlatformProps {
      * loads in already past STARTLE_AT_CARDS does not count as having grown past it.
      */
     towerCountKnown: boolean;
-    /**
-     * The cards a pawn up on the tower stands on: `cardsOnTower`, or a shrink's lower figure
-     * from its start, so it falls through the cards leaving rather than hovering over them.
-     */
-    summitCards: number;
-    /** A study has the tower: a pawn on its top stands still, to be carried off on the count card. */
-    summitHeld: boolean;
-    /** Kept at where the pawn stands on the tower's top (null when it is not there). */
-    summitSpot: React.MutableRefObject<{ x: number; y: number } | null>;
     /**
      * The deck plate on the floor: a decorative label naming the deck (`role="img"`, no
      * taps — it was the deck switch until 2026-12-13). Undefined: none (the home screen's
@@ -357,8 +355,6 @@ interface DeckTowerPlatformProps {
         coverText: boolean;
         /** The floor's footprints (the page keeps the store, so they outlast a pan). */
         trail: SnowTrail;
-        /** The tower's top's footprints, through its cap. */
-        towerTrail: SnowTrail;
     };
 }
 
@@ -374,11 +370,9 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     showImprint,
     imprintVariant = "count",
     pawns,
+    ghostPawns = false,
     cardsOnTower,
     towerCountKnown,
-    summitCards,
-    summitHeld,
-    summitSpot,
     plate,
     lever,
     notebook,
@@ -472,8 +466,6 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
 
     // Each pawn's depth slot among the obstacles, by pawn key.
     const [pawnDepthRanks, setPawnDepthRanks] = useState<Record<string, number>>({});
-    // The pawn on the tower's top, by key. It keeps out of the study fade (see `wrapped`).
-    const [summitPawn, setSummitPawn] = useState<string | null>(null);
     // A pawn reports its depth slot under its own key; keys of pawns no longer drawn are
     // dropped as the next report comes in.
     const livePawnKeys = useRef<string[]>([]);
@@ -488,9 +480,8 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
 
     // The cards' imprint ("0 cards"). Over the snow (si intro) it is printed on the sheet.
     const imprint = showImprint ? <IsoCardImprint rect={layout.card} surface={textOverSnow ? snowTop : floor} variant={imprintVariant} /> : null;
-    // The walkers the snow's trails follow (snowChannel.ts): each pawn's
-    // ground point on the floor, and the one summit spot on the tower's top. Recorded only
-    // while that snow lies.
+    // The walkers the snow's trail follows (snowChannel.ts): each pawn's ground point on the
+    // floor. Recorded only while that snow lies.
     // Each pawn's airborne flag (IsoPawn `airborne`), by key: the trails skip a pawn in the air.
     // Refs kept for the platform's life; keys of pawns gone are dropped as the pawns change.
     const airborneRefs = useRef(new Map<string, React.MutableRefObject<boolean>>());
@@ -507,11 +498,34 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
         ? pawns.map((p) => ({ key: String(p.key), spot: lightning.pawnSpot(p.key), airborne: airborneFor(String(p.key)) }))
         : [];
     useSnowTrailRecorder(snow?.trail, trailWalkers, snowLying);
-    const towerSnowLying = covers.tower !== undefined && !covers.tower.shed;
-    // The summit spot is the first pawn's.
-    const summitPawnKey = pawns.length ? String(pawns[0].key) : undefined;
-    const summitWalkers: SnowWalker[] = summitPawnKey ? [{ key: "summit", spot: summitSpot, airborne: airborneFor(summitPawnKey) }] : [];
-    useSnowTrailRecorder(snow?.towerTrail, summitWalkers, towerSnowLying);
+
+    // ── Tapping a pawn (docs/DECK_TOWER.md § "The scene") ──
+    // A tap flinches the pawn and it answers with the flp hint pawn's "ouch" lines, one
+    // bubble at a time across all the pawns here (usePawnOuch), drawn by the speaking pawn's
+    // head (PawnOuchOverlay, from its `headRef`). Mid-hop or mid-leap it lets the tap pass.
+    const { ouches, say: sayOuch, hush: hushOuch } = usePawnOuch();
+    const [ouchPawn, setOuchPawn] = useState<string | null>(null);
+    // Each pawn's head circle, by key; refs kept for the platform's life, like `airborneRefs`.
+    const headRefs = useRef(new Map<string, React.MutableRefObject<SVGCircleElement | null>>());
+    const headRefFor = (key: string) => {
+        let r = headRefs.current.get(key);
+        if (!r) {
+            r = { current: null };
+            headRefs.current.set(key, r);
+        }
+        return r;
+    };
+    const onPawnTap = (key: string) => ({ airborne }: { airborne: boolean }): PawnTapReaction => {
+        if (airborne) return "none";
+        setOuchPawn(key);
+        sayOuch();
+        return "flinch";
+    };
+    // The pawns fading out under a study (or gone faint): no bubble stays up over the session.
+    const pawnsShown = fadeOpacity >= 1;
+    useEffect(() => {
+        if (!pawnsShown) hushOuch();
+    }, [pawnsShown, hushOuch]);
 
     // The plate's snow stands proud of the sheet by the plate's height (a drift), offset from
     // the floor's snow as the plate is from the floor.
@@ -558,22 +572,13 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
         </>
     );
 
-    // The plate as a step the pawns walk up onto.
-    // And the tower's top as the summit (usePawnMotion's SUMMIT), at its live height. With
-    // no cards left it closes, so a pawn never stays inside the tower's footprint (not
-    // during a study: the pawn is away on the count card, and comes back with it).
-    // With no plate its step is flush with the floor (height 0), which is no step at all.
+    // The plate as a step the pawns walk up onto. With no plate its step is flush with the
+    // floor (height 0), which is no step at all. (The tower's top was a second step, the
+    // `summit`, until 2026-12-14: a pawn got up there only by a poke jump, removed then.)
     const pawnSteps: PawnStep[] = [
         // Bare once its cover is shed: the pawn stands on it unsunk. Until then the floor's
         // snow, lifted with it (its drift).
         { rect: layout.labelPlate, height: plate ? PLATE_RAISED * RAISED_HEIGHT : 0, snowDepth: plateBuried ? undefined : 0 },
-        {
-            rect: layout.card,
-            height: summitCards * CARD_THICKNESS,
-            // The top card's cap: the pawn wades through it up there too.
-            snowDepth: towerSnowLying ? SNOW_CAP_DEPTH : 0,
-            summit: { closed: !summitHeld && summitCards === 0, held: summitHeld },
-        },
     ];
 
     // Ids the precipitation mask points at (`precipMask` below): each pawn's silhouette and
@@ -597,14 +602,16 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
                 decals={floorDecalsShaded}
                 steps={pawnSteps}
                 tappable
-                onSummitChange={(on) => setSummitPawn((k) => (on ? pawnKey(p) : k === pawnKey(p) ? null : k))}
-                summitSpot={summitSpot}
+                // A tap: the flp hint pawn's "ouch" lines (PawnOuchOverlay below).
+                onTap={onPawnTap(pawnKey(p))}
+                headRef={headRefFor(pawnKey(p))}
                 // Lightning (towerLightning.ts).
                 floorSpot={lightning?.pawnSpot(p.key)}
                 airborne={airborneFor(pawnKey(p))}
                 shockId={lightning?.shockIds[p.key]}
                 crispy={lightning?.crispyPawns.includes(p.key) ?? false}
                 silhouetteId={pawnSilhouetteId(p)}
+                ghost={ghostPawns}
             />
         </g>
     );
@@ -667,7 +674,6 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
                         // settled tower after), nor while the count card is its own layer (the
                         // page passes no cover then — the snow rides TowerCoverCard).
                         snow={covers.tower}
-                        snowTrail={snow?.towerTrail}
                     />
                 )}
                 {snowLying && <IsoSnowSkirt rect={layout.card} z={floor.z} height={towerHeight} shadow />}
@@ -870,15 +876,12 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     // re-styles the wrappers without remounting what is inside (the pawn's motion state).
     const wrapped = layers.map((el) => {
         const isDeck = el.key === "stack";
-        // The pawn on the deck stays with the deck. Once the camera is down (fade 0) the
-        // count card has its copy of it (TowerCoverCard), so the fade hides this one.
-        const pawnKeptUp = el.key === `pawn-${summitPawn}` && fadeOpacity > 0;
         return (
             <g
                 key={el.key ?? undefined}
                 id={el.key != null ? layerId(el.key) : undefined}
                 className={isDeck && keepDeck ? "deck-tower-page__layer deck-tower-page__kept-deck" : "deck-tower-page__layer"}
-                style={isDeck ? (keepDeck ? keptDeckStyle : undefined) : pawnKeptUp ? undefined : layerFade}
+                style={isDeck ? (keepDeck ? keptDeckStyle : undefined) : layerFade}
             >
                 {el}
             </g>
@@ -1095,6 +1098,8 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
                     {front}
                 </g>
             </IsoPlatform>
+            {/* The pawns' "ouch" bubbles: an HTML portal to the phone frame (see PawnOuchOverlay). */}
+            <PawnOuchOverlay ouches={ouches} head={ouchPawn ? headRefFor(ouchPawn) : null} />
         </g>
     );
 };

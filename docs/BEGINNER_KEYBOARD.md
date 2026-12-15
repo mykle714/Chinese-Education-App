@@ -3263,7 +3263,7 @@ object everywhere.
 - **The only colour signals left** are content and mode, which never lived in
   `KEYBOARD_COLORS`: the ā pad's vowel ramp hues, and the candidate row's gold / blue
   mode grounds (`CandidateRow.tsx` → `MODE_STYLE`: `COLORS.orgM` drawing — the Friends
-  friend-code card's gold, `FriendsBody.tsx` → `RAMP.org.mid` — and `COLORS.bluM` idle, the 写 switch key's face).
+  friend-code card's gold, `FollowBody.tsx` → `RAMP.org.mid` — and `COLORS.bluM` idle, the 写 switch key's face).
 - **The Tier 2 look itself is unchanged** for the Dictionary page, the slab footer and
   `CpcdPopup` (docs/SHELF_REDESIGN.md § 7b "Time of day").
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Box, useMediaQuery } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
-import { IsoPawn, IsoPlatform, IsoScene, fallFromHeight, makeProjector, type PawnEntranceCue, type PawnStretchCue, type PawnTapReaction, type WorldRect } from "../../../deckTower/iso";
+import { IsoPawn, IsoPlatform, IsoScene, makeProjector, type PawnStretchCue, type PawnTapReaction, type WorldRect } from "../../../deckTower/iso";
 import { TOWER_WORLDS } from "../../../deckTower/towerWorlds";
 import HintBubbleSurface, { HINT_BUBBLE_TAIL_SIZE } from "../../../../components/hintBubble/HintBubbleSurface";
 import { HINT_MOTION } from "../../../../components/hintBubble/hintMotion";
@@ -13,13 +13,14 @@ import PawnHintBody from "./PawnHintBody";
 import PawnBubbleTail from "./PawnBubbleTail";
 import { HEAD_CENTRE, HEAD_RADIUS } from "../../../deckTower/iso/pawnFigure";
 import { useHintPawnIdles } from "./useHintPawnIdles";
-import { usePawnOuch } from "./usePawnOuch";
-import PawnOuchBubble from "./PawnOuchBubble";
+import { usePawnOuch } from "../../../deckTower/pawnOuch/usePawnOuch";
+import PawnOuchBubble from "../../../deckTower/pawnOuch/PawnOuchBubble";
 import { useSpaceBelowCard } from "./useSpaceBelowCard";
 import type { PawnHint } from "./pawnHints";
 import { useDayClock } from "../../../../timeOfDay/useDayClock";
 import { phaseShare } from "../../../../timeOfDay/dayPhase";
 import { useTestingFeatures } from "../../../../hooks/useTestingFeatures";
+import { useGhostHour } from "../../../../timeOfDay/ghostHour";
 import { useSoftIntro } from "../../../../softIntro/useSoftIntro";
 
 /**
@@ -29,9 +30,11 @@ import { useSoftIntro } from "../../../../softIntro/useSoftIntro";
  *
  * ── Arrival ──────────────────────────────────────────────────────────────────
  * Nothing is drawn until the FIRST hint of a session is due on a card the learner can see.
- * Then the platform rises in from below the screen (RISE_MS), the pawn drops onto it from
- * the top of the screen (hintPawnDrop, starting as the rise settles) and the bubble grows
- * out beside it once it has landed. After that the pawn STAYS for the rest of the session: cards
+ * Then the platform slides in from the screen's left edge with the pawn standing on it
+ * (`slideIn`, ARRIVE_MS — the dismissing throw played in reverse, the same motion as the
+ * return from a game break), and the bubble grows out beside it once it has settled. Until
+ * 2026-12-14 the platform rose in from below and the pawn dropped onto it from the top of the
+ * screen; pawns no longer fall (owner: "rid of all pawn jumping and falling"). After that the pawn STAYS for the rest of the session: cards
  * with no hint just pop the bubble, and the next hint grows a new one with the next line.
  * Parking the session (the visit ends, `parked`) sends it home, so the next dive starts
  * fresh and replays the arrival on its first hint.
@@ -49,9 +52,9 @@ import { useSoftIntro } from "../../../../softIntro/useSoftIntro";
  * ── Tap reactions ────────────────────────────────────────────────────────────
  * A tap on the pawn (IsoPawn `tappable` + `onTap`) is answered with a flinch and a short
  * "ouch" line in its own bubble up and to the right of its head, over the card
- * (PawnOuchBubble, usePawnOuch). The hint pawn never jumps (owner, 2026-11-17: the tower's
- * poke jump was removed here); a tap while it is still falling onto the platform is
- * ignored ("none"). No "!" here: the ouch replaces it.
+ * (PawnOuchBubble, usePawnOuch — deckTower/pawnOuch, shared with the Deck Tower's pawns). No
+ * pawn jumps any more (the tower's poke jump was removed here 2026-11-17, everywhere
+ * 2026-12-14). No "!" here: the ouch replaces it.
  *
  * ── Dismissing ───────────────────────────────────────────────────────────────
  * A swipe LEFT on the platform or the pawn throws the platform off the screen's left edge
@@ -91,9 +94,9 @@ import { useSoftIntro } from "../../../../softIntro/useSoftIntro";
  * Layer: flp page presentation (client). Rendered by FlashcardsLearnPage over ContentArea.
  *
  * Depends on: the iso framework (src/features/deckTower/iso — IsoScene, IsoPlatform,
- * IsoPawn, fallFromHeight), towerWorlds.ts (TOWER_WORLDS), the shared hint bubble
+ * IsoPawn), towerWorlds.ts (TOWER_WORLDS), the shared hint bubble
  * (src/components/hintBubble), hintPawnVisit.ts, pawnHints.ts, PawnHintBody.tsx,
- * useHintPawnIdles.ts, usePawnOuch.ts + PawnOuchBubble.tsx, and the
+ * useHintPawnIdles.ts, deckTower/pawnOuch (usePawnOuch + PawnOuchBubble), and the
  * shared day clock (src/timeOfDay/useDayClock.ts) for the night vest.
  */
 
@@ -217,42 +220,31 @@ const OUCH_TIP = {
     x: SCENE_BOX.pawnX + HEAD_SCREEN_R * 0.85,
     y: SCENE_BOX.pawnY - HEAD_CENTRE * PROJ.heightUnit - HEAD_SCREEN_R * 0.85,
 };
-/** The rise in from below the screen. */
-const RISE_MS = 520;
-/** From the stage's rest to below the screen's bottom edge, px (the pill's offset + the stage + margin). */
-const RISE_FROM_PX = SCENE_BOX.height + 60;
 /** The throw off the left edge on a dismissing swipe. */
 const LEAVE_MS = 280;
 /** The slide back in from the left edge once a game break hands the screen back. */
 const RETURN_MS = 420;
+/** The arrival's slide in from the left edge: the same motion as the return (owner, 2026-12-14). */
+const ARRIVE_MS = RETURN_MS;
+/** The reduced-motion arrival: a plain fade. */
+const ARRIVE_FADE_MS = 200;
+/** Off the screen's left edge, turned like a thrown tile: where a throw ends and a slide in starts. */
+const OFF_LEFT_TRANSFORM = `translateX(-${SCENE_BOX.width + GUTTER + 40}px) rotate(-12deg)`;
+/** The slide in's curve: easing in with a slight overshoot. */
+const SLIDE_IN_EASE = "cubic-bezier(0.2, 0.9, 0.3, 1.12)";
 /** A left drag past this many px dismisses; a shorter one springs back. */
 const DISMISS_DRAG_PX = 44;
 /** Movement before a press counts as a drag (below it, a press is still a tap / poke). */
 const DRAG_SLOP_PX = 8;
 /** A drag to the RIGHT follows the finger at this fraction — the platform only leaves left. */
 const RIGHTWARD_RESISTANCE = 0.25;
-/** The bubble's first grow-in waits until the pawn has landed and settled, plus this. */
+/** The bubble's first grow-in waits until the stage has slid in and settled, plus this. */
 const FIRST_BUBBLE_AFTER_LAND_MS = 220;
 
-/**
- * The pawn's drop onto the platform: the sky fall's physics (fallFromHeight) from the TOP
- * OF THE SCREEN (owner, 2026-11-08). The height is measured per arrival from the window,
- * so the pawn starts with its head just above the screen's top edge on any device: the
- * feet's resting screen y (the stage sits `24px − BASELINE_DROP` above the bottom; the
- * safe-area inset is ignored, which only starts it a few px higher), in world units, plus
- * the pawn's own height and a margin.
- */
-function hintPawnDrop() {
-    const restingBottomPx = 24 - BASELINE_DROP;
-    const feetScreenY = window.innerHeight - restingBottomPx - (SCENE_BOX.height - SCENE_BOX.pawnY);
-    return fallFromHeight(feetScreenY / PROJ.heightUnit + PAWN_TOP_Z + 0.5, "hint-pawn-drop");
-}
-
-const riseIn = keyframes({
-    "0%": { transform: `translateY(${RISE_FROM_PX}px)`, opacity: 0 },
-    "30%": { opacity: 1 },
-    "100%": { transform: "translateY(0)", opacity: 1 },
-});
+// The arrival (see the header's "Arrival"): the throw in reverse. The transform and the fade
+// are two animations, so each keeps its own curve (one keyframe list would split the slide's
+// easing at the fade's stop).
+const slideIn = keyframes({ from: { transform: OFF_LEFT_TRANSFORM }, to: { transform: "none" } });
 const fadeIn = keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
 
 interface BubbleValue {
@@ -260,11 +252,11 @@ interface BubbleValue {
     line: string;
 }
 
-/** One arrival: when it started, and the pawn's entrance cue (read once by IsoPawn on mount). */
+/** One arrival: when it started, and when the stage has finished sliding in. */
 interface Arrival {
     id: number;
     startedAt: number;
-    entrance: PawnEntranceCue;
+    settledAt: number;
 }
 
 /**
@@ -298,8 +290,7 @@ export default function HintPawn({ world, hint, unseen, away, parked, contentRef
         setArrival({
             id: arrivalIds.current,
             startedAt: now,
-            // The pawn drops as the rise settles (reduced motion: no rise to wait for).
-            entrance: { animation: hintPawnDrop(), startAt: now + (reduceMotion ? 0 : RISE_MS * 0.8) },
+            settledAt: now + (reduceMotion ? ARRIVE_FADE_MS : ARRIVE_MS),
         });
     }, [hintDue, arrival, reduceMotion]);
 
@@ -339,8 +330,8 @@ export default function HintPawn({ world, hint, unseen, away, parked, contentRef
         return [{ key: showing.key, value: { hint: showing, line } }];
     }, [showing]);
 
-    // The first bubble of an arrival waits for the landing; later ones use the usual delay.
-    const firstBubbleAt = arrival ? arrival.entrance.startAt + arrival.entrance.animation.durationMs + FIRST_BUBBLE_AFTER_LAND_MS : 0;
+    // The first bubble of an arrival waits for the slide in; later ones use the usual delay.
+    const firstBubbleAt = arrival ? arrival.settledAt + FIRST_BUBBLE_AFTER_LAND_MS : 0;
     const bubbles = useHintBubblePresence(desired, {
         enterDelayMs: Math.max(HINT_MOTION.enterDelayMs, firstBubbleAt - performance.now()),
         staggerMs: 0,
@@ -359,9 +350,9 @@ export default function HintPawn({ world, hint, unseen, away, parked, contentRef
         [stretchKey, stretchAt]
     );
 
-    // ── Idle animations ── (see the header). The minute counts from the landing; a new
-    // line of dialogue (`stretchKey`) wakes a dozing or knitting pawn.
-    const landedAt = arrival ? arrival.entrance.startAt + arrival.entrance.animation.durationMs : 0;
+    // ── Idle animations ── (see the header). The minute counts from the arrival settling; a
+    // new line of dialogue (`stretchKey`) wakes a dozing or knitting pawn.
+    const landedAt = arrival ? arrival.settledAt : 0;
     const { idle, idleStretch, noteTap } = useHintPawnIdles({
         running: !!arrival && !leaving && !away && !unseen && !parked && !dismissed,
         startAt: landedAt,
@@ -376,7 +367,8 @@ export default function HintPawn({ world, hint, unseen, away, parked, contentRef
     const onPawnTap = useCallback(
         ({ airborne }: { airborne: boolean }): PawnTapReaction => {
             noteTap();
-            // Mid-drop: a flinch would turn into a jump (usePawnMotion), so ignore the tap.
+            // Mid-hop or mid-leap (usePawnMotion's TAP). The hint pawn neither roams nor is
+            // startled, so this never holds today; kept so the contract reads the same as the tower's.
             if (airborne) return "none";
             sayOuch();
             return "flinch";
@@ -462,8 +454,13 @@ export default function HintPawn({ world, hint, unseen, away, parked, contentRef
     // and a feature tester's pinned phase), not the scene's colours: the session is always
     // drawn in day colours. It puts the vest on once the twilight is more night than day,
     // so it changes halfway through the hour-long blend, live if a session spans it.
-    const { time: dayTime } = useDayClock(useTestingFeatures());
+    const testingFeatures = useTestingFeatures();
+    const { time: dayTime } = useDayClock(testingFeatures);
     const wearsVest = phaseShare(dayTime, "night") >= 0.5;
+    // GHOST HOUR (src/timeOfDay/ghostHour.ts; docs/HINT_PAWN.md § "Ghost hour"): 03:00–05:00
+    // on the device clock it is a sheet ghost. Read once, when the session mounts: it never
+    // turns into a ghost in front of the learner. A ghost wears no vest (IsoPawn `ghost`).
+    const isGhost = useGhostHour(testingFeatures);
     // No light rim band round the top edge (owner, 2026-11-08): the rim takes the floor's
     // own tone, so the top reads as one flat face.
     const slabTone = useMemo(
@@ -481,11 +478,10 @@ export default function HintPawn({ world, hint, unseen, away, parked, contentRef
                 >
                     <IsoPlatform rect={PLATFORM} thickness={PLATFORM_THICKNESS} tone={slabTone}>
                         <IsoPawn
-                            // A new arrival remounts the pawn so its entrance plays again.
+                            // A new arrival remounts the pawn, so it starts from rest.
                             key={arrival.id}
                             at={PAWN_AT}
                             surface={platform.floor}
-                            entrance={arrival.entrance}
                             tappable
                             // No floor shadow: it clashed with the tiny slab (owner, 2026-11-08).
                             castsShadow={false}
@@ -493,12 +489,13 @@ export default function HintPawn({ world, hint, unseen, away, parked, contentRef
                             idle={idle}
                             onTap={onPawnTap}
                             vest={wearsVest}
+                            ghost={isGhost}
                             facing={PAWN_FACING_DEG}
                         />
                     </IsoPlatform>
                 </IsoScene>
             ) : null,
-        [arrival, platform, slabTone, stretch, idle, onPawnTap, wearsVest]
+        [arrival, platform, slabTone, stretch, idle, onPawnTap, wearsVest, isGhost]
     );
 
     if (!arrival || dismissed) return null;
@@ -602,8 +599,8 @@ export default function HintPawn({ world, hint, unseen, away, parked, contentRef
                     visibility: unseen ? "hidden" : undefined,
                     "& .iso-pawn__figure": { pointerEvents: "auto" },
                     animation: reduceMotion
-                        ? `${fadeIn} 200ms ease-out both`
-                        : `${riseIn} ${RISE_MS}ms cubic-bezier(0.2, 0.9, 0.3, 1.18) both`,
+                        ? `${fadeIn} ${ARRIVE_FADE_MS}ms ease-out both`
+                        : `${slideIn} ${ARRIVE_MS}ms ${SLIDE_IN_EASE} both, ${fadeIn} ${Math.round(ARRIVE_MS * 0.6)}ms ease-out both`,
                 }}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
@@ -628,13 +625,13 @@ export default function HintPawn({ world, hint, unseen, away, parked, contentRef
                         ...((leaving || away) && {
                             // Off the screen's left edge, turned like a thrown tile.
                             transition: `transform ${LEAVE_MS}ms cubic-bezier(0.5, 0, 0.75, 0.4), opacity ${LEAVE_MS}ms ease-in !important`,
-                            transform: `translateX(-${SCENE_BOX.width + GUTTER + 40}px) rotate(-12deg) !important`,
+                            transform: `${OFF_LEFT_TRANSFORM} !important`,
                             opacity: 0,
                         }),
                         // Back from a game break: the throw played in reverse, easing in with a
                         // slight overshoot (the transform falls back to rest under it).
                         ...(returning && !away && {
-                            transition: `transform ${RETURN_MS}ms cubic-bezier(0.2, 0.9, 0.3, 1.12), opacity ${RETURN_MS * 0.6}ms ease-out !important`,
+                            transition: `transform ${RETURN_MS}ms ${SLIDE_IN_EASE}, opacity ${RETURN_MS * 0.6}ms ease-out !important`,
                         }),
                     }}
                 >

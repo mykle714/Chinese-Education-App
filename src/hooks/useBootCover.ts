@@ -1,13 +1,12 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode, type Ref } from "react";
 
 /**
- * THE BOOT COVER GATE — the app-opening animation's shared state (docs/LOGIN_REWORK.md § 1,
+ * THE BOOT COVER GATE — the app-opening cover's shared state (docs/LOGIN_REWORK.md § 1,
  * docs/LAUNCH_SCREEN.md).
  *
- * The cover (the pawn drop + circle, `src/features/deckTower/launch/LaunchScreen.tsx`) plays
- * on every cold start (owner, 2026-11-13), BEFORE auth has resolved, except a launch that
- * opens on td's home stage, which gets the animation-free QuietBootCover instead (owner,
- * 2026-12-14; App.tsx → `LAUNCH_OPENS_ON_HOME`). It is mounted by the app
+ * The cover (a plain sky with the loader, `src/components/bootCover/SkyBootCover.tsx`; its sky
+ * from App.tsx → `BOOT_SKY`) shows on every cold start (owner, 2026-11-13), BEFORE auth has
+ * resolved. Until 2026-12-14 it was a pawn drop and an opening circle (LaunchScreen). It is mounted by the app
  * shell (`BootCoverSlot` in Layout), not by a page, so it can open onto whichever route the
  * launch resolves to underneath: td when signed in, `/login` when not.
  *
@@ -18,25 +17,25 @@ import { createContext, useContext, useLayoutEffect, type ReactNode, type Ref } 
  *      redirect (`/` → `/login`, `/login` → `/`) cannot open the cover onto the blank frame of
  *      the destination's still-loading chunk using the previous route's signal;
  *   3. no page holds it (`useHoldBootCover`): td holds it until its weather and deck counts
- *      are in, so the circle never reveals the sky jumping colour (not on a launch onto the
+ *      are in, so the reveal never shows the sky jumping colour (not on a launch onto the
  *      home, which hides the tower and holds nothing).
- * LaunchScreen adds its own floor (one full drop) and ceiling (MAX_WAIT_MS), unchanged.
+ * SkyBootCover adds its own ceiling (MAX_WAIT_MS).
  *
  * The context + hooks live HERE, in a plain .ts module; the provider and the slot live in
  * src/components/bootCover/BootCover.tsx (the react-refresh split, as useHideFooter does).
  *
  * LAYER: shared UI state. No feature knowledge: the cover itself is handed in by the
- * composition root (App.tsx → `renderCover`), because it is drawn with the Deck Tower's iso kit
- * and `src/components/` may not import a feature (docs/FRONTEND_LAYERING.md).
+ * composition root (App.tsx → `renderCover`), because its sky and stars come from the Deck
+ * Tower and `src/components/` may not import a feature (docs/FRONTEND_LAYERING.md).
  * Depended on by: src/components/bootCover/BootCover.tsx, src/App.tsx (`BootRouteMounted` via
  * the component file), src/features/deckTower/DeckTowerPage.tsx (`useBootCover`,
  * `useHoldBootCover`).
  */
 
-/** `covering`: closed, before the exit. `opening`: the circle is growing. `done`: gone for this launch. */
+/** `covering`: closed, before the exit. `opening`: the exit (a fade) is playing. `done`: gone for this launch. */
 export type BootPhase = "covering" | "opening" | "done";
 
-/** What the cover component receives (the timing contract LaunchScreen already implements). */
+/** What the cover component receives (the timing contract SkyBootCover implements). */
 export interface BootCoverRenderProps {
     /** The route underneath is ready to be seen. */
     ready: boolean;
@@ -60,15 +59,15 @@ export interface BootCoverValue {
     /** The cover itself, from the composition root. */
     renderCover: (props: BootCoverRenderProps) => ReactNode;
     /**
-     * The launch scene at rest (platform + pawn), for the login screen that continues the
-     * launch sky (docs/LOGIN_REWORK.md Q12). From the composition root, like `renderCover`.
+     * The launch scene at rest (platform + pawn), for the login screen (docs/LOGIN_REWORK.md
+     * Q12). From the composition root, like `renderCover`.
      */
     renderScene: (props: BootSceneRenderProps) => ReactNode;
 }
 
 /**
- * The launch scene at rest, laid out exactly as the cover leaves it: a full-box layer with the
- * pawn's feet at the same spot on screen (LaunchScreen.tsx → FEET_AT_SCREEN_Y), and `children`
+ * The launch scene at rest: a full-box layer with the pawn's feet a fixed share down the screen
+ * (launchScene.ts → FEET_AT_SCREEN_Y), and `children`
  * placed in the region ABOVE the scene (the top of the box down to just over the pawn's head).
  * The region does not scroll; a caller that needs scrolling puts its own scroller in it.
  */

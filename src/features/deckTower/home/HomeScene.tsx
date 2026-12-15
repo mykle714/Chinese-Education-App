@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useRef } from "react";
+import React, { memo, useMemo } from "react";
 import { BOB_HEIGHT, ISO, IsoScene, cardStackMetrics, prism, type IsoWash, type Projector } from "../iso";
 import DeckTowerPlatform, { type TowerPawn } from "../DeckTowerPlatform";
 import { FLOOR_Z, PLATFORM_THICKNESS, TOWER_LAYOUT } from "../towerPlatforms";
@@ -94,8 +94,6 @@ const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, mastere
     // The platform's shadow falls on the globe's sea level, toned for the land (a see-through
     // shadow darkens whatever is under it, so it reads on the sea too).
     const earthWorld = useMemo<TowerWorld>(() => ({ ...world, ground: { z: HOME_EARTH_Z, color: wash(ISO.land.top) } }), [world, wash]);
-    // Where a pawn on the tower's top would stand (DeckTowerPlatform's prop; unused with no pawn).
-    const summitSpot = useRef<{ x: number; y: number } | null>(null);
 
     return (
         <IsoScene
@@ -118,9 +116,6 @@ const HomeScene: React.FC<HomeSceneProps> = ({ proj, frame, world, wash, mastere
                 pawns={HOME_PAWNS}
                 cardsOnTower={cards}
                 towerCountKnown={masteredCount !== undefined}
-                summitCards={cards}
-                summitHeld={false}
-                summitSpot={summitSpot}
             />
         </IsoScene>
     );

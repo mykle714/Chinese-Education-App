@@ -36,7 +36,8 @@ export class Icons8Controller {
   /**
    * GET /api/icons8?offset=&limit=
    *   returns: { icons: [{ id, name }], total, hasMore } — one page of the icon
-   *   catalog for the avatar picker's infinite scroll. Each icon's bytes are fetched
+   *   catalog for the icon picker's infinite scroll, most popular among other users'
+   *   avatars first. Each icon's bytes are fetched
    *   separately via getIconImage. Auth-gated (only logged-in users pick avatars).
    */
   async listIcons(req: Request, res: Response): Promise<void> {
@@ -45,7 +46,8 @@ export class Icons8Controller {
       const offset = parseInt(String(req.query.offset ?? '0'), 10) || 0;
       const limit = parseInt(String(req.query.limit ?? '48'), 10) || 48;
 
-      const page = await this.icons8DAL.listIcons(offset, limit);
+      // The requester's own avatar is left out of the popularity order (DAL → listIcons).
+      const page = await this.icons8DAL.listIcons(offset, limit, req.user?.userId);
       res.json(page);
     } catch (err: any) {
       console.error('[Icons8Controller] listIcons error:', err);

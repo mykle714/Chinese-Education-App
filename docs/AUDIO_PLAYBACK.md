@@ -15,16 +15,14 @@ app" bug, [§ 5](#-unlock-must-never-latch).
 There are **two** narration settings, and this section is about the first: *whether and where*
 audio plays. The second — *who says it* — is the Voice picker, [§ 6](#6-which-voice--one-per-language-plus-a-gender-role).
 
-Two ways in, one setting:
+One way in: the **`AudioModeChip`**, a header chip on every audio-bearing surface that
+CHANGES the mode in place: each tap advances off → passthrough → media → off, in
+`AUDIO_MODE_ORDER`. Rendered on the flp (`TowerStudyHeader`), `PageHeader` surfaces, acp,
+Match Speed, Word Search, the Reader and CYOA. It goes through `useTTSSettings`.
 
-- **`/settings` → Narration** — three `OptionRow`s that EXPLAIN the states (their
-  subtitles have room to say "pauses music" and "follows the silent switch").
-- **`AudioModeChip`** — one header chip that CHANGES them mid-study: each tap
-  advances off → passthrough → media → off. Rendered on the flp, acp, Match Speed,
-  Word Search and Memory Map headers.
-
-Both go through `useTTSSettings`, so they cannot disagree, and both take their order
-from `AUDIO_MODE_ORDER` — the picker lists it, the chip cycles it. Three states:
+`/settings` had a **Narration** section (three `OptionRow`s explaining the states) until
+2026-12-14; it was removed because the chip already sets the mode wherever audio plays, so the
+table below is the only place the states are explained at length. Three states:
 
 | State | Autoplay | Route | iOS silent switch | Other audio | Lock-screen controls |
 |---|---|---|---|---|---|
@@ -101,9 +99,8 @@ on unmount").
 
 Each state shows a speaker glyph plus one word: `volume_off`/**mute** ·
 `volume_up`/**default** · `graphic_eq`/**media**. The glyphs make it legible as an
-audio control before the label is read; the labels are the `/settings` picker's
-option titles, one for one, so nobody has to work out that the chip and the picker
-are the same setting.
+audio control before the label is read; the labels are the mode's own names (the
+retired `/settings` picker used the same words).
 
 **Two labels are copy, not the stored value** — `off` and `passthrough` are
 persisted contracts and do not move:
@@ -149,8 +146,7 @@ Header width is the cheaper thing to spend than clarity: `PageHeader` ellipsizes
 title and holds `rightContent` at `flexShrink: 0`, so a wider chip costs deck-name
 characters on the flp and nothing else. The labels were once shortened to "loud" and
 "mix" purely for width, and that is the failure mode to avoid — **a label must be a
-word the learner also sees on `/settings`, never an abbreviation invented for the
-chip.**
+plain word for the mode, never an abbreviation invented for the chip.**
 
 The chip **does not resize as it cycles**: `HeaderCycleChip`'s `fitLabels` stacks every
 label (`MODE_LABELS`) in one grid cell and shows only the current one, so the box is always
@@ -224,7 +220,7 @@ fire in the writing tab, so `setSettings` notifies its own listeners directly).
 *Code:* `src/hooks/useTTSSettings.ts` → `TTSSettings`, `AudioMode`,
 `AUDIO_MODE_ORDER`, `useTTSSettings` (`mode`/`setMode`/`cycleMode`);
 `src/components/AudioModeChip.tsx` → `MODE_CHIP`, `MODE_LABEL_WIDTH_CH`; `src/components/PageHeader.tsx` →
-`HeaderCycleChip`; `src/components/cycleChipSizing.ts` → `cycleChipFontPx`, `cycleChipWidthCh`; `src/pages/SettingsPage.tsx` → `AUDIO_MODE_COPY`.
+`HeaderCycleChip`; `src/components/cycleChipSizing.ts` → `cycleChipFontPx`, `cycleChipWidthCh`; `src/pages/settings/SettingsBody.tsx` → `NARRATION_VOICE_OPTIONS`.
 
 ---
 
@@ -737,17 +733,23 @@ example sentences, game reveals. It is stored in the same `tts.settings` localSt
 and no column, and it shares the store that keeps every mounted `useTTS` in agreement (§ 1).
 It is **per device**, not per account — the trade accepted for shipping it without a column.
 
+**Default: Male on a fresh device (2026-12-14); Female stays left, Male right** (`NARRATION_VOICE_ORDER`,
+fixed regardless of the default). A device that already has a `tts.settings` blob without a usable
+`voice` (written before 2026-09-09, a legacy blob, or junk) is an existing learner and reads as
+Female (`EXISTING_LEARNER_VOICE` in `src/hooks/useTTSSettings.ts`), so no one's voice swapped
+under them. The server's *default* voice is still the female one, so the pre-warm caveat below
+now applies to most new learners.
+
 | | |
 |---|---|
 | **Two options, not three** | `NarrationVoice` is `'female' \| 'male'`. `TTSVoice`'s third value, `'default'`, resolves to the *same provider voice* as `'female'`, so offering it would be one setting with two names for one outcome. The stored value says what the learner picked rather than "whatever we ship", and because `'female'` is a member of `TTSVoice` it crosses the wire unchanged and shares the default voice's cache slots. |
 | **It applies per language** | Picking *Male* gets the male voice of whatever they are studying, not one fixed voice. The language axis is still resolved from `selectedLanguage`. |
 | **It is a DEFAULT, not a floor** | `useTTS` uses it whenever the caller names no voice. A caller that names one wins (no caller does today; Immersive World did, per speaking character). The picker's subtitle still says "Characters in a story keep their own voices". |
-| **Its own `SettingsSection`** | Not a second radio group inside Narration: the page's pattern is one control per card, and two unlabelled groups in one card read as one broken group. It sits directly under Narration because it answers the other half of the same question. |
+| **Its own `SettingsSection`** | The page's pattern is one control per card. It used to sit directly under the Narration section; since that section was removed (2026-12-14) the mode is set only by the header chips, and Voice is the only narration control on `/settings`. |
 
 **Tapping an option plays a sample** — 你好 / *Hola* in the voice just chosen — because for a
 voice control, hearing it is the only way to make the choice. It plays through
-**`autoSpeakSentence`, the AUTOMATIC path**, so it obeys the mode set in the card directly
-above it: silent in **Mute**, and on whichever route is selected. That is what keeps § 1's
+**`autoSpeakSentence`, the AUTOMATIC path**, so it obeys the current narration mode (set by the header chips): silent in **Mute**, and on whichever route is selected. That is what keeps § 1's
 ⛔ *changing the mode must not make a sound* rule intact where it actually matters — a muted
 phone stays muted — and it is why the sample is not routed through the manual `speakSentence`,
 which would speak in every mode.

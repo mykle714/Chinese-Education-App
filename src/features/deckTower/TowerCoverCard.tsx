@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box } from "@mui/material";
-import { CARD_THICKNESS, IsoCard, IsoCardSnow, IsoPawnStill, IsoScene, makeCameraProjector, type CameraView, type IsoWash, type SnowCover, type SnowTrail, type WorldRect } from "./iso";
+import { CARD_THICKNESS, IsoCard, IsoCardSnow, IsoScene, makeCameraProjector, type CameraView, type IsoWash, type SnowCover, type WorldRect } from "./iso";
 import type { StudyFrame } from "./towerCamera";
 import type { TowerDeck } from "./towerDecks";
 import { SHADOW } from "../../theme/shadows";
@@ -24,9 +24,6 @@ import { SHADOW } from "../../theme/shadows";
  *              beat on top of it read as a stall.
  *   returning  slides back on from the right and settles; the scene's own top card takes
  *              over as the camera starts to climb.
- *
- * A pawn standing on the tower's top (`pawnAt`) rides the card both ways: the scene's pawn
- * stands still under a study (usePawnMotion's `held`) and is hidden while this copy is up.
  *
  * Snow on the top card (`snow`, docs/TOWER_SNOW.md § "The tower") rides it OFF; the page
  * clears the tower's snow once the session is up, so the card comes back bare.
@@ -77,12 +74,9 @@ const TowerCoverCard: React.FC<{
     cover: TowerCover;
     deck: TowerDeck;
     wash: IsoWash;
-    pawnAt: { x: number; y: number } | null;
     /** The top card's snow (IsoCardSnow), drawn as the scene's top card had it. Undefined: bare. */
     snow?: SnowCover;
-    /** The pawns' channel through that snow (the tower's top trail), carried off with it. */
-    snowTrail?: SnowTrail;
-}> = ({ cover, deck, wash, pawnAt, snow, snowTrail }) => {
+}> = ({ cover, deck, wash, snow }) => {
     const { mode, box, frame, view, card, topZ, count } = cover;
     const proj = useMemo(() => makeCameraProjector(view), [view]);
 
@@ -149,8 +143,7 @@ const TowerCoverCard: React.FC<{
                             figure={String(count)}
                             caption={count === 1 ? "card" : "cards"}
                         />
-                        {snow && <IsoCardSnow rect={card} z={topZ} cover={snow} trail={snowTrail} />}
-                        {pawnAt && <IsoPawnStill at={{ ...pawnAt, z: topZ }} />}
+                        {snow && <IsoCardSnow rect={card} z={topZ} cover={snow} />}
                     </IsoScene>
                 </Box>
             )}

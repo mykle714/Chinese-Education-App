@@ -90,8 +90,11 @@ const ARROW = {
      */
     headTiltDegrees: 10,
     strokeWidth: 6,
-    /** Room kept under the lowest point for the stroke and the pill's lower half. */
-    belowFloor: 8.6,
+    /**
+     * Room kept under the lowest point for the stroke and the pill's lower half. 9.6 since
+     * the pill grew 2px taller (2026-12-14), adding 1px under its centre; was 8.6.
+     */
+    belowFloor: 9.6,
     /** SVG height before the centres are measured; the design's 44. */
     height: 44,
 } as const;
@@ -290,7 +293,9 @@ const VelocityArrows: React.FC<VelocityArrowsProps> = ({ boundaryCounts, spineRo
                         color: COLORS.onSurface,
                         backgroundColor: getBandMid(CATEGORY_BOUNDARIES[i].to),
                         borderRadius: "999px",
-                        padding: "1px 6px",
+                        // 2px 7px (was 1px 6px until 2026-12-14, user): the pill body is
+                        // 2px bigger each way; the type is unchanged.
+                        padding: "2px 7px",
                     }}
                 >
                     +{boundaryCounts[i]}

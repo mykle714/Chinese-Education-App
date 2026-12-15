@@ -234,12 +234,10 @@ interface IsoSnowCapProps {
     /** How far the snow stops short of the face's edge (world units). */
     inset?: number;
     depth?: number;
-    /** The pawns' trail across it (SnowSlab `trail`): the tower's top, which a pawn wanders. */
-    trail?: SnowTrail;
 }
 
 /** A slab of snow on a rounded-rect top face. */
-export const IsoSnowCap: React.FC<IsoSnowCapProps> = ({ rect, z, cover, inset = 0.05, depth = SNOW_CAP_DEPTH, trail }) => {
+export const IsoSnowCap: React.FC<IsoSnowCapProps> = ({ rect, z, cover, inset = 0.05, depth = SNOW_CAP_DEPTH }) => {
     const proj = useIsoProjector();
     const inner = useMemo(() => insetRect(rect, inset), [rect, inset]);
     const cx = rect.x + rect.w / 2;
@@ -247,14 +245,14 @@ export const IsoSnowCap: React.FC<IsoSnowCapProps> = ({ rect, z, cover, inset = 
     const scale = proj.scaleAt(cx, cy, z + depth);
     return (
         <IsoSnowShed cover={cover} burstAt={proj.project(cx, cy, z + depth)} burstRadius={Math.max(rect.w, rect.d) * 0.6 * scale} flakeR={SHED_FLAKE_R * scale}>
-            <SnowSlab className="iso-snow-cap" rect={inner} z={z} depth={depth} trail={trail} />
+            <SnowSlab className="iso-snow-cap" rect={inner} z={z} depth={depth} />
         </IsoSnowShed>
     );
 };
 
-/** A card's snow: a full cap over the top card, hiding its print — ploughed by `trail` (the tower's top). */
-export const IsoCardSnow: React.FC<{ rect: WorldRect; z: number; cover: SnowCover; trail?: SnowTrail }> = ({ rect, z, cover, trail }) => (
-    <IsoSnowCap rect={rect} z={z} cover={cover} inset={0.03} trail={trail} />
+/** A card's snow: a full cap over the top card, hiding its print. No pawn walks it (the summit was removed 2026-12-14), so it has no trail. */
+export const IsoCardSnow: React.FC<{ rect: WorldRect; z: number; cover: SnowCover }> = ({ rect, z, cover }) => (
+    <IsoSnowCap rect={rect} z={z} cover={cover} inset={0.03} />
 );
 
 /**

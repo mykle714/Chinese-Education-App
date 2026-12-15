@@ -14,9 +14,10 @@ const STORAGE_KEY = "voiceTutorVoice";
 
 function readStored(): TutorVoiceRole {
     try {
+        // Nothing stored reads as the default, Male (toTutorVoiceRole).
         return toTutorVoiceRole(localStorage.getItem(STORAGE_KEY));
     } catch {
-        return "female";
+        return "male";
     }
 }
 

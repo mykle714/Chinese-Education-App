@@ -54,7 +54,7 @@ export interface ICategoryPromotionDAL {
    * Deliberately NOT bar-filtered: which bars count depends on each user's own goal
    * flags (migration 143), and this returns rows for several users at once, so the
    * caller folds the buckets against each person's `activeWorlds`. Feeds the friends
-   * leaderboard (docs/FRIENDS_FEATURE.md § Leaderboard).
+   * leaderboard (docs/FOLLOW_FEATURE.md § Leaderboard).
    */
   getVelocityBuckets(userIds: string[], windowDays: number): Promise<VelocityBucket[]>;
 }

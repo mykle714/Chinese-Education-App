@@ -18,7 +18,7 @@ import { HALF_KEYCAP_LIP_PX } from "../../theme/halfKeycap";
 import { documentKeyRowTones, documentKeySx } from "./readerDocumentKey";
 import { formatJournalDate, isJournal, readerDocumentGlyph, readerDocumentHue, type ReaderCollection } from "./readerListOrder";
 
-/** The collection swap's slide — the Friends tab's (FriendsBody VIEW_SLIDE_*). */
+/** The collection swap's slide — the Friends tab's (FollowBody VIEW_SLIDE_*). */
 const COLLECTION_SLIDE_MS = 280;
 const COLLECTION_SLIDE_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 const slideInFromRight = keyframes`from { transform: translateX(100%); } to { transform: translateX(0); }`;

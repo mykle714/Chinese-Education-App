@@ -41,7 +41,7 @@ seat. `stranded 0`, which is the only correct value after 04:00 local.
 
 What is NOT done: the
 `src/components/leaderboard/` extraction owed to
-[FRIENDS_FEATURE.md](./FRIENDS_FEATURE.md) — Arena ships with its own row component and
+[FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md) — Arena ships with its own row component and
 that shared extraction is still outstanding (§ 12).
 
 Two things changed during implementation and are recorded where they belong rather than
@@ -58,7 +58,7 @@ Relationship to the two boards that already exist:
 | Board | Scope | Ranked by | Where |
 |---|---|---|---|
 | Global leaderboard | every user | yesterday's minutes | tdp (`/tester-dashboard`) |
-| Friends leaderboard | you + your friends | velocity (band-steps / 7 days) | AccountSheet Friends tab (`FriendsBody`; the `/friends` page was deleted 2026-11-06) |
+| Friends leaderboard | you + your friends | velocity (band-steps / 7 days) | AccountSheet Friends tab (`FollowBody`; the `/friends` page was deleted 2026-11-06) |
 | **Arena** (this doc) | you + 24 others in your division | **minutes earned since the arena formed** | `/arena` |
 
 ---
@@ -107,18 +107,18 @@ The Menu popover's **Arena** row (`src/components/menuPopover/menuDestinations.t
 ### 2.1 The board is the shared `Board` primitive
 
 **RESOLVED 2026-08-21, and NOT the way this section originally proposed.** The plan here
-was to promote `FriendPersonRow` + `friendStyles.ts` out of `src/features/friends/` and
+was to promote `PersonRow` + `followStyles.ts` out of `src/features/follows/` and
 have Arena import them. That is not what shipped, because the shelf redesign showed the
 two are not the same primitive after all:
 
 * **Friends** is a list of PEOPLE you chose — avatar, name, a relationship, and controls
-  that act on that relationship. It is a `.rw` row (`FriendPersonRow`).
+  that act on that relationship. It is a `.rw` row (`PersonRow`).
 * **Arena** is a list of RANKS. No avatars, no controls, no relationship — 25 strangers
   and one number each.
 
 So Arena renders `src/components/leaderboard/Board.tsx` (`Board` / `BoardRow` /
 `BoardZone`, docs/SHELF_REDESIGN.md § A7) and `ArenaEntryRow` is now a thin binding of
-`BoardRow`. Friends stays on `FriendPersonRow` — its own artboard (entry 8) draws that
+`BoardRow`. Friends stays on `PersonRow` — its own artboard (entry 8) draws that
 leaderboard as `.rw` rows with podium tints, not as a board. The shared home exists; the
 thing that moved into it was a table, not a person row.
 
@@ -199,7 +199,7 @@ the 11.5px mono figure. It is not decoration and not a sixth slot: it names
 the UNIT, so the column reads as "the points I watch tick up while I study" with no
 caption and no legend. `BoardRow.scoreIcon` / `scoreIconColor` carry it.
 
-Differences from the friends board (`FriendsBody`), all of them additive:
+Differences from the friends board (`FollowBody`), all of them additive:
 
 * **The ranked number is a duration, not a count.** Arena score is minutes of study, so
   it renders through the shared `src/utils/formatDuration.ts` (`weeks: false` — an arena
@@ -1386,7 +1386,7 @@ No change to `userminutepoints` or any vet table.
 | Service | `server/services/ArenaService.ts` | board reads, opt-in policy, `creditMinutes`, formation (`formArenas` + `seatStragglers`), resolution, the `countStranded` alarm, synthetic curve |
 | Service | `server/services/UserMinutePointsService.ts` | one new call into `ArenaService.creditMinutes` (§ 4.1) |
 | Controller | `server/controllers/ArenaController.ts` | HTTP edge only |
-| Routes | `server/routes/arenaRoutes.ts` | ⚠️ static segments above any `/:id`, as in `friendRoutes` |
+| Routes | `server/routes/arenaRoutes.ts` | ⚠️ static segments above any `/:id`, as in `followRoutes` |
 | Cron | `server/scripts/arena-cron.ts` + `database/cron/cow-arena.{service,timer}.template` | the `cow-arena` systemd user timer, hourly at **HH:06**: resolve any arena past Sun 16:00, then form for any timezone crossing Tue 04:00 |
 | Client API | `src/api/arena.ts` | typed calls, **no `token` param** (FRONTEND_LAYERING § 3.2) |
 | Client | `src/features/arena/*` | `ArenaPage` + the four states; `DivisionBanner` (the full-bleed plate the header sits in); `ArenaCountdown`; `ArenaSeatField`; `ArenaJoinButton`; `LockedBoard`; `ArenaEntryRow` (a `BoardRow` binding); `ArenaMessageDialog` (the § 2.1a editor); `arenaHelpSteps` (the § 2.4 explainer) |
@@ -1602,7 +1602,7 @@ rule),
 `src/__tests__/geohash.test.ts` (reference values).
 
 **Owed to other docs — still outstanding after implementation:**
-* [FRIENDS_FEATURE.md](./FRIENDS_FEATURE.md) — `FriendPersonRow` / `friendStyles.ts` move
+* [FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md) — `PersonRow` / `followStyles.ts` move
   to `src/components/leaderboard/`; its § 1a and § 7 both name those paths (§ 2.1).
 * [MINUTE_POINTS_SYSTEM.md](./MINUTE_POINTS_SYSTEM.md) — the credit path gains an arena
   side-effect (§ 4.1).
@@ -1614,7 +1614,7 @@ rule),
 
 
 Related docs:
-[FRIENDS_FEATURE.md](./FRIENDS_FEATURE.md) (the board this one looks like),
+[FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md) (the board this one looks like),
 [PER_LANGUAGE_STREAKS.md](./PER_LANGUAGE_STREAKS.md) (`user_languages`, which now
 also holds the division and the opt-in),
 [MINUTE_POINTS_SYSTEM.md](./MINUTE_POINTS_SYSTEM.md) (the scored quantity),
@@ -1630,5 +1630,5 @@ also holds the division and the opt-in),
 No arena chat, no reactions, no reporting/blocking of arena members (there is no
 interaction surface to abuse), no cross-division play, no arena history page beyond the
 current and just-closed arena, no push notification when an arena opens or closes — the
-same constraint [FRIENDS_FEATURE.md](./FRIENDS_FEATURE.md) operates under, since the app
+same constraint [FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md) operates under, since the app
 has no push infrastructure.

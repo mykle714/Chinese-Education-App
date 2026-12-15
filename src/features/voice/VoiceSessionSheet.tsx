@@ -260,7 +260,7 @@ function Explainer({ look, onStart }: { look: Tier2Look; onStart: () => void }) 
     );
 }
 
-/** Male / female tutor voice (Q14, Q21). Applies from the tutor's next sentence. */
+/** Female / male tutor voice (Q14, Q21): Female on the left, Male (the default) on the right. Applies from the tutor's next sentence. */
 function VoiceToggle({ look, voice, onChange }: { look: Tier2Look; voice: TutorVoiceRole; onChange: (v: TutorVoiceRole) => void }) {
     return (
         <Box className="voice-sheet__voice-toggle" role="radiogroup" aria-label="Tutor voice" sx={{ display: "flex", border: `1px solid ${look.outline}`, borderRadius: "999px", overflow: "hidden" }}>

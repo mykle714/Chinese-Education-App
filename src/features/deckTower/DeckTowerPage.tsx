@@ -36,7 +36,6 @@ import { useTestingFeatures } from "../../hooks/useTestingFeatures";
 import { useFlpReadyCounts } from "../../hooks/useFlpReadyCounts";
 import { useFocusLever, type FocusLever } from "./useFocusLever";
 import { useSwipeCommit, type SwipeDirection } from "../../hooks/useSwipeCommit";
-import { builtinCollectionCount } from "../flashcards/builtinCollections";
 import SpaceBackdrop, { SKY_FADE_MS, type SpaceBand } from "./SpaceBackdrop";
 import SpeedLines from "./SpeedLines";
 import CardsCue from "./CardsCue";
@@ -56,7 +55,7 @@ import { pickTowerGrow, pickTowerShrink } from "./towerResizes";
 import { TOWER_MODES, bandTotal } from "./towerModes";
 import { useWorldPan, type PanCarry } from "./useWorldPan";
 import { FLOOR_Z, PLATFORM_THICKNESS, TOWER_LAYOUT } from "./towerPlatforms";
-import { TOWER_WORLDS, WORLD_ORDER, type TowerWorldId } from "./towerWorlds";
+import { TOWER_WORLDS, WORLD_ORDER, worldsUnderWeather, type TowerWorldId } from "./towerWorlds";
 import { useTowerStudy } from "./useTowerStudy";
 import { litWorld, phaseSky } from "./timeOfDay";
 import { useHintPawnVisit } from "../flashcards/FlashcardsLearnPage/hintPawn/hintPawnVisit";
@@ -88,13 +87,15 @@ import {
     type TowerStrike,
     type WorldLightning,
 } from "./towerLightning";
-import { weatherDaySky, worldsUnderWeather } from "./weatherSky";
+import { weatherDaySky } from "./weatherSky";
 import { useJustChanged } from "./useJustChanged";
 import { TOWER_TYPE_SX } from "./towerType";
 import TimeOfDayToggle from "./TimeOfDayToggle";
 import AuroraToggle from "./AuroraToggle";
 import TesterSharedRow from "./TesterSharedRow";
 import FlameBracketToggle from "./FlameBracketToggle";
+import GhostToggle from "./GhostToggle";
+import { useGhostHour } from "../../timeOfDay/ghostHour";
 import { auroraCanRoll, auroraShowing, auroraStrength, useAuroraGlowWash, useTowerAurora } from "./towerAurora";
 import ForcedBreakPicker from "./ForcedBreakPicker";
 import type { Language } from "../../types";
@@ -107,8 +108,7 @@ import { useSlideNavigate } from "../../hooks/useSlideNavigate";
 import { useLocation } from "react-router-dom";
 import { NOTEBOOK_PATH, useNotebookTotal } from "../flashcards/writingNotebook/notebookEntry";
 import { useDiscoverNavigation } from "../../hooks/useDiscoverNavigation";
-import { useCategoryCounts } from "../../hooks/useCategoryCounts";
-import { LEARN_NOW_LOW_THRESHOLD } from "../../../server/contracts/wire";
+import { isShortOfDueToday, useDueTodayCount } from "../discover/useDueTodayCount";
 import type { FocusCardFace } from "../../../server/contracts/focusMode";
 import type { GameExit } from "../../games/runtime/gameExit";
 import { useBlockEdgeSwipe } from "../../hooks/useBlockEdgeSwipe";
@@ -209,12 +209,6 @@ const LEARNING_PLATE: PlateFace = {
     band: TOWER_DECKS["learn-now"].band,
     wallSteps: TOWER_DECKS["learn-now"].plateWallSteps,
 };
-
-/**
- * The cards page's Learning count reads no Mastered figure (`builtinCollectionCount`'s
- * 'learn-now' kind ignores it); this fills the argument.
- */
-const NO_MASTERED_COUNTS = { core: 0, reading: 0, writing: 0 } as const;
 
 /**
  * Gap between the platform's shadow and the scene's bottom edge (= the footer bar's top),
@@ -563,11 +557,6 @@ const DeckTowerPage: React.FC = () => {
     const notebookTotal = useNotebookTotal();
     // Add Cards (acp) for the account's language — the menu row's Add Cards key opens it.
     const { sortPath } = useDiscoverNavigation();
-    // "Cards low": the core Learning count (U+T+C, cooling or not — NOT the tower's own
-    // off-cooldown figure) under LEARN_NOW_LOW_THRESHOLD. It makes the menu row's Sort
-    // Cards key hop (`menuItems` below), nudging the learner toward Add Cards.
-    // Keyed on `ok`, not `loaded`: a failed fetch reads as 0 and must not make it jump.
-    const coreCategoryCounts = useCategoryCounts("core");
     // Ready-now (off-cooldown) counts per band of each bar. Fetched on open; a card coming
     // off cooldown while the page is up is counted in by its own sky drop
     // (§ "Cooldown releases", `releaseCooldowns`).
@@ -616,6 +605,11 @@ const DeckTowerPage: React.FC = () => {
     // "Enable testing features" switch — td's header button (TesterFeaturesToggle, useTestingFeatures).
     const testingFeatures = useTestingFeatures();
     const timeOfDay = useTimeOfDay(testingFeatures);
+    // GHOST HOUR (src/timeOfDay/ghostHour.ts; docs/DECK_TOWER.md § "Ghost hour"): 03:00–05:00
+    // on the device clock the pawns are ghosts. Read HERE, once per visit — the platform
+    // remounts on every world pan, and a pawn must never turn into a ghost in front of the
+    // learner (owner, 2026-12-14). A tester's GhostToggle pin applies at once.
+    const ghostPawns = useGhostHour(testingFeatures);
     const dayLight = timeOfDay.light;
     // The flp session (HTML over the scene) and the slab footer are NOT washed. They used to
     // be, through an SVG feColorMatrix `url()` filter, but WebKit rasterises an SVG filter on
@@ -785,8 +779,15 @@ const DeckTowerPage: React.FC = () => {
     const cardView = useTowerCardView();
     const cardViewUp = cardView.view !== null;
     useClaimStudySurface(cardViewUp);
-    const learningLow = coreCategoryCounts.ok
-        && (builtinCollectionCount({ kind: "learn-now", world: "core" }, coreCategoryCounts.counts, NO_MASTERED_COUNTS) ?? 0) < LEARN_NOW_LOW_THRESHOLD;
+    // "Short of cards": the CORE world's cards due today (useDueTodayCount — focus ignored,
+    // cooling cards released before 04:00 counted in) under DUE_TODAY_TARGET. The same rule
+    // that puts acp's "Sort at least N new cards…" goal line on its sky, so the Add Cards
+    // dot (`menuItems` below) is up exactly when acp would ask for cards. Core only, on
+    // every world: it is about the learner's card supply, not the world on screen. Re-read
+    // each time the core ready counts settle (`version`: arrival, and every post-mark
+    // reload); held until the first one has, so the page makes one read on open, not two.
+    const coreDueToday = useDueTodayCount({ enabled: readyCounts.core.version > 0, refreshKey: readyCounts.core.version });
+    const addCardsNotify = isShortOfDueToday(coreDueToday);
     // A world's tower, read through its own bar: that bar's OFF-COOLDOWN cards (the flp's
     // own readiness rule, so the tower never shows a card the flp would not deal), in all
     // four utcm bands (towerModes.ts → Mix). Undefined until loaded, so no tower builds from
@@ -839,8 +840,6 @@ const DeckTowerPage: React.FC = () => {
     // This world's tower resize. While a resize plays, the scene is fitted to the TALLER of
     // its two heights: a shrink starts from it, and a grow needs its sky to fall through.
     const resize = resizes[worldId];
-    // Where the pawn stands on the tower's top: the count card carries it off from there.
-    const summitSpot = useRef<{ x: number; y: number } | null>(null);
 
     // ── Snow (docs/TOWER_SNOW.md) ─────────────────────────────────────────────────
     // Snow settles on each world's components ONLY ON PAGE ENTRY — when it is snowing then
@@ -885,7 +884,6 @@ const DeckTowerPage: React.FC = () => {
         },
         coverText: snowCoverText,
         trail: towerSnow.trail(worldId, "floor"),
-        towerTrail: towerSnow.trail(worldId, "tower"),
     };
     // Cards standing on the tower. A sky drop counts from its IMPACT (not the resize's end,
     // IMPACT_MS later), so a total crossing STARTLE_AT_CARDS startles the pawn as it lands.
@@ -940,15 +938,14 @@ const DeckTowerPage: React.FC = () => {
     // The menu row's keys, left to right (docs/DECK_TOWER.md § "The menu row").
     const menuItems: TowerMenuItem[] = [
         {
-            // Add Cards (acp). In with the world pan's dash (`dashTo`). It hops while the core Learning count is low (`learningLow`).
+            // Add Cards (acp). In with the world pan's dash (`dashTo`). Its red dot is up while the
+            // core world is short of cards due today (`addCardsNotify`).
             key: "sort",
             label: "Add Cards",
             icon: "style",
-            // Comfortable's band hue, the colour the in-scene sort bin it replaced wore.
-            hue: "grn",
-            hopping: learningLow,
-            // TEST (2026-11-27): a standing notification to exercise the menu keys' dots; no real source yet.
-            notify: true,
+            // Orange since 2026-12-14 (swapped with Community's key, which took green).
+            hue: "org",
+            notify: addCardsNotify,
             onTap: () => dashTo(sortPath),
         },
         // Word Map — the map of all words, not built yet: a tap raises a "Coming soon!" bubble
@@ -962,8 +959,8 @@ const DeckTowerPage: React.FC = () => {
             comingSoon: true,
         },
         // Community (docs/COMMUNITY_PAGE.md) — its only entry point since 2026-12-07, when it
-        // took Arena's key (Arena went back to the Menu popover). `org` + `groups` are the hue
-        // and icon it wore as a Menu row. In with acp's dash (`dashTo`, since 2026-12-07), and
+        // took Arena's key (Arena went back to the Menu popover). `groups` is the icon it wore
+        // as a Menu row; its hue is `grn` since 2026-12-14 (swapped with Add Cards' `org`). In with acp's dash (`dashTo`, since 2026-12-07), and
         // its Back dashes back onto the world it was opened from (CommunityPage → `leave`).
         ...(isFeatureEnabled("community")
             ? [
@@ -971,7 +968,7 @@ const DeckTowerPage: React.FC = () => {
                       key: "community",
                       label: "Community",
                       icon: "groups",
-                      hue: "org" as const,
+                      hue: "grn" as const,
                       onTap: () => dashTo("/community"),
                   },
               ]
@@ -1152,14 +1149,14 @@ const DeckTowerPage: React.FC = () => {
     // td mounts hidden under the dash's sky, so a grow started now would play unseen.
     // Recounts and cooldown releases wait for it to land, as they wait for the launch screen.
     const dashArriving = usePageDashRunning();
-    // `launchCovering` is true until the circle starts to open: while td is fully hidden its
-    // sky takes every change at once (SpaceBackdrop `snapSky`), so the circle opens onto the
+    // `launchCovering` is true until the boot cover starts to leave: while td is fully hidden its
+    // sky takes every change at once (SpaceBackdrop `snapSky`), so the cover fades onto the
     // true time of day and the real weather if it has arrived, else clear.
 
     // ── The home screen (docs/HOME_SCREEN.md) ─────────────────────────────────────
     // The HOME STAGE (home/HomeStage.tsx) stands ABOVE the tower: its own platform and pawn
     // over td's sky, with Dictionary and Enter under it. A cold start that lands on td opens
-    // on it, the launch cover's circle opening onto it (launch → home → td); Enter takes the
+    // on it, the boot cover fading onto it (launch → home → td); Enter takes the
     // camera down to the deck's top and scrolls on down to the platform, and a fresh pull
     // past the deck's top takes it back up (home/useHomeEntrance.ts, home/useHomePull.ts).
     // While it is up: no header, no footer, no world swipe, and the tower's own events (the
@@ -1483,7 +1480,7 @@ const DeckTowerPage: React.FC = () => {
         // away: unbidden. A lever hold's grow is the learner's own pull.
         startResize(r.heldCards ?? 0, toCards, { launchFromLever: r.holdFromLever, faces: r.holdFaces, unbidden: !r.holdFromLever });
     };
-    // Held while the launch screen is up: the opening grow plays once the circle has opened,
+    // Held while the boot cover is up: the opening grow plays once the cover has gone,
     // where it can be seen (docs/LAUNCH_SCREEN.md § "What waits"). Held likewise while a
     // page dash is still bringing td in: the cards gained in acp drop once td has slid into
     // view (docs/DECK_TOWER.md § "Back from Add Cards").
@@ -1879,7 +1876,7 @@ const DeckTowerPage: React.FC = () => {
                 headerTitleColor={skyInk}
                 // The blue flame does not read on the day sky (1.39:1): ring it in white.
                 headerFlameKeyline={skyFlameKeyline}
-                headerTrailingActions={<DeckTowerAvatar />}
+                headerTrailingActions={<DeckTowerAvatar nightShare={light.nightShare} />}
                 // The menu row's toggle, at the screen's horizontal centre on the header's row
                 // (passed as PageHeader `rightContent`, then absolutely placed — TowerMenuToggle
                 // § PLACEMENT). Only when there is a row to tuck. Then, in flow (so directly
@@ -1938,6 +1935,7 @@ const DeckTowerPage: React.FC = () => {
                                         <TimeOfDayToggle value={timeOfDay.override} onChange={timeOfDay.setOverride} />
                                         <AuroraToggle value={aurora.override} onChange={aurora.setOverride} />
                                         <FlameBracketToggle />
+                                        <GhostToggle />
                                         <BankingAlwaysPlayToggle />
                                         <ForcedBreakPicker world={worldId} language={language as Language} />
                                     </TesterSharedRow>
@@ -2157,13 +2155,11 @@ const DeckTowerPage: React.FC = () => {
                                 showImprint={towerCounts[worldId] !== undefined || countsFailed}
                                 imprintVariant={countsFailed ? "retry" : "count"}
                                 pawns={TOWER_PAWNS}
+                                ghostPawns={ghostPawns}
                                 cardsOnTower={cardsOnTower}
                                 // The count is real once loaded and the snap to full height has
                                 // happened (progress leaves 0 the render after counts arrive).
                                 towerCountKnown={mayGrow(worldId) && stackProgress > 0}
-                                summitCards={resize.toCards !== null ? Math.min(cardsOnTower, resize.toCards) : cardsOnTower}
-                                summitHeld={study.active}
-                                summitSpot={summitSpot}
                                 plate={{ face: LEARNING_PLATE, ariaLabel: TOWER_DECKS["learn-now"].title }}
                                 // Pulling the lever brushes the snow off its ball (docs/TOWER_SNOW.md).
                                 lever={{
@@ -2382,7 +2378,6 @@ const DeckTowerPage: React.FC = () => {
                         back on before the climb) — TowerCoverCard. */}
                     {study.cover && (
                         <TowerCoverCard
-                            pawnAt={summitSpot.current}
                             cover={study.cover}
                             // The studied tower's deck: its top card's head band rides along.
                             deck={TOWER_DECKS["learn-now"]}
@@ -2391,8 +2386,6 @@ const DeckTowerPage: React.FC = () => {
                             // A snowy top card rides off with its snow; it comes back bare (the
                             // tower's snow is cleared once the session is up).
                             snow={study.world && study.cover.mode === "lifting" ? towerSnow.cover(study.world, "tower") : undefined}
-                            // Its trail rides off with it (the pawn's channel through the cap).
-                            snowTrail={study.world ? towerSnow.trail(study.world, "tower") : undefined}
                         />
                     )}
 

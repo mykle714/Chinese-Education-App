@@ -11,8 +11,8 @@ import type { Tier2Look } from "../timeOfDay/tier2Look";
  * The Reader is a TIER 2 page (docs/SHELF_REDESIGN.md § 7b "Time of day", since
  * 2026-11-17): each page calls `useTier2Look()` once and passes the `look` down, so the
  * ground is the pale sky tint by day and slate at night — the Dictionary's look. Inside
- * that it keeps the Friends panel's FLAT shapes (docs/FRIENDS_FEATURE.md,
- * src/features/friends/friendStyles.ts): flat cards and rows on a `line` hairline and
+ * that it keeps the Friends panel's FLAT shapes (docs/FOLLOW_FEATURE.md,
+ * src/features/follows/followStyles.ts): flat cards and rows on a `line` hairline and
  * plain-text loading / error lines instead of spinners and MUI Alerts. Its BUTTONS are
  * the exception since 2026-11-27: every one is a half keycap (`readerKeySx`, below) —
  * neutral, or a mid-tier pastel with ink text (hue never carries text, and pastels stay
@@ -26,7 +26,7 @@ import type { Tier2Look } from "../timeOfDay/tier2Look";
  * react-refresh rule this repo lints for).
  *
  * ⚠️ `readerMutedTextSx`, `readerMessageSx` and the pill recipe in `readerPillButtonSx`
- * repeat friendStyles.ts's `mutedTextSx` / `messageSx` / `filledRowButtonSx`. Features
+ * repeat followStyles.ts's `mutedTextSx` / `messageSx` / `filledRowButtonSx`. Features
  * may not import from each other (docs/FRONTEND_LAYERING.md), so the shared home would be
  * a primitive under src/components — not done yet.
  *
@@ -87,7 +87,7 @@ export const readerMenuPaperSx = (look: Tier2Look) => ({
     borderRadius: "14px",
 }) as const;
 
-/** Centred loading / empty-state copy (friendStyles → `mutedTextSx`). */
+/** Centred loading / empty-state copy (followStyles → `mutedTextSx`). */
 export const readerMutedTextSx = (look: Tier2Look) => ({
     fontFamily: FONTS.sans,
     fontSize: SIZE.body,
@@ -97,7 +97,7 @@ export const readerMutedTextSx = (look: Tier2Look) => ({
 }) as const;
 
 /**
- * Inline error line (friendStyles → `messageSx`). The v2 `dangerInk` role IS plain ink,
+ * Inline error line (followStyles → `messageSx`). The v2 `dangerInk` role IS plain ink,
  * so on a Tier 2 page it is the look's ink (light at night).
  */
 export const readerMessageSx = (look: Tier2Look) => ({

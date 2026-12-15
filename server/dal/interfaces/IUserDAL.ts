@@ -17,9 +17,6 @@ export interface IUserDAL extends IBaseDAL<User, UserCreateData, UserUpdateData>
   findByPhone(phone: string): Promise<{ id: string } | null>;
   /** The bcrypt hash, or null for an account with no password (optional for every account, migration 191). */
   findPasswordHashById(id: string): Promise<string | null>;
-  /** The account holding this friend code (migration 187), or null. `code` must already be
-   *  normalised (wire.ts → normalizeFriendCode): uppercase, no hyphen. */
-  findByFriendCode(code: string): Promise<{ id: string } | null>;
 
   // Password management
   updatePassword(id: string, hashedPassword: string): Promise<boolean>;
@@ -72,7 +69,7 @@ export interface IUserDAL extends IBaseDAL<User, UserCreateData, UserUpdateData>
    * Identity + the two things a per-user SCORE depends on — which language the
    * account is studying and which mastery goals it pursues — for a set of ids in
    * one query. Feeds the friends leaderboard, which scores every person in their
-   * OWN selected language (docs/FRIENDS_FEATURE.md § Leaderboard).
+   * OWN selected language (docs/FOLLOW_FEATURE.md § Leaderboard).
    *
    * Ids with no account are simply absent from the result; the caller must not
    * assume the array is the same length as its input.

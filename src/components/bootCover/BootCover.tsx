@@ -20,7 +20,7 @@ const BOOT_COVER_Z = 200;
 
 interface BootCoverProviderProps {
     children: ReactNode;
-    /** The cover to draw (App.tsx passes the Deck Tower's LaunchScreen). */
+    /** The cover to draw (App.tsx passes SkyBootCover with this launch's sky). */
     renderCover: (props: BootCoverRenderProps) => ReactNode;
     /** The launch scene at rest, for the login screen (App.tsx passes BootSceneStill). */
     renderScene: (props: BootSceneRenderProps) => ReactNode;

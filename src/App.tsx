@@ -1,5 +1,4 @@
 import { Suspense, createElement, lazy } from "react";
-import { Box } from "@mui/material";
 import { Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./AuthContext";
 import { MinutePointsProvider } from "./minutePoints/useMinutePoints";
@@ -18,12 +17,13 @@ import { useChineseFont } from "./hooks/useChineseFont";
 import { useWeatherPrefetch } from "./hooks/useWeatherPrefetch";
 import { useMasteredCountsPrefetch } from "./hooks/useMasteredCountsPrefetch";
 import { launchedOnTd, launchOpensOnHome } from "./features/deckTower/home/homeLaunch";
-import QuietBootCover from "./components/bootCover/QuietBootCover";
+import SkyBootCover from "./components/bootCover/SkyBootCover";
 import StarField from "./features/deckTower/StarField";
+import { bootSky, type BootSky } from "./features/deckTower/launch/bootSky";
 import { BootCoverProvider, BootRouteMounted } from "./components/bootCover/BootCover";
 import NotificationProvider from "./components/notifications/NotificationProvider";
 import type { BootCoverRenderProps, BootSceneRenderProps } from "./hooks/useBootCover";
-import { BOOT_COVER_GROUND } from "./components/bootCover/bootCoverGround";
+import { HOME_COVER_GROUND } from "./components/bootCover/bootCoverGround";
 import PawnLoader from "./components/PawnLoader";
 import { useBootCover } from "./hooks/useBootCover";
 
@@ -77,7 +77,7 @@ function RouteChunkFallback() {
   return bootCoverUp ? null : <PawnLoader label="Loading page" />;
 }
 
-// A launch on `/` downloads td's chunk at once, under the falling pawn, rather than after auth
+// A launch on `/` downloads td's chunk at once, under the boot cover, rather than after auth
 // has settled (ProtectedRoute renders nothing until then). docs/LAUNCH_SCREEN.md § "td chunk preload".
 if (launchedOnTd()) preloadDeckTower();
 
@@ -92,38 +92,36 @@ function AppPrefetch() {
   return null;
 }
 
-// ── The boot cover's drawing (docs/LOGIN_REWORK.md § 1) ──────────────────────────
-// Drawn with the Deck Tower's iso kit, which `src/components/` may not import, so the
-// composition root hands it to the shared BootCoverProvider (docs/FRONTEND_LAYERING.md).
-// LAZY: imported statically, the iso kit added ~75 kB to the main chunk. The main chunk paints
-// only a plain ground in the cover's sky colour, at once, and the pawn scene lands on it.
-const BootLaunchScreen = lazy(() => import("./features/deckTower/launch/BootLaunchScreen"));
-// The same chunk's still scene, for the login screen (docs/LOGIN_REWORK.md Q12).
+// ── The boot cover's drawing (docs/LAUNCH_SCREEN.md § "The sky cover") ─────────────
+// The cover is SkyBootCover (shared UI); its sky and stars come from the Deck Tower, which
+// `src/components/` may not import, so the composition root hands them in
+// (docs/FRONTEND_LAYERING.md). Both are in the MAIN chunk, so the sky is the first thing
+// painted: StarField and bootSky.ts import only leaf modules, never the iso barrel.
+// The login screen's still scene (platform + pawn) is still drawn with the iso kit, so it
+// stays LAZY (docs/LOGIN_REWORK.md Q12).
 const BootSceneStill = lazy(() =>
-  import("./features/deckTower/launch/BootLaunchScreen").then((m) => ({ default: m.BootSceneStill })),
+  import("./features/deckTower/launch/BootSceneStill").then((m) => ({ default: m.BootSceneStill })),
 );
 
 /**
- * Which boot cover this launch gets, decided once at boot (docs/LAUNCH_SCREEN.md):
- *   - a launch that will open on the HOME stage → the QUIET cover (QuietBootCover): no pawn,
- *     the home's space (its ground and td's StarField, so the sky is the first thing painted)
- *     that fades as soon as td has mounted. The home makes no API call before it can show, so
- *     there is nothing for an animation to hide;
- *   - every other launch (straight onto the tower, `/login`, a deep link) → the pawn drop.
+ * This launch's boot sky, decided once at boot (docs/LAUNCH_SCREEN.md):
+ *   - a launch that will open on the HOME stage → the home's opening space (HOME_COVER_GROUND)
+ *     under full stars, the colour index.html already pre-paints;
+ *   - every other launch (onto the tower, `/login`, a deep link) → the main world's sky at the
+ *     device's time of day under the last weather the device saw, with that hour's ground
+ *     stars (bootSky.ts). No API call either way.
  */
 const LAUNCH_OPENS_ON_HOME = launchOpensOnHome();
-function renderQuietCover(props: BootCoverRenderProps) {
-  return <QuietBootCover {...props} sky={<StarField opacity={1} />} />;
-}
+const BOOT_SKY: BootSky = LAUNCH_OPENS_ON_HOME ? { ground: HOME_COVER_GROUND, stars: 1 } : bootSky();
 
 /** The boot cover, as BootCoverProvider draws it. Module-level so its identity is stable. */
 function renderBootCover(props: BootCoverRenderProps) {
   return (
-    <Suspense
-      fallback={<Box className="boot-cover-ground" sx={{ position: "absolute", inset: 0, backgroundColor: BOOT_COVER_GROUND }} />}
-    >
-      <BootLaunchScreen {...props} />
-    </Suspense>
+    <SkyBootCover
+      {...props}
+      ground={BOOT_SKY.ground}
+      sky={BOOT_SKY.stars > 0 ? <StarField opacity={BOOT_SKY.stars} /> : undefined}
+    />
   );
 }
 
@@ -177,7 +175,7 @@ function App() {
               <NotificationProvider>
               {/* The app-opening cover, played on every cold start before auth resolves
                   (docs/LOGIN_REWORK.md § 1). Layout mounts its slot in both shells. */}
-              <BootCoverProvider renderCover={LAUNCH_OPENS_ON_HOME ? renderQuietCover : renderBootCover} renderScene={renderBootScene}>
+              <BootCoverProvider renderCover={renderBootCover} renderScene={renderBootScene}>
                 <Layout>
                   <Routes>{APP_ROUTES.map(renderRoute)}</Routes>
                 </Layout>

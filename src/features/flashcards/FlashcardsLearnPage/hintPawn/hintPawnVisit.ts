@@ -15,7 +15,8 @@ import { useEffect, useSyncExternalStore } from "react";
  *               Per kind, so the deck-review lines and the wrong-streak hints keep separate
  *               rounds. Visit-scoped, so a new session continues the round instead of
  *               starting a fresh one. The tap "ouch" lines have a bag of their own too,
- *               under `OUCH_LINE_BAG` (pawnHintLines.ts), beside the hint kinds'.
+ *               under `OUCH_LINE_BAG` (deckTower/pawnOuch/ouchLines.ts), beside the hint kinds',
+ *               shared by the hint pawn and the Deck Tower's pawns.
  *
  * Layer: feature store (features/flashcards). A module-level store, like forcedBreak.ts,
  * because the writer (a session's HintPawn) and the scope owner (DeckTowerPage) are in
@@ -24,7 +25,7 @@ import { useEffect, useSyncExternalStore } from "react";
  * read a half-reset state.
  *
  * Depended on by: hintPawn/HintPawn.tsx (reads + writes), deckTower/DeckTowerPage.tsx
- * (`useHintPawnVisit`).
+ * (`useHintPawnVisit`), deckTower/pawnOuch/usePawnOuch.ts (the ouch bag).
  */
 
 /** One hint kind's shuffle bag. */

@@ -21,7 +21,7 @@ import { SIZE, WEIGHT } from "../theme/scale";
  *                            passes `fillPct` so the glyph doubles as the seconds
  *                            gauge, and it owns all of the state — the hooks, the
  *                            eligibility branch, the tick, the pulse.
- *   `FriendExpandedDetail`   SOMEBODY ELSE's banked minutes for ONE language, a static
+ *   `FollowExpandedDetail`   SOMEBODY ELSE's banked minutes for ONE language, a static
  *                            figure in a friend's expanded leaderboard row. No fill, no
  *                            pulse, no ticking.
  *
@@ -45,7 +45,7 @@ export const FIRE_COUNT_FONT_SIZE = SIZE.body;
 /**
  * The HEADER flame's glyph and count, ~15% over the defaults above (2026-11-05 header
  * scale-up, docs/SHELF_REDESIGN.md). Separate from the defaults so a non-header caller
- * (FriendExpandedDetail) keeps its size. Read by MinutePointsFireBadge (every page header).
+ * (FollowExpandedDetail) keeps its size. Read by MinutePointsFireBadge (every page header).
  */
 export const HEADER_FIRE_GLYPH_PX = 26;
 // Count bumped 16px (bodyLg) → 18px (subtitle) on 2026-11-05 so the figure reads at a glance

@@ -248,14 +248,16 @@ export class UserService {
   /**
    * A free username derived from `seed` (a name or an email's local part), for prefilling
    * the sign-up form. Migration 188's backfill derivation, loosened for migration 190's
-   * Instagram rules: lowercase, runs of characters other than a–z / 0–9 → "_", "learner" when
-   * empty, cut to USERNAME_MAX_LENGTH (30), lowest free numeric suffix on a clash. (It no longer
+   * Instagram rules: lowercase, runs of characters other than a–z / 0–9 → "_", cut to USERNAME_MAX_LENGTH (30), lowest free numeric suffix on a clash. (It no longer
    * needs a "u_" prefix or 3-character padding: a username may now start with a digit and be
    * 1 character long. Periods are allowed but never generated, so no period rule can trip.)
+   * An empty seed (a phone sign-up, or an email local part with no letters or digits) returns
+   * "" — no suggestion, the learner picks one. (Owner, 2026-12-14: the old "learner" fallback
+   * is gone; it prefilled a placeholder nobody chose.)
    */
   async suggestUsername(seed: string | null | undefined): Promise<string> {
     let base = (seed ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-    if (base === '') base = 'learner';
+    if (base === '') return '';
     base = base.slice(0, USERNAME_MAX_LENGTH);
     let candidate = base;
     // Bounded: a real collision run is a handful; the cap only guards a pathological table.
@@ -562,46 +564,14 @@ export class UserService {
   }
 
   /**
-   * Delete an account with NO credential check. ONLY for SignInService.deleteAccountWithStepUp,
-   * which checked a step-up token first (the path for an account with no password, the
-   * password being optional). CASCADE deletes the account's data.
+   * Delete an account. No credential check here: the caller (SignInController.deleteAccountImpl)
+   * has the signed-in session and the typed confirmation phrase (owner, 2026-12-14 — deleting
+   * no longer asks for the password). CASCADE deletes the account's data, refresh tokens included.
    */
-  async deleteUserUnchecked(userId: string): Promise<void> {
+  async deleteUser(userId: string): Promise<void> {
     if (!userId) throw new ValidationError('User ID is required');
     const success = await this.userDAL.deleteUser(userId);
     if (!success) throw new DALError('Failed to delete user account', 'ERR_USER_DELETE_FAILED');
-  }
-
-  /**
-   * Delete user account with password verification
-   */
-  async deleteUser(userId: string, password: string): Promise<void> {
-    // Validation
-    if (!userId) {
-      throw new ValidationError('User ID is required');
-    }
-    if (!password) {
-      throw new ValidationError('Password is required for account deletion');
-    }
-    
-    // The hash by id. An account without a password deletes through the step-up path
-    // (SignInService, docs/LOGIN_REWORK.md Q24), not this one.
-    const passwordHash = await this.userDAL.findPasswordHashById(userId);
-    if (!passwordHash) {
-      throw new ValidationError('This account has no password');
-    }
-    
-    // Verify password before deletion (security check)
-    const isPasswordValid = await bcrypt.compare(password, passwordHash);
-    if (!isPasswordValid) {
-      throw new ValidationError('Password is incorrect');
-    }
-    
-    // Delete user (CASCADE DELETE will handle all related data)
-    const success = await this.userDAL.deleteUser(userId);
-    if (!success) {
-      throw new DALError('Failed to delete user account', 'ERR_USER_DELETE_FAILED');
-    }
   }
 
   /**

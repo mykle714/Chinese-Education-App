@@ -14,6 +14,9 @@ import { ROUND_CORNERS } from "../../theme/corners";
  *                                description, then its controls
  *   OptionRow        `.opt`       one choice in a radio set — a real `<input
  *                                type="radio">` behind a drawn `.rd` dot
+ *   OptionTileGrid   (no artboard class) a radio set drawn as an N-column grid of
+ *     + OptionTile                  equal buttons, for short answers that need no
+ *                                  subtitle (Settings' Gender 2×2, Voice 1×2)
  *   SwitchRow        `.sw`        a labelled control row; the control itself is the
  *                                caller's (a MUI `Switch`), because only the caller
  *                                knows what it does
@@ -31,7 +34,8 @@ import { ROUND_CORNERS } from "../../theme/corners";
  * keys move between options). So the input is present and visually hidden, the drawn
  * dot is `aria-hidden` decoration, and the whole row is the label.
  *
- * Consumers: `src/pages/SettingsPage.tsx`, `src/pages/AccountSecurityPage.tsx`.
+ * Consumers: `src/pages/settings/SettingsBody.tsx`, `src/pages/settings/AboutYouSections.tsx`,
+ * `src/pages/AccountSecurityPage.tsx`.
  * Sibling primitives: `Label` / `SectionRule` / `SectionHeader`, `Row` / `RowList`,
  * `StatCard`.
  */
@@ -265,5 +269,91 @@ export const SwitchRow: React.FC<SwitchRowProps> = ({ title, subtitle, control, 
         <Box className="settings-switch-row__control" sx={{ flexShrink: 0, marginTop: "-6px" }}>
             {control}
         </Box>
+    </Box>
+);
+
+export interface OptionTileGridProps {
+    /** Accessible name for the radio group as a whole, e.g. "Gender". */
+    ariaLabel: string;
+    /** Tiles per row. Gender uses 2 (four answers → a 2×2), Voice uses 2 (one row). */
+    columns?: number;
+    children: React.ReactNode;
+    className?: string;
+}
+
+/**
+ * The grid an `OptionTile` set sits in. `role="radiogroup"` names the group; the arrow-key
+ * behaviour comes for free from the tiles' real radios sharing one `name`, as in `OptionRow`.
+ */
+export const OptionTileGrid: React.FC<OptionTileGridProps> = ({ ariaLabel, columns = 2, children, className }) => (
+    <Box
+        role="radiogroup"
+        aria-label={ariaLabel}
+        className={className ? `settings-option-tile-grid ${className}` : "settings-option-tile-grid"}
+        sx={{
+            display: "grid",
+            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+            gap: "9px",
+            marginTop: "11px",
+        }}
+    >
+        {children}
+    </Box>
+);
+
+export type OptionTileProps = Omit<OptionRowProps, "subtitle">;
+
+/**
+ * One choice of an `OptionTileGrid`: `OptionRow`'s radio drawn as an equal-width button with
+ * a centred title and no dot. Same real-radio-behind-a-label structure as `OptionRow` (see
+ * "WHY `OptionRow` KEEPS A REAL RADIO" above), and the same three selection channels (line
+ * weight, ink line, paper ground), so a tile and a row read as the same kind of control.
+ *
+ * Title only, by design: a tile is half the card wide, and a two-line explanation there
+ * wraps into a paragraph. A choice that needs a subtitle is an `OptionRow`.
+ */
+export const OptionTile: React.FC<OptionTileProps> = ({ name, value, checked, onChange, title, disabled, className }) => (
+    <Box
+        component="label"
+        className={`settings-option-tile${checked ? " settings-option-tile--on" : ""}${className ? ` ${className}` : ""}`}
+        sx={{
+            position: "relative", // anchors the hidden radio — see OptionRow
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            minHeight: 46,
+            padding: "10px 8px",
+            borderRadius: "14px",
+            border: checked ? `1.5px solid ${COLORS.onSurface}` : `1px solid ${COLORS.border}`,
+            backgroundColor: checked ? COLORS.background : "transparent",
+            cursor: disabled ? "default" : "pointer",
+            opacity: disabled ? 0.55 : 1,
+            textAlign: "center",
+            "&:focus-within": { outline: `2px solid ${COLORS.onSurface}`, outlineOffset: "1px" },
+        }}
+    >
+        <Box
+            component="input"
+            type="radio"
+            name={name}
+            value={value}
+            checked={checked}
+            disabled={disabled}
+            onChange={() => onChange(value)}
+            sx={{ position: "absolute", width: 1, height: 1, opacity: 0, margin: 0, pointerEvents: "none" }}
+        />
+        <Typography
+            className="settings-option-tile__title"
+            sx={{
+                fontFamily: FONTS.sans,
+                fontSize: 13.5,
+                // The ground and line already mark the pick; the weight step is the third channel.
+                fontWeight: checked ? 600 : 500,
+                color: COLORS.onSurface,
+                lineHeight: 1.25,
+            }}
+        >
+            {title}
+        </Typography>
     </Box>
 );

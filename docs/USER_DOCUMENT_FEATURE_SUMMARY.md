@@ -156,8 +156,8 @@ Code: `src/components/VocabDisplayCard.tsx`, `src/components/SenseList.tsx`;
 `src/components/primitives/Row.tsx` → `tones`; `src/components/NodePageHeader.tsx` →
 `titleColor`; every component in the table above.
 
-The Reader wears the Friends panel's **flat** shapes (docs/FRIENDS_FEATURE.md,
-`src/features/friends/friendStyles.ts`, since 2026-11-16) on the **Tier 2 time-of-day**
+The Reader wears the Friends panel's **flat** shapes (docs/FOLLOW_FEATURE.md,
+`src/features/follows/followStyles.ts`, since 2026-11-16) on the **Tier 2 time-of-day**
 colours (since 2026-11-17 — the Dictionary's look, SHELF_REDESIGN.md § 7b "Time of day"):
 
 - **Time of day** — each page (`ReaderPage`, `ReaderDocumentPage`) calls `useTier2Look()`
@@ -176,7 +176,7 @@ colours (since 2026-11-17 — the Dictionary's look, SHELF_REDESIGN.md § 7b "Ti
   and list rows — Save, New document, playing Read, Delete, status pills — pastels stay
   pastel on slate), the
   **dictionary keycap** (stays the white day keycap — its contents follow the Settings theme,
-  owner's call 2026-11-17), the eip sheet and `IconPickerDialog` (Settings theme), and the
+  owner's call 2026-11-17), the eip sheet (Settings theme), `IconPickerDialog` (a white card in every theme), and the
   slab footer (Settings theme, `footerChrome.ts`).
 - **Ground** — the time-of-day ground on both pages, and the app's one footer, the slab, on
   `/reader` (`/reader/:id` is footerless).

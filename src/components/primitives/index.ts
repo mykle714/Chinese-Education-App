@@ -17,5 +17,5 @@ export { default as StatCard } from "./StatCard";
 export type { StatCardProps } from "./StatCard";
 export { Segmented } from "./Segmented";
 export type { SegmentedProps, SegmentedOption } from "./Segmented";
-export { SettingsSection, OptionRow, SwitchRow } from "./SettingsSection";
-export type { SettingsSectionProps, OptionRowProps, SwitchRowProps } from "./SettingsSection";
+export { SettingsSection, OptionRow, OptionTileGrid, OptionTile, SwitchRow } from "./SettingsSection";
+export type { SettingsSectionProps, OptionRowProps, OptionTileGridProps, OptionTileProps, SwitchRowProps } from "./SettingsSection";

@@ -18,7 +18,6 @@ import type {
  *   POST   /api/studyChallenges         {friendUserId, variant, struckWords} → ChallengeSummary
  *   POST   /api/studyChallenges/strike  {dictionaryEntryId|word1, friendUserId|challengeId, variant, exclude}
  *                                                        → { replacement: ChallengeCandidate | null }
- *   PUT    /api/studyChallenges/blocks/:friendUserId {blocked} → 204
  *   GET    /api/studyChallenges/:id                      → ChallengeSummary
  *   POST   /api/studyChallenges/:id/accept  {struckWords, replacementWords} → ChallengeSummary
  *   POST   /api/studyChallenges/:id/decline              → 204
@@ -201,22 +200,6 @@ export class StudyChallengeController {
       res.json({ replacement });
     } catch (error) {
       handleControllerError(error, res, 'StudyChallengeController.strikeWord');
-    }
-  };
-
-  /** PUT /api/studyChallenges/blocks/:friendUserId — body { blocked } */
-  setBlock = async (req: Request, res: Response): Promise<void> => {
-    try {
-      const userId = requireUserId(req, res);
-      if (!userId) return;
-
-      const blocked = (req.body ?? {}).blocked === true;
-      await this.studyChallengeService.setChallengeBlock(
-        userId, String(req.params.friendUserId ?? ''), blocked
-      );
-      res.status(204).send();
-    } catch (error) {
-      handleControllerError(error, res, 'StudyChallengeController.setBlock');
     }
   };
 

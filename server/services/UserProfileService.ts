@@ -1,5 +1,6 @@
 import { IUserDAL } from '../dal/interfaces/IUserDAL.js';
-import { IFriendshipDAL } from '../dal/interfaces/IFriendshipDAL.js';
+import { IFollowDAL } from '../dal/interfaces/IFollowDAL.js';
+import { IUserBlockDAL } from '../dal/interfaces/IUserBlockDAL.js';
 import { ICategoryPromotionDAL } from '../dal/interfaces/ICategoryPromotionDAL.js';
 import { IUserLanguagesDAL } from '../dal/interfaces/IUserLanguagesDAL.js';
 import { ICommunityLayoutDAL } from '../dal/interfaces/ICommunityLayoutDAL.js';
@@ -34,7 +35,7 @@ const MAX_DESIGN_PAGE = 30;
  *
  * ── THE ONE RULE ──────────────────────────────────────────────────────────────
  * EVERY STAT IS SCOPED TO A LANGUAGE OF THE PROFILED PERSON'S, never the viewer's.
- * This is the same rule the friends leaderboard follows (docs/FRIENDS_FEATURE.md
+ * This is the same rule the follow leaderboard follows (docs/FOLLOW_FEATURE.md
  * § Leaderboard) and it exists because the alternative misreports real learners:
  * scoring a Spanish learner in a Chinese viewer's language renders a dedicated account
  * as four zeros and an empty design list.
@@ -46,16 +47,18 @@ const MAX_DESIGN_PAGE = 30;
  * would give the cursor two orderings to satisfy.
  *
  * ── VISIBILITY ────────────────────────────────────────────────────────────────
- * A profile is visible in full to ANY signed-in user, friend or not. That is a
- * deliberate product decision, not an oversight: the numbers here (velocity, wallet,
- * band counts, designs) are already visible to friends and, for designs, to the whole
- * Community page. If that ever changes, this service is the single place to gate it —
- * the controller and the client read whatever it returns.
+ * A profile is visible in full to ANY signed-in user, followed or not — EXCEPT across a
+ * block (migration 219): while either has blocked the other, `getProfile` and
+ * `listDesigns` answer NotFound, the same as an unknown id, so the block is never
+ * disclosed. Otherwise this is a deliberate product decision: the numbers here
+ * (velocity, wallet, band counts, designs) are already on follower boards and, for
+ * designs, the whole Community page. This service is the single place to gate it.
  */
 export class UserProfileService {
   constructor(
     private userDAL: IUserDAL,
-    private friendshipDAL: IFriendshipDAL,
+    private followDAL: IFollowDAL,
+    private blockDAL: IUserBlockDAL,
     private categoryPromotionDAL: ICategoryPromotionDAL,
     private userLanguagesDAL: IUserLanguagesDAL,
     private communityLayoutDAL: ICommunityLayoutDAL,
@@ -82,6 +85,7 @@ export class UserProfileService {
 
     const identity = await this.userDAL.findPublicProfileById(targetId);
     if (!identity) throw new NotFoundError('User not found');
+    await this.refuseAcrossBlock(viewerUserId, targetId);
 
     // A brand-new account may not have picked a language yet; 'zh' is the app's
     // default everywhere else (VelocityController and FriendsService do the same).
@@ -91,11 +95,12 @@ export class UserProfileService {
       writing: identity.writingGoal,
     }) as MasteryWorldId[];
 
-    // Three independent reads — issued together rather than stacked. The friendship
-    // read is included here (not awaited first) because nothing above depends on it:
-    // the stats are identical whether or not the two are friends.
-    const [friendship, velocityByLanguage, netPoints] = await Promise.all([
-      this.friendshipDAL.findBetween(viewerUserId, targetId),
+    // Independent reads — issued together rather than stacked. The follow reads are
+    // included here (not awaited first) because nothing above depends on them: the
+    // stats are identical whether or not the two follow each other.
+    const [viewerFollows, followsViewer, velocityByLanguage, netPoints] = await Promise.all([
+      this.followDAL.isFollowing(viewerUserId, targetId),
+      this.followDAL.isFollowing(targetId, viewerUserId),
       this.categoryPromotionDAL.getVelocityByLanguage(targetId, VELOCITY_WINDOW_DAYS, worlds),
       this.userLanguagesDAL.getNetPointsForUsers([targetId]),
     ]);
@@ -128,34 +133,11 @@ export class UserProfileService {
       };
     });
 
-    // Relationship. `self` is checked first and short-circuits: a user cannot be
-    // their own friend, so any row found for (viewer, viewer) would be nonsense.
-    let relationship: ProfileRelationship;
-    let requestId: string | null = null;
-    if (viewerUserId.toLowerCase() === targetId) {
-      relationship = 'self';
-    } else if (!friendship) {
-      relationship = 'none';
-    } else if (friendship.status === 'accepted') {
-      relationship = 'friends';
-    } else {
-      // Pending: which way it points decides which button the client draws.
-      relationship = friendship.requesterId === viewerUserId ? 'request_sent' : 'request_received';
-      requestId = friendship.id;
-    }
-
-    // The block flags live ON the friendship row, so a non-friend has neither a
-    // block to show nor anywhere to store one. Null rather than `false` so the
-    // client renders no control at all rather than an unset toggle it cannot honour.
-    const challengeBlock =
-      relationship === 'friends' && friendship
-        ? {
-            viewerBlocked:
-              friendship.requesterId === viewerUserId
-                ? !!friendship.requesterChallengesBlocked
-                : !!friendship.addresseeChallengesBlocked,
-          }
-        : null;
+    const relationship: ProfileRelationship = {
+      isSelf: viewerUserId.toLowerCase() === targetId,
+      viewerFollows,
+      followsViewer,
+    };
 
     return {
       identity: {
@@ -174,9 +156,6 @@ export class UserProfileService {
         languages: languageStats,
       },
       relationship,
-      requestId,
-      friendsSince: friendship?.status === 'accepted' ? friendship.respondedAt : null,
-      challengeBlock,
     };
   }
 
@@ -204,6 +183,7 @@ export class UserProfileService {
     // ask for a language the profile header never showed.
     const identity = await this.userDAL.findPublicProfileById(targetId);
     if (!identity) throw new NotFoundError('User not found');
+    await this.refuseAcrossBlock(viewerUserId, targetId);
 
     const take = Math.min(Math.max(1, Math.floor(limit) || 1), MAX_DESIGN_PAGE);
     return this.communityLayoutDAL.getDesignsByOwner(
@@ -213,5 +193,13 @@ export class UserProfileService {
       after || null,
       take,
     );
+  }
+
+  /** A block in either direction hides each account from the other: same 404 as an unknown id. */
+  private async refuseAcrossBlock(viewerUserId: string, targetId: string): Promise<void> {
+    if (viewerUserId.toLowerCase() === targetId) return;
+    if (await this.blockDAL.isBlockedEitherWay(viewerUserId, targetId)) {
+      throw new NotFoundError('User not found');
+    }
   }
 }

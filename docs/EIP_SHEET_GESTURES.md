@@ -481,7 +481,7 @@ indistinguishable from a drill-in page once maximized. `AccountSheet` is its one
   at every height, so the sheet never changes colour mid-drag and its white rows stay
   raised off the ground as they do on a page.
 
-The panel also has three tabs (Account · Friends · Settings) on the eip's selector,
+The panel also has three tabs (General · Follow · Settings) on the eip's selector,
 `SheetSegmentedTabs`. The eip passes its theme palette's colours; the account panel takes the
 defaults, which are framework tokens for a paper ground. As in the eip each pane is its own
 scroller and `selected` is folded into `bodyKey`, so SheetPanel re-binds to the shown pane.
@@ -498,7 +498,11 @@ Code: `src/components/sheet/SheetPageHeader.tsx` → `SheetPageHeader`;
 
 ### Light / dark theme — the eip's palette
 
-The eip follows the app's colour **theme** (Settings → Theme, `ThemeMode` in
+> ⚠️ **Dormant since 2026-12-14:** the Settings theme picker was removed and Dark delisted
+from `ThemeContext` → `availableThemes`, so every device runs Light; the Dark paths stay in code
+for a one-line revert.
+
+The eip follows the app's colour **theme** (formerly Settings → Theme, `ThemeMode` in
 `src/contexts/ThemeContext.tsx`), **not** the time of day. `eipPalette.ts` →
 `eipPaletteFor(mode)` returns one of two fixed palettes; `useEipPalette.ts` → `useEipPalette`
 reads the theme mode; `EipPaletteContext.tsx` → `EipPaletteProvider` publishes it, and pieces

@@ -51,7 +51,7 @@ function readHomeBack(state: unknown): { circleFrom?: ScreenPoint } | null {
 }
 
 // ── The history panel's slide (docs/SHELF_REDESIGN.md § 7c "Search history") ──────────
-// The same duration and easing as the Friends view swap (FriendsBody → VIEW_SLIDE_MS), so
+// The same duration and easing as the Friends view swap (FollowBody → VIEW_SLIDE_MS), so
 // the app has one "slide across" motion. It travels a full viewport width, not its own
 // width: the panel sits inside the Container's padding, and starting at 100vw makes it
 // enter from the SCREEN edge rather than appear out of a line 16px inside it.

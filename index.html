@@ -51,9 +51,10 @@
          COLORS.background. -->
     <meta name="theme-color" content="#FBFAF8" />
     <title>Globetrotter</title>
-    <!-- THE SKY PRE-PAINT (docs/LAUNCH_SCREEN.md § "The quiet cover"). On a launch that will
+    <!-- THE SKY PRE-PAINT (docs/LAUNCH_SCREEN.md § "The sky cover"). On a launch that will
          open on the HOME stage, paint the home's space colour before any JS bundle has
-         downloaded, so the sky is the first thing on screen instead of a white page. The same
+         downloaded, so the sky is the first thing on screen instead of a white page — on the
+         phone's screen only: the whole page on mobile, the phone card's box on desktop. The same
          decision as launchOpensOnHome (src/features/deckTower/home/homeLaunch.ts), duplicated
          because this runs before the bundle: the page loaded on `/`, the device has a cached
          user (src/utils/cachedUser.ts, entry version 1) and that user's saved all-languages
@@ -63,9 +64,32 @@
          boot cover has gone. Kept in step by
          src/components/bootCover/__tests__/bootSkyPrepaint.test.ts. -->
     <style id="boot-sky-style">
-      html[data-boot-sky="home"],
-      html[data-boot-sky="home"] body {
-        background-color: #113a5f;
+      /* Mobile (MUI's down("md"), MobileDemoFrame's full-bleed layout): the frame IS the
+         screen, so the whole page is the sky. */
+      @media (max-width: 899.95px) {
+        html[data-boot-sky="home"],
+        html[data-boot-sky="home"] body {
+          background-color: #113a5f;
+        }
+      }
+      /* Desktop: only the phone card turns sky, never the window around it. A fixed box in
+         MobileDemoFrame's desktop geometry (phoneGeometry.ts: 402 x 874, radius 44, 24px
+         margin, height calc(100dvh - 48px) clamped to 500..874); the bundle's frame paints
+         over it, and it goes with the attribute (clearBootSky). */
+      @media (min-width: 900px) {
+        html[data-boot-sky="home"]::before {
+          content: "";
+          position: fixed;
+          top: 24px;
+          left: 50%;
+          transform: translateX(-50%);
+          width: 100%;
+          max-width: 402px;
+          height: clamp(500px, calc(100vh - 48px), 874px);
+          height: clamp(500px, calc(100dvh - 48px), 874px);
+          border-radius: 44px;
+          background-color: #113a5f;
+        }
       }
     </style>
     <script id="boot-sky-script">

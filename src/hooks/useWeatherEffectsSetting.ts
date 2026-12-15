@@ -29,7 +29,7 @@ import { shareArenaLocation } from '../api/arena';
  * browser-level block.
  *
  * Depends on: src/api/weather.ts, src/api/arena.ts (`shareArenaLocation`).
- * Depended on by: pages/settings/SettingsBody.tsx, features/deckTower/useTowerWeather.ts.
+ * Depended on by: pages/settings/SettingsBody.tsx, features/deckTower/useTowerWeather.ts, features/deckTower/launch/bootSky.ts (`readWeatherEffectsEnabled`).
  */
 
 const STORAGE_KEY = 'deckTower.weatherEffects';
@@ -69,6 +69,14 @@ let locationAskedThisSession = false;
 
 /** Why turning the switch on did not stick (shown under the row). */
 export type WeatherEnableError = 'location-declined' | 'failed';
+
+/**
+ * The switch's value, outside React: the cold-start cover reads it once at boot
+ * (features/deckTower/launch/bootSky.ts).
+ */
+export function readWeatherEffectsEnabled(): boolean {
+    return stored;
+}
 
 /** Read-only view for surfaces that draw weather (the Deck Tower). */
 export function useWeatherEffectsEnabled(): boolean {

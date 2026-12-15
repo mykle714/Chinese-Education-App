@@ -42,9 +42,13 @@ export const VOICE_CLOSE_UNAUTHORIZED = 4401;
 export type TutorVoiceRole = 'male' | 'female';
 export const TUTOR_VOICE_ROLES: readonly TutorVoiceRole[] = ['male', 'female'];
 
-/** Narrow an untrusted field to a tutor voice role; anything else reads as 'female'. */
+/**
+ * Narrow an untrusted field to a tutor voice role; anything else reads as 'male', the default
+ * (owner, 2026-12-14; it was 'female' before). This is also the client's default when nothing
+ * is stored (useTutorVoice).
+ */
 export function toTutorVoiceRole(value: unknown): TutorVoiceRole {
-  return value === 'male' ? 'male' : 'female';
+  return value === 'female' ? 'female' : 'male';
 }
 
 /** The orb's three states (§ 8). */

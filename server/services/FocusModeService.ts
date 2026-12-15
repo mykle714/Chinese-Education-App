@@ -161,13 +161,9 @@ export class FocusModeService {
     for (const world of MASTERY_WORLDS) {
       const resolution = await this.resolveWorld(userId, language, world, state);
       if (resolution.active) {
-        // A card since removed from the snapshot makes this an undercount of at most a
-        // card or two, and it only decides whether a break is offered.
-        const worldCards = await this.focusModeDAL.countWorldCards(userId, language, world);
-        const outside = Math.max(0, worldCards - resolution.setIds.length);
-        worlds[world] = { on: true, remaining: resolution.ids.length, breakCards: outside + resolution.ids.length };
+        worlds[world] = { on: true, remaining: resolution.ids.length };
       } else {
-        worlds[world] = { on: false, remaining: null, breakCards: null };
+        worlds[world] = { on: false, remaining: null };
         if ('ended' in resolution && resolution.ended) endedNotices.add(world);
       }
     }

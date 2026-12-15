@@ -15,10 +15,32 @@ import { useIsStudySurfaceClaimed } from './studySurface';
 import { useActivityDetection } from '../hooks/useActivityDetection';
 import { incrementMinutePoint, fetchLanguageSummary } from './minutePointsSync';
 import { isSameStreakDay } from './streakDay';
+import {
+  claimOldestPendingMinute,
+  enqueuePendingMinute,
+  pruneStaleMinutes,
+  restorePendingMinute,
+  loadPendingMinutes
+} from './pendingMinutes';
 import { getMinutePointsPaused } from './minutePointsPause';
 import { isMinutePointsActivitySuppressed } from './activitySuppression';
 import { progressBracketFor } from '../../server/contracts/wire';
 import { noteStickersMaybeOwed } from '../stickers/stickerStore';
+
+/**
+ * Unsent-minutes retry queue cadence (./pendingMinutes.ts, docs/MINUTE_POINTS_SYSTEM.md
+ * § Client → "Unsent-minutes retry queue").
+ *
+ * The server mints at most one minute per 59 s (`MINUTE_POINT_COOLDOWN_SECONDS`), and a
+ * studying learner's live clock already sends one every 60 s, so a retry fired DURING study
+ * would take the live minute's cooldown slot and push that minute into the queue in its
+ * place — a wash. A retry is therefore sent only once no increment (live or retry) has been
+ * attempted for RETRY_GAP_MS, i.e. after the learner pauses; the queue then drains at one
+ * minute per gap. 65 s, not 60, so a retry can never tie with the next live tick.
+ */
+const RETRY_GAP_MS = 65_000;
+/** How often the drain checks whether a retry is due. Cheap: one localStorage read. */
+const RETRY_CHECK_INTERVAL_MS = 15_000;
 
 export interface UseMinutePointsReturn {
   currentPoints: number;
@@ -186,6 +208,67 @@ function useMinutePointsClock(): UseMinutePointsReturn {
   useEffect(() => { isEligiblePageRef.current = isEligiblePage; }, [isEligiblePage]);
   useEffect(() => { tokenRef.current = token; }, [token]);
   useEffect(() => { languageRef.current = language; }, [language]);
+
+  // When the last increment request (live or retry) was SENT, ms since epoch. Gates the
+  // retry drain (RETRY_GAP_MS) so retries never compete with live minutes for the
+  // server's 59 s cooldown.
+  const lastIncrementAttemptRef = useRef(0);
+  // One retry in flight at a time per tab.
+  const drainingRef = useRef(false);
+
+  /**
+   * Send the OLDEST unsent minute, if one is queued and a retry is due. On failure it goes
+   * back to the front of the queue for the next check. On success the server is one minute
+   * closer to the on-screen count; nothing on screen changes (that minute was already
+   * counted when it was earned). Reads only refs, so it is stable across renders.
+   */
+  const drainPendingMinutes = useCallback(() => {
+    const userId = userIdRef.current;
+    const drainLanguage = languageRef.current;
+    if (!userId || drainingRef.current) return;
+    if (Date.now() - lastIncrementAttemptRef.current < RETRY_GAP_MS) return;
+    if (pruneStaleMinutes(userId, drainLanguage).length === 0) return;
+
+    const earnedAt = claimOldestPendingMinute(userId, drainLanguage);
+    if (earnedAt === null) return;
+
+    drainingRef.current = true;
+    lastIncrementAttemptRef.current = Date.now();
+    // `incrementMinutePoint` never rejects (it folds every error into success: false).
+    incrementMinutePoint(drainLanguage, tokenRef.current, earnedAt)
+      .then((result) => {
+        if (!result.success) {
+          restorePendingMinute(userId, drainLanguage, earnedAt);
+          return;
+        }
+        // The server's own count just moved, so it may have crossed a progress bracket
+        // (a flame sticker owed) or the streak threshold that the live minute, sent while
+        // the server was behind, could not. Both checks are cheap and idempotent; the
+        // streak re-read waits until the queue is empty so a long drain makes one GET.
+        noteStickersMaybeOwed();
+        if (loadPendingMinutes(userId, drainLanguage).length === 0) {
+          fetchLanguageSummary(drainLanguage, tokenRef.current).then((data) => {
+            if (data && languageRef.current === drainLanguage) {
+              dispatch({ type: 'SET_STREAK', payload: data.currentStreak });
+            }
+          });
+        }
+      })
+      .finally(() => {
+        drainingRef.current = false;
+      });
+  }, []);
+
+  // Drain the queue in the background whenever a user is signed in — on study pages and
+  // off them, active or idle — checking every RETRY_CHECK_INTERVAL_MS. Keyed on `user?.id`,
+  // never on `token` (CLAUDE.md "never reload on a silent token refresh"). The first check
+  // runs at once, so a minute left over from an earlier visit goes out on app open.
+  useEffect(() => {
+    if (!user?.id) return;
+    drainPendingMinutes();
+    const interval = setInterval(drainPendingMinutes, RETRY_CHECK_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [user?.id, drainPendingMinutes]);
 
   useEffect(() => {
     if (!user?.id) {
@@ -365,9 +448,18 @@ function useMinutePointsClock(): UseMinutePointsReturn {
         // minute, since that same request is what queues the flame (owed_stickers, § 3b).
         const crossedBracket = progressBracketFor(newPoints) !== progressBracketFor(oldPoints);
 
-        incrementMinutePoint(languageRef.current, tokenRef.current).then((result) => {
-          if (result.success && crossedBracket) noteStickersMaybeOwed();
-          if (result.success && wasAtThreshold) {
+        // A failed send is QUEUED, not dropped (./pendingMinutes.ts): the minute is already
+        // on screen, so losing it would leave the badge ahead of the server all day.
+        const earnedLanguage = languageRef.current;
+        const earnedAt = new Date().toISOString();
+        lastIncrementAttemptRef.current = Date.now();
+        incrementMinutePoint(earnedLanguage, tokenRef.current, earnedAt).then((result) => {
+          if (!result.success) {
+            enqueuePendingMinute(currentUserId, earnedLanguage, earnedAt);
+            return;
+          }
+          if (crossedBracket) noteStickersMaybeOwed();
+          if (wasAtThreshold) {
             // The streak is per-language (migration 130); the summary returns this
             // language's streak, which is the one the badge shows.
             fetchLanguageSummary(languageRef.current, tokenRef.current).then((data) => {

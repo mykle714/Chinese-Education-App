@@ -10,7 +10,7 @@ import {
     SNEEZE_SNAP_MS,
 } from "../features/deckTower/iso/pawnIdles";
 import { HINT_PAWN_IDLES, pickHintPawnIdle } from "../features/flashcards/FlashcardsLearnPage/hintPawn/useHintPawnIdles";
-import { OUCH_LINES } from "../features/flashcards/FlashcardsLearnPage/hintPawn/pawnHintLines";
+import { OUCH_LINES } from "../features/deckTower/pawnOuch/ouchLines";
 
 // docs/HINT_PAWN.md § "Idle animations" / § "Tap reactions"; docs/ISO_ART_FRAMEWORK.md
 // § IsoPawn → "Idles and the flinch".

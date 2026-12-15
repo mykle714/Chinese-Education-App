@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Button, Dialog, DialogContent, InputAdornment, TextField, Typography } from "@mui/material";
+import { Box, Button, Dialog, DialogContent, TextField, Typography } from "@mui/material";
 import { SettingsSection } from "../../components/primitives";
 import { useAuth } from "../../AuthContext";
 import { changeEmailUnverified, changeName, changePhone, changeUsername, checkUsername, confirmEmailChange, startEmailChange } from "../../api/auth";
@@ -9,6 +9,7 @@ import { phoneAuthConfigured, sendSmsCode, type PendingSms } from "../../utils/f
 import { formatPhone, parseEmail, parsePhone } from "../login/identifier";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
+import { SIZE } from "../../theme/scale";
 import StepUpPanel from "./StepUpPanel";
 import type { User } from "../../types";
 
@@ -143,13 +144,16 @@ function UsernameField({ current, onSaved }: { current: string; onSaved: (u: Use
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
                     inputProps={{ autoCapitalize: "none", autoCorrect: "off", spellCheck: false, maxLength: USERNAME_MAX_LENGTH + 1 /* room for a typed "@" */, "data-beginner-keyboard": "off" }}
-                    InputProps={{ startAdornment: <InputAdornment position="start">@</InputAdornment> }}
+                    // The same "@" as the sign-up form's username (src/pages/login/DetailsStep.tsx):
+                    // a plain faint glyph 2px from the text. Not MUI's InputAdornment, whose
+                    // margin and own font read as a gap inside the handle ("@ name").
+                    InputProps={{ startAdornment: <Typography className="account-identity-section__username-at" sx={{ color: COLORS.textFaint, mr: 0.25, fontSize: SIZE.bodyLg }}>@</Typography> }}
                 />
                 <Button className="account-identity-section__username-save" variant="outlined" onClick={save} disabled={!changed || !ok || busy} sx={{ borderRadius: "14px", height: 40 }}>
                     Save
                 </Button>
             </Box>
-            <Typography sx={ok ? metaSx : errorSx}>{status ?? "Friends find you by this. You can change it any time."}</Typography>
+            <Typography sx={ok ? metaSx : errorSx}>{status ?? "You can change it any time."}</Typography>
         </Box>
     );
 }
@@ -190,7 +194,8 @@ function NameField({ current, onSaved }: { current: string; onSaved: (u: User) =
                     Save
                 </Button>
             </Box>
-            <Typography sx={message?.error ? errorSx : metaSx}>{message?.text ?? "Shown to friends instead of your username."}</Typography>
+            {/* No standing helper line under Name: only the Saved / error result shows here. */}
+            {message && <Typography sx={message.error ? errorSx : metaSx}>{message.text}</Typography>}
         </Box>
     );
 }

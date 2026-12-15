@@ -54,10 +54,15 @@ export async function fetchLanguageSummary(
 
 /**
  * Increment minute points by exactly 1 (server-side rate-limited).
+ *
+ * `earnedAt` (ISO) is when the minute was earned; it defaults to now. The unsent-minutes
+ * retry queue (./pendingMinutes.ts) passes the ORIGINAL earn time so a retried minute
+ * lands on the streak day it was earned on.
  */
 export async function incrementMinutePoint(
   language: string,
-  token?: string | null
+  token?: string | null,
+  earnedAt: string = new Date().toISOString()
 ): Promise<{ success: boolean; message: string }> {
   try {
     const response = await fetch(`${API_BASE_URL}/api/users/minutePoints/increment`, {
@@ -68,7 +73,7 @@ export async function incrementMinutePoint(
       },
       credentials: 'include',
       body: JSON.stringify({
-        timestamp: new Date().toISOString(),
+        timestamp: earnedAt,
         tz: getBrowserTimezone(),
         // Attribute the minute to the language this hook accrued for — matches
         // the badge/localStorage the client already incremented optimistically.

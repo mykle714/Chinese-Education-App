@@ -425,7 +425,7 @@ own-animation pages) are neither archetype.
 | `/games/match-speed` | `MatchSpeedPage` | Leaf |
 | `/community` | `CommunityPage` | Node (reached from the Menu popover; Menu tab stays lit) |
 | `/tester-dashboard` | `TesterDashboardPage` | Leaf |
-| `/settings` | `SettingsPage` | Leaf (normally read as AccountSheet's Settings tab; `/settings/account`'s Back lands here) |
+| `/settings` | `SettingsPage` | Leaf — no entry point since 2026-12-14 (Settings is read as the AccountSheet's Settings tab; `/settings/account`, also unreachable now, still Backs here) |
 
 > Game rows are not written out in `routeMeta.ts` — `GAME_ROUTE_META` derives one
 > `chrome: "leaf"` entry per ROUTED `GAME_REGISTRY` member (`ROUTED_GAMES`), so a new

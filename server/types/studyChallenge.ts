@@ -157,8 +157,8 @@ export interface ChallengeOpponent {
 }
 
 /**
- * One row of the challenges page, which is a LIST OF FRIENDS, not a list of
- * challenges (§ 1, Q43). The friend is the unit: the row carries everything about
+ * One row of the challenges page, which is a LIST OF PEOPLE (everyone the viewer follows,
+ * plus any other current opponent), not a list of challenges (§ 1, Q43). The person is the unit: the row carries everything about
  * your standing with that person, so there is never a second place to look.
  */
 export interface ChallengeFriendRow {
@@ -174,8 +174,9 @@ export interface ChallengeFriendRow {
   /**
    * Whether this friend can be challenged right now, and if not, why. Only the
    * cap reason is disclosed to the user — it is the one unavailable state that is
-   * genuinely their own doing (§ 1). A block is deliberately NOT disclosed to the
-   * blocked friend, so it surfaces as the neutral 'unavailable'.
+   * genuinely their own doing (§ 1). A block (`user_blocks`, migration 219) is
+   * deliberately NOT disclosed to the blocked person, so it surfaces as the neutral
+   * 'unavailable' — normally a blocked pair is not on the page at all.
    */
   canChallenge: boolean;
   /**
@@ -183,8 +184,6 @@ export interface ChallengeFriendRow {
    * time a challenge may be issued (§ 2).
    */
   blockedReason: 'at-cap' | 'declined-this-week' | 'not-issue-day' | 'unavailable' | null;
-  /** Whether the VIEWER has set their own half of the per-pair opt-out (§ 1). */
-  viewerBlocked: boolean;
 }
 
 /** The challenges page payload. */

@@ -97,15 +97,15 @@ constructor(/* …DALs… */, private txRunner: TransactionRunner = dbManager) {
 This is not style. `dbManager` opens a **real connection** the moment it is touched, so
 a service that reaches for the singleton cannot be unit-tested even with every DAL
 stubbed — the test dies on database credentials. That is exactly what happened to
-`server/__tests__/friends.test.ts` when `FriendsService.removeFriend` gained its
-unfriend hook: a fully-stubbed suite started requiring a live database, and the
+`server/__tests__/friends.test.ts` when `FriendsService.removeFriend` (since replaced by
+`FollowsService.block`, 2026-12-14) gained its unfriend hook: a fully-stubbed suite started requiring a live database, and the
 transactional path itself stayed untested because there was no seam to assert on.
 
 `TransactionRunner` is declared in `server/types/dal.ts` beside `ITransaction`, not in
 any one service, so the second and third adopters do not import a type from a sibling.
 
 **All three transaction sites in the codebase conform** (2026-08-28):
-`services/FriendsService.ts` → `removeFriend`, `services/StudyChallengeService.ts`
+`services/FollowsService.ts` → `block`, `services/StudyChallengeService.ts`
 → `acceptChallenge`, and `services/FlashcardMarkService.ts` → `applyMark` / `undoMark`.
 `StudyChallengeService.acceptChallenge` enlists its client in
 `StarterPacksService.ensureLibraryEntry`, which passes it on to the optional `client`
@@ -119,7 +119,7 @@ parameter of `IVocabEntryDAL.findBucketRowByUserAndKey` / `promoteRowToLibrary` 
 *Re-measure before trusting this — it drifts:
 `grep -cE '\.query(<[^>]*>)?\(|executeQuery|db\.getClient' server/services/*.ts`.
 Re-taken 2026-11-09 over 40 service files: **none hold SQL.** The only hits are the
-§ 3 transaction sites passing `tx.getClient()` into DAL methods (`FriendsService`,
+§ 3 transaction sites passing `tx.getClient()` into DAL methods (`FollowsService`,
 `StudyChallengeService`, `FlashcardMarkService`) and `TTSService`'s Google auth client,
 which is not a database client.*
 

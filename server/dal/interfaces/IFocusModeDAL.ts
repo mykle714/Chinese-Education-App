@@ -95,9 +95,6 @@ export interface IFocusModeDAL {
    */
   listWorldCards(userId: string, language: string, world: MasteryWorldId): Promise<FocusCardRow[]>;
 
-  /** How many cards `listWorldCards` would return, without reading them. */
-  countWorldCards(userId: string, language: string, world: MasteryWorldId): Promise<number>;
-
   /**
    * The same fields for exactly these ids, still limited to the world's population (a
    * card removed since is gone).

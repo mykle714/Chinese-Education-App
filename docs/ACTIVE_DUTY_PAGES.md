@@ -49,8 +49,8 @@ Referenced code: `src/routes/routeMeta.ts` → `ROUTE_META`, `FLAGGED_OFF_PATHS`
 | `/tester-dashboard` | `TesterDashboardPage` (tdp) | Menu popover → gated **Tester Dashboard** row (testers / admins only) | 2026-11-10 |
 | `/login` | `LoginPage` (+ steps in `src/pages/login/`) | not tapped to: every signed-out launch and every ended session lands here (`ProtectedRoute`, the interceptor, `logout`, `deleteAccount`); td avatar → AccountSheet → Log out | 2026-11-14 |
 | `/register` | `RegisterRedirect` → `/login` | old links only (sign-up lives on `/login` since 2026-11-14) | 2026-11-14 |
-| `/settings/account` | `AccountSecurityPage` (+ `AccountIdentitySection`, `StepUpPanel`) | td avatar → AccountSheet → Settings tab (`SettingsBody`) → account chevron row | 2026-11-14 |
-| `/settings` | `SettingsPage` | only as `/settings/account`'s Back target (Settings is normally read inside AccountSheet) | 2026-11-10 |
+| `/settings/account` | `AccountSecurityPage` (shell around `AccountSecurityBody`) | ⚠️ **NO ENTRY POINT since 2026-12-14** — SettingsBody's Account & security row now slides `AccountSecurityBody` in place inside the AccountSheet's Settings tab instead of navigating here. Deprecation decision pending with the owner. | 2026-12-14 |
+| `/settings` | `SettingsPage` | ⚠️ **NO ENTRY POINT since 2026-12-14** — its only way in was `/settings/account`'s Back, and that page lost its own entry point the same day. Deprecation decision pending with the owner. | 2026-12-14 |
 
 ## Non-route surfaces
 
@@ -61,7 +61,7 @@ Rendered in place, with no URL of their own. Everything they render is active du
 | flp (`FlashcardsLearnPage`) and its eip | td → tap the Learning tower (study in place) | 2026-11-10 |
 | Menu popover (hp) | footer **Menu** tab | 2026-11-10 |
 | AccountSheet (Account / Friends / Settings tabs) | td header avatar (`DeckTowerAvatar`) | 2026-11-10 |
-| td launch screen | td, once per launch | 2026-11-11 |
+| Boot cover (`SkyBootCover`, LAUNCH_SCREEN.md) | the app shell, once per cold start (`BootCoverProvider`) | 2026-12-14 |
 | td card view (`TowerCardView`, the saved-card detail — the routed cdp until 2026-11-23) and its eip / Compare / fie | td cards page → a card (`DeckTowerPage` → `onOpenTowerCard` → `useTowerCardView().open`) | 2026-11-23 |
 | Superposition (game break) | wflp → a game break (`src/games/flpBreak/index.ts` → `FLP_BREAK_GAMES`; `GAME_FLAGS.superposition` on) | 2026-11-22 |
 
@@ -72,7 +72,7 @@ is the decision.
 
 | Route / surface | Flag | Entry chain once on |
 |---|---|---|
-| `/friends/challenges`, `/friends/challenges/history`, `/friends/challenges/:challengeId` | `studyChallenge` | AccountSheet → Friends tab → Challenges |
+| `/friends/challenges`, `/friends/challenges/history`, `/friends/challenges/:challengeId` | `studyChallenge` | AccountSheet → Follow tab → Challenges |
 | `/voice`, `/voice/:sessionId` | `voiceAssistant` | Menu popover → Voice |
 | Routed game pages (`src/games/registry.ts`: `/games/word-search`, `/games/match-speed`) | `standaloneGames` | none today: the Games hub was deleted 2026-11-06. Both games run as flp breaks inside td. (Bubble Match, Hydra Bubbles and Bucket Drop, which had no break, were archived 2026-11-23 — [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md).) |
 

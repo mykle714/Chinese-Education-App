@@ -36,7 +36,7 @@ import {
  *
  * SHAPE. The keys share the row equally (`flex: 1`), `ROW_GUTTER_PX` in from each screen
  * edge, and each keeps the ASPECT RATIO of the Friends tab's 3-up action tiles
- * (FriendActionTiles → the `compact` BentoTile: 74px tall, a third of a 390px phone's
+ * (FollowActionTiles → the `compact` BentoTile: 74px tall, a third of a 390px phone's
  * bento row wide), so the two 3-up rows in the app read as the same shape. Glyph over
  * label, like the footer's tabs and the home screen's Dictionary key.
  *
@@ -72,8 +72,8 @@ import {
  * between keys still scrolls the tower underneath.
  *
  * HOP. An item with `hopping` set makes one ball-like jump + two rebounds every
- * `HOP_PERIOD_MS`. Add Cards hops while the core Learning count is low (DeckTowerPage →
- * `learningLow`). None under reduced motion.
+ * `HOP_PERIOD_MS`. No key hops at present (Add Cards did on low core Learning until
+ * 2026-12-14; its red dot replaced it). None under reduced motion.
  *
  * NOTIFICATIONS. Any item can raise `notify`: its key wears a plain red dot
  * (`COLORS.notificationRed`, the app's badge red, ringed in white so it separates from the

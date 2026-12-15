@@ -9,13 +9,21 @@ the scored round runner in every eligible game are done. Migrations 148 and 150 
 on PPE; **migration 156 (taunts) is NOT yet on PPE.** What remains is phase 2 (live
 mode, § 7), a separate design: [STUDY_CHALLENGE_LIVE.md](./STUDY_CHALLENGE_LIVE.md).
 
+⚠️ **THE FRIEND REQUIREMENT IS GONE (2026-12-14, migration 219).** The friend system became
+a one-way follow system ([FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md)). Wherever this doc says
+"friend", read: **anyone who hasn't blocked you and whom you haven't blocked** may be
+challenged (`StudyChallengeService` → `requireChallengeable`); the challenges page lists
+**everyone you follow plus anyone else you have a live or this-week challenge with**; the
+per-pair opt-out was replaced by the general block (§ 1); and **blocking**, not unfriending,
+ends an in-flight challenge (§ 6). The Q-log below is left as the record of what was decided.
+
 🚩 **THE WHOLE FEATURE IS BEHIND A FEATURE FLAG, AND THE FLAG IS OFF (2026-09-19).**
 `FEATURE_FLAGS.studyChallenge` in `server/contracts/featureFlags.ts` — see
 [FEATURE_FLAGS.md](./FEATURE_FLAGS.md). Everything described below is built and
 unchanged, but unreachable: `/api/studyChallenges/*` is not mounted, the `?challengeId=`
 challenge-board branch on `/api/onDeck/*` falls through to an ordinary pool, the three
 `/friends/challenges*` routes are filtered out of the route table, and the Challenges
-tile + badge and the profile block toggle are hidden.
+tile + badge are hidden.
 **Two things are deliberately NOT gated**: the hourly
 `database/cron/expire-study-challenges.sql` pass keeps running so challenges that were
 already live still resolve rather than hanging mid-week, and no `study_challenges` row is
@@ -45,7 +53,7 @@ became a full-bleed dark board (§ 5.5).
 | **Migration 148** — `study_challenges`, `decks."editMode"`, the two `friendships` block booleans, the partial name index | ✅ applied and verified on dev |
 | **Migration 150** — `weekStart` timestamptz → `weekIndex` integer, pair-week unique index rebuilt on it | ✅ applied and verified on dev (2026-08-17). Must ship in the SAME pass as 148 — the code reads only the new name |
 | **Contract** — `CHALLENGE_WORD_COUNT`/`ROUND_COUNT`, `MAX_ACTIVE_CHALLENGES`, `ProvisionMode`, `CHALLENGE_GAMES`, the scoring/breakdown types | ✅ `server/contracts/wire.ts` |
-| **Server** — DAL, service, controller, routes, DI, the unfriend hook | ✅ smoke-tested end to end on dev |
+| **Server** — DAL, service, controller, routes, DI, the block hook (was the unfriend hook) | ✅ smoke-tested end to end on dev |
 | **`mastered-first` provisioning** | ✅ `ProvisionalCardDAL.findOwnCardsByBand` + `ProvisionalCardService.getFillerPool` (the full ladder: Mastered → Comfortable → Target → Unfamiliar → lent), and the `ProvisionMode` parameter threaded through `ensureBaseline`/`lendCards`. Band ordering verified against dev data |
 | **Games** — the shared scoring runner, the registry↔pool sync test, pause-on-background | ✅ `src/games/runtime/challengeScoring.ts` (the declarative spec runner, 15 unit tests against the real specs), `challengeScoringFor` on the registry, `src/games/__tests__/challengePool.test.ts` (the test that keeps eligibility registry-derived), and pause-on-background in every game that needs it |
 | **The scored round runner** | ✅ **built 2026-08-22.** (a) the challenge-board pool read — `?challengeId=` on the EXISTING `/api/onDeck/gamePool` and `/api/onDeck/wordSearchGrid`, authorized by `StudyChallengeService.getRoundContext` and assembled by `OnDeckVocabService.getChallengeGamePool`; (b) every eligible game (now two — § 5.1) classifies contested/filler at board generation and emit `ChallengeEvent`s through one shared hook, `src/games/runtime/useChallengeRound.ts`; (c) Match Speed's alternation rule as a pure, tested module (`src/games/match-speed/challengeDeal.ts`); (d) the between-games scoreboard (`src/games/runtime/ChallengeRoundScoreboard.tsx`) and the round POST. The whole path is § 5.2a |
@@ -158,13 +166,13 @@ Consequences the design must carry:
 
 ### Where it lives in the app
 
-A new **Challenges page reached from the friends list** (`FriendsBody`, the AccountSheet's Friends tab since the `/friends` page was deleted 2026-11-06) — a NodePage under the friends
+A new **Challenges page reached from the friends list** (`FollowBody`, the AccountSheet's Friends tab since the `/friends` page was deleted 2026-11-06) — a NodePage under the friends
 drill-in ([UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md)), `/friends/challenges`. It is the single surface for the
 whole lifecycle: invitations to answer, accepted challenges awaiting Friday, the test
 entry point, and finished results. No new home-hub row and no push infrastructure — the
 badge count rides along with the friends payload (design intent: a dot on the Friends entry point, which is now the AccountSheet's Friends tab — not built, see below),
 which is what makes "you have a challenge" discoverable at all given there are no
-notifications ([FRIENDS_FEATURE.md](./FRIENDS_FEATURE.md)).
+notifications ([FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md)).
 
 **The page is a list of friends, not a list of challenges.** The friend is the unit;
 each row carries everything about your standing with that person:
@@ -262,7 +270,7 @@ opens the sheet that holds both, next to the words they are about.
 * **THE WHOLE ROW IS THE BUTTON, and it never opens a profile** (2026-08-17). The
   entire row — avatar, name, status line, pill and the padding between them — is ONE
   tap target that runs the row's lifecycle step: issue, accept, or open the challenge.
-  (The profile page that other `FriendPersonRow`s opened was deleted 2026-11-13; the
+  (The profile page that other `PersonRow`s opened was deleted 2026-11-13; the
   leaderboard's rows now expand in place.)
 
   This page exists to do one thing per friend, so its largest region must BE that thing.
@@ -281,12 +289,12 @@ opens the sheet that holds both, next to the words they are about.
   * **The row is keyboard-operable** — `role="button"`, `tabIndex={0}`, Enter/Space —
     because it replaced a real `<button>` and must not lose what that gave for free.
   * A friend's progress is shown by expanding their row on the friends leaderboard
-    (`FriendsBody`, the AccountSheet's Friends tab); the profile page was deleted
+    (`FollowBody`, the AccountSheet's Friends tab); the profile page was deleted
     2026-11-13, and the per-pair challenge block has no UI for now (see below).
 
   The shared row therefore takes `onRowPress` (whole row, presentational actions) or
   `onPersonPress` (person half only, real action buttons) — one or the other, never
-  both (docs/FRIENDS_FEATURE.md).
+  both (docs/FOLLOW_FEATURE.md).
 * **No lifetime W–L anywhere.** Deliberate: a running record makes a losing streak a
   reason to stop playing, and the crown already supplies the rivalry. The data is stored
   regardless, so a record can be added later if it is ever wanted.
@@ -363,41 +371,14 @@ friends yet.
   letting it expire. Declining **blocks a new challenge to that pair until the next
   Monday**, so the weekly rhythm doubles as the cooldown and no separate rate limiter is
   needed. (Any Mastered writes made while reviewing the set persist — Q25.)
-* **"No challenges with this friend"** — a per-friend toggle, a durable opt-out
-  independent of the weekly cooldown. **⚠️ It has NO UI** since its only home, the
-  profile page's header toggle, was deleted 2026-11-13. The backend
-  (`StudyChallengeService.setChallengeBlock`) and the client function
-  (`src/api/studyChallenges.ts` → `setChallengeBlock`) remain; re-homing it before the
-  `studyChallenge` flag is turned back on is tracked in docs/DEFERRED_WORK.md. The flags
-  live on the friendship row, so any new home must be friends-only.
-
-  **Each player owns their own flag; the effect is symmetric.** Either player may set a
-  block independently, and **a challenge goes through only if neither has blocked**.
-  Setting a block therefore stops your own outgoing challenges to that person as well as
-  their incoming ones — it means *"I do not want to play challenges with this person"*,
-  not *"don't let them challenge me"*. That is the honest reading: a challenge is a
-  mutual commitment to three games, so opting out of them with someone is a statement
-  about the pair.
-
-  This separates **ownership** from **effect**, which is what makes the flag safe:
-  each side can only ever clear its own, so a blocked person cannot unblock themselves,
-  and someone who blocks is never silently unblocked by the other party changing their
-  mind.
-
-  Storage: **two booleans on `friendships`**, one per endpoint —
-  `"requesterChallengesBlocked"` / `"addresseeChallengesBlocked"`, both
-  `NOT NULL DEFAULT false`, matching the table's existing `requesterId`/`addresseeId`
-  endpoints (`database/migrations/138-create-friendships.sql`). Two columns rather than
-  one because they are two independent facts held by two people; the *reading* is
-  `NOT (requesterBlocked OR addresseeBlocked)`, and that OR is where the symmetry lives.
-  They belong on `friendships` because a block is a property of the relationship, not of
-  either user. ✅ Signed off.
-
-  ⚠️ The block is **not disclosed to the blocked friend** — their row shows no Challenge
-  control and no reason. That is intentional (a visible "Bob blocked you" is worse than a
-  quiet absence) but it does mean a user can be confused about why a friend is
-  unchallengeable, which is the same ambiguity Q39 creates. Both point at the same UI
-  need: a neutral "not available" line rather than a bare missing button.
+* **Blocking** (migration 219, 2026-12-14) — the per-pair "No challenges with this friend"
+  toggle (two booleans on `friendships`, migration 148) is **gone**, replaced by the app's
+  general block ([FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md) § "Policy rules"): while either
+  player has blocked the other, no challenge can be issued between them
+  (`StudyChallengeService` → `requireChallengeable`, re-checked inside `issueChallenge`'s
+  transaction), and the blocked pair drops off the challenges page. The block is **not
+  disclosed** — it answers the same 404 an unknown account gets; `blockedReason:
+  'unavailable'` remains only as a fallback for a row that slips through.
 
 ### Challenge history
 
@@ -2094,28 +2075,27 @@ Nothing about the challenge appears outside the challenges page and its history 
 (§ 1) — the results page is reached from the friend's row, not from the Menu hub, the tdp, or
 the leaderboard. That also keeps the read paths to one.
 
-### Unfriending ends the challenge
+### Blocking ends the challenge
 
-If either player unfriends the other while a challenge is in flight — at any stage,
+(Unfriending did this until the follow system, 2026-12-14. Unfollowing ends nothing: a
+challenge needs no follow.)
+
+If either player blocks the other while a challenge is in flight — at any stage,
 pending or accepted or mid-test — the challenge immediately becomes **`no_contest`**
-and no winner is declared. Unfriending withdraws you
-from everything shared with that person; a challenge is not an exception carved out of
-that.
+and no winner is declared.
 
-* The unfriend action is **never blocked** by an active challenge. It is a social-safety
+* Blocking is **never refused** because of an active challenge. It is a social-safety
   action and must always succeed on the first tap.
-* Implementation: `FriendService`'s delete path calls into `StudyChallengeService` to
-  resolve in-flight challenges for the pair, in the **same transaction** as the
-  friendship delete, so there is no window in which a challenge outlives its friendship.
+* Implementation: `FollowsService.block` calls `StudyChallengeService.endSharedStateForBlock`
+  (its `BlockSeveranceHook`) in the **same transaction** as the block, so there is no window
+  in which a challenge outlives the block.
 * Marks and words already earned **stay** — the cards are the player's, in the `library`
   bucket, and are not challenge state (§ 3.3). Only the challenge and its
   pending result go away.
 * ⚠️ Accepted knowingly: this is a **rage-quit button**. A player who is losing can
-  unfriend to erase the result. It resolves to `no_contest`, not a forfeit win for the
-  other player, so the escape works. The mitigation is social, not technical — you had
-  to be friends to be challenged, and re-friending is a visible request the other person
-  must accept.
-* A resolved challenge is **untouched** by unfriending: the history entry and the crown
+  block to erase the result. It resolves to `no_contest`, not a forfeit win for the
+  other player, so the escape works.
+* A resolved challenge is **untouched** by blocking: the history entry and the crown
   survive, because the record is of something that actually happened.
 
 ---
@@ -2521,10 +2501,9 @@ sits on.
   **only** code path that deletes a challenge deck is the challenge's own cleanup — users
   cannot delete them (§ 4) — and a stale id resolving to nothing is a no-op on cleanup.
 * `friendships."requesterChallengesBlocked"` / `friendships."addresseeChallengesBlocked"`,
-  both `boolean NOT NULL DEFAULT false` — the per-pair challenge opt-out (§ 1). Each
-  player owns their own flag; a challenge may be issued only when **neither** is set, so
-  the effect is symmetric while ownership is not. A property of the relationship rather
-  than of either user, which is why it sits on `friendships`.
+  both `boolean NOT NULL DEFAULT false` — the per-pair challenge opt-out (§ 1). **Unread
+  since 2026-12-14** (the general block, `user_blocks`, replaced it); dropped with
+  `friendships` by the pending contract migration (docs/DEFERRED_WORK.md item 49).
 * `decks_user_language_name_uniq` becomes **partial** — `WHERE "editMode" = 'custom'` —
   so generated decks may share a name (Q30, § 4).
 * `vocabentries_*` — **no change**; challenge words are ordinary vet rows.
@@ -2642,7 +2621,7 @@ client-side requirement is that challenge-eligible game pages can emit an idle s
 | Service | `server/services/StudyChallengeService.ts` | windows/time zones, candidate selection, replacement, accept transaction, scoring persistence, winner resolution |
 | Service | `server/services/ProvisionalCardService.ts` | `mode` parameter |
 | Controller | `server/controllers/StudyChallengeController.ts` | HTTP edge only |
-| Routes | `server/routes/studyChallengeRoutes.ts` | ⚠️ static segments above `/:id`, as in `friendRoutes` |
+| Routes | `server/routes/studyChallengeRoutes.ts` | ⚠️ static segments above `/:id`, as in `followRoutes` |
 | Client API | `src/api/studyChallenges.ts` | typed calls, **no `token` param** |
 | Client | `src/features/studyChallenge/*` | issue flow, review flow, test runner, results |
 | Client | `src/games/types.ts`, `src/games/registry.ts` | `challengeScoring` on `GameDef` |
@@ -2791,7 +2770,7 @@ highlights, used ONLY by the round scoreboard),
 `server/controllers/OnDeckVocabController.ts` → `resolveChallengeRound`,
 `server/services/StudyChallengeService.ts` → `getRoundContext`, `resolveAnytime`,
 `nextFreeWeekForPair`,
-`src/features/friends/*` (the Challenges NodePage and its badge).
+`src/features/follows/*` (the Challenges NodePage and its badge).
 
 **The build queue is CLOSED** (2026-08-22) — its DEFERRED_WORK.md § 1 entry has moved
 to that file's "Recently closed" section. Phase 2 (live mode) is a separate design and
@@ -2812,7 +2791,7 @@ drifted since:
   steps in the add-a-game checklist.
 * [GAMES_FEATURE.md](./GAMES_FEATURE.md) — ✅ **done**: the two-phase game-retirement rule
   (disable for challenges, wait a week, then remove), under "Removing a game" (Q58).
-* ✅ [FRIENDS_FEATURE.md](./FRIENDS_FEATURE.md) — § 1b (the Challenges NodePage, and the
+* ✅ [FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md) — § 1b (the Challenges NodePage, and the
   badge chain with its deliberate language-scoping exception), the two block booleans in
   § 2, and § 8 rewritten (blocking is no longer "not built").
 * ✅ [STREAK_EXPIRATION_CRON.md](./STREAK_EXPIRATION_CRON.md) — the planned third
@@ -2823,7 +2802,7 @@ drifted since:
 Related docs:
 [STUDY_CHALLENGE_LIVE.md](./STUDY_CHALLENGE_LIVE.md) (**phase 2** — the live/synchronous
 half of this design: transport, room, invite, collapse),
-[FRIENDS_FEATURE.md](./FRIENDS_FEATURE.md) (the friend graph this is built on),
+[FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md) (the friend graph this is built on),
 [PROVISIONAL_CARDS.md](./PROVISIONAL_CARDS.md) (lending, and the new mode),
 [GAMES_FEATURE.md](./GAMES_FEATURE.md) (the registry and the pause rule),
 [MASTERY_REWORK.md](./MASTERY_REWORK.md) (mark types, utcm bands),

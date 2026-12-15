@@ -130,10 +130,11 @@ export interface FlpBreakGame<P = unknown> {
      */
     isPlayable?: (prefetched: P) => boolean;
     /**
-     * The fewest focus cards this break needs, when its board is smaller than the game's
-     * own (FOCUS_MODE.md § 5). Omit to use `focusGameMinimum(gameId)`.
+     * Never offered on a focused break (FOCUS_MODE.md § 5). For a game that cannot keep to
+     * cards outside today's set (§ 4a) — Memory Map, which opens the learner's whole map.
+     * Omit for every game that deals from the pool it is sent.
      */
-    focusMinimum?: (context: FlpBreakContext) => number;
+    skipWhenFocused?: true;
     /**
      * The break hides the narration audio chip in its header row (GameBreakChrome). The row
      * is drawn from the first frame of the grow, before the Stage mounts, so this is the

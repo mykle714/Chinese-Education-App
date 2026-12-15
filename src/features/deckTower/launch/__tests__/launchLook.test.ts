@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { launchLook } from "../launchLook";
 import { BOOT_COVER_GROUND, HOME_COVER_GROUND } from "../../../../components/bootCover/bootCoverGround";
 import { phaseSky } from "../../timeOfDay";
-import { weatherDaySky, worldsUnderWeather } from "../../weatherSky";
+import { weatherDaySky } from "../../weatherSky";
+import { worldsUnderWeather } from "../../towerWorlds";
 
 // The main chunk paints BOOT_COVER_GROUND while the cover's scene loads; the scene then draws
 // launchLook's sky over it. Equal, or the cover visibly changes colour as it lands

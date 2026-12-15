@@ -19,7 +19,7 @@
 -- DEPLOY: safe under the standard /deploy, in either order. Old code never selects the
 -- column; new code reads it from every row because this migration backfills before NOT NULL.
 --
--- Referenced by: docs/FRIENDS_FEATURE.md § "Friend codes", server/dal/implementations/UserDAL.ts
+-- Referenced by: docs/FOLLOW_FEATURE.md § "Friend codes", server/dal/implementations/UserDAL.ts
 -- (`findById`, `findByFriendCode`).
 
 CREATE OR REPLACE FUNCTION generate_friend_code() RETURNS text

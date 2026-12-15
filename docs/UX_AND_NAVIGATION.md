@@ -526,6 +526,7 @@ a new popup inherits it by being one of them, and nothing per call site opts in.
 | Popup family | Behaviour while a keyboard is up | Where |
 |---|---|---|
 | Every MUI `Dialog` | The Dialog **root** gets `padding-bottom: var(--keyboard-inset)`, so the paper re-centres in the space above the keyboard and a tall dialog's own `max-height` shrinks it (its content scrolls). Animated on the keyboard's own slide curve via `--keyboard-inset-timing`. | `src/contexts/ThemeContext.tsx` → `MuiDialog.styleOverrides.root` |
+| `IconPickerDialog` (on top of the Dialog rule) | Pans up: pins to the top of the space above the keyboard, fills it (≤ 520px), and hides its Remove row, so the icon grid stays usable instead of being squeezed. | `src/components/IconPickerDialog.tsx` → `keyboardUp` |
 | Every `SheetPanel` (eip, Compare panel, acp) | The sheet does **not** move. The body's scroll element gets extra bottom padding equal to the inset, so every row can be scrolled up above the keyboard. | `src/components/sheet/SheetPanel.tsx` → the "Keyboard clearance" layout effect |
 
 **A long-form writing field keeps the caret comfortable.** Where a learner writes a

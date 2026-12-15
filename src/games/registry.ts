@@ -79,7 +79,7 @@ const ALL_GAMES: GameDef[] = [
         // Pinyin hidden ⇒ READING — but ONLY as an flp break (the reading flp hides pinyin,
         // docs/FLP_GAME_BREAKS.md § 3). The standalone page's pinyin chip is display-only
         // and always marks recognition; nothing launches the route with
-        // `state.showPinyin: false`, so FocusGameGuard never reads this for Match Speed.
+        // `state.showPinyin: false`, so no launcher reads this for Match Speed.
         noPinyinMarkType: "reading",
         challengeScoring: challengeScoringFor("match-speed"),
     },

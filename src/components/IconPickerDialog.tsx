@@ -1,20 +1,12 @@
-import { alpha } from "@mui/material/styles";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-    Dialog,
-    DialogTitle,
-    DialogContent,
-    DialogActions,
-    Button,
-    Box,
-    Typography,
-    CircularProgress,
-    Alert,
-} from "@mui/material";
+import { Dialog, Button, ButtonBase, Box, Typography, CircularProgress } from "@mui/material";
 import SearchField from "./SearchField";
-import { COLORS } from "../theme/colors";
+import { COLORS, RAMP } from "../theme/colors";
 import { FONTS } from "../theme/fonts";
-import { SIZE, WEIGHT } from "../theme/scale";
+import { LEADING, SIZE, WEIGHT } from "../theme/scale";
+import { halfKeycapSx, HALF_KEYCAP_LIP_PX } from "../theme/halfKeycap";
+// The union of the handwriting keyboard and the OS keyboard (SheetPanel reads it the same way).
+import { useKeyboardInset } from "../features/beginnerKeyboard/useKeyboardInset";
 import { searchIcons8, listIcons8, ensureIcon8 } from "../cardIcons/cardIconApi";
 import { iconImageUrl, iconCdnPreviewUrl } from "../cardIcons/cardIconLayout";
 
@@ -24,6 +16,29 @@ interface IconItem { id: string; name: string }
 const PAGE_SIZE = 48;
 // Debounce (ms) before firing a search for the typed term. (List mode is immediate.)
 const SEARCH_DEBOUNCE_MS = 350;
+
+// ── Look (flat card + half-keycap tiles, 2026-12-14) ─────────────────────────────
+// The dialog's width cap, px. Four ~75px tiles across on every screen ≥ 412px wide;
+// narrower phones shrink the tiles, not the column count.
+const PICKER_MAX_WIDTH_PX = 380;
+// The dialog's height cap, px (and never more than 75vh): tall enough for ~4½ rows.
+const PICKER_MAX_HEIGHT_PX = 520;
+const PICKER_COLUMNS = 4;
+// The card's corner — the Reader / cyoa flat card's 18px (cyoaStyles.ts →
+// CYOA_CARD_RADIUS; mirrored, not imported: src/components may not import features/).
+const PICKER_RADIUS = "18px";
+// Each tile's corner: a little rounder than the half keycap's 10px default, for a
+// ~75px square key.
+const TILE_RADIUS_PX = 12;
+// The icon's share of its tile, so the glyph sits inside a margin rather than edge to edge.
+const TILE_ICON_SCALE = "80%";
+
+/** The muted caption for the end-of-list / no-results line. */
+const statusTextSx = {
+    fontFamily: FONTS.sans,
+    fontSize: SIZE.caption,
+    color: COLORS.textSecondary,
+} as const;
 
 interface IconPickerDialogProps {
     open: boolean;
@@ -53,7 +68,7 @@ interface IconPickerDialogProps {
     prefetched?: { term: string; icons: IconItem[] } | null;
     /** When provided, the matching tile is highlighted (avatar's current selection). */
     currentIconId?: string | null;
-    /** When provided, a left-aligned action (e.g. "Remove avatar") is shown. */
+    /** When provided, a left-aligned action (e.g. "Remove icon") is shown. */
     onRemove?: () => Promise<void>;
     /** Label for the optional remove action. */
     removeLabel?: string;
@@ -71,6 +86,11 @@ interface IconPickerDialogProps {
  * Both modes page via the same sentinel/IntersectionObserver. On select we always
  * download+cache the SVG into our DB (ensure) before handing the id to onPick, so a
  * freshly-searched icon is immediately servable from our own endpoint.
+ *
+ * Look: a flat white card (the Reader / cyoa confirm dialogs' shell) capped at 380 × 520px
+ * (≤ 75vh), a fixed header (title + search) over a scrolling 4-column grid, each icon a
+ * white half keycap (theme/halfKeycap.ts); the current pick rests latched. Docs:
+ * docs/CARD_ICON_LAYOUT.md § icon picker; docs/TOWER_STYLE_SHIFT.md (surfaces table).
  *
  * Layer: presentation. Data via cardIconApi (searchIcons8 / listIcons8 / ensureIcon8).
  */
@@ -97,6 +117,14 @@ function IconPickerDialog({
     // Icon id mid-action (disables the grid + shows a spinner on that tile). The
     // remove action uses the "__remove__" sentinel.
     const [savingId, setSavingId] = useState<string | null>(null);
+
+    // Keyboard up (handwriting or OS) → the picker PANS UP: it pins to the top of the space
+    // above the keyboard and takes all of it (up to the usual cap), and the Remove row
+    // steps aside, so the grid keeps a usable height. Without this the shared Dialog rule
+    // (ThemeContext → MuiDialog root `padding-bottom: var(--keyboard-inset)`) only
+    // re-centres and squeezes it — on a short screen to half a row of icons.
+    // Docs: docs/UX_AND_NAVIGATION.md § Keyboard and popups.
+    const keyboardUp = useKeyboardInset() > 0;
 
     const sentinelRef = useRef<HTMLDivElement | null>(null);
     // The search box's underlying <input>, so the clear button can restore cursor focus.
@@ -254,54 +282,124 @@ function IconPickerDialog({
             className="icon-picker-dialog"
             open={open}
             onClose={onClose}
-            maxWidth="xs"
-            fullWidth
-            PaperProps={{ sx: { height: "80vh" } }}
+            // Our own width cap (PICKER_MAX_WIDTH_PX), not MUI's `xs` breakpoint (444px).
+            maxWidth={false}
+            // Keyboard up: top-align the paper instead of centring it (see `keyboardUp`).
+            sx={keyboardUp ? { "& .MuiDialog-container": { alignItems: "flex-start" } } : undefined}
+            PaperProps={{
+                elevation: 0,
+                sx: {
+                    // A flat card: white surface, the `--line` hairline, no shadow — the
+                    // Reader / cyoa confirm dialogs' shell. White in every theme (it portals
+                    // to <body> and has no host look to follow).
+                    backgroundColor: COLORS.white,
+                    border: `1px solid ${COLORS.rowBorder}`,
+                    borderRadius: PICKER_RADIUS,
+                    width: "100%",
+                    maxWidth: PICKER_MAX_WIDTH_PX,
+                    // A fixed height (not content-hugging) so the dialog doesn't jump as
+                    // results stream in — but capped, so it never fills a tall desktop window.
+                    // Keyboard up: as tall as the space above the keyboard allows (% resolves
+                    // against the container, which the root's keyboard padding has shrunk),
+                    // less the 16px margins, still capped.
+                    height: keyboardUp
+                        ? `min(${PICKER_MAX_HEIGHT_PX}px, calc(100% - 32px))`
+                        : `min(${PICKER_MAX_HEIGHT_PX}px, 75vh)`,
+                    maxHeight: "calc(100% - 32px)",
+                    m: 2,
+                    overflow: "hidden",
+                },
+            }}
         >
-            <DialogTitle
-                className="icon-picker-dialog__title"
-                sx={{ fontFamily: FONTS.sans, fontWeight: WEIGHT.medium, fontSize: SIZE.body, pb: 1 }}
-            >
-                {title}
-            </DialogTitle>
-
-            <DialogContent className="icon-picker-dialog__content" dividers sx={{ p: 1.5 }}>
+            {/* Header — the title and the search box stay put; only the grid scrolls. */}
+            <Box className="icon-picker-dialog__header" sx={{ px: 2.5, pt: 2.25, pb: 1.5, flexShrink: 0 }}>
+                <Typography
+                    component="h2"
+                    className="icon-picker-dialog__title"
+                    sx={{
+                        fontFamily: FONTS.sans,
+                        fontSize: SIZE.subtitle,
+                        fontWeight: WEIGHT.bold,
+                        lineHeight: LEADING.tight,
+                        color: COLORS.onSurface,
+                        mb: 1.5,
+                    }}
+                >
+                    {title}
+                </Typography>
                 <SearchField
                     className="icon-picker-dialog__search"
                     placeholder="Search icons (e.g. cat, house, star)"
+                    size="small"
                     value={term}
                     inputRef={searchInputRef}
                     onChange={(next: string) => {
                         setTerm(next);
                         onTermChange?.(next);
                     }}
-                    sx={{ mb: 1.5 }}
                 />
-
                 {error && (
-                    <Alert className="icon-picker-dialog__error" severity="error" sx={{ mb: 1.5 }}>
+                    <Typography
+                        className="icon-picker-dialog__error"
+                        role="alert"
+                        sx={{
+                            mt: 1.25,
+                            px: 1.5,
+                            py: 1,
+                            borderRadius: "10px",
+                            backgroundColor: COLORS.redTint,
+                            fontFamily: FONTS.sans,
+                            fontSize: SIZE.caption,
+                            lineHeight: LEADING.normal,
+                            color: COLORS.dangerInk,
+                        }}
+                    >
                         {error}
-                    </Alert>
+                    </Typography>
                 )}
+            </Box>
 
+            {/* The scroller. Opts in to vertical panning (the app shell defaults to
+                touch-action: none — docs/UX_AND_NAVIGATION.md). The hairline on top only
+                separates it from the header; no MUI `dividers`. */}
+            <Box
+                className="icon-picker-dialog__scroll"
+                sx={{
+                    flex: 1,
+                    minHeight: 0,
+                    overflowY: "auto",
+                    touchAction: "pan-y",
+                    borderTop: `1px solid ${COLORS.rowBorder}`,
+                    px: 2.5,
+                    pt: 1.75,
+                }}
+            >
                 <Box
                     className="icon-picker-dialog__grid"
                     // minmax(0, 1fr) (not a bare 1fr, which is minmax(auto, 1fr)) lets each
                     // column shrink below the intrinsic width of its icon image. Without it,
-                    // the large CDN-preview images keep the 3 columns from shrinking and the
+                    // the large CDN-preview images keep the columns from shrinking and the
                     // grid overflows its container → horizontal scroll on narrow screens.
-                    sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1 }}
+                    sx={{
+                        display: "grid",
+                        gridTemplateColumns: `repeat(${PICKER_COLUMNS}, minmax(0, 1fr))`,
+                        gap: 1.25,
+                        // Room for the bottom row's lip, which paints below each key's box.
+                        pb: `${HALF_KEYCAP_LIP_PX}px`,
+                    }}
                 >
                     {icons.map((icon) => {
                         const isSaving = savingId === icon.id;
                         const isSelected = icon.id === currentIconId;
                         return (
-                            <Box
+                            <ButtonBase
                                 key={icon.id}
-                                className="icon-picker-dialog__tile"
-                                role="button"
+                                className={`icon-picker-dialog__tile${isSelected ? " icon-picker-dialog__tile--selected" : ""}`}
                                 aria-label={`Select ${icon.name}`}
+                                aria-pressed={isSelected}
                                 title={icon.name}
+                                disableRipple
+                                disabled={savingId !== null && !isSaving}
                                 onClick={() => savingId === null && handlePick(icon.id)}
                                 sx={{
                                     position: "relative",
@@ -310,18 +408,20 @@ function IconPickerDialog({
                                     // item's default min-width is auto, so pin it to 0 so the
                                     // tile can shrink to its track instead of overflowing.
                                     minWidth: 0,
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    borderRadius: 2,
-                                    p: 1,
-                                    cursor: savingId === null ? "pointer" : "default",
-                                    border: isSelected
-                                        ? `2px solid ${COLORS.infoInk}`
-                                        : `1px solid ${COLORS.border}`,
-                                    backgroundColor: isSelected ? alpha(COLORS.bluMk, 0.14) : "transparent",
-                                    transition: "background-color 0.15s ease, border-color 0.15s ease",
-                                    "&:hover": { backgroundColor: COLORS.rowHoverBg },
+                                    touchAction: "manipulation",
+                                    // Each icon is a white half keycap (theme/halfKeycap.ts).
+                                    // The current pick (avatar / doc / story icon) rests LATCHED —
+                                    // pressed flush — on the blue tint with an ink ring.
+                                    ...halfKeycapSx({
+                                        face: isSelected ? COLORS.bluTint : COLORS.white,
+                                        lip: COLORS.grey,
+                                        outline: isSelected ? COLORS.onSurface : COLORS.border,
+                                        latched: isSelected,
+                                        radiusPx: TILE_RADIUS_PX,
+                                    }),
+                                    "&:hover": { filter: "brightness(0.97)" },
+                                    // Other tiles dim while one is being saved; keep their face.
+                                    "&.Mui-disabled": { opacity: 0.55 },
                                 }}
                             >
                                 <Box
@@ -332,12 +432,24 @@ function IconPickerDialog({
                                     src={searching ? iconCdnPreviewUrl(icon.id) : iconImageUrl(icon.id)}
                                     alt={icon.name}
                                     loading="lazy"
-                                    sx={{ width: "100%", height: "100%", objectFit: "contain", opacity: isSaving ? 0.4 : 1 }}
+                                    draggable={false}
+                                    sx={{
+                                        width: TILE_ICON_SCALE,
+                                        height: TILE_ICON_SCALE,
+                                        objectFit: "contain",
+                                        pointerEvents: "none",
+                                        opacity: isSaving ? 0.35 : 1,
+                                    }}
                                 />
                                 {isSaving && (
-                                    <CircularProgress size={20} sx={{ position: "absolute" }} />
+                                    <CircularProgress
+                                        className="icon-picker-dialog__tile-spinner"
+                                        size={18}
+                                        thickness={5}
+                                        sx={{ position: "absolute", color: COLORS.iconColor }}
+                                    />
                                 )}
-                            </Box>
+                            </ButtonBase>
                         );
                     })}
                 </Box>
@@ -345,36 +457,62 @@ function IconPickerDialog({
                 <Box
                     ref={sentinelRef}
                     className="icon-picker-dialog__sentinel"
-                    sx={{ display: "flex", justifyContent: "center", py: 2, minHeight: 32 }}
+                    sx={{ display: "flex", justifyContent: "center", alignItems: "center", py: 2, minHeight: 48 }}
                 >
-                    {loading && <CircularProgress size={24} />}
+                    {loading && <CircularProgress size={20} thickness={5} sx={{ color: COLORS.textFaint }} />}
                     {!loading && searching && icons.length === 0 && !error && (
-                        <Typography sx={{ fontSize: SIZE.caption, color: COLORS.textSecondary, fontFamily: FONTS.sans }}>
+                        <Typography className="icon-picker-dialog__status" sx={statusTextSx}>
                             No icons found
                         </Typography>
                     )}
                     {!loading && !searching && !hasMore && icons.length > 0 && (
-                        <Typography sx={{ fontSize: SIZE.caption, color: COLORS.textSecondary, fontFamily: FONTS.sans }}>
+                        <Typography className="icon-picker-dialog__status" sx={statusTextSx}>
                             That's all the icons
                         </Typography>
                     )}
                 </Box>
-            </DialogContent>
+            </Box>
 
             {/* No explicit dismiss control: tapping the backdrop closes the dialog
-                (onClose). The only action shown is the optional "Remove" (avatar). */}
-            {onRemove && (
-                <DialogActions className="icon-picker-dialog__actions" sx={{ px: 2, py: 1.5 }}>
+                (onClose). The only action shown is the optional "Remove" (avatar, Reader
+                document icon, cyoa story icon) — the red MID half keycap, the Reader's
+                destructive-key colouring. Hidden while a keyboard is up (see `keyboardUp`). */}
+            {onRemove && !keyboardUp && (
+                <Box
+                    className="icon-picker-dialog__actions"
+                    sx={{
+                        flexShrink: 0,
+                        display: "flex",
+                        justifyContent: "flex-start",
+                        px: 2.5,
+                        pt: 1.5,
+                        pb: 2,
+                        borderTop: `1px solid ${COLORS.rowBorder}`,
+                    }}
+                >
                     <Button
                         className="icon-picker-dialog__remove-button"
-                        color="error"
-                        size="small"
                         disabled={!currentIconId || savingId !== null}
                         onClick={handleRemove}
+                        sx={{
+                            textTransform: "none",
+                            fontFamily: FONTS.sans,
+                            fontSize: SIZE.caption,
+                            fontWeight: WEIGHT.semibold,
+                            lineHeight: LEADING.tight,
+                            color: COLORS.onSurface,
+                            minWidth: 0,
+                            height: 30,
+                            px: 1.75,
+                            touchAction: "manipulation",
+                            ...halfKeycapSx({ face: RAMP.red.mid, lip: RAMP.red.mark, outline: COLORS.border }),
+                            "&:hover": { backgroundColor: RAMP.red.mid, filter: "brightness(0.97)" },
+                            "&.Mui-disabled": { color: COLORS.onSurface, backgroundColor: RAMP.red.mid, opacity: 0.45 },
+                        }}
                     >
                         {removeLabel}
                     </Button>
-                </DialogActions>
+                </Box>
             )}
         </Dialog>
     );

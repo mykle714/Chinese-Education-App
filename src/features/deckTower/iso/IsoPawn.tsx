@@ -14,7 +14,6 @@ import {
     PAWN_FOOT_RADIUS,
     SHOCK_MS,
     usePawnMotion,
-    type PawnEntranceCue,
     type PawnRoam,
     type PawnStretchCue,
     type PawnStep,
@@ -44,17 +43,16 @@ import { WEIGHT } from "../../../theme/scale";
  * Behaviour (usePawnMotion): with `roam`, it wanders the floor around the obstacles with
  * a bouncing walk, stepping up onto any `steps` it crosses. When `startled` turns true it leans back to look up at `startledBy`,
  * leaps away from it, a white "!" bubble pops over its head, it stares up for a few
- * seconds, straightens up, and goes back to wandering. With `entrance` it first ARRIVES
- * (pawnEntrances.ts — e.g. dropping out of the sky), timed so it lands at a given moment.
- * With `tappable`, a tap pops the bubble and it jumps on the spot (usePawnMotion's POKE).
- * Each new `stretch` cue plays a back stretch at the cue's time (usePawnMotion's STRETCH —
+ * seconds, straightens up, and goes back to wandering. It never jumps or falls otherwise
+ * (usePawnMotion's NO JUMPS, NO FALLS). With `tappable`, a tap flinches it on the spot
+ * and asks the page what to say (`onTap`; usePawnMotion's TAP). Each new `stretch` cue plays a back stretch at the cue's time (usePawnMotion's STRETCH —
  * the flp's hint pawn, on each new speech bubble).
  *
  * IDLES AND TAPS (usePawnMotion's IDLE ANIMATIONS / TAP REACTION): each new
  * `idle` cue plays a sneeze, a song, a doze or knitting, with its marks drawn round the
  * head (PawnIdleProps) for as long as the pose plays; a lasting one holds until the cue is
- * withdrawn. `onTap` lets the page answer a tap with a flinch instead of a jump (and
- * silences the "!").
+ * withdrawn. `onTap` lets the page answer a tap ("flinch", or "none" mid-hop) and say its
+ * own words (the "ouch" bubble, positioned from `headRef`).
  *
  * LIGHTNING (docs/DECK_TOWER.md § "Weather" → "Lightning strikes"): each change of
  * `shockId` is a strike landing on it. It freezes (usePawnMotion's SHOCK) while its body
@@ -90,20 +88,11 @@ interface IsoPawnProps {
      */
     decals?: React.ReactNode;
     /**
-     * Arrive this way on mount (read once). The pawn is hidden until `startAt`, plays the
-     * entrance, and lands `animation.landMs` after `startAt`. Remount (new key) to replay.
-     */
-    entrance?: PawnEntranceCue;
-    /**
      * Raised floor it steps up onto rather than walking around (e.g. a raised
      * IsoFloorLabel, at its current height). Heights are read live (usePawnMotion `steps`).
      */
     steps?: PawnStep[];
-    /** Called when it gets onto, or leaves, a `summit` step (usePawnMotion's SUMMIT). */
-    onSummitChange?: (onSummit: boolean) => void;
-    /** Kept at where it stands on the summit (null when it is not there). */
-    summitSpot?: React.MutableRefObject<{ x: number; y: number } | null>;
-    /** Tapping it pops the "!" bubble and it jumps (usePawnMotion's POKE). */
+    /** Tapping it flinches it (usePawnMotion's TAP); the page says why (`onTap`). */
     tappable?: boolean;
     /** Kept at its live ground point while it stands on the floor (usePawnMotion `floorSpot`). */
     floorSpot?: React.MutableRefObject<{ x: number; y: number } | null>;
@@ -138,6 +127,14 @@ interface IsoPawnProps {
      */
     vest?: boolean;
     /**
+     * Drawn as a GHOST: a white, see-through sheet ghost with a wavy hem and no face
+     * (iso/ghostFigure.ts) that hovers and glides instead of hopping, floats over snow, and
+     * casts a faint shadow (usePawnMotion's GHOST). The pawn hosts set it in the 03:00–05:00
+     * ghost hour (src/timeOfDay/ghostHour.ts). A ghost never wears the `vest` (owner,
+     * 2026-12-14). docs/ISO_ART_FRAMEWORK.md § "IsoPawn" → "Ghost".
+     */
+    ghost?: boolean;
+    /**
      * An id for the figure's silhouette (body, vest and head, already sunk in any snow; no
      * shadow, emote or tap target). The figure is drawn in absolute screen space, so a
      * `<use href>` of it in a sibling's coordinates lands on the pawn. The Deck Tower cuts it
@@ -158,11 +155,17 @@ interface IsoPawnProps {
      */
     idle?: PawnIdleCue | null;
     /**
-     * With `tappable`: picks each tap's reaction — "jump", "flinch" or "none" — and replaces the "!"
-     * (the page answers in its own way, e.g. the hint pawn's "ouch" bubble). Told whether
-     * the feet are in the air; a "flinch" there becomes a jump. Omitted: every tap jumps with the "!".
+     * With `tappable`: picks each tap's reaction — "flinch" or "none" — and is where the page
+     * answers in its own way (the "ouch" bubble, usePawnOuch). Told whether the pawn is
+     * mid-hop or mid-leap. Omitted: every tap flinches, silently.
      */
     onTap?: (tap: { airborne: boolean }) => PawnTapReaction;
+    /**
+     * Kept pointing at the head's circle, whose screen box an HTML overlay can read
+     * (`getBoundingClientRect`) to sit a bubble by the head as the pawn moves — the Deck
+     * Tower's "ouch" (PawnOuchOverlay). usePawnMotion rewrites the circle every frame.
+     */
+    headRef?: React.MutableRefObject<SVGCircleElement | null>;
 }
 
 /**
@@ -171,6 +174,9 @@ interface IsoPawnProps {
  * EMOTE_DRAW_SCALE round its tail tip; usePawnMotion places and scales it over the head.
  */
 const EMOTE_RADIUS = 0.62 / Math.SQRT2;
+
+/** A ghost's see-through-ness: white at this opacity, no outline (owner, 2026-12-14). */
+const GHOST_OPACITY = 0.8;
 
 /**
  * The "!" bubble's one-shot: snap in (shock is sudden), hold, fade, over EMOTE_MS.
@@ -308,10 +314,7 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
     startledBy,
     onDepthRankChange,
     decals,
-    entrance,
     steps,
-    onSummitChange,
-    summitSpot,
     tappable = false,
     floorSpot,
     airborne,
@@ -321,9 +324,11 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
     castsShadow = true,
     stretch,
     vest = false,
+    ghost = false,
     facing = 0,
     idle,
     onTap,
+    headRef,
     silhouetteId,
 }) => {
     const proj = useIsoProjector();
@@ -334,17 +339,14 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
     const bodyId = `iso-pawn-body-${uid}`;
     const vestClipId = `iso-pawn-vest-clip-${uid}`;
     const sunkClipId = `iso-pawn-sunk-clip-${uid}`;
-    const { refs, emote, poke, activeIdle } = usePawnMotion({
+    const { refs, emote, tap, activeIdle } = usePawnMotion({
         proj,
         at,
         startled,
         roam,
         startledBy,
         onDepthRankChange,
-        entrance,
-            steps,
-        onSummitChange,
-        summitSpot,
+        steps,
         surfaceZ: surface.z,
         floorSpot,
         airborne,
@@ -354,7 +356,16 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
         facing,
         idle,
         onTap,
+        ghost,
     });
+    // Hand the head's circle to the page (see `headRef`). Its node never changes while mounted.
+    React.useLayoutEffect(() => {
+        if (!headRef) return;
+        headRef.current = refs.head.current;
+        return () => {
+            headRef.current = null;
+        };
+    }, [headRef, refs.head]);
     // The shock plays for SHOCK_MS from a change of `shockId` (not its mount value: a pawn
     // remounting in a world it was struck in is already crispy, not being struck again).
     const [shocking, setShocking] = React.useState(false);
@@ -385,7 +396,6 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
     const showEmote = emote !== null && emote.id !== finishedEmoteId;
     const r = PAWN_FOOT_RADIUS;
     const footprint = { x: at.x - r, y: at.y - r, w: 2 * r, d: 2 * r, r };
-    const hasSummit = !!steps?.some((st) => st.summit);
 
     // The bubble, round its tail tip at the origin (usePawnMotion's `emoteAnchor` puts the
     // tip over the head).
@@ -399,9 +409,7 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
     return (
         <g className="iso-pawn">
             <style>{PAWN_CSS}</style>
-            {/* Hidden from the first paint when it has an entrance to make (usePawnMotion
-                writes `visibility` in a layout effect, before the first paint). */}
-            <g className="iso-pawn__presence" ref={refs.presence}>
+            <g className="iso-pawn__presence">
                 <g className="iso-pawn__travel" ref={refs.travel}>
                     <g className="iso-pawn__shadow-hop" ref={refs.shadow}>
                         <g className="iso-pawn__floor-shadow" ref={refs.floorShadow}>
@@ -409,19 +417,6 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
                                 <IsoShadow footprint={footprint} casterZ={surface.z} receiver={surface} className="iso-pawn__shadow" />
                             )}
                         </g>
-                        {/* The same shadow as a glaze, so the summit's print shows through it;
-                            usePawnMotion swaps the two. */}
-                        {castsShadow && hasSummit && (
-                            <g className="iso-pawn__summit-shadow" ref={refs.summitShadow} style={{ visibility: "hidden" }}>
-                                <IsoShadow
-                                    footprint={footprint}
-                                    casterZ={surface.z}
-                                    receiver={surface}
-                                    glaze={palette.ink}
-                                    className="iso-pawn__shadow"
-                                />
-                            </g>
-                        )}
                     </g>
                     {/* The shaded decals, clipped to the shadow's outline (same path IsoShadow
                         draws; usePawnMotion scales it in step with shadow-hop). The inner group
@@ -447,7 +442,7 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
                     goes over both; usePawnMotion keeps it on the figure. */}
                 <g
                     className={shocking ? "iso-pawn__figure iso-pawn__figure--shocked" : "iso-pawn__figure"}
-                    onClick={tappable ? poke : undefined}
+                    onClick={tappable ? tap : undefined}
                     style={
                         {
                             cursor: tappable ? "pointer" : undefined,
@@ -463,12 +458,19 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
                     <clipPath id={sunkClipId} className="iso-pawn__sunk-clip">
                         <path ref={refs.sunkClip} />
                     </clipPath>
-                    <g className="iso-pawn__sunk" id={silhouetteId} ref={refs.sunk}>
-                        <path className="iso-pawn__body" id={bodyId} ref={refs.body} fill={palette.ink} />
+                    {/* A ghost's opacity is on this group, not on its parts, so the head and the
+                        sheet composite as ONE see-through shape (no darker seam where they overlap). */}
+                    <g
+                        className={ghost ? "iso-pawn__sunk iso-pawn__sunk--ghost" : "iso-pawn__sunk"}
+                        id={silhouetteId}
+                        ref={refs.sunk}
+                        opacity={ghost ? GHOST_OPACITY : undefined}
+                    >
+                        <path className="iso-pawn__body" id={bodyId} ref={refs.body} fill={ghost ? palette.white : palette.ink} />
                         {/* The night vest, painted ON the body: clipped to the body's live outline
                             (a <use> of the body path, so it follows every frame's rewrite);
                             usePawnMotion writes both paths. Before the head, which covers its top. */}
-                        {vest && (
+                        {vest && !ghost && (
                             <g className="iso-pawn__vest" clipPath={`url(#${vestClipId})`}>
                                 <clipPath id={vestClipId} className="iso-pawn__vest-clip">
                                     <use href={`#${bodyId}`} />
@@ -480,7 +482,7 @@ const IsoPawn: React.FC<IsoPawnProps> = ({
                                 <path className="iso-pawn__vest-openings" ref={refs.vestOpenings} fill={palette.ink} />
                             </g>
                         )}
-                        <circle className="iso-pawn__head" ref={refs.head} fill={palette.ink} />
+                        <circle className="iso-pawn__head" ref={refs.head} fill={ghost ? palette.white : palette.ink} />
                     </g>
                     {tappable && <circle className="iso-pawn__hit" ref={refs.hit} fill="transparent" />}
                 </g>

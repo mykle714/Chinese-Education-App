@@ -13,8 +13,7 @@
  * server/controllers/OnDeckVocabController.ts; src/api/focusMode.ts,
  * src/features/focusMode/*, src/features/deckTower/DeckTowerPage.tsx.
  */
-import type { FlashcardCategory, MasteryWorldId, CardBaselineSurface } from './wire.js';
-import { CARD_BASELINES } from './wire.js';
+import type { FlashcardCategory, MasteryWorldId } from './wire.js';
 import { STUDY_MIX_QUOTAS, STUDY_MIX_FILL_ORDER, type BandQuota } from './studyMix.js';
 
 /**
@@ -84,11 +83,6 @@ export interface FocusWorldStatus {
    * null when `on` is false.
    */
   remaining: number | null;
-  /**
-   * Cards an flp game break can deal today: every sorted card in the world outside the
-   * snapshot, plus `remaining` (docs/FOCUS_MODE.md § 4a). null when `on` is false.
-   */
-  breakCards: number | null;
 }
 
 /**
@@ -138,14 +132,4 @@ export interface FocusStatusResponse {
  */
 export interface GoalsFocusAutoEnabled {
   focusAutoEnabled: MasteryWorldId[];
-}
-
-/**
- * The fewest focus cards a game needs to be offered in a focused world. A game with a
- * card baseline needs its baseline; one without (Hydra Bubbles, Memory Map, Writing Grid)
- * needs a single card. The games menu refuses a game when `remaining` is below this; an flp
- * break skips a game when `breakCards` is (docs/FOCUS_MODE.md § 5).
- */
-export function focusGameMinimum(surface: string | null | undefined): number {
-  return surface && surface in CARD_BASELINES ? CARD_BASELINES[surface as CardBaselineSurface] : 1;
 }

@@ -79,7 +79,8 @@ import { CardAudioService } from '../services/CardAudioService.js';
 import { TTSController } from '../controllers/TTSController.js';
 import { CategoryPromotionDAL } from './implementations/CategoryPromotionDAL.js';
 import { VelocityController } from '../controllers/VelocityController.js';
-import { FriendshipDAL } from './implementations/FriendshipDAL.js';
+import { FollowDAL } from './implementations/FollowDAL.js';
+import { UserBlockDAL } from './implementations/UserBlockDAL.js';
 import { SentenceTilesDAL } from './implementations/SentenceTilesDAL.js';
 import { SentenceTilesService } from '../services/SentenceTilesService.js';
 import { SentenceTilesController } from '../controllers/SentenceTilesController.js';
@@ -87,12 +88,12 @@ import { ImposterQueueUsageDAL } from './implementations/ImposterQueueUsageDAL.j
 import { ImposterService } from '../services/imposter/ImposterService.js';
 import { ImposterController } from '../controllers/ImposterController.js';
 import { ArenaDAL } from './implementations/ArenaDAL.js';
-import { FriendsService } from '../services/FriendsService.js';
+import { FollowsService } from '../services/FollowsService.js';
 import { ArenaService } from '../services/ArenaService.js';
 import { ArenaController } from '../controllers/ArenaController.js';
 import { WeatherService } from '../services/WeatherService.js';
 import { WeatherController } from '../controllers/WeatherController.js';
-import { FriendsController } from '../controllers/FriendsController.js';
+import { FollowsController } from '../controllers/FollowsController.js';
 import { ProvisionalCardDAL } from './implementations/ProvisionalCardDAL.js';
 import { ProvisionalCardService } from '../services/ProvisionalCardService.js';
 import { StudyChallengeDAL } from './implementations/StudyChallengeDAL.js';
@@ -132,9 +133,9 @@ const speedReadingDAL = new SpeedReadingDAL();
 // Append-only utcm band-promotion log; velocity is summed from it (migration 137,
 // docs/VELOCITY.md). Written by the flashcard mark/undo handlers.
 const categoryPromotionDAL = new CategoryPromotionDAL();
-// The friend graph — one row per unordered pair, pending or accepted
-// (migration 138, docs/FRIENDS_FEATURE.md).
-const friendshipDAL = new FriendshipDAL();
+// The follow graph (one-way follows) and blocks (migration 219, docs/FOLLOW_FEATURE.md).
+const followDAL = new FollowDAL();
+const userBlockDAL = new UserBlockDAL();
 const arenaDAL = new ArenaDAL();
 // Constructed here rather than beside the other controllers because
 // UserMinutePointsService takes it as a dependency below — every credited minute
@@ -217,29 +218,16 @@ const onDeckVocabService = new OnDeckVocabService(vocabEntryDAL, onDeckVocabDAL,
 // Constructed after starterPacksService (it borrows estimateLevel for the candidate
 // band, and the shared "already known" write for a struck word).
 const studyChallengeService = new StudyChallengeService(
-  studyChallengeDAL, friendshipDAL, userDAL, starterPacksService
+  studyChallengeDAL, followDAL, userBlockDAL, userDAL, starterPacksService
 );
 // User profile page (docs/USER_PROFILE_PAGE.md) — a pure COMPOSITION service: it owns
 // no table of its own and reads through five DALs plus onDeckVocabService, whose
 // getCategoryCounts is the single definition of a per-band card count. Constructed
 // after onDeckVocabService for that reason; nothing depends on it in turn.
 const userProfileService = new UserProfileService(
-  userDAL, friendshipDAL, categoryPromotionDAL, userLanguagesDAL, communityLayoutDAL, onDeckVocabService
+  userDAL, followDAL, userBlockDAL, categoryPromotionDAL, userLanguagesDAL, communityLayoutDAL, onDeckVocabService
 );
 
-// Friend-request policy (who may accept/revoke, crossing-request auto-accept).
-// userDAL supplies the target account's existence check and public identity; the
-// next two DALs are read-only and feed the velocity leaderboard (each friend scored
-// in their own selected language) — see FriendsService.getLeaderboard.
-//
-// MUST be constructed AFTER studyChallengeService: unfriending ends the pair's
-// in-flight challenges in the same transaction as the friendship delete
-// (docs/STUDY_CHALLENGE.md § 6). The dependency is one-way — the challenge service
-// reads the friend graph through friendshipDAL, never through this service — so
-// there is no cycle to break, only an ordering to respect.
-const friendsService = new FriendsService(
-  friendshipDAL, userDAL, categoryPromotionDAL, userLanguagesDAL, studyChallengeService
-);
 
 // Controller instances
 const userProfileController = new UserProfileController(userProfileService);
@@ -324,17 +312,29 @@ const usageStatsDAL = new UsageStatsDAL();
 const usageDashboardService = new UsageDashboardService(userDAL, usageStatsDAL);
 const usageDashboardController = new UsageDashboardController(usageDashboardService);
 const ttsController = new TTSController(cardAudioService);
-const friendsController = new FriendsController(friendsService);
 const arenaController = new ArenaController(arenaService);
 // The Deck Tower's weather (docs/DECK_TOWER.md § "Weather"). Reads users."geoCell" through
 // arenaDAL — the cell is written by the arena's location opt-in, and one stored value serves both.
 const weatherService = new WeatherService(arenaDAL);
 const weatherController = new WeatherController(weatherService);
 const studyChallengeController = new StudyChallengeController(studyChallengeService);
-// Sentence Tiles (migration 204, docs/SENTENCE_TILES_GAME.md): friendshipDAL checks the pair are
+// Sentence Tiles (migration 204, docs/SENTENCE_TILES_GAME.md): userBlockDAL refuses a blocked pair (anyone else may play; migration 219) —
 // friends, dictionaryDAL supplies each tile word's pinyin + dd, userDAL the feature-tester gate.
 const sentenceTilesDAL = new SentenceTilesDAL();
-const sentenceTilesService = new SentenceTilesService(sentenceTilesDAL, friendshipDAL, dictionaryDAL, userDAL);
+const sentenceTilesService = new SentenceTilesService(sentenceTilesDAL, userBlockDAL, dictionaryDAL, userDAL);
+
+// Follow-graph policy (docs/FOLLOW_FEATURE.md): follow / unfollow / block / search and the
+// velocity leaderboard (each person scored in their own selected language).
+//
+// MUST be constructed AFTER studyChallengeService AND sentenceTilesService: a block ends the
+// pair's in-flight challenges and open games inside its own transaction, through each
+// service's BlockSeveranceHook. The dependency is one-way — neither service reads through
+// this one (they use userBlockDAL directly) — so there is no cycle, only an ordering.
+const followsService = new FollowsService(
+  followDAL, userBlockDAL, userDAL, categoryPromotionDAL, userLanguagesDAL,
+  [studyChallengeService, sentenceTilesService]
+);
+const followsController = new FollowsController(followsService);
 const sentenceTilesController = new SentenceTilesController(sentenceTilesService);
 // Imposter (migration 216, docs/IMPOSTER_GAME.md): userDAL is the feature-tester gate and the
 // display name, starterPacksService.estimateLevel the player level, dictionaryDAL the target's
@@ -412,9 +412,10 @@ export {
   ttsService,
   cardAudioService,
   ttsController,
-  friendshipDAL,
-  friendsService,
-  friendsController,
+  followDAL,
+  userBlockDAL,
+  followsService,
+  followsController,
   arenaController,
   arenaService,
   weatherService,

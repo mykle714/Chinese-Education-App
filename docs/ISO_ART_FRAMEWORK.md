@@ -56,10 +56,9 @@ The exemption covers iso scenes only; it is not a precedent for UI chrome.
 | Primitive | `IsoShadow.tsx` → `IsoShadow` | The only shadow drawer |
 | Primitive | `IsoSpacedText.tsx` → `IsoSpacedText` | Centred letter-spaced text that anchors the same in every engine (§ Objects → IsoSpacedText) |
 | Behaviour | `IsoLevitate.tsx` → `IsoLevitate` | Bobs an object up and down; its shadow breathes in sync |
-| Behaviour | `usePawnMotion.ts` → `usePawnMotion`, `depthRankAmong`, `pointInFrontOfRect`, `backToFront`, `PawnEntranceCue`, `PawnTapReaction`, `PawnActiveIdle` | The pawn's entrance, wander and startle, its idles and tap reactions, and depth-sorting a moving object among obstacles |
+| Behaviour | `usePawnMotion.ts` → `usePawnMotion`, `depthRankAmong`, `pointInFrontOfRect`, `backToFront`, `PawnTapReaction`, `PawnActiveIdle` | The pawn's wander and startle, its idles and tap reactions, and depth-sorting a moving object among obstacles |
 | Behaviour | `pawnIdles.ts` → `PawnIdleKind`, `PawnIdleCue`, `LASTING_IDLES`, `idlePose`, `flinchPose`, `SNEEZE_SNAP_MS`, `KNIT_CLICK_MS` | The idle animations' and the tap flinch's pose curves, pure (§ IsoPawn → "Idles and the flinch") |
 | Math | `pawnFigure.ts` → `pawnFigure`, `pawnVest`, `circleHullPath`, `HEAD_CENTRE` (also read by the flp hint pawn's bubble tail) | The pawn's body as a projected 3D capsule + sphere (§ IsoPawn → "View"); bent along a curved spine by `arch` (§ IsoPawn → "Back stretch"); the optional night vest (§ IsoPawn → "Vest") |
-| Behaviour | `pawnEntrances.ts` → `PawnEntrance`, `PawnEntranceFrame`, `fallFromHeight` | How a pawn arrives, as pure pose timelines timed by their landing (§ Pawn entrances) |
 | Behaviour | `skyTraffic.ts` → `planSidePath`, `useSkyTraffic`, `createAltitudeWander`, `useAltitudeWander`, `SkyRegion`, `SkySide`, `prefersReducedMotion` | What clouds and wind share: the path along a tower's side, the wait → cross → wait slot scheduler, and the wandering spawn altitude (§ Sky traffic) |
 | Behaviour | `useCloudDrifts.ts` → `useCloudDrifts`, `CloudDrift`, `CloudSky`, `sortCloudsBackToFront` | Schedules the clouds drifting past the tower: shapes, speed, timing, mid-sky openers |
 | Behaviour | `fogClouds.ts` → `planFogClouds`, `FogCloud`, `FogUnit`, `FogBridge`, `FogCover`, `FOG_LEVELS` | Shapes the fog clouds (staggered, bridged units) and plans their lanes across a screen box (§ IsoFog) |
@@ -800,7 +799,7 @@ of the landing. Hidden under reduced motion.
 
 ### IsoPawn
 
-`{ at, surface, startled?, roam?, startledBy?, onDepthRankChange?, decals?, entrance?, steps?, tappable?, floorSpot?, shockId?, crispy?, castsShadow?, stretch? }`. `castsShadow={false}` drops its floor shadow (the flp hint pawn, whose shadow clashed with its tiny slab; the motion refs stay mounted, empty). A featureless ink
+`{ at, surface, startled?, roam?, startledBy?, onDepthRankChange?, decals?, steps?, tappable?, onTap?, headRef?, floorSpot?, airborne?, snowDepth?, shockId?, crispy?, castsShadow?, stretch?, idle?, vest?, ghost?, facing?, silhouetteId? }`. `castsShadow={false}` drops its floor shadow (the flp hint pawn, whose shadow clashed with its tiny slab; the motion refs stay mounted, empty). A featureless ink
 worker: a pill body and a ball head — a 3D capsule and sphere projected through the scene's
 camera (§ "View") — standing at a world point. Its shadow is a round world footprint cast through `IsoShadow`, like every other shadow.
 
@@ -816,8 +815,7 @@ outline shrinks and the copy fades in step with `shadow-hop`.
 **How it moves.** All movement is `usePawnMotion.ts` → `usePawnMotion`, a
 requestAnimationFrame state machine that advances the pose (position, lift, `hop`, `lean`,
 squash `sx`/`sy`) and hands it to `applyFrame`, which writes straight onto the SVG through
-refs: `presence` (hidden before an entrance), `travel` (slides the shadow, drawn once at
-`at`), `shadow-hop`, `decalShade` / `decalClip` / `decalAnchor` for the shaded decals, the
+refs: `travel` (slides the shadow, drawn once at `at`), `shadow-hop`, `decalShade` / `decalClip` / `decalAnchor` for the shaded decals, the
 body's path and head's circle (§ "View"), and `emoteAnchor`. The shadow slide is a
 projected floor delta, which is the same as redrawing the flat shadow there. React state
 changes only when an emote fires or the depth rank changes, so a walking pawn does not
@@ -850,18 +848,14 @@ by `scaleAt(here) / scaleAt(at)`. The loop reads the projector through a ref, so
 moving every frame neither restarts it nor resets the walk (the Deck Tower's pawn keeps
 wandering through a study).
 
-**Entrance.** With `entrance: { animation, startAt }` (a `PawnEntranceCue`, read once on
-mount), the pawn ARRIVES instead of standing there from the start.
-
-- **Hidden until `startAt`.** `travel` is set to `visibility: hidden`, and it is hidden
-  from the first paint.
-- **Plays the timeline.** It runs the `PawnEntrance` (`pawnEntrances.ts`), writing
-  `hop`, `pose` and the shadow from each frame.
-- **Then idle.** It takes the idle wander's opening pause.
-- **Startles are dropped** mid-entrance.
-- **Timed by landing.** Entrances are scheduled by their landing: to land at `landAt`,
-  start at `landAt − entrance.landMs`. Remount the pawn (new key) to play another.
-  See § Pawn entrances.
+**No jumps, no falls** (owner, 2026-12-14: "rid of all pawn jumping and falling across the
+app"). A pawn leaves the ground only in the two small hops kept on purpose: the startle's
+leap and the edge hop (§ "Steps"). There is no entrance (a pawn stands at `at` from its first
+frame; the hint pawn's arrival slides the whole stage in, docs/HINT_PAWN.md § "Arrival"), no
+poke jump, no summit and no feet physics: the feet always stand on their surface (`lift`).
+History: the `entrance` prop and `pawnEntrances.ts` (`fallFromHeight`), the poke jump
+(`POKE_JUMP_HEIGHT`), the feet physics (`pawnGravity`, bounces, impacts), the summit and
+`IsoPawnStill` were deleted on 2026-12-14.
 
 **Idle: wander.** With `roam` (`PawnRoam { area, obstacles }`) it loops through pause →
 walk → land:
@@ -888,12 +882,11 @@ walk → land:
   resumed after an edge hop is cut the same way, and if less than one step is left the
   pawn pauses where the hop put it.
 - **Land.** On arrival it keeps stepping in place until its feet touch down, so it never
-  drops out of mid-air. With whole-step walks this ends on the arrival frame; it only
-  shows when a walk is cut short (a `held` summit).
+  drops out of mid-air. With whole-step walks this ends on the arrival frame.
 
 **Steps.** `steps` (`PawnStep[]`, `{ rect, height }`) are raised floor regions it walks
-ONTO, not around — e.g. a raised `IsoFloorLabel` at `raised · RAISED_HEIGHT`, or the
-Deck Tower's summit.
+ONTO, not around — e.g. a raised `IsoFloorLabel` at `raised · RAISED_HEIGHT` (the Deck
+Tower's plate, its only step).
 While the foot centre is inside one (`usePawnMotion.ts` → `stepUnder`, rounded corners
 honoured; the highest wins on overlap), the `travel` slide is projected at that height, so
 body, shadow and the shaded-decal clip all sit on the step's top face (the decal anchor still
@@ -915,23 +908,10 @@ height exactly, so a pawn on a moving step moves with it.
      beat before walking on toward the same target from feet-down, the rest cut to whole
      steps (or pausing, if less than one step is left).
   A rise under `HOP_MIN_RISE` is walked over without a hop.
-- **Fallback ease.** Any other edge crossing — a startle leap landing on the step, an entrance,
-  a hop cut short by a startle (the startle effect hands the lift over mid-glide) — eases the
-  lift over `STEP_MS` instead.
-- **Feet physics.** On top of `lift` (the surface, carrying the shadow) the feet have their own
-  height and vertical speed (`feetZ`, `feetV`) under `GRAVITY` — the pawn's gravity,
-  which is the sky fall's (`src/theme/gravity.ts` → `pawnGravity`, 110 u/s²):
-  - A surface dropping out from under them leaves the pawn to FALL onto it rather than
-    snap down with it.
-  - A throw (a poke, a summit jolt) flies it up; it lands in shrinking bounces
-    (`BOUNCE_RESTITUTION`: ~0.5 then ~0.1 units, settling under `BOUNCE_MIN_SPEED`). A
-    rising surface still pushing the feet faster than their speed carries them (no gravity
-    until it slows). (The plate launch — a pressed plate's release throwing the pawn — went
-    with the plate's press on 2026-12-13.)
-  - Each impact squashes (`IMPACT_SQUASH_PER_SPEED`, capped at `IMPACT_SQUASH_MAX`, over
-    `IMPACT_MS`). While airborne this way the pawn does not step-bounce, waddle, start a walk or
-    start an edge hop; the flight is added to a startle's arc. An entrance or an edge hop places
-    the body itself, so during those the feet simply stand on the surface.
+- **Fallback ease.** Any other edge crossing — a startle leap landing on the step, a hop cut
+  short by a startle (the startle effect hands the lift over mid-glide) — eases the lift over
+  `STEP_MS` instead. A step whose height changes under the pawn carries it with it; it never
+  falls.
 
 Heights are read from a latest-value ref, so passing a fresh array every render does not
 restart the loop. Known gap: a pawn standing on the floor just BEHIND a raised step is still
@@ -959,28 +939,23 @@ drawn over it (steps are decals, outside the depth sort), so the step never hide
 4. **Stare, then recover.** It holds the look-up for `LOOK_HOLD_MS` (2.8 s), straightens
    over `RECOVER_MS`, and goes back to wandering.
 
-**Poke.** With `tappable`, a tap on the figure calls `usePawnMotion` → `poke`: the "!" bubble
-pops and the feet are thrown straight up (`POKE_JUMP_HEIGHT`, 2.6 units) through the feet
-physics, so the jump lands in the plate launch's shrinking bounces. Taps count in the air
-too: each re-throws the feet from where they are, so quick taps climb with no ceiling, and
-gravity brings the pawn back down once they stop. A mid-air re-throw leaves no mark (a
-kick-off ring was tried and removed 2026-11-09 as too loud). A page can pick the reaction instead
-(`onTap`, below). A walk stops where it is, and the pawn
-stands until the bubble has gone (`EMOTE_MS`), then wanders on. A startle keeps its
-timeline, with the jump on top of it. A tap is ignored during an entrance or an edge hop
-(no feet physics runs there), while the floor is dropping, and under
-`prefers-reduced-motion`. The tap target is an invisible circle
-(`iso-pawn__hit`, `PAWN_HIT_RADIUS`) that `applyFrame` keeps centred on the figure, because
-the body alone is only a few px wide. Code: `iso/IsoPawn.tsx`, `iso/usePawnMotion.ts`.
-
-**Tap reaction.** With `onTap` (`(tap: { airborne }) => "jump" | "flinch"`), the page picks
-each tap's reaction, and the poke pops **no** "!" (the page answers in its own way: the flp
-hint pawn's "ouch" bubble, docs/HINT_PAWN.md § "Tap reactions"). `"flinch"` is the `flinch`
-mode: a 420 ms recoil on the spot, pressed down and tipped back away from the viewer, springing
-back with one small rebound (`pawnIdles.ts` → `flinchPose`, `FLINCH_MS`). A tap while the feet
-are in the air always jumps, whatever `onTap` returns, so jumps still chain. Without `onTap`
-every tap is the jump with the "!" (the Deck Tower's pawns). Code: `usePawnMotion.ts` →
-`poke`, `onTap`; `IsoPawn.tsx` → `onTap`.
+**Tap.** With `tappable`, a tap on the figure calls `usePawnMotion` → `tap`. It asks the page
+for the reaction (`onTap`, `(tap: { airborne }) => "flinch" | "none"`; without `onTap` every
+tap flinches, silently) and the page answers in its own words: the "ouch" bubble
+(`src/features/deckTower/pawnOuch/` → `usePawnOuch`; the flp hint pawn, docs/HINT_PAWN.md
+§ "Tap reactions", and the Deck Tower's pawns, docs/DECK_TOWER.md § "Tapping a pawn").
+`"flinch"` is the `flinch` mode: a 420 ms recoil on the spot, pressed down and tipped back
+away from the viewer, springing back with one small rebound (`pawnIdles.ts` → `flinchPose`,
+`FLINCH_MS`); a walk stops where it is. `airborne` is true mid edge hop or in the air of a
+startle leap; the pages answer "none" then, and the motion is left alone. A tap pops no "!"
+(that is the startle's). Any tap ends an idle at once. Under `prefers-reduced-motion` the tap
+still reaches `onTap` (so the page's words show) and its motion is dropped. The tap target is
+an invisible circle (`iso-pawn__hit`, `PAWN_HIT_RADIUS`) that `applyFrame` keeps centred on
+the figure, because the body alone is only a few px wide. **`headRef`** (a ref) is kept
+pointing at the head's circle, so an HTML overlay can read its screen box
+(`getBoundingClientRect`) and sit a bubble by the head as the pawn moves (the Deck Tower's
+`PawnOuchOverlay`). Code: `usePawnMotion.ts` → `tap`, `onTap`; `IsoPawn.tsx` → `onTap`,
+`headRef`.
 
 **Idles and the flinch.** Each new `idle` cue (`PawnIdleCue` = `{ id, kind, at }`) plays an
 idle animation, the `idle` mode. Its pose is a pure curve (`pawnIdles.ts` → `idlePose`) of
@@ -1022,9 +997,9 @@ starting at `at`: a little crouch, then the pawn draws itself up tall and thin
 `STRETCH_ARCH_DEG` (−15°) from hips to shoulders over a small whole-body lean
 (`STRETCH_LEAN_DEG`, −3°) — holds the reach with a slight quiver of the arch, and lets go
 into a soft settling squash — `STRETCH_MS` (1.2 s) in
-all. It starts only from a standstill (a `pause`): a cue arriving while the pawn is arriving,
-walking or in the air waits, and is dropped `STRETCH_STALE_MS` after `at`. A poke rides on
-top of it, as on a startle; reduced motion skips it. The flp's hint pawn cues one per new
+all. It starts only from a standstill (a `pause`): a cue arriving while the pawn is walking,
+hopping or startled waits, and is dropped `STRETCH_STALE_MS` after `at`. A tap's flinch cuts
+it short; reduced motion skips it. The flp's hint pawn cues one per new
 speech bubble (docs/HINT_PAWN.md § "Back stretch"). Code: `iso/usePawnMotion.ts` → the
 `stretch` mode, `STRETCH_*`; `iso/IsoPawn.tsx` → `stretch`.
 
@@ -1079,8 +1054,42 @@ outline.
 - Colours: `ISO.vest` (`COLORS.hiViz`) and `ISO.vestStripe` (`COLORS.grey`), washed with the
   scene like the rest of the palette.
 
-**Lightning.** `floorSpot` (a ref) is kept at the pawn's live ground point every frame, or
-null while it is not on the floor (before its entrance, on the summit, falling). The Deck Tower
+**Ghost.** With `ghost`, the pawn is drawn as a sheet ghost (the 03:00–05:00 ghost hour,
+DECK_TOWER.md § "Ghost hour"). Code: `iso/ghostFigure.ts` → `ghostFigure`, `GHOST_HOVER`;
+`usePawnMotion.ts` → the `ghost` option and its `GHOST_*` constants;
+`IsoPawn.tsx` → `ghost`, `GHOST_OPACITY`; the clock is `src/timeOfDay/ghostHour.ts` →
+`isGhostHour`, `useGhostHour`.
+- **Look:** a ball head, the pawn's own size (`HEAD_RADIUS`; owner, 2026-12-14), on a sheet that drapes from a narrow neck,
+  rounds out over the shoulders (`GHOST_SHOULDER_POWER`) and widens to a wavy hem with five
+  crests (`GHOST_SCALLOPS`). The neck (`GHOST_NECK_RADIUS`, a fraction of the head's radius)
+  is narrower than the head, so the outline pinches in under it and the head reads as its
+  own ball (owner, 2026-12-14). With no outline, that pinch is the only thing that marks the
+  head. No face. It is plain `palette.white` at
+  `GHOST_OPACITY` (0.8), set on the figure's group (`iso-pawn__sunk--ghost`) rather than on
+  its parts, so the head and the sheet composite as one see-through shape. It never wears
+  the `vest` (owner, 2026-12-14).
+- **Geometry:** a true 3D solid like the pawn (§ "View"). The head is a sphere returned as
+  the figure's `head`, so the "!" bubble, idle marks, smoke and `headRef` ride it unchanged.
+  The sheet is a surface of revolution round the leaning axis, from the neck ring (low in
+  the head's lower half, `GHOST_NECK_DROP`, where the head hides it) down to the hem, drawn
+  as quads between its rings (`GHOST_BANDS` × `GHOST_RING_SAMPLES`). Every quad is wound the
+  same way on screen, so under the nonzero fill their union is one seamless silhouette under
+  any camera. The head's centre is set at `HEAD_CENTRE − GHOST_HOVER`, so a hovering ghost's
+  head sits exactly where a pawn's does. Anything aimed at the head from outside (the flp's
+  bubble tail and "ouch" tip) needs no ghost case. `lean`, `sx`, `sy` and `bendHeading`
+  apply as for the pawn (the head keeps its area under squash); an `arch` tilts the whole
+  sheet by half its bend.
+- **Motion:** the same state machine, with four changes (`usePawnMotion` → GHOST). It
+  hovers `GHOST_HOVER` over its surface and **bobs up and down** by `GHOST_BOB` (about one
+  rise and fall per 1.6 s) all the time, standing or moving. It glides upright: no step
+  bounce and **no side-to-side waddle** (owner, 2026-12-14). The hem ripples (`ghostFigure`'s
+  `ripple`). It floats over snow: no sinking, and `airborne` stays true, so no trail is
+  ploughed. Because the bob never stops, a ghost redraws every frame, even at rest: it gives
+  up the idle-frame skip. Its shadow is faint (`GHOST_SHADOW_OPACITY`) and smaller
+  (`GHOST_SHADOW_SCALE`), and shrinks a little at the top of each bob (`GHOST_SHADOW_BOB`). Startles, taps, idles, the back stretch and lightning all play
+  as for the pawn.
+
+**Lightning.** `floorSpot` (a ref) is kept at the pawn's live ground point every frame. The Deck Tower
 tests strikes against it. Each change of `shockId` (not its mount value) is a strike landing
 on it. usePawnMotion's SHOCK freezes it for `SHOCK_MS` (1 s) plus a 0.9 s beat. Meanwhile
 IsoPawn's CSS flickers the body and head ink ↔ white (`--iso-pawn-ink` / `--iso-pawn-flash`
@@ -1090,18 +1099,6 @@ bubble. With `crispy`, outside a shock, it smoulders: two thin white S-wisps of 
 off its head in turn (3.4 s loop). A frizzled-hair crown was dropped on 2026-11-04. The
 sparks and smoke ride the "!" bubble's head-following anchor, in its `EMOTE_DRAW_SCALE`
 units. Under reduced motion none of it shows.
-
-**Summit.** A step with `summit: { closed, held }` is a surface no walk reaches (the Deck
-Tower's tower top). A poke while the feet are above it, and not in a startle, throws the pawn
-onto a random spot there, `SUMMIT_LANDING_INSET` in from the edge (`startFlight`, the `flight` mode: the feet physics carries the
-height, the ground position glides over the time they take to land). It wanders that step
-(`walkRoam`), ranks in front of every obstacle, ignores startles, and its shadow swaps to a
-see-through glaze of ink (`floorShadow` / `summitShadow`, IsoShadow `glaze`,
-`SHADOW_GLAZE_OPACITY`), so the top card's print shows through it. The height is live, as on any step: a drop
-leaves it to fall, and a rise of `SUMMIT_JOLT_RISE` in one frame throws it up. When `closed`
-turns true it flies back to `at`; while `held` it finishes its step and stands still. Where it
-stands is published (`summitSpot`, `onSummitChange`) so a caller can carry it away:
-`IsoPawnStill` draws the same figure, feet at a world point, in another scene. Code: `iso/usePawnMotion.ts`, `iso/IsoPawn.tsx`.
 
 **Depth sorting.** A wandering pawn can be in front of or behind the things it walks
 around. An object is nearer the viewer than a box when it is past one of the box's faces
@@ -1127,30 +1124,9 @@ remounting it and losing its motion state.
 
 ### Pawn entrances
 
-*Code: `src/features/deckTower/iso/pawnEntrances.ts` → `PawnEntrance`, `PawnEntranceFrame`,
-`fallFromHeight`; played by `usePawnMotion.ts` (the `entrance` mode, `PawnEntranceCue`).
-Used by the flp's hint pawn (`HintPawn.tsx` → `hintPawnDrop`, [HINT_PAWN.md](./HINT_PAWN.md)).*
-
-How a pawn ARRIVES, instead of standing in place from its first frame (§ IsoPawn →
-"Entrance").
-
-- **The contract.** A `PawnEntrance` is a pure timeline: `frame(t)` gives the pose
-  (`PawnEntranceFrame`: `hop` — the feet's height — `sx`/`sy` squash and stretch about the
-  feet, `shadowScale`, `shadowOpacity`) for `0 ≤ t ≤ durationMs`. `landMs` is when the feet
-  first rest on the floor; `durationMs − landMs` is the landing's follow-through.
-- **Timed by landing.** An entrance is scheduled by its landing, not its start: a scene
-  that wants the pawn down at `landAt` mounts it with `entrance: { animation, startAt:
-  landAt − animation.landMs }`.
-- **`fallFromHeight(height, id?)`** — the one entrance. A fall from `height` world units
-  under the `skyFall` physics (`src/theme/gravity.ts` → `fallParams("skyFall")`, whose
-  gravity is also the pawn's own, `pawnGravity`): stretched along the fall, its shadow a
-  faint dot that grows to full size and tone over the last `SKY_FALL_SHADOW_REACH` (12)
-  units, then a hard `SKY_FALL_SQUASH` landing over `SKY_FALL_SQUASH_MS`. The hint pawn
-  measures `height` per arrival, from the top of the screen down to its slab. The launch
-  screen's falling pawn copies the same stretched pose (`LaunchScreen.tsx`).
-- **History.** The Deck Tower's deck swap dropped its new pawn (and the focus lever) from a
-  fixed sky height through a registry of entrances (`fallFromSky`, `PAWN_ENTRANCES`); the swap
-  and the registry were deleted on 2026-12-13.
+Removed on 2026-12-14 (owner: "rid of all pawn jumping and falling"): `pawnEntrances.ts`
+(`fallFromHeight`) and IsoPawn's `entrance` are gone, and a pawn stands at `at` from its first
+frame (§ IsoPawn → "No jumps, no falls").
 
 ### IsoCloud
 
@@ -1413,13 +1389,12 @@ snowy. While the snow is being brushed off, it carries `shed: { id, delayMs }`.
   falls inside the band painted again over it, clipped to it.
 - **The channel** (`snowChannel.ts`). Recording and drawing are split by the store:
   `useSnowTrailRecorder(trail, walkers, enabled)` runs one rAF loop that reads each
-  walker's point ref (`SnowWalker`; IsoPawn `floorSpot`, or the Deck Tower's `summitSpot`
-  for the tower's top) and extends that walker's run every 0.08 units of travel; a walker
+  walker's point ref (`SnowWalker`; IsoPawn `floorSpot`) and extends that walker's run every 0.08 units of travel; a walker
   whose ref is null, or that is airborne (`SnowWalker` `airborne`, IsoPawn / usePawnMotion
-  `airborne`: feet physics above `AIRBORNE_MIN`, a flight, an edge hop), ends its run. It notifies the store's `listeners` at most every
+  `airborne`: an edge hop), ends its run. It notifies the store's `listeners` at most every
   `REDRAW_MS` (100 ms). Each `SnowSlab` with that `trail` subscribes (`useSnowChannel`)
-  and rewrites its own three paths — so the floor's sheet, a drift and a cap plough by
-  the same code. Each run is offset to both sides by the
+  and rewrites its own three paths — so the floor's sheet and a drift plough by
+  the same code (a cap has no trail: no pawn walks the tower's top). Each run is offset to both sides by the
   pawn's body radius (`pawnFigure.ts` → `PAWN_BODY_RADIUS`), with round ends, broken at
   every sharp turn (one whose inner offset would fold, or past `MAX_SMOOTH_TURN`) into stretches whose round ends overlap there
   (so a sharp turn is round, not notched; a one-point run is a circle), and drawn
@@ -1437,8 +1412,8 @@ snowy. While the snow is being brushed off, it carries `shed: { id, delayMs }`.
   take `shadowReceiver` (`IsoCardStack`, `IsoPaperStack`) are handed the
   snow's TOP as it (null — no shadow — for one shorter than the snow).
 - **Wading.** IsoPawn `snowDepth` (usePawnMotion): the floor's snow depth; a `PawnStep`
-  may set its own `snowDepth` (0 = bare; a summit never takes the floor's, an ordinary step
-  inherits it, lifted with the step as a drift is). Wherever the depth under the pawn is
+  may set its own `snowDepth` (0 = bare; unset, it inherits the floor's, lifted with the
+  step as a drift is). Wherever the depth under the pawn is
   above 0, the snow line is that depth over the surface it stands on (`z0 + lift`), and the
   figure is clipped to everything above it in front of it (`pawnFigure.ts` →
   `pawnSnowClip`, the near half of the body's circle at the snow's top, levelled out past

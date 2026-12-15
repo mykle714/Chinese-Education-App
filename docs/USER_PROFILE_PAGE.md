@@ -2,14 +2,13 @@
 
 `GET /api/users/:userId/profile` — one account's identity and study stats, as seen by
 the signed-in viewer. **There is no profile page any more:** `/users/:userId`
-(`UserProfilePage`) was deleted 2026-11-13. The endpoint's one client caller is a friend's
-**expanded leaderboard row** on the AccountSheet's Friends tab
-(`src/features/friends/FriendExpandedDetail.tsx` — docs/FRIENDS_FEATURE.md § "Expand in
+(`UserProfilePage`) was deleted 2026-11-13. The endpoint's one client caller is a followed
+person's **expanded leaderboard row** on the AccountSheet's Follow tab
+(`src/features/follows/FollowExpandedDetail.tsx` — docs/FOLLOW_FEATURE.md § "Expand in
 place"), which shows the email + "studying / friends since" line and the active
 language's progress panel (spines with the Velocity card under them, unboxed).
 
-⚠️ **The response carries more than that caller reads.** `relationship`, `requestId`,
-`challengeBlock`, `identity.readingGoal` / `writingGoal` / `createdAt`,
+⚠️ **The response carries more than that caller reads.** `relationship`, `identity.readingGoal` / `writingGoal` / `createdAt`,
 `stats.activeWorlds` and `stats.languages[].isSelected` drove the deleted page (its friend
 action, block toggle, goal badges and "joined" line) and have **no client reader** now.
 They are still computed and sent; trimming them is a contract change on both halves
@@ -21,8 +20,7 @@ a profile is a *composition* of five features that each already own their data.
 | Section | Source of truth | Owning feature |
 |---|---|---|
 | Identity, goals, joined date | `users` | account |
-| Relationship + the friend action | `friendships` | docs/FRIENDS_FEATURE.md |
-| Challenge block toggle | `friendships."requesterChallengesBlocked"` / `"addresseeChallengesBlocked"` | docs/STUDY_CHALLENGE.md § 1 |
+| Relationship (follow directions) + block gate | `follows`, `user_blocks` | docs/FOLLOW_FEATURE.md |
 | Velocity (per language) | `category_promotions` | docs/VELOCITY.md |
 | Net minutes + the language set | `user_languages."totalMinutePoints"` | docs/MINUTE_POINTS_SYSTEM.md |
 | Band counts | the vet tables | docs/MASTERY_REWORK.md |
@@ -35,7 +33,7 @@ a profile is a *composition* of five features that each already own their data.
 > **Every number on a profile is scoped to the PROFILED person's own selected
 > language, never the viewer's.**
 
-This is the same rule the friends leaderboard follows (docs/FRIENDS_FEATURE.md §
+This is the same rule the friends leaderboard follows (docs/FOLLOW_FEATURE.md §
 Leaderboard), and it exists because the alternative misreports real learners: scoring a
 Spanish learner in a Chinese viewer's language renders a dedicated account as four
 zeros and an empty design list. Each stats panel is **titled** by its language — a
@@ -55,37 +53,17 @@ gate it if that ever changes — the controller and the client render whatever i
 An unknown user id and a malformed one both raise `NotFoundError`, deliberately the same
 answer, so the endpoint cannot be used to enumerate which UUIDs are real accounts.
 
-## Relationship is a server-owned enum
+## Relationship and blocks
 
-`ProfileRelationship` is one closed enum (`self` | `friends` | `request_sent` |
-`request_received` | `none`), so a client draws exactly one FRIEND action and never has to
-prioritise competing booleans.
+`relationship` is `{ isSelf, viewerFollows, followsViewer }` (`server/types/userProfile.ts`
+→ `ProfileRelationship`) — both follow directions, since a follow is one-way (migration
+219, docs/FOLLOW_FEATURE.md). It replaced the closed `self | friends | request_sent |
+request_received | none` enum, `requestId`, `friendsSince` and `challengeBlock`
+(2026-12-14). Nothing on the client reads it now.
 
-| Relationship | Friend action | Addresses |
-|---|---|---|
-| `self` | *(none)* | — |
-| `none` | **Add friend** (green) | the user |
-| `request_sent` | **Requested** → revokes (blue) | `requestId` |
-| `request_received` | **Accept** (green) | `requestId` |
-| `friends` | **Remove** (red) | the user |
-
-The deleted page **re-fetched** after any of them rather than patching its own state. That
-costs one round trip and buys correctness: a friend request can cross with one already
-in flight from the other side (the server auto-accepts crossing requests — see
-docs/FRIENDS_FEATURE.md), so a client that optimistically drew "Request sent" would be
-wrong in exactly the case that matters.
-
-This drove the deleted page's single friend action; nothing on the client reads it now
-(see the ⚠️ at the top).
-
-## The challenge-block toggle (no UI)
-
-The per-pair Study Challenge opt-out's only UI was a header toggle on the deleted profile
-page. It has **no caller** now: the backend (`PUT /api/studyChallenges/blocks/:friendUserId`
-→ `StudyChallengeService.setChallengeBlock`) and the client function
-(`src/api/studyChallenges.ts` → `setChallengeBlock`) remain. The `studyChallenge` flag is
-OFF; giving the toggle a new home before turning it on is tracked in
-docs/DEFERRED_WORK.md.
+**A block hides the profile.** While either account has blocked the other, `getProfile`
+and `listDesigns` answer NotFound — the same answer an unknown id gets, so the block is
+never disclosed (`UserProfileService` → `refuseAcrossBlock`).
 
 ## Stats: one panel, the active language only
 
@@ -104,7 +82,7 @@ so leaving the panel out would contradict that line.
 > needs to change.
 
 The friends leaderboard follows the same rule: each row is scored in that person's own
-active language ([FRIENDS_FEATURE.md](./FRIENDS_FEATURE.md)).
+active language ([FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md)).
 
 `velocityWindowDays` sits outside the array because it is a constant.
 `velocityBoundaryCounts` is **inside** the language's entry: it is that language's
@@ -116,7 +94,7 @@ active language ([FRIENDS_FEATURE.md](./FRIENDS_FEATURE.md)).
 
 One band-count read (`OnDeckVocabService.getCategoryCounts`) for the selected language.
 `getNetPointsForUsers` is still read for that language's wallet figure; it is issued in
-parallel with the friendship and velocity reads.
+parallel with the follow and velocity reads.
 
 Code: `server/services/UserProfileService.ts` → `getProfile` (`panelLanguages`).
 
@@ -124,15 +102,15 @@ Code: `server/services/UserProfileService.ts` → `getProfile` (`panelLanguages`
 
 The client side — flag-over-name title (the name is load-bearing: Windows draws flags as
 letters), the flat `FireCount` minutes flame pinned top-right, and the shared
-`LibraryShelfPanel` (the Account tab's own shelf, spines with the Velocity card under them, unboxed) — lives in
-`src/features/friends/FriendExpandedDetail.tsx` and is described in
-docs/FRIENDS_FEATURE.md § "Expand in place". `FireCount` (`src/minutePoints/FireCount.tsx`)
+`LibraryShelfPanel` (the General tab's own shelf, spines with the Velocity card under them, unboxed) — lives in
+`src/features/follows/FollowExpandedDetail.tsx` and is described in
+docs/FOLLOW_FEATURE.md § "Expand in place". `FireCount` (`src/minutePoints/FireCount.tsx`)
 exists because `MinutePointsFireBadge` is hard-wired to the signed-in viewer's own live
 balance and could not show somebody else's.
 
 ### The band counts are a shelf, unboxed
 
-The four band counts are the same `DeckBuckets` shelf the Account tab draws, inside the
+The four band counts are the same `DeckBuckets` shelf the General tab draws, inside the
 same `LibraryShelfPanel`, so a friend's row and your own account present progress
 identically. Nothing is boxed (user, 2026-11-14 — the spines followed the Velocity card
 out of the old `SectionCard`): the panel root carries the page margin (`PANEL_MARGIN`, or
@@ -145,7 +123,7 @@ for why the gutter is opt-in rather than always-off.
 
 Code: `server/services/UserProfileService.ts` → `getProfile`;
 `server/types/userProfile.ts` → `ProfileLanguageStats`, `ProfileStats`;
-`src/features/friends/FriendExpandedDetail.tsx`;
+`src/features/follows/FollowExpandedDetail.tsx`;
 `src/components/velocity/LibraryShelfPanel.tsx`;
 `src/components/DeckBuckets.tsx` → `fittedSpineWidth`, `BucketsContainer`.
 
@@ -208,7 +186,7 @@ to the profiled person's languages, so there is nothing for a client to supply.
 | Controller | `server/controllers/UserProfileController.ts`, routes in `server/routes/userRoutes.ts` |
 | Service | `server/services/UserProfileService.ts` — owns no storage; composes six dependencies |
 | DAL | `IUserDAL.findPublicProfileById`, `ICommunityLayoutDAL.getDesignsByOwner` |
-| Client | `src/features/friends/FriendExpandedDetail.tsx` (the profile endpoint's one caller); `src/features/profile/ProfileDesignGrid.tsx` + `profileStyles.ts` (unreachable — see Card designs) |
+| Client | `src/features/follows/FollowExpandedDetail.tsx` (the profile endpoint's one caller); `src/features/profile/ProfileDesignGrid.tsx` + `profileStyles.ts` (unreachable — see Card designs) |
 
 `UserProfileService` reads band counts through `OnDeckVocabService.getCategoryCounts`
 rather than issuing its own query. That method is already the one definition of "a sorted

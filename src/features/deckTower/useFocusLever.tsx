@@ -7,7 +7,6 @@ import type { MasteryWorldId } from "../../../server/contracts/wire";
 import FocusDialog, { type FocusDialogContent } from "../focusMode/FocusDialog";
 import PawnLoader from "../../components/PawnLoader";
 import { useNotify } from "../../components/notifications/useNotify";
-import { FOCUS_WORLD_NAMES } from "../focusMode/focusWorldNames";
 import { TOWER_MODES, bandTotal } from "./towerModes";
 import { useLeverMotion, type LeverMotion } from "./useLeverMotion";
 
@@ -175,7 +174,7 @@ export function useFocusLever({
 
     const content: FocusDialogContent | null =
         dialog === "turn-on"
-            ? { kind: "turn-on", world, readyCount: readyTotal }
+            ? { kind: "turn-on", world }
             : dialog === "turn-off"
               ? { kind: "turn-off", world }
               : dialog === "auto-on"
@@ -186,8 +185,8 @@ export function useFocusLever({
         lever: {
             ...motion,
             ariaLabel: focusOn
-                ? `Focus mode is on in the ${FOCUS_WORLD_NAMES[world]} world. Turn it off`
-                : `Turn on focus mode in the ${FOCUS_WORLD_NAMES[world]} world`,
+                ? "Focus mode is on. Turn it off"
+                : "Turn on focus mode",
             onTap,
             busy: busy || saving || dialog !== null,
             // Focus actually on, not merely held pulled by its own popup: the ball turns green

@@ -2,7 +2,7 @@
 // in one place so no shelf in the app invents its own numbers.
 //
 // This is a plain module rather than exports on Spine.tsx because it exports
-// FUNCTIONS (`relativeSpineHeights`, `spineScale`), which break fast refresh for a component
+// FUNCTIONS (`spineScale`), which break fast refresh for a component
 // in the same file — the same reason phoneGeometry.ts exists.
 //
 // See docs/SHELF_REDESIGN.md § A3.
@@ -10,8 +10,8 @@
 /**
  * The spine variants, each a `.sp` modifier in the design.
  *
- * `base` / `tall` / `short` are ONE spine at three heights. `short` and `tall` are
- * also the floor and ceiling of a count-encoding row (`relativeSpineHeights`). `uni` is a fourth height used by rows where height
+ * `base` / `tall` / `short` are ONE spine at three heights. `short` is the compact
+ * floor. `uni` is a fourth height used by rows where height
  * must deliberately NOT encode a count. `vol` is a different object: wider, taller,
  * and laid out from its own slots (a title plate rather than a plain name).
  */
@@ -73,6 +73,8 @@ export const SPINE_VARIANTS: Record<SpineVariant, VariantSpec> = {
 export const SPINE_SIZES = {
     /** `.sp` padding. */
     padY: 10,
+    /** Vertical padding in `Spine`'s compact `statLayout` (the utcm band boxes). */
+    statPadY: 6,
     padX: 9,
     /** `.sp .nm` — the title, at the design's size. */
     nameFontSize: 11.5,
@@ -90,6 +92,12 @@ export const SPINE_SIZES = {
     nameLineHeight: 1.2,
     /** `.sp .k` — the mono count at the foot. */
     countFontSize: 10,
+    /**
+     * The count at `Spine`'s `statLayout` size — centred and enlarged, for a row where
+     * the numeral is the ONLY thing that says a set's size (the utcm band boxes, user
+     * 2026-12-14). Line-height 1, so the box grows by the glyph height only.
+     */
+    countFontSizeLarge: 16,
     /** `.sp .pin` — the top-right badge on its translucent white chip. */
     pinFontSize: 9,
     pinInset: 8,
@@ -128,56 +136,3 @@ export const SPINE_SIZES = {
  */
 export const spineScale = (renderedWidth: number, referenceWidth: number) =>
     renderedWidth / referenceWidth;
-
-/**
- * The minimum height difference between two spines whose counts differ, in px. Below
- * ~10px two bars side by side read as sloppy alignment rather than as "this one is
- * bigger"; 14 is clearly a step at phone size.
- */
-export const SPINE_MIN_HEIGHT_STEP = 14;
-
-/**
- * Heights for a ROW of spines whose heights encode their counts (user, 2026-11-15),
- * index-aligned with `counts`. Replaced the absolute three-band `spineHeight`
- * (< 20 short, < 100 base, else tall), under which 9 and 12 cards rendered at the
- * identical height.
- *
- * The heights are RELATIVE to the row, in two passes:
- *   1. PROPORTIONAL — each count maps linearly from the floor (`short`, 52 — the least
- *      the spine's content fits in) to the ceiling (`tall`, 140) by `count / max`, so
- *      the biggest set is always the tallest bar and an empty set sits on the floor.
- *   2. SEPARATED — walking the DISTINCT counts upward, each is pushed to at least
- *      `SPINE_MIN_HEIGHT_STEP` above the one below it; if that pushes the top past the
- *      ceiling, a downward walk from the ceiling pulls them back under it. The step
- *      shrinks to fit when there are too many distinct counts for the range (never
- *      for the four bands: 3 × 14 = 42 < 88).
- * Equal counts always get equal heights, and order is always preserved.
- *
- * Example: counts 43 / 9 / 12 / 9 → proportional 140 / 70 / 77 / 70 → separated
- * 140 / 70 / 84 / 70.
- *
- * Used by: src/components/DeckBuckets.tsx (passes each result as `Spine`'s `height`).
- * Docs: docs/SHELF_REDESIGN.md § A3.
- */
-export function relativeSpineHeights(counts: readonly number[]): number[] {
-    const floor = SPINE_VARIANTS.short.height;
-    const ceiling = SPINE_VARIANTS.tall.height;
-    const range = ceiling - floor;
-    // Negative / NaN counts are treated as empty rather than trusted.
-    const safe = counts.map((c) => (Number.isFinite(c) && c > 0 ? c : 0));
-    const max = Math.max(0, ...safe);
-    if (max === 0) return safe.map(() => floor);
-
-    // One height per DISTINCT count, ascending, so ties stay level.
-    const distinct = [...new Set(safe)].sort((a, b) => a - b);
-    const step = distinct.length > 1 ? Math.min(SPINE_MIN_HEIGHT_STEP, range / (distinct.length - 1)) : 0;
-    const heights = distinct.map((c) => floor + (range * c) / max);
-    // Upward pass: open every gap to at least `step`.
-    for (let i = 1; i < heights.length; i++) heights[i] = Math.max(heights[i], heights[i - 1] + step);
-    // Downward pass: the top may now be over the ceiling — pin it and pull the rest under.
-    heights[heights.length - 1] = Math.min(heights[heights.length - 1], ceiling);
-    for (let i = heights.length - 2; i >= 0; i--) heights[i] = Math.min(heights[i], heights[i + 1] - step);
-
-    const byCount = new Map(distinct.map((c, i) => [c, Math.round(heights[i])]));
-    return safe.map((c) => byCount.get(c) ?? floor);
-}

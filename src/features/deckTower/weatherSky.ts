@@ -1,7 +1,8 @@
 import type { WeatherNow } from "../../api/weather";
 import { COLORS } from "../../theme/colors";
-import { hexToOklch, oklchToHex } from "./iso";
-import { TOWER_WORLDS, type TowerWorld, type TowerWorldId } from "./towerWorlds";
+// Leaf modules only (no `./iso` barrel, no towerWorlds): the boot cover computes the sky in
+// the MAIN chunk (launch/bootSky.ts, docs/LAUNCH_SCREEN.md § "The sky cover").
+import { hexToOklch, oklchToHex } from "../../timeOfDay/wash";
 import { isHailCode } from "./towerWeather";
 
 /**
@@ -25,8 +26,8 @@ import { isHailCode } from "./towerWeather";
  * (src/theme/colors.ts). They are computed per hue (gamut-max chroma at L 0.77) and live
  * here because nothing else uses them.
  *
- * Depends on: src/api/weather.ts (types), towerWorlds.ts, towerWeather.ts (`isHailCode`).
- * Depended on by: DeckTowerPage.tsx, discover/AddCardsPage.tsx (hue only, no particles). Docs: docs/TOWER_WEATHER_SKY.md, docs/DECK_TOWER.md § "Weather".
+ * Depends on: src/api/weather.ts (types), src/timeOfDay/wash.ts, towerWeather.ts (`isHailCode`).
+ * Depended on by: DeckTowerPage.tsx, launch/bootSky.ts (the boot cover's sky), discover/AddCardsPage.tsx (hue only, no particles). Docs: docs/TOWER_WEATHER_SKY.md, docs/DECK_TOWER.md § "Weather".
  */
 
 /** The sky kinds, in hue order (overcast last: it is the one lifted lightness). Finer than `WeatherKind`:
@@ -111,12 +112,4 @@ function skyKindOf(weather: WeatherNow): SkyKind {
 /** The main world's day sky for this observation; null (loading, off, no location) = clear. */
 export function weatherDaySky(weather: WeatherNow | null): string {
     return weather ? SKY_BY_KIND[skyKindOf(weather)] : SKY_BY_KIND.clear;
-}
-
-/**
- * TOWER_WORLDS with main's day sky set by the weather. Memoise on `weatherDaySky(...)`:
- * `towerLight().skyOf` caches per world OBJECT, so a new object per render would defeat it.
- */
-export function worldsUnderWeather(daySky: string): Record<TowerWorldId, TowerWorld> {
-    return { ...TOWER_WORLDS, core: { ...TOWER_WORLDS.core, sky: daySky } };
 }

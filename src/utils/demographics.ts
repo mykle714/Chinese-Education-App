@@ -55,3 +55,15 @@ export function birthDateProblem(value: string, now: Date = new Date()): string 
     if (value > todayIsoDate(now)) return 'Date of birth cannot be in the future';
     return null;
 }
+
+/**
+ * A stored `YYYY-MM-DD` birth date as the learner reads it — "March 4, 1995" — for Settings'
+ * Date of birth card. Formatted in UTC so the date never shifts a day across time zones
+ * (a bare `new Date('1995-03-04')` is UTC midnight, which is March 3 in the Americas).
+ */
+export function formatBirthDate(iso: string): string {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', {
+        month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+    });
+}

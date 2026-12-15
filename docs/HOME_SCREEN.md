@@ -107,11 +107,11 @@ written by `src/features/deckTower/home/useHomeMasteredCount.ts`; read by `DeckT
 
 **Behind the launch screen.** The launch screen ([LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md)) is the
 app shell's boot cover on every cold start; td mounts under it already on the home stage.
-Since 2026-12-14 a launch that will open on the home (known at boot from the cached user and the
-saved count) gets the **quiet** cover: no pawn, no circle, the home's space and stars (its colour
-painted by `index.html` before the bundle), with the app's loader after 800 ms, that fades as td mounts (LAUNCH_SCREEN.md § The quiet cover). While the cover is up the stage
-is inert (`HomeStage` `busy` includes `launchUp`), so a swipe under the closing circle cannot
-start Enter. A signed-out launch on `/` goes to `/login` under the cover; the first td mount
+A launch that will open on the home (known at boot from the cached user and the saved count)
+gets the **home's sky**: the home's space and stars (its colour painted by `index.html` before
+the bundle), with the app's loader after 800 ms, fading as td mounts (LAUNCH_SCREEN.md § The
+home's sky). While the cover is up the stage is inert (`HomeStage` `busy` includes
+`launchUp`), so a swipe under the fading cover cannot start Enter. A signed-out launch on `/` goes to `/login` under the cover; the first td mount
 after the sign-in still finds the home due, so the learner lands on it.
 
 The app **opens** on it once per launch (one JS session: a cold start or a reload), and only
@@ -130,14 +130,14 @@ From td, the learner can always go back up to it with the pull (§ Back to home)
 `HomeStage` → `landing`, `landingGo`, `landingState`; `useHomeEntrance.ts` → `landingTimeline`;
 host: `DeckTowerPage.tsx` (`landing={!homeLeftOnce.current}`, `landingGo={!launchCovering}`).
 
-The launch's circle opens with the **top of the Mastered deck a third up from the screen's
+The launch's cover fades onto the **top of the Mastered deck a third up from the screen's
 bottom**, sky above it, and the camera pans **down** the tower to the platform's resting line
 (owner, 2026-12-07; until then it opened on a full screen of empty sky).
 
 - **Only over a tall tower** (owner, 2026-12-07): the pan plays only when the main-world
   all-languages core Mastered count is over `LANDING_MIN_CARDS` (150), the owner's rough estimate of where the
   tower's top starts to leave a generic phone's screen at rest. At or under it (or with no
-  count) the stage waits at rest under the cover and lands the moment the circle opens:
+  count) the stage waits at rest under the cover and lands the moment the cover starts to fade:
   no hold, no pan; the title and footer row fade in as usual. Read live (`panWanted`), since
   the count can arrive after the stage mounts.
 - **The first frame.** While landing, the stage's scroller holds one extra screen of space
@@ -147,7 +147,7 @@ bottom**, sky above it, and the camera pans **down** the tower to the platform's
   cards) `LANDING_DECK_TOP_SHARE` (2/3) down the stage. It is re-placed on every resize until
   the pan starts (the tower may still grow in under the launch cover), and clamped to the
   scroller's range.
-- **The pan** starts once the circle starts to open (`landingGo`). It scrolls the stage
+- **The pan** starts once the cover starts to fade (`landingGo`). It scrolls the stage
   scroller from the first frame down to its bottom on its own speed profile (`landingTimeline`; owner, 2026-12-07:
   start at no velocity, accelerate to a top speed, slow back down at the platform). It first
   holds still for `LANDING_HOLD_MS` (750 ms; owner: "delay the acceleration a little bit"),
@@ -163,7 +163,7 @@ bottom**, sky above it, and the camera pans **down** the tower to the platform's
   pan was laggy). The scroller is set to the first frame and stays there; the scene box
   (`home-stage__scene-box`) is slid up by a **Web Animation on its `transform`**, the profile
   sampled into keyframes every `LANDING_KEYFRAME_MS` (16) with linear easing between, so the
-  browser plays it off the main thread and td, the launch circle and React cannot stall it. The
+  browser plays it off the main thread and td, the launch cover and React cannot stall it. The
   box carries `will-change: transform` from mount until landing, so its layer is rasterised
   during the hold rather than mid-pan. On finish the scroller jumps to its bottom and the
   animation is cancelled in the same task (the same picture, one frame). The target is fixed

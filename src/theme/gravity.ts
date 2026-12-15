@@ -3,21 +3,16 @@
 // Every fall in the Deck Tower's world belongs to one FALL TYPE, and each type has its own
 // three parameters (`FallParams`):
 //
-//   skyFall       the flp hint pawn's drop — AND the pawn's   pawnEntrances.ts → `fallFromHeight`
-//                 own physics: poke jump, bounces            usePawnMotion.ts (gravity only:
-//                                                              `pawnGravity`)
 //   skyDrop       a sky drop's falling tower                 towerResizes.ts → SKY_DROP
 //   collapse      a ghost collapse's settling runs           iso/cardCollapse.ts → `planCardCollapse`
-//   launchScreen  the launch screen's pawn drop              launch/LaunchScreen.tsx → `planDrop`
 //
 // History: until 2026-11-20 morning each fall had its own gravity constant; they were folded
 // into one shared gravity, then a start speed and a jerk were added, then (owner, 2026-11-20)
 // split back out per fall type so each can be tuned on its own. All start at the same values
 // (110 / 0 / 0). A `trapDoor` type (the deck swap's falling tower) and the /gravity-lab page
-// that tuned them live were deleted on 2026-12-13 with the deck swap.
-//
-// The pawn's upward throws (poke) take only the skyFall GRAVITY: they are set by their apex
-// heights, and start speed / jerk are fall knobs, never throw knobs.
+// that tuned them live were deleted on 2026-12-13 with the deck swap. The `skyFall` type (the
+// hint pawn's drop and the pawn's own poke-jump physics, `pawnGravity`) and `launchScreen` (the
+// launch screen's pawn drop) were deleted on 2026-12-14: pawns no longer jump or fall.
 //
 // Units: gravity world units / s², start speed world units / s (downward), jerk world
 // units / s³. A pawn is ~2 units tall, so this is cartoon gravity.
@@ -41,24 +36,17 @@ export interface FallParams {
     j: number;
 }
 
-export type FallType = "skyFall" | "skyDrop" | "collapse" | "launchScreen";
+export type FallType = "skyDrop" | "collapse";
 
 /** The hardcoded parameters per fall type. 110 is the pawn's long-tuned gravity (it was PAWN_GRAVITY). */
 const FALL_DEFAULTS: Record<FallType, FallParams> = {
-    skyFall: { g: 110, v0: 0, j: 0 },
     skyDrop: { g: 110, v0: 0, j: 0 },
     collapse: { g: 110, v0: 0, j: 0 },
-    launchScreen: { g: 110, v0: 0, j: 0 },
 };
 
 /** The parameters for `type`. */
 export function fallParams(type: FallType): FallParams {
     return FALL_DEFAULTS[type];
-}
-
-/** The pawn's own gravity (poke, bounces): the sky fall's (owner, 2026-11-20). */
-export function pawnGravity(): number {
-    return fallParams("skyFall").g;
 }
 
 // ── Fall math — the one source for every fall's time, position and CSS curve ──────

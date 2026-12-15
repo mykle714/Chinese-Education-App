@@ -2,9 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { insetRect, insideRoundedRect, type Projector, type WorldRect } from "./geometry";
 import { shadowSlide, shadowSpread } from "./light";
 import { prefersReducedMotion } from "./skyTraffic";
-import { type PawnEntrance } from "./pawnEntrances";
-import { pawnGravity } from "../../../theme/gravity";
 import { EMOTE_GAP, HEAD_RADIUS, PAWN_BODY_RADIUS, pawnFigure, pawnSnowClip, pawnVest } from "./pawnFigure";
+import { GHOST_HOVER, ghostFigure } from "./ghostFigure";
 import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type PawnIdleCue, type PawnIdleKind } from "./pawnIdles";
 
 /**
@@ -24,10 +23,12 @@ import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type
  * - STARTLE: lean back to look up at `startledBy` (LEAN_MS), leap away from it (LEAP_MS),
  *   squash on landing (SETTLE_MS), hold the look-up (LOOK_HOLD_MS), straighten up
  *   (RECOVER_MS), then back to IDLE.
- * - ENTRANCE (optional, before everything else): with `entrance`, the pawn is hidden until
- *   `entrance.startAt`, then plays the entrance's pose timeline (pawnEntrances.ts — e.g.
- *   falling from the sky) and goes into IDLE's opening pause. A startle that arrives
- *   mid-entrance is dropped: the pawn is still in the air.
+ *
+ * NO JUMPS, NO FALLS (owner, 2026-12-14: "rid of all pawn jumping and falling across the
+ * app"). A pawn never leaves the ground except in the two small hops kept on purpose — the
+ * startle's leap and the edge hop below. There is no poke jump, no throw, no fall from the
+ * sky (the old `entrance` / pawnEntrances.ts), no summit (the tower's top, reached only by
+ * a poke throw) and no feet physics: the feet always stand on their surface (`lift`).
  *
  * It writes straight onto the pawn's SVG through refs — the travel and shadow groups'
  * transforms (plus the three that keep the pawn's shaded decals in line with its shadow,
@@ -40,7 +41,7 @@ import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type
  * reorders its children by it, so the pawn walks behind the tower rather than over it).
  *
  * STEPS: `steps` are raised regions of the floor the pawn walks ONTO, not around (the Deck
- * Tower's floor plate, the tower's summit). While its foot centre is over one, the whole
+ * Tower's floor plate). While its foot centre is over one, the whole
  * pawn — body, shadow and the shadow's clip on the shaded decals — rides that step's height
  * (`lift`). Heights are read live every frame, so a pawn standing on a step that moves
  * moves with it.
@@ -52,14 +53,9 @@ import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type
  *
  *   settling its feet and squashing down in preparation, arcing over the edge stretched,
  *   then landing in a squash and standing a beat before walking on. Anything else that
- *   carries the feet over an edge (a startle leap, an entrance, a hop cut short by a
- *   startle) falls back to the plain STEP_MS ease.
- * *   FEET PHYSICS: on top of `lift` (the surface, which carries the shadow) the feet have
- *   their own height and vertical speed under GRAVITY. A surface dropping out from under
- *   them leaves the pawn to FALL onto it rather than snap down with it; a throw (a poke, a
- *   summit jolt) flies it up, and it lands in a couple of shrinking bounces
- *   (BOUNCE_RESTITUTION) with a squash on each impact. While airborne this way it doesn't
- *   walk, waddle or set off.
+ *   carries the feet over an edge (a startle leap, a hop cut short by a startle) falls back
+ *   to the plain STEP_MS ease. A step whose height changes under the pawn carries it with it
+ *   (a step that drops lowers the pawn with it; it never falls).
  *
  * VIEW: the body is a true 3D figure — a capsule under a ball (iso/pawnFigure.ts) — projected
  * every frame from the feet's world position and the pose (hop, lean, squash), so it looks
@@ -70,25 +66,6 @@ import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type
  * projector is read through a ref, so a camera moving every frame neither restarts the
  * loop nor resets the pawn's walk; the page re-rendering with a new camera redraws the
  * figure at once (a layout effect) rather than a frame late.
- *
- * POKE: `poke()` (IsoPawn `tappable`) pops the "!" bubble and throws the feet straight up
- * (`pokeJumpSpeed`) through the feet physics, so it lands in the
- * same shrinking bounces. Every poke counts, in the air too: it re-throws the feet from
- * wherever they are, so quick taps climb higher and GRAVITY brings the pawn back down once
- * they stop. A poked walk stops where it is, and the pawn stands until the bubble has gone
- * (EMOTE_MS). A poke is ignored during an entrance or an edge hop (they place the body
- * themselves, with no feet physics to throw).
- *
- * SUMMIT: a step marked `summit` (the Deck Tower's tower top) is a surface no walk reaches.
- * A poke while the feet are above it throws the pawn onto it instead of jumping (the `flight`
- * mode: the feet fly under the feet physics, the ground position glides to a random spot
- * over the time that takes). There it wanders that step, under `walkRoam`, and draws in
- * front of every obstacle. As with any step its height is live, so height changes need no
- * code of their own: a shrink leaves the pawn to fall onto the new top, and a sudden rise
- * (SUMMIT_JOLT_RISE, a sky drop landing) throws it up. When the summit `closed`s, the pawn
- * flies back down to `at`; while it is `held` the pawn finishes its step and stands still,
- * so the Deck Tower's cover card can carry it off (`summitSpot`). It ignores startles up
- * there (there is nothing to leap away from).
  *
  * SHOCK: each change of `shockId` (a lightning strike landing on the pawn) stops it where
  * it stands for SHOCK_MS + SHOCK_RECOVER_MS — the flicker itself is IsoPawn's CSS — then
@@ -104,8 +81,8 @@ import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type
  * breath out with a soft squash as it settles (STRETCH_MS). It curls BACKWARD, away from
  * the way the pawn faces: the stretch's pose sets pawnFigure's `bendHeading` to `facing`
  * and both angles are < 0 (for the hint pawn, away from the viewer and its bubble). A cue
- * waits while the pawn is busy (arriving, walking, mid-air) and is dropped if it is still
- * waiting STRETCH_STALE_MS after `at`. A poke rides on top of it, as on a startle.
+ * waits while the pawn is busy (walking, hopping, startled) and is dropped if it is still
+ * waiting STRETCH_STALE_MS after `at`. A tap's flinch cuts it short.
  *
  * IDLE ANIMATIONS (not the wandering IDLE above): each new `idle` cue (a `PawnIdleCue`,
  * pawnIdles.ts; the flp's hint pawn sends one a minute — docs/HINT_PAWN.md § "Idle
@@ -117,17 +94,18 @@ import { flinchPose, idlePose, IDLE_STALE_MS, LASTING_IDLES, type IdlePose, type
  * what is playing (and when it is easing out), so IsoPawn draws its marks — z's, notes,
  * the sneeze puff, the needles — only while the pose is.
  *
- * TAP REACTION: with `onTap`, the page picks each tap's reaction — "jump" (the POKE),
- * "flinch" (the `flinch` mode: a short recoil on the spot, pawnIdles.ts → `flinchPose`;
- * the hint pawn shows its "ouch" bubble with it) or "none" (no motion; an idle still
- * stops) — and the poke pops NO "!" bubble (the page has its own reply). A "flinch" while
- * the feet are in the air becomes a jump. Without `onTap` every tap is a jump with the "!", as on the Deck Tower.
+ * TAP: `tap()` (IsoPawn `tappable`) asks the page for the tap's reaction (`onTap`) —
+ * "flinch" (the `flinch` mode: a short recoil on the spot, pawnIdles.ts → `flinchPose`) or
+ * "none" (no motion; an idle still stops) — and the page answers in words of its own (the
+ * "ouch" bubble, usePawnOuch: the flp's hint pawn and the Deck Tower's pawns alike). Without
+ * `onTap` every tap flinches. A tap mid-hop or mid-leap (`airborne`) is told so; the pages
+ * answer it "none". It never pops the "!" (that is the startle's).
  *
  * Under prefers-reduced-motion nothing runs: the pawn stands at `at`, and the startle, the
- * poke, the stretch, the idles and the flinch are skipped.
+ * stretch, the idles and the flinch are skipped. A tap still reaches `onTap` (so the page's
+ * words still show), and its motion is dropped.
  *
- * Referenced by: docs/ISO_ART_FRAMEWORK.md § "IsoPawn" and § "Pawn entrances",
- * docs/DECK_TOWER.md § "The scene".
+ * Referenced by: docs/ISO_ART_FRAMEWORK.md § "IsoPawn", docs/DECK_TOWER.md § "The scene".
  */
 
 type Pt2 = { x: number; y: number };
@@ -145,26 +123,17 @@ export interface PawnRoam {
 
 /**
  * A raised region of the floor the pawn steps up onto (it is NOT an obstacle). `height` is
- * world units above the pawn's surface and may change every render (a summit growing or
- * shrinking); usePawnMotion reads the latest value each frame.
+ * world units above the pawn's surface and may change every render; usePawnMotion reads the latest value each frame.
  */
 export interface PawnStep {
     rect: WorldRect;
     height: number;
     /**
      * The depth of the snow lying on it, overriding the floor's (`snowDepth`): 0 = bare (the
-     * Deck Tower's plate once pressed clear, in its hole), the cap's depth on a snowy tower
-     * top. Undefined: the floor's, lifted with the step (the drift over a buried plate) —
-     * except a summit, which never takes the floor's snow.
+     * Deck Tower's plate once pressed clear, in its hole). Undefined: the floor's, lifted with
+     * the step (the drift over a buried plate).
      */
     snowDepth?: number;
-    /** Makes this the summit (see the header's SUMMIT). At most one per pawn. */
-    summit?: {
-        /** It may not be stood on: a pawn up there flies down, and a poke will not throw one up. */
-        closed: boolean;
-        /** A pawn up there stands still, and a poke will not throw one up. */
-        held: boolean;
-    };
 }
 
 /**
@@ -231,24 +200,6 @@ const HOP_PREP_END = HOP_PREP_MS;
 const HOP_AIR_END = HOP_PREP_MS + HOP_MS;
 const HOP_END = HOP_AIR_END + HOP_RECOVER_MS;
 
-/** Feet physics (see the header's STEPS). World units per second (squared). */
-/*
- * GRAVITY pulls the feet down onto their surface: the pawn's gravity, which is the sky fall's
- * (src/theme/gravity.ts → `pawnGravity`). The speeds below are derived from it, so they are
- * functions too.
- */
-/** Fraction of the landing speed a bounce keeps — 0.45 gives two visible bounces after a throw (~0.5, then ~0.1 units). */
-const BOUNCE_RESTITUTION = 0.45;
-/** Landing slower than this settles instead of bouncing again. */
-const BOUNCE_MIN_SPEED = 1.7;
-/** The squash on each impact: depth per unit of landing speed (capped), and how long it eases out. */
-const IMPACT_SQUASH_PER_SPEED = 0.007;
-const IMPACT_SQUASH_MAX = 0.16;
-const IMPACT_MS = 130;
-/** Below this the feet count as on their surface. */
-const FEET_EPS = 1e-4;
-/** World height of the feet over the surface above which the pawn counts as `airborne` (not the last tiny bounces of a landing). */
-const AIRBORNE_MIN = 0.03;
 /** A height change smaller than this is stepped over, not hopped. */
 const HOP_MIN_RISE = 0.05;
 
@@ -295,21 +246,33 @@ const STRETCH_SETTLE_SQUASH = 0.06;
 /** A cue still waiting this long after its `at` (the pawn was busy) is dropped. */
 const STRETCH_STALE_MS = 1500;
 
-/** Poke (see the header's POKE): how high the jump clears its surface, and the speed that gets it there. */
-export const POKE_JUMP_HEIGHT = 2.6;
-const pokeJumpSpeed = (g: number) => Math.sqrt(2 * g * POKE_JUMP_HEIGHT);
 /**
  * Radius of the pawn's invisible tap target, in camera-facing world units. Roughly the
  * figure's half height: the body alone is only a few px wide and never stops moving.
  */
 const PAWN_HIT_RADIUS = 1.1;
+
 /**
- * A summit rising this far in one frame jolts the pawn up (see the header's SUMMIT). It
- * tells a landing sky drop from a build-up's steady climb, about 0.1 units a frame.
+ * GHOST (IsoPawn `ghost`, ghostFigure.ts; docs/ISO_ART_FRAMEWORK.md § "IsoPawn" → "Ghost"):
+ * the same state machine drives a ghost, with four changes. It HOVERS GHOST_HOVER (ghostFigure.ts) over its
+ * surface and BOBS GHOST_BOB up and down, all the time — standing or moving; it GLIDES —
+ * no step bounce and no side-to-side waddle (owner, 2026-12-14: "it should bob up and down",
+ * not wobble), so walking it stays upright; its hem ripples (ghostFigure's `ripple`); and it
+ * never touches the snow (no sinking, and `airborne` stays true so no trail is ploughed).
+ * The bob and ripple share one phase, `ghostPhase`, advancing GHOST_RIPPLE_RATE rad/s.
+ * Because the bob never stops, a ghost REDRAWS EVERY FRAME, even at rest: it gives up the
+ * IDLE FRAMES skip (accepted for the 03:00–05:00 hour). Its floor shadow is faint
+ * (GHOST_SHADOW_OPACITY) and small (GHOST_SHADOW_SCALE), and breathes with the bob — a
+ * touch smaller at the top of it (GHOST_SHADOW_BOB).
  */
-const SUMMIT_JOLT_RISE = 0.5;
-/** A throw lands at least this far further in from the summit's edge than the pawn could stand. */
-const SUMMIT_LANDING_INSET = 0.8;
+/** The bob's half-height, world units, and its rate in rad/s (≈ one rise and fall per 1.6 s). */
+const GHOST_BOB = 0.1;
+const GHOST_BOB_RATE = 3.9;
+const GHOST_RIPPLE_RATE = 5;
+const GHOST_SHADOW_OPACITY = 0.35;
+const GHOST_SHADOW_SCALE = 0.8;
+/** How much the shadow shrinks at the top of a bob (and grows at its bottom). */
+const GHOST_SHADOW_BOB = 0.08;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
@@ -458,13 +421,13 @@ function pathClear(a: Pt2, b: Pt2, obstacles: WorldRect[]): boolean {
 }
 
 /** A random reachable walk target, or null when none turned up (the pawn just waits longer). */
-function pickTarget(from: Pt2, roam: PawnRoam, minDist = WALK_MIN, maxDist = WALK_MAX): Pt2 | null {
+function pickTarget(from: Pt2, roam: PawnRoam): Pt2 | null {
     const box = feetBox(roam);
     for (let i = 0; i < PICK_TRIES; i++) {
         const p = { x: box.x + Math.random() * box.w, y: box.y + Math.random() * box.d };
         if (!onFloor(p, roam)) continue;
         const dist = Math.hypot(p.x - from.x, p.y - from.y);
-        if (dist < minDist || dist > maxDist) continue;
+        if (dist < WALK_MIN || dist > WALK_MAX) continue;
         if (pathClear(from, p, roam.obstacles)) return p;
     }
     return null;
@@ -499,8 +462,6 @@ function pickWalkTarget(from: Pt2, roam: PawnRoam): Pt2 | null {
     return null;
 }
 
-const rectCentre = (r: WorldRect): Pt2 => ({ x: r.x + r.w / 2, y: r.y + r.d / 2 });
-
 /** Where a leap away from `source` lands: along the line from its nearest point, kept on the floor. */
 function leapLanding(from: Pt2, source: WorldRect | undefined, roam: PawnRoam | undefined): Pt2 {
     let dir = { x: 1, y: 0.35 };
@@ -529,11 +490,8 @@ type Mode =
      * cue was withdrawn (null while it holds): it eases out from there.
      */
     | { kind: "idle"; t0: number; idle: PawnIdleKind; id: string | number; endT0: number | null }
-    /** The tap flinch (see the header's TAP REACTION), from a standstill. */
+    /** The tap flinch (see the header's TAP), from wherever it stood or walked. */
     | { kind: "flinch"; t0: number }
-    | { kind: "entrance"; t0: number; anim: PawnEntrance }
-    /** A throw onto or off the summit: the ground position glides `from` → `to` over `ms`. */
-    | { kind: "flight"; t0: number; from: Pt2; to: Pt2; ms: number }
     | EdgeHopMode;
 
 /**
@@ -560,8 +518,6 @@ interface EdgeHopMode {
 export interface PawnMotionRefs {
     /** Slides the whole pawn (shadow included) across the floor. */
     travel: React.RefObject<SVGGElement | null>;
-    /** Hides the whole pawn before its entrance starts. */
-    presence: React.RefObject<SVGGElement | null>;
     /** The body's outline: rewritten every frame (see VIEW in the header). */
     body: React.RefObject<SVGPathElement | null>;
     /** The head's circle: rewritten every frame. */
@@ -579,10 +535,8 @@ export interface PawnMotionRefs {
     emoteAnchor: React.RefObject<SVGGElement | null>;
     /** The invisible tap target (IsoPawn `tappable`), centred on the figure every frame. */
     hit: React.RefObject<SVGCircleElement | null>;
-    /** The shadow on the floor; hidden on the summit. */
+    /** The shadow on the floor; hidden while it wades in snow. */
     floorShadow: React.RefObject<SVGGElement | null>;
-    /** The see-through shadow; shown only on the summit. */
-    summitShadow: React.RefObject<SVGGElement | null>;
     /** Shrinks the shadow while airborne. */
     shadow: React.RefObject<SVGGElement | null>;
     /** The shaded-decal copy: fades with the shadow. */
@@ -608,7 +562,7 @@ export interface PawnEmote {
  * scale rather than 1, so the bubble's text is never laid out at a sub-pixel font size.
  */
 export const EMOTE_DRAW_SCALE = 100;
-/** The "!" bubble's one-shot (IsoPawn's CSS); a poked pawn stands this long. */
+/** The "!" bubble's one-shot (IsoPawn's CSS). */
 export const EMOTE_MS = 2000;
 /**
  * A lightning shock (`shockId`, see the header's SHOCK): the pawn stands frozen this long
@@ -627,23 +581,17 @@ export interface PawnStretchCue {
 }
 
 /**
- * What the page answers a tap with (see the header's TAP REACTION). `"none"` ignores the
- * tap's motion entirely (it still stops an idle) — the hint pawn's answer to a tap while it
- * is still falling, since it never jumps (docs/HINT_PAWN.md § Tap reactions).
+ * What the page answers a tap with (see the header's TAP). `"none"` ignores the tap's
+ * motion entirely (it still stops an idle) — the pages' answer to a tap mid-hop or
+ * mid-leap (docs/HINT_PAWN.md § Tap reactions).
  */
-export type PawnTapReaction = "jump" | "flinch" | "none";
+export type PawnTapReaction = "flinch" | "none";
 
 /** The idle being played (see the header's IDLE ANIMATIONS); `ending` while it eases out. */
 export interface PawnActiveIdle {
     id: string | number;
     kind: PawnIdleKind;
     ending: boolean;
-}
-
-/** An entrance to play on mount, and when to start it (a `performance.now()` timestamp). */
-export interface PawnEntranceCue {
-    animation: PawnEntrance;
-    startAt: number;
 }
 
 export function usePawnMotion(opts: {
@@ -654,32 +602,25 @@ export function usePawnMotion(opts: {
     roam?: PawnRoam;
     startledBy?: WorldRect;
     onDepthRankChange?: (rank: number) => void;
-    /** Read once, on mount: the pawn arrives this way instead of standing there from the start. */
-    entrance?: PawnEntranceCue;
     /** Raised floor the pawn steps up onto (see the header's STEPS). Read live: may be a new array each render. */
     steps?: PawnStep[];
-    /** Called when the pawn gets onto, or leaves, the summit. */
-    onSummitChange?: (onSummit: boolean) => void;
-    /** Kept at where the pawn stands on the summit (null when it is not there), every frame. */
-    summitSpot?: React.MutableRefObject<Pt2 | null>;
     /** World z of the surface the pawn stands on (its feet are drawn in absolute world space). */
     surfaceZ: number;
     /**
-     * Kept at where the pawn stands on the FLOOR (its live ground point), every frame; null
-     * while it is not there to be hit (before its entrance, up on the summit, falling).
+     * Kept at where the pawn stands on the FLOOR (its live ground point), every frame.
      * The Deck Tower reads it to tell whether a lightning strike landed on the pawn.
      */
     floorSpot?: React.MutableRefObject<Pt2 | null>;
     /**
-     * Kept true while the feet are off the ground: a jump or a throw (feet physics above
-     * `AIRBORNE_MIN`), a flight onto the summit, an edge hop. The walk's own step bounce does
-     * not count. The Deck Tower's snow trails skip it (no channel ploughed through the air).
+     * Kept true while the feet are off the ground in an edge hop. The walk's own step bounce
+     * and the startle's leap (it lands within a body width) do not count. The Deck Tower's
+     * snow trails skip it (no channel ploughed through the air).
      */
     airborne?: React.MutableRefObject<boolean>;
     /**
      * World depth of the snow lying on the floor (undefined: none). Read live. Wherever snow
      * lies under the pawn — this on the floor, or the step's own (`PawnStep` `snowDepth`) —
-     * and the floor is not dropping, the figure is cut off below the snow line (pawnFigure.ts
+     * the figure is cut off below the snow line (pawnFigure.ts
      * → `pawnSnowClip`) — it wades, sunk in — and it casts no shadow. The line is that depth
      * over the surface it stands on (`z0 + lift`).
      */
@@ -697,23 +638,21 @@ export function usePawnMotion(opts: {
     /** Plays an idle animation for each new cue id; null withdraws a lasting one (see the header's IDLE ANIMATIONS). */
     idle?: PawnIdleCue | null;
     /**
-     * Picks each tap's reaction (see the header's TAP REACTION). Told whether the feet are
-     * in the air (a flinch then becomes a jump; answer "none" to ignore it). Read live. Without it: always jump, with the "!".
+     * Picks each tap's reaction (see the header's TAP). Told whether the pawn is mid-hop or
+     * mid-leap (answer "none" to leave it be). Read live. Without it: always a flinch.
      */
     onTap?: (tap: { airborne: boolean }) => PawnTapReaction;
+    /** Drawn and moved as a ghost (see GHOST above). Read live. */
+    ghost?: boolean;
 }): {
     refs: PawnMotionRefs;
     emote: PawnEmote | null;
-    poke: () => void;
+    tap: () => void;
     activeIdle: PawnActiveIdle | null;
 } {
     const { proj, at, startled, roam, startledBy, onDepthRankChange } = opts;
-    // Only the mount-time cue matters (an entrance is how the pawn ARRIVES), so it is
-    // pinned in a ref and a later prop change never replays it.
-    const entranceCue = useRef(opts.entrance);
     const refs: PawnMotionRefs = {
         travel: useRef<SVGGElement>(null),
-        presence: useRef<SVGGElement>(null),
         body: useRef<SVGPathElement>(null),
         head: useRef<SVGCircleElement>(null),
         vest: useRef<SVGPathElement>(null),
@@ -721,7 +660,6 @@ export function usePawnMotion(opts: {
         vestOpenings: useRef<SVGPathElement>(null),
         hit: useRef<SVGCircleElement>(null),
         floorShadow: useRef<SVGGElement>(null),
-        summitShadow: useRef<SVGGElement>(null),
         emoteAnchor: useRef<SVGGElement>(null),
         shadow: useRef<SVGGElement>(null),
         decalShade: useRef<SVGGElement>(null),
@@ -737,17 +675,11 @@ export function usePawnMotion(opts: {
 
     // Mutable motion state lives in a ref: the rAF loop reads and writes it every frame,
     // and the startle effect below swaps its mode without restarting the loop.
-    // It starts in its entrance (when it has one) from the very first render, not when the
-    // motion loop mounts: the startle effect below runs first and must already see the
-    // pawn as in the air.
     const state = useRef({
         pos: { ...at },
         stepPhase: 0,
-        mode: (opts.entrance
-            ? { kind: "entrance", t0: opts.entrance.startAt, anim: opts.entrance.animation }
-            : { kind: "pause", until: 0 }) as Mode,
+        mode: { kind: "pause", until: 0 } as Mode,
         rank: -1,
-        onSummit: false,
         // Step-up state: which step the feet were on last frame, the current lift (world
         // units), and the edge-crossing ease in progress (lift it started from, start time).
         // `stepIdx` is the surface the pawn stands on — or, mid edge hop, is hopping onto.
@@ -755,15 +687,6 @@ export function usePawnMotion(opts: {
         lift: 0,
         liftFrom: 0,
         liftT0: -Infinity,
-        // Feet physics: the feet's absolute height (≥ lift) and vertical speed, the step and
-        // height seen last frame (a summit's jolt), and the latest impact's squash (start time,
-        // depth).
-        feetZ: 0,
-        feetV: 0,
-        prevStepIdx: -1,
-        prevStepH: 0,
-        impactT0: -Infinity,
-        impactDepth: 0,
         // A back stretch cued but not started yet: its start time (see the header's STRETCH).
         pendingStretch: null as number | null,
         // An idle cued but not started yet (see the header's IDLE ANIMATIONS), and the id
@@ -777,7 +700,7 @@ export function usePawnMotion(opts: {
         // new camera, both draw from it). `hop` is world units off the surface, `lean`
         // degrees; `arch` the spine's bend in degrees (the back stretch's curve, pawnFigure's
         // `arch`); `emoteLean` the lean the "!" bubble follows (the startle's look-up only —
-        // it does not waddle). Hidden from the start when an entrance is to come.
+        // it does not waddle).
         pose: {
             hop: 0,
             lean: 0,
@@ -789,9 +712,9 @@ export function usePawnMotion(opts: {
             // The anchor over the head follows the BENT head (its arch and squash) — an idle's
             // marks (z's, notes, needles) ride a drooping head; the "!" never does.
             marksFollowHead: false,
-            shadowOverride: null as { scale: number; opacity: number } | null,
-            hidden: !!opts.entrance && !prefersReducedMotion(),
         },
+        // GHOST: the bob's and the hem ripple's phase (radians), advanced every frame.
+        ghostPhase: 0,
     });
     // The latest projector: a moving camera hands in a new one every frame, which must not
     // restart the loop (see VIEW in the header).
@@ -800,10 +723,6 @@ export function usePawnMotion(opts: {
     // The latest callback, so a new inline function from the page doesn't restart the loop.
     const onRank = useRef(onDepthRankChange);
     onRank.current = onDepthRankChange;
-    const onSummitRef = useRef(opts.onSummitChange);
-    onSummitRef.current = opts.onSummitChange;
-    const summitSpotRef = useRef(opts.summitSpot);
-    summitSpotRef.current = opts.summitSpot;
     const floorSpotRef = useRef(opts.floorSpot);
     floorSpotRef.current = opts.floorSpot;
     const airborneRef = useRef(opts.airborne);
@@ -814,6 +733,9 @@ export function usePawnMotion(opts: {
     // Latest snow top (it appears and goes with the floor's snow), read by `applyFrame`.
     const snowDepthRef = useRef(opts.snowDepth);
     snowDepthRef.current = opts.snowDepth;
+    // Latest ghost flag (see GHOST above), read by the loop and `applyFrame`.
+    const ghostRef = useRef(opts.ghost ?? false);
+    ghostRef.current = opts.ghost ?? false;
     // Latest facing, read by the loop's back stretch (`applyFrame` reads `opts.facing` itself).
     const facingRef = useRef(opts.facing ?? 0);
     facingRef.current = opts.facing ?? 0;
@@ -833,10 +755,9 @@ export function usePawnMotion(opts: {
         sy: number;
         emoteLean: number;
         marksFollowHead: boolean;
-        shadowScale: number | undefined;
-        shadowOpacity: number | undefined;
-        hidden: boolean;
         snowDepth: number;
+        ghost: boolean;
+        ghostPhase: number;
     } | null>(null);
     const surfaceZRef = useRef(opts.surfaceZ);
     surfaceZRef.current = opts.surfaceZ;
@@ -849,7 +770,7 @@ export function usePawnMotion(opts: {
      */
     const applyFrame = (force: boolean) => {
         const s = state.current;
-        const { hop, lean, arch, bendHeading, sx, sy, emoteLean, marksFollowHead, shadowOverride, hidden } = s.pose;
+        const { hop, lean, arch, bendHeading, sx, sy, emoteLean, marksFollowHead } = s.pose;
         // CSS px on SVG elements are user units, so these are scene units.
         const p = projRef.current;
         const z0 = surfaceZRef.current;
@@ -859,10 +780,10 @@ export function usePawnMotion(opts: {
         // compositor layers of their own. So the loop skips the write when nothing it
         // draws from has changed. A render always draws (`force`): it may have mounted a
         // node (the "!" bubble's anchor) that has never been placed.
-        // The snow lying where it stands (see SNOW below): the step's own, else the floor's —
-        // a summit never takes the floor's.
-        const stepHere = stepsRef.current[s.stepIdx];
-        const snowDepth = stepHere?.snowDepth ?? (stepHere?.summit ? 0 : (snowDepthRef.current ?? 0));
+        // The snow lying where it stands (see SNOW below): the step's own, else the floor's.
+        // A ghost floats over the snow (see GHOST above): none lies "under" it.
+        const ghost = ghostRef.current;
+        const snowDepth = ghost ? 0 : stepsRef.current[s.stepIdx]?.snowDepth ?? snowDepthRef.current ?? 0;
         const d = drawn.current;
         if (
             !force &&
@@ -880,10 +801,9 @@ export function usePawnMotion(opts: {
             d.sy === sy &&
             d.emoteLean === emoteLean &&
             d.marksFollowHead === marksFollowHead &&
-            d.shadowScale === shadowOverride?.scale &&
-            d.shadowOpacity === shadowOverride?.opacity &&
-            d.hidden === hidden &&
-            d.snowDepth === snowDepth
+            d.snowDepth === snowDepth &&
+            d.ghost === ghost &&
+            d.ghostPhase === s.ghostPhase
         ) {
             return;
         }
@@ -901,12 +821,10 @@ export function usePawnMotion(opts: {
             sy,
             emoteLean,
             marksFollowHead,
-            shadowScale: shadowOverride?.scale,
-            shadowOpacity: shadowOverride?.opacity,
-            hidden,
             snowDepth,
+            ghost,
+            ghostPhase: s.ghostPhase,
         };
-        const onSummit = !!stepsRef.current[s.stepIdx]?.summit;
         // SNOW (`snowDepth`): the snow line is the depth lying under the pawn over the surface
         // it stands on (`z0 + lift`).
         const snowZ = snowDepth > 0 ? z0 + s.lift + snowDepth : undefined;
@@ -917,16 +835,17 @@ export function usePawnMotion(opts: {
         // The shadow is a true projection drawn at `at` (IsoShadow), so it is already the
         // right size THERE: it only rescales by the change from there to here.
         const shadowSizeHere = p.scaleAt(s.pos.x, s.pos.y, z0 + s.lift) / p.scaleAt(at.x, at.y, z0);
-        if (refs.presence.current) refs.presence.current.style.visibility = hidden ? "hidden" : "";
-        // Mirrored on the figure itself: a `<use>` of it (IsoPawn `silhouetteId`) does not
-        // inherit `presence`'s visibility, and a hidden pawn must leave no silhouette.
-        if (refs.sunk.current) refs.sunk.current.style.visibility = hidden ? "hidden" : "";
         if (refs.travel.current) refs.travel.current.style.transform = `translate(${here.x - home.x}px, ${here.y - home.y}px)`;
         if (refs.decalAnchor.current) refs.decalAnchor.current.style.transform = `translate(${home.x - here.x}px, ${home.y - here.y}px)`;
 
         // VIEW (header): the figure in true 3D, its feet `hop` above the surface.
-        const feet = { x: s.pos.x, y: s.pos.y, z: z0 + s.lift + hop };
-        const fig = pawnFigure(p, feet, { lean, sx, sy, arch, bendHeading });
+        // A ghost hovers, bobbing (see GHOST above): its hem's lowest points are the "feet".
+        const bob = ghost ? Math.sin(s.ghostPhase * (GHOST_BOB_RATE / GHOST_RIPPLE_RATE)) : 0;
+        const hover = ghost ? GHOST_HOVER + GHOST_BOB * bob : 0;
+        const feet = { x: s.pos.x, y: s.pos.y, z: z0 + s.lift + hop + hover };
+        const fig = ghost
+            ? ghostFigure(p, feet, { lean, sx, sy, arch, bendHeading }, s.ghostPhase)
+            : pawnFigure(p, feet, { lean, sx, sy, arch, bendHeading });
         refs.body.current?.setAttribute("d", fig.bodyPath);
         // Sunk in the snow: the figure is cut off below the snow line in front of it.
         if (refs.sunk.current && refs.sunkClip.current) {
@@ -938,7 +857,7 @@ export function usePawnMotion(opts: {
             }
         }
         // The night vest (IsoPawn `vest`), on the same pose as the body; only when it is mounted.
-        if (refs.vest.current || refs.vestStripes.current) {
+        if (!ghost && (refs.vest.current || refs.vestStripes.current)) {
             const vest = pawnVest(p, feet, { lean, sx, sy, arch, bendHeading }, opts.facing ?? 0);
             refs.vest.current?.setAttribute("d", vest.vestPath);
             refs.vestStripes.current?.setAttribute("d", vest.stripesPath);
@@ -961,21 +880,23 @@ export function usePawnMotion(opts: {
             const still =
                 marksFollowHead || (emoteLean === lean && arch === 0 && sx === 1 && sy === 1)
                     ? fig
-                    : pawnFigure(p, feet, { lean: emoteLean, sx: 1, sy: 1 });
+                    : ghost
+                      ? ghostFigure(p, feet, { lean: emoteLean, sx: 1, sy: 1 }, s.ghostPhase)
+                      : pawnFigure(p, feet, { lean: emoteLean, sx: 1, sy: 1 });
             const k = still.headScale;
+            // Over a ghost's head, a little bigger than a pawn's: lifted by the difference.
             const tipY = still.head.cy - (HEAD_RADIUS + EMOTE_GAP) * k;
             const f = k / EMOTE_DRAW_SCALE;
             refs.emoteAnchor.current.style.transform = `translate(${still.head.cx}px, ${tipY}px) scale(${f})`;
         }
         // Wading in snow it casts no shadow (owner's call, 2026-11-09): nor do the shaded decals show.
-        if (refs.floorShadow.current) refs.floorShadow.current.style.visibility = onSummit || snowZ !== undefined ? "hidden" : "";
+        if (refs.floorShadow.current) refs.floorShadow.current.style.visibility = snowZ !== undefined ? "hidden" : "";
         if (refs.decalShade.current) refs.decalShade.current.style.visibility = snowZ !== undefined ? "hidden" : "";
-        if (refs.summitShadow.current) refs.summitShadow.current.style.visibility = onSummit ? "" : "hidden";
         if (refs.shadow.current) {
-            // Clamped at 0: falling BELOW its surface (FLOOR DROP) doesn't grow the shadow.
+            // The shadow shrinks and fades as the body leaves the ground (the hops).
             const air = clamp01(hop / LEAP_HOP_HEIGHT);
-            const shadowScale = shadowOverride ? shadowOverride.scale : 1 - 0.25 * air;
-            const shadowOpacity = shadowOverride ? shadowOverride.opacity : 1 - 0.4 * air;
+            const shadowScale = (1 - 0.25 * air) * (ghost ? GHOST_SHADOW_SCALE * (1 - GHOST_SHADOW_BOB * bob) : 1);
+            const shadowOpacity = (1 - 0.4 * air) * (ghost ? GHOST_SHADOW_OPACITY : 1);
             refs.shadow.current.style.transform = `scale(${shadowScale * shadowSizeHere})`;
             refs.shadow.current.style.opacity = String(shadowOpacity);
             // The shaded decals are the same shadow seen on another receiver: same
@@ -1008,9 +929,6 @@ export function usePawnMotion(opts: {
         wasStartled.current = startled;
         if (!rose || reduced) return;
         const s = state.current;
-        // In the air arriving, or up on the summit: no startle.
-        if (s.mode.kind === "entrance" || s.mode.kind === "flight") return;
-        if (stepsRef.current[s.stepIdx]?.summit) return;
         // Cut a hop short: ease the lift from wherever the arc had it (see the step code).
         if (s.mode.kind === "edgeHop") {
             s.liftFrom = s.lift;
@@ -1027,14 +945,14 @@ export function usePawnMotion(opts: {
     }, [startled, reduced, startledBy, roam]);
 
     // SHOCK: a change of `shockId` (not its mount value) freezes the pawn where it stands
-    // for the flicker and the beat after it. An entrance or a throw keeps its own timeline
-    // (the strike only aims at a pawn on the floor, so neither is expected).
+    // for the flicker and the beat after it. An edge hop keeps its own timeline (the strike
+    // only aims at a pawn on the floor, so it is not expected).
     const lastShockId = useRef(opts.shockId);
     useEffect(() => {
         if (opts.shockId === lastShockId.current) return;
         lastShockId.current = opts.shockId;
         const s = state.current;
-        if (s.mode.kind === "entrance" || s.mode.kind === "flight" || s.mode.kind === "edgeHop") return;
+        if (s.mode.kind === "edgeHop") return;
         s.stepPhase = 0;
         s.mode = { kind: "pause", until: performance.now() + SHOCK_MS + SHOCK_RECOVER_MS };
     }, [opts.shockId]);
@@ -1069,87 +987,41 @@ export function usePawnMotion(opts: {
     const onTapRef = useRef(opts.onTap);
     onTapRef.current = opts.onTap;
 
-    /** Throws the pawn to `to`, on a surface `toZ` high: the time is what the feet will take to land there. */
-    const startFlight = (to: Pt2, toZ: number, now: number) => {
-        const s = state.current;
-        const g = pawnGravity();
-        const v = pokeJumpSpeed(g);
-        const seconds = (v + Math.sqrt(v * v + 2 * g * Math.max(0, s.feetZ - toZ))) / g;
-        s.feetV = v;
-        s.stepPhase = 0;
-        s.mode = { kind: "flight", t0: now, from: { ...s.pos }, to, ms: seconds * 1000 };
-    };
-
-    // A tap on the pawn: see the header's POKE. Works on the motion state directly, as the
-    // startle effect does; the loop picks the jump up on its next frame.
-    const poke = () => {
-        if (reduced) return;
+    // A tap on the pawn: see the header's TAP. Works on the motion state directly, as the
+    // startle effect does; the loop plays the flinch from its next frame.
+    const tap = () => {
         const s = state.current;
         const m = s.mode;
-        if (m.kind === "entrance" || m.kind === "edgeHop" || m.kind === "flight") return;
-        const steps = stepsRef.current;
-        const summit = steps.findIndex((st) => st.summit);
-        const top = steps[summit];
-        if (top?.summit && !top.summit.closed && !top.summit.held && s.stepIdx !== summit && m.kind !== "startle" && s.feetZ > top.height + FEET_EPS) {
-            const landing = { area: insetRect(top.rect, SUMMIT_LANDING_INSET), obstacles: [] };
-            startFlight(pickTarget(s.pos, landing, 0, Infinity) ?? rectCentre(top.rect), top.height, performance.now());
-            setEmote((e) => ({ id: (e?.id ?? 0) + 1 }));
-            return;
-        }
-        // TAP REACTION (header): the page picks, unless the feet are already up — a tap in
-        // the air always chains the jump.
-        const airborne = s.feetZ > s.lift + FEET_EPS;
+        // Mid-hop or mid-leap: the body is off the ground (the page answers "none").
+        const airborne = m.kind === "edgeHop" || (m.kind === "startle" && performance.now() - m.t0 < LANDED_AT);
         const onTap = onTapRef.current;
-        const reaction: PawnTapReaction = onTap ? onTap({ airborne }) : "jump";
+        const reaction: PawnTapReaction = onTap ? onTap({ airborne }) : "flinch";
+        if (reduced) return;
         // Any idle stops at once on a tap (a lasting one's page also withdraws its cue).
         if (m.kind === "idle") {
             s.startedIdleId = m.id;
             s.mode = { kind: "pause", until: performance.now() + PAUSE_MIN_MS };
         }
-        if (reaction === "none") return;
-        if (reaction === "flinch" && !airborne) {
-            s.stepPhase = 0;
-            s.mode = { kind: "flinch", t0: performance.now() };
-            return;
-        }
-        // A startle or a stretch keeps its own timeline: the jump rides on top of it.
-        const mode = s.mode;
-        if (mode.kind !== "startle" && mode.kind !== "stretch") {
-            s.stepPhase = 0;
-            s.mode = { kind: "pause", until: performance.now() + (onTap ? PAUSE_MIN_MS : EMOTE_MS) };
-        }
-        // Re-thrown from wherever the feet are.
-        s.feetV = pokeJumpSpeed(pawnGravity());
-        // The "!" is the default reply; a page with `onTap` replies its own way.
-        if (!onTap) setEmote((e) => ({ id: (e?.id ?? 0) + 1 }));
+        if (reaction === "none" || airborne) return;
+        // A flinch from a walk stops it where it is; the walk's bounce snaps to feet-down.
+        s.stepPhase = 0;
+        s.mode = { kind: "flinch", t0: performance.now() };
     };
 
     useEffect(() => {
         if (reduced) return;
         const s = state.current;
-        // Opening hold: stand still for a beat on mount (see OPENING_PAUSE_MIN_MS) — or,
-        // with an entrance, arrive first and take the opening hold after landing.
-        const openingPause = (now: number): Mode => ({
+        // Opening hold: stand still for a beat on mount (see OPENING_PAUSE_MIN_MS).
+        s.mode = {
             kind: "pause",
-            until: now + OPENING_PAUSE_MIN_MS + Math.random() * (OPENING_PAUSE_MAX_MS - OPENING_PAUSE_MIN_MS),
-        });
-        const cue = entranceCue.current;
-        s.mode = cue ? { kind: "entrance", t0: cue.startAt, anim: cue.animation } : openingPause(performance.now());
+            until: performance.now() + OPENING_PAUSE_MIN_MS + Math.random() * (OPENING_PAUSE_MAX_MS - OPENING_PAUSE_MIN_MS),
+        };
         let frame = 0;
         let last = performance.now();
-        // The feet are off their surface, or still moving (launched, mid-bounce).
-        const feetAirborne = () => s.feetV !== 0 || s.feetZ > s.lift + FEET_EPS;
-        // The floor to wander: the summit's top once it stands there.
-        const walkRoam = (): PawnRoam | undefined => {
-            const under = stepsRef.current[s.stepIdx];
-            return under?.summit ? { area: under.rect, obstacles: [] } : roam;
-        };
 
         const tick = (now: number) => {
             const dt = Math.min(0.05, (now - last) / 1000);
             last = now;
-            // The pawn's gravity (the sky fall's).
-            const GRAVITY = pawnGravity();
             let hop = 0; // world units off the floor
             let lean = 0; // degrees
             let arch = 0; // degrees of spine bend (the back stretch only)
@@ -1158,17 +1030,10 @@ export function usePawnMotion(opts: {
             let bendHeading: number | undefined;
             let sx = 1;
             let sy = 1;
-            // Set only by an entrance; otherwise the shadow follows `hop` (see Apply).
-            let shadowOverride: { scale: number; opacity: number } | null = null;
-            let hidden = false;
-            // The summit closed under it: fly down (see the header's SUMMIT).
-            const under = stepsRef.current[s.stepIdx];
-            if (under?.summit?.closed && s.mode.kind !== "flight") startFlight(at, 0, now);
-            if (under?.summit?.held && s.mode.kind === "walk") s.mode = { kind: "land" };
             // A cued stretch starts from a standstill; a cue left waiting too long is dropped.
             if (s.pendingStretch !== null && now >= s.pendingStretch) {
                 if (now > s.pendingStretch + STRETCH_STALE_MS) s.pendingStretch = null;
-                else if (s.mode.kind === "pause" && !feetAirborne()) {
+                else if (s.mode.kind === "pause") {
                     s.mode = { kind: "stretch", t0: now };
                     s.pendingStretch = null;
                 }
@@ -1178,7 +1043,7 @@ export function usePawnMotion(opts: {
             const cuedIdle = s.pendingIdle;
             if (cuedIdle !== null && now >= cuedIdle.at && s.pendingStretch === null) {
                 if (!LASTING_IDLES.has(cuedIdle.kind) && now > cuedIdle.at + IDLE_STALE_MS) s.pendingIdle = null;
-                else if (s.mode.kind === "pause" && !feetAirborne()) {
+                else if (s.mode.kind === "pause") {
                     s.mode = { kind: "idle", t0: now, idle: cuedIdle.kind, id: cuedIdle.id, endT0: null };
                     s.startedIdleId = cuedIdle.id;
                     s.pendingIdle = null;
@@ -1193,25 +1058,9 @@ export function usePawnMotion(opts: {
             }
             const m = s.mode;
 
-            if (m.kind === "entrance") {
-                const t = now - m.t0;
-                if (t < 0) {
-                    // Not on stage yet.
-                    hidden = true;
-                } else if (t >= m.anim.durationMs) {
-                    s.mode = openingPause(now);
-                } else {
-                    const f = m.anim.frame(t);
-                    hop = f.hop;
-                    sx = f.sx;
-                    sy = f.sy;
-                    shadowOverride = { scale: f.shadowScale, opacity: f.shadowOpacity };
-                }
-            } else if (m.kind === "pause") {
-                // Never set off mid-air (thrown by a poke or a jolt): wait for the feet.
-                if (now >= m.until && !feetAirborne() && !stepsRef.current[s.stepIdx]?.summit?.held) {
-                    const here = walkRoam();
-                    const target = here ? pickWalkTarget(s.pos, here) : null;
+            if (m.kind === "pause") {
+                if (now >= m.until) {
+                    const target = roam ? pickWalkTarget(s.pos, roam) : null;
                     // Start on a step boundary, so the whole-step distance ends on one too.
                     s.stepPhase = 0;
                     s.mode = target ? { kind: "walk", target } : { kind: "pause", until: now + PAUSE_MIN_MS };
@@ -1234,7 +1083,7 @@ export function usePawnMotion(opts: {
                     // hop it from a standstill.
                     const rest = dist - stride;
                     const steps = stepsRef.current;
-                    if (rest > 1e-6 && !feetAirborne()) {
+                    if (rest > 1e-6) {
                         const dir = { x: dx / dist, y: dy / dist };
                         const along = (d: number) => ({ x: s.pos.x + dir.x * d, y: s.pos.y + dir.y * d });
                         const lead = Math.min(HOP_LEAD, rest);
@@ -1252,8 +1101,9 @@ export function usePawnMotion(opts: {
                                 to,
                                 toIdx: aheadIdx,
                                 resume: m.target,
-                                fromBounce: STEP_HOP * Math.abs(Math.sin(s.stepPhase)),
-                                fromLean: WADDLE_DEG * Math.sin(s.stepPhase),
+                                // A ghost walks with no bounce or waddle (see GHOST above): nothing to ease out of.
+                                fromBounce: ghostRef.current ? 0 : STEP_HOP * Math.abs(Math.sin(s.stepPhase)),
+                                fromLean: ghostRef.current ? 0 : WADDLE_DEG * Math.sin(s.stepPhase),
                                 fromLift: s.lift,
                                 landed: false,
                             };
@@ -1263,24 +1113,21 @@ export function usePawnMotion(opts: {
                 // One bounce per step: |sin| touches down every π. On arrival keep stepping
                 // in place until the feet are down, so the pawn never drops out of mid-air.
                 // A wander walk is whole steps (stepWalkTarget), so it arrives as the
-                // phase crosses a multiple of π and this ends the same frame; the tread in
-                // place only shows when a walk is cut short (the summit `held`).
+                // phase crosses a multiple of π and this ends the same frame.
                 const before = Math.floor(s.stepPhase / Math.PI);
                 s.stepPhase += dt * STEP_RATE * Math.PI;
                 if (s.mode.kind === "land" && Math.floor(s.stepPhase / Math.PI) !== before) {
                     s.stepPhase = 0;
                     s.mode = { kind: "pause", until: now + PAUSE_MIN_MS + Math.random() * (PAUSE_MAX_MS - PAUSE_MIN_MS) };
                 } else {
-                    hop = STEP_HOP * Math.abs(Math.sin(s.stepPhase));
-                    lean = WADDLE_DEG * Math.sin(s.stepPhase);
+                    // GHOST: a glide — no step bounce, no waddle; it stays upright (see GHOST above).
+                    if (!ghostRef.current) {
+                        hop = STEP_HOP * Math.abs(Math.sin(s.stepPhase));
+                        lean = WADDLE_DEG * Math.sin(s.stepPhase);
+                    }
                 }
                 // Just stopped to hop: this frame still shows the walk's pose; the hop's
                 // timeline (below, next frame on) eases it out from here.
-            } else if (m.kind === "flight") {
-                // The height is the feet physics' (below); this only carries it across.
-                const u = clamp01((now - m.t0) / m.ms);
-                s.pos = { x: m.from.x + (m.to.x - m.from.x) * u, y: m.from.y + (m.to.y - m.from.y) * u };
-                if (u >= 1) s.mode = { kind: "pause", until: now + PAUSE_MIN_MS };
             } else if (m.kind === "edgeHop") {
                 const t = now - m.t0;
                 if (t < HOP_PREP_END) {
@@ -1356,7 +1203,7 @@ export function usePawnMotion(opts: {
                 sx = (1 - 0.5 * reach) * (1 + 0.75 * squash);
                 sy = (1 + reach) * (1 - squash);
             } else if (m.kind === "idle" || m.kind === "flinch") {
-                // IDLE ANIMATIONS / TAP REACTION (header): the pose curve is pawnIdles.ts's.
+                // IDLE ANIMATIONS / TAP (header): the pose curve is pawnIdles.ts's.
                 const p: IdlePose =
                     m.kind === "flinch"
                         ? flinchPose(now - m.t0)
@@ -1429,100 +1276,29 @@ export function usePawnMotion(opts: {
                 s.lift = s.liftFrom + (heightOf(idx) - s.liftFrom) * easeOut(stepU);
             }
 
-            // Feet physics (see the header's STEPS). Only where the motion has feet on the
-            // ground to begin with: an entrance or an edge hop places the body itself, so
-            // there the feet just stand on the surface.
-            if (s.mode.kind === "entrance" || s.mode.kind === "edgeHop") {
-                s.feetZ = s.lift;
-                s.feetV = 0;
-            } else {
-                // A summit jolt: read off the LIVE height of the step the feet stand on.
-                const stepH = heightOf(s.stepIdx);
-                // Touching = the (risen) surface has reached the feet.
-                const touching = s.feetZ <= s.lift + FEET_EPS;
-                if (s.stepIdx >= 0 && s.stepIdx === s.prevStepIdx) {
-                    const dh = stepH - s.prevStepH;
-                    const summit = !!steps[s.stepIdx]?.summit;
-                    if (summit && dh >= SUMMIT_JOLT_RISE && touching) s.feetV = pokeJumpSpeed(GRAVITY);
-                }
-                s.prevStepIdx = s.stepIdx;
-                s.prevStepH = stepH;
-
-                if (s.feetV === 0 && s.feetZ <= s.lift + FEET_EPS) {
-                    // On the surface: ride it (a rising surface just carries the feet up).
-                    s.feetZ = s.lift;
-                } else {
-                    // While a rising surface is still pushing the feet up faster than their
-                    // throw speed, they ride it (no gravity yet); once it slows they fly off.
-                    const pushed = s.feetZ <= s.lift && s.feetV > 0;
-                    if (!pushed) s.feetV -= GRAVITY * dt;
-                    s.feetZ += s.feetV * dt;
-                    if (s.feetZ <= s.lift) {
-                        s.feetZ = s.lift;
-                        if (s.feetV < 0) {
-                            // Impact: squash, then bounce back up or settle.
-                            const speed = -s.feetV;
-                            s.impactT0 = now;
-                            s.impactDepth = Math.min(IMPACT_SQUASH_MAX, IMPACT_SQUASH_PER_SPEED * speed);
-                            s.feetV = speed > BOUNCE_MIN_SPEED ? speed * BOUNCE_RESTITUTION : 0;
-                        }
-                    }
-                }
-                const fly = s.feetZ - s.lift;
-                if (fly > FEET_EPS) {
-                    if (s.mode.kind === "walk" || s.mode.kind === "land") {
-                        // Thrown up mid-walk: legs still in the air — no step bounce or waddle,
-                        // and the step cycle restarts from feet-down when it lands.
-                        hop = fly;
-                        lean = 0;
-                        s.stepPhase = 0;
-                    } else {
-                        hop += fly;
-                    }
-                }
-                const impactU = (now - s.impactT0) / IMPACT_MS;
-                if (impactU < 1) {
-                    const d = s.impactDepth * (1 - impactU) ** 2;
-                    sx *= 1 + 0.75 * d;
-                    sy *= 1 - d;
-                }
-            }
+            // GHOST: the bob and the hem's ripple never stop, standing or moving (see GHOST above).
+            if (ghostRef.current) s.ghostPhase = (s.ghostPhase + dt * GHOST_RIPPLE_RATE) % (2 * Math.PI * 1000);
 
             // Apply: hand the pose to `applyFrame`, which draws it.
             s.pose = { hop, lean, arch, bendHeading, sx, sy, emoteLean: s.mode.kind === "startle" ? lean : 0,
                 // Not for knitting: its yarn ball sits on the floor (PawnIdleProps).
                 marksFollowHead: s.mode.kind === "idle" && s.mode.idle !== "knit",
-                shadowOverride,
-                hidden,
             };
             applyRef.current(false);
 
-            const onSummit = !!stepsRef.current[s.stepIdx]?.summit;
-            if (summitSpotRef.current) summitSpotRef.current.current = onSummit ? s.pos : null;
-            if (floorSpotRef.current) {
-                const onFloor = !onSummit && !hidden && s.mode.kind !== "entrance";
-                floorSpotRef.current.current = onFloor ? s.pos : null;
-            }
-            if (airborneRef.current) {
-                airborneRef.current.current = s.mode.kind === "flight" || s.mode.kind === "edgeHop" || s.feetZ - s.lift > AIRBORNE_MIN;
-            }
-            if (onSummit !== s.onSummit) {
-                s.onSummit = onSummit;
-                onSummitRef.current?.(onSummit);
-            }
+            if (floorSpotRef.current) floorSpotRef.current.current = s.pos;
+            // A ghost is always off the ground (see GHOST above): it ploughs no snow trail.
+            if (airborneRef.current) airborneRef.current.current = s.mode.kind === "edgeHop" || ghostRef.current;
 
             if (roam) {
                 // Ranked among the obstacles in the CAMERA's back-to-front order (it changes
                 // as the study camera dives), the same order DeckTowerPlatform draws them in.
                 const p = projRef.current;
-                // On the summit it stands on top of an obstacle, so in front of them all.
-                const rank = stepsRef.current[s.stepIdx]?.summit
-                    ? roam.obstacles.length
-                    : depthRankAmong(
-                          s.pos,
-                          backToFront(roam.obstacles, p).map((i) => roam.obstacles[i]),
-                          p,
-                      );
+                const rank = depthRankAmong(
+                    s.pos,
+                    backToFront(roam.obstacles, p).map((i) => roam.obstacles[i]),
+                    p,
+                );
                 if (rank !== s.rank) {
                     s.rank = rank;
                     onRank.current?.(rank);
@@ -1536,5 +1312,5 @@ export function usePawnMotion(opts: {
         // reached through `applyRef` (see VIEW in the header), so a new camera never restarts it.
     }, [reduced, at, roam]);
 
-    return { refs, emote, poke, activeIdle };
+    return { refs, emote, tap, activeIdle };
 }

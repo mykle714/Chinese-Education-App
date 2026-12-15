@@ -853,7 +853,7 @@ export interface UserProfile {
   name: string | null;
   /**
    * The public handle (migration 188): unique, lowercase, `USERNAME_PATTERN`, changeable at
-   * any time. What other users see and what add-friend accepts (docs/LOGIN_REWORK.md Q20–Q21).
+   * any time. What other users see, and what the Follow tab's search matches (docs/LOGIN_REWORK.md Q20–Q21).
    */
   username: string;
   /** E.164 phone number, or null. PRIVATE, like `email`. */
@@ -868,13 +868,6 @@ export interface UserProfile {
    * column.
    */
   hasPassword?: boolean;
-  /**
-   * The account's friend code (migration 187) — 8 symbols from FRIEND_CODE_ALPHABET, stored
-   * and sent WITHOUT the hyphen; display it through `formatFriendCode`. Shown to the account
-   * itself on the Friends tab and typed by others to add it. Optional only because a row
-   * read by a narrow SELECT may omit it; every `users` row has one (NOT NULL).
-   */
-  friendCode?: string;
   selectedLanguage?: Language;
   /**
    * May download/validate dictionary entries (migration 104, docs/DATA_VALIDATION_SYSTEM.md).
@@ -931,34 +924,6 @@ export interface UserProfile {
  */
 export const USER_GENDERS = ['male', 'female', 'nonbinary'] as const;
 export type UserGender = typeof USER_GENDERS[number];
-
-// ─── Friend codes (migration 187, docs/FRIENDS_FEATURE.md § "Friend codes") ───────────
-
-/**
- * The 30 symbols a friend code is drawn from: digits and capitals minus 0/O, 1/I/L (pairs
- * that are confusable read aloud or handwritten) and U. MUST match the alphabet in
- * database/migrations/187-users-friend-code.sql → `generate_friend_code`, and its CHECK.
- */
-export const FRIEND_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
-export const FRIEND_CODE_LENGTH = 8;
-
-/** "K7QM3XRA" → "K7QM-3XRA". Anything not 8 long is returned unchanged. */
-export function formatFriendCode(code: string): string {
-  return code.length === FRIEND_CODE_LENGTH ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
-}
-
-/**
- * What a person typed → the stored form, or null if it cannot be a friend code. Case,
- * spaces and hyphens are ignored. A symbol outside the alphabet (0, O, 1, I, L, U) is
- * rejected rather than guessed at: both halves of each look-alike pair are excluded, so
- * there is nothing unambiguous to fold it onto. Used by FriendsService.sendRequest.
- */
-export function normalizeFriendCode(raw: string): string | null {
-  const cleaned = raw.toUpperCase().replace(/[\s-]/g, '');
-  if (cleaned.length !== FRIEND_CODE_LENGTH) return null;
-  for (const ch of cleaned) if (!FRIEND_CODE_ALPHABET.includes(ch)) return null;
-  return cleaned;
-}
 
 /** The shape of a `YYYY-MM-DD` calendar date — `users."birthDate"` on the wire. */
 export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -2749,4 +2714,27 @@ export function progressBracketFor(minutes: number): ProgressBracketId {
     if (m >= bracket.minMinutes) id = bracket.id;
   }
   return id;
+}
+
+// ── Account deletion ─────────────────────────────────────────────────────────
+
+/**
+ * The phrase a learner types to delete their account (owner, 2026-12-14). It replaced the
+ * password / step-up check: deleting needs no credential beyond the signed-in session, only
+ * this deliberate confirmation. Both halves read it: the delete dialog enables its button on
+ * a match (src/pages/account/AccountSecurityBody.tsx), and `DELETE /api/auth/deleteAccount`
+ * refuses a body without it (server/controllers/SignInController.ts → deleteAccountImpl).
+ * Depended on by: docs/LOGIN_REWORK.md § "Deleting an account".
+ */
+export const DELETE_ACCOUNT_CONFIRMATION_PHRASE = 'Please delete my account';
+
+/**
+ * Whether `typed` matches the phrase. Forgiving on case and on surrounding/repeated
+ * whitespace (a phone keyboard auto-capitalizes and may add a trailing space); strict on
+ * the words themselves.
+ */
+export function isDeleteAccountConfirmation(typed: unknown): boolean {
+  if (typeof typed !== 'string') return false;
+  const normalize = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  return normalize(typed) === normalize(DELETE_ACCOUNT_CONFIRMATION_PHRASE);
 }

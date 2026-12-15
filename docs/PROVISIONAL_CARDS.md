@@ -37,7 +37,7 @@ baseline if need be, and never lends: the focused round rides the collection slo
 (`CollectionFilter` `{ kind: 'focus' }`), so every lend tier's `!collection` gate skips it.
 An flp break in a focused world draws from outside the set instead (`{ kind: 'outside-focus' }`,
 FOCUS_MODE.md § 4a) and never lends either.
-From a menu, a game the set cannot fill is refused with a popup; in the flp, a break skips it.
+A focused break pads from the learner's own cards outside the set, so it never needs to lend (FOCUS_MODE.md § 5).
 
 ---
 

@@ -95,7 +95,7 @@ HTTP (from the PPE box):
   running with `NODE_ENV=production` — stop and fix that before anything else)
 
 In the app (someone has to do these):
-- **V5** A cold start signed out: the pawn drops, the circle opens onto the login screen.
+- **V5** A cold start signed out: the boot cover (the time-of-day sky, the loader if slow; a pawn drop and circle until 2026-12-14) fades onto the login screen.
 - **V6** "Email me a code" to a real inbox arrives (check spam, too: it is the SPF/DKIM test),
   and completing sign-up lands on the Deck Tower.
 - **V7** An existing account signs in with its password; a wrong password reads "Wrong email

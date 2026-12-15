@@ -1,6 +1,6 @@
 -- Migration 138: Create the `friendships` table — the friend graph.
 --
--- See docs/FRIENDS_FEATURE.md.
+-- See docs/FOLLOW_FEATURE.md.
 --
 -- ONE TABLE, NOT TWO. A friendship IS an accepted request: the same row is
 -- created as 'pending' by the requester and flipped to 'accepted' by the

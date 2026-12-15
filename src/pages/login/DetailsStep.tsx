@@ -24,7 +24,7 @@ type GenderAnswer = UserGender | "prefer-not" | "";
 
 /**
  * The last sign-up step, AFTER the channel was verified (docs/LOGIN_REWORK.md Q14, Q19–Q21):
- *   - username: required, prefilled with the server's suggestion, checked live (shape locally
+ *   - username: required, prefilled with the server's suggestion (empty when it has none), checked live (shape locally
  *     with wire.ts → usernameProblem, then availability on the server);
  *   - name: optional;
  *   - password: OPTIONAL, for email and phone sign-ups alike (owner, 2026-11-15; migration 191):
@@ -67,6 +67,12 @@ export default function DetailsStep({ next, onStartOver, onTestFinished }: Detai
     // Live username check: the shape locally at once, availability on the server after a pause.
     useEffect(() => {
         const normalized = normalizeUsername(username);
+        // Empty (no server suggestion, e.g. a phone sign-up, or the learner cleared it): not
+        // ready, but no red error before they've typed — validate() says "Enter a username".
+        if (normalized === "") {
+            setUsernameStatus({ ok: false, message: null });
+            return;
+        }
         const problem = usernameProblem(normalized);
         if (problem) {
             setUsernameStatus({ ok: false, message: problem });
@@ -90,7 +96,8 @@ export default function DetailsStep({ next, onStartOver, onTestFinished }: Detai
 
     const validate = (): boolean => {
         const next: Record<string, string | null> = {};
-        if (!usernameStatus.ok) next.username = usernameStatus.message ?? "Choose another username";
+        if (!normalizeUsername(username)) next.username = "Enter a username";
+        else if (!usernameStatus.ok) next.username = usernameStatus.message ?? "Choose another username";
         // Date of birth is optional: only a typed date is checked.
         if (birthDate) next.birthDate = birthDateProblem(birthDate);
         if (passwordRequired && !password) next.password = "Choose a password";
@@ -160,7 +167,7 @@ export default function DetailsStep({ next, onStartOver, onTestFinished }: Detai
                 inputProps={{ autoCapitalize: "none", autoCorrect: "off", spellCheck: false, maxLength: USERNAME_MAX_LENGTH + 1 /* room for a typed "@" */ }}
                 startAdornment={<Typography sx={{ color: COLORS.textFaint, mr: 0.25, fontSize: SIZE.bodyLg }}>@</Typography>}
                 error={errors.username ?? (usernameStatus.ok ? null : usernameStatus.message)}
-                hint={usernameStatus.ok ? usernameStatus.message ?? "You can change it any time." : undefined}
+                hint={usernameStatus.ok || !usernameStatus.message ? usernameStatus.message ?? "You can change it any time." : undefined}
             />
             <Field
                 className="login-details-step__name"

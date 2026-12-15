@@ -7,7 +7,6 @@ import { CARD_THICKNESS, cardStackMetrics, seamHeights } from "./cardStackMetric
 import { frontContour, prism, toOpenPath, type WorldRect } from "./geometry";
 import type { IsoSurface } from "./light";
 import { useIsoPalette, useIsoProjector } from "./sceneContext";
-import type { SnowTrail } from "./snowTrail";
 
 /**
  * IsoCardStack — a deck of N cards stacked into a tower (docs/ISO_ART_FRAMEWORK.md
@@ -53,11 +52,9 @@ interface IsoCardStackProps {
      * hiding the print. It rides the top card up through a build-up. Undefined: bare.
      */
     snow?: SnowCover;
-    /** The pawns' channel through that snow (IsoCardSnow `trail`): the tower's top trail. */
-    snowTrail?: SnowTrail;
 }
 
-const IsoCardStack: React.FC<IsoCardStackProps> = ({ rect, count, surface, shadowReceiver, progress = 1, label, bandColor, figure, printOpacity, snow, snowTrail }) => {
+const IsoCardStack: React.FC<IsoCardStackProps> = ({ rect, count, surface, shadowReceiver, progress = 1, label, bandColor, figure, printOpacity, snow }) => {
     const proj = useIsoProjector();
     const palette = useIsoPalette();
     const metrics = useMemo(() => cardStackMetrics(count), [count]);
@@ -117,7 +114,7 @@ const IsoCardStack: React.FC<IsoCardStackProps> = ({ rect, count, surface, shado
                 caption={shown === 1 ? "card" : "cards"}
                 printOpacity={printOpacity}
             />
-            {snow && <IsoCardSnow rect={rect} z={baseZ + bodyHeight + metrics.topThickness} cover={snow} trail={snowTrail} />}
+            {snow && <IsoCardSnow rect={rect} z={baseZ + bodyHeight + metrics.topThickness} cover={snow} />}
         </g>
     );
 };

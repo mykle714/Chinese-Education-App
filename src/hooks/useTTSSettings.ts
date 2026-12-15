@@ -76,7 +76,10 @@ export function playbackRoute(settings: { autoplay: boolean; route: AudioRoute }
  */
 export type NarrationVoice = 'female' | 'male';
 
-/** Display order for the /settings voice picker. Current voice first. */
+/**
+ * Display order for the /settings voice picker: Female on the left, Male on the right (owner,
+ * 2026-12-14). Fixed, and independent of which voice is the default (Male since 2026-12-14).
+ */
 export const NARRATION_VOICE_ORDER: readonly NarrationVoice[] = ['female', 'male'] as const;
 
 /**
@@ -114,10 +117,20 @@ export interface TTSSettings {
 const DEFAULT_SETTINGS: TTSSettings = {
     autoplay: true,
     route: 'passthrough',
-    // The voice the app shipped with for its whole life before 2026-09-09, so the default is
-    // "no change" for every existing learner rather than a voice swap nobody asked for.
-    voice: 'female',
+    // Male for a fresh device (owner, 2026-12-14). A device that already has a settings blob
+    // keeps EXISTING_LEARNER_VOICE instead (loadSettings / migrateLegacy), so nobody's voice
+    // swaps under them. Note the server pre-warms only its 'default' voice, which is the female
+    // one, so a learner on Male pays one on-demand synthesis per word on first play
+    // (docs/AUDIO_PLAYBACK.md § "The learner's choice").
+    voice: 'male',
 };
+
+/**
+ * The voice for a device that stored settings before Male became the default: Female, the voice
+ * the app shipped with until 2026-12-14. Used wherever a blob exists but carries no usable
+ * `voice` (pre-2026-09-09 blobs, legacy blobs, junk), because that blob means an existing learner.
+ */
+const EXISTING_LEARNER_VOICE: NarrationVoice = 'female';
 
 /** Read + JSON-parse one localStorage blob, or null if absent/malformed. */
 function readBlob(key: string): Record<string, unknown> | null {
@@ -154,7 +167,7 @@ function migrateLegacy(legacy: Record<string, unknown>): TTSSettings {
     return {
         autoplay: wasEnabled && autoplayChinese && discoverAutoplay,
         route: DEFAULT_SETTINGS.route,
-        voice: DEFAULT_SETTINGS.voice,
+        voice: EXISTING_LEARNER_VOICE,
     };
 }
 
@@ -168,9 +181,9 @@ function loadSettings(): TTSSettings {
     return {
         autoplay: parsed.autoplay !== false,
         route: parsed.route === 'media' ? 'media' : 'passthrough',
-        // Absent in every blob written before 2026-09-09, and the check is positive ('male'
-        // wins) rather than negative, so a blob carrying junk reads as the default voice.
-        voice: parsed.voice === 'male' ? 'male' : 'female',
+        // Absent in every blob written before 2026-09-09. Only an explicit 'male' reads as Male;
+        // a missing or junk value means an existing learner, who keeps Female.
+        voice: parsed.voice === 'male' ? 'male' : EXISTING_LEARNER_VOICE,
     };
 }
 

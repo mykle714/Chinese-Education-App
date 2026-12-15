@@ -120,7 +120,7 @@ const MODE_STYLE: Record<CandidateMode, { ground: string; chip: string; accent: 
   // The two grounds (owner, 2026-11-15; were the near-white bluTint / grnTint, then
   // briefly the Deck Tower's saturated gld / bluMk, then yel / blu surfaces, then org mid / blu surface):
   //   drawing — the org ramp's MID, the gold of the Friends page's friend-code card
-  //             (FriendsBody → RAMP.org.mid), so the app has one "gold" fill;
+  //             (FollowBody → RAMP.org.mid), so the app has one "gold" fill;
   //   idle    — the blu ramp's MID, the 写 switch key's face (KeyboardSwitchBar →
   //             SEGMENTS), so both grounds sit on the same MID tier and weigh the same.
   // Drawing: the row is a guess about the ink, so it is tinted and clearly "live".

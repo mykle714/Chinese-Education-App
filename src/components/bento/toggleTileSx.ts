@@ -5,11 +5,11 @@ import { CARD_SHELL } from "./CardShell";
 /**
  * toggleTileSx — the selection look for a row of `compact` BentoTiles where at most one
  * is selected. The host owns the state and the tap rule; this only styles the tiles. Callers:
- *   - src/features/friends/FriendActionTiles.tsx (Send / Accept / Remove) — a toggle
+ *   - src/features/follows/FollowActionTiles.tsx (Send / Accept / Remove) — a toggle
  *     group: tapping the selected tile deselects it, so "none selected" is a state
  * (The Reader's Documents / Journal tiles used it for press feel only until 2026-11-27,
  * when they became half keycaps — ReaderCollectionTiles.tsx.)
- * Docs: docs/FRIENDS_FEATURE.md § "The action tiles".
+ * Docs: docs/FOLLOW_FEATURE.md § "The action tiles".
  *
  * ── Each tile is a TWO-STATE BUTTON: state by COLOUR, tap by SQUISH ──
  *   none selected   every tile wears its hue's MID tier (BentoTile's body)
@@ -29,7 +29,7 @@ import { CARD_SHELL } from "./CardShell";
  * 2026-11-17. Until 2026-12-13 the tap was a held `:active` press to scale(0.76) with a
  * springy release; the user swapped it for the Community squish.)
  *
- * Moved out of FriendActionTiles (2026-11-17) when the Reader's collection tiles adopted it
+ * Moved out of FollowActionTiles (2026-11-17) when the Reader's collection tiles adopted it
  * (they have since left it).
  * Layer: shared UI primitive (src/components/bento).
  */

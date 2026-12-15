@@ -22,7 +22,7 @@
  * NOT go through here is the game-pool read, which builds its own URL — see
  * `anytimeQuerySuffix` and `useChallengeRound`.
  */
-import { apiGet, apiPost, apiPut, apiDelete, withFallback } from './http';
+import { apiGet, apiPost, apiDelete, withFallback } from './http';
 import { anytimeParams } from '../features/studyChallenge/challengeAnytime';
 import type {
   ChallengeGameRef,
@@ -113,8 +113,6 @@ export interface ChallengeFriendRow {
   championUserId: string | null;
   canChallenge: boolean;
   blockedReason: ChallengeBlockedReason | null;
-  /** Whether the VIEWER has set their own half of the per-pair opt-out. */
-  viewerBlocked: boolean;
 }
 
 export interface ChallengesPageResponse {
@@ -378,19 +376,3 @@ export function submitChallengeRound(
   );
 }
 
-/**
- * Set or clear the viewer's half of the per-pair opt-out.
- *
- * The effect is symmetric even though ownership is not: setting it stops the
- * viewer's own outgoing challenges to that friend as well as their incoming ones.
- * The friend is never told.
- */
-export function setChallengeBlock(friendUserId: string, blocked: boolean): Promise<void> {
-  return withFallback(
-    apiPut<void>(
-      `/api/studyChallenges/blocks/${encodeURIComponent(friendUserId)}`,
-      { blocked }
-    ),
-    'Could not update that setting'
-  );
-}

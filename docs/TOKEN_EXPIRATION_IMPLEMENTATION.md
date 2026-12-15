@@ -95,7 +95,8 @@ revoke moment is preserved), `revokeAllForUser`. Wired in `server/dal/setup.ts`
   cookie is the credential). On failure it clears cookies so a dead token stops
   being resent.
 - `logout` (`POST /api/auth/logout`) — revokes the refresh token, clears cookies.
-- `deleteAccount` — `revokeAllRefreshTokens` then delete (CASCADE also clears rows).
+- `deleteAccount` (now `SignInController`) — checks the typed confirmation phrase, then deletes;
+  ON DELETE CASCADE removes the account's `refresh_tokens` rows.
 
 `authMiddleware.ts` is unchanged and still verifies the access token from header
 **or** cookie (header wins — see the client retry note below).

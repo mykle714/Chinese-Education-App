@@ -96,6 +96,23 @@ export class SentenceTilesDAL implements ISentenceTilesDAL {
     return rows[0]?.n ?? 0;
   }
 
+  async cancelOpenGamesBetween(userA: string, userB: string, client: PoolClient): Promise<number> {
+    this.requireId(userA, 'userA');
+    this.requireId(userB, 'userB');
+    // The same columns saveState writes on a finish, minus the board/racks (left as they
+    // stood, so the game still reads back). `version` bumps so an in-flight judged play is
+    // refused by its version check rather than landing on a cancelled game.
+    const { rowCount } = await client.query(
+      `UPDATE sentence_tile_games SET
+         status = 'cancelled', "turnUserId" = NULL, "winnerId" = NULL,
+         "finishedAt" = now(), version = version + 1, "judgeStartedAt" = NULL, "updatedAt" = now()
+       WHERE status IN ${UNFINISHED}
+         AND (("playerAId" = $1 AND "playerBId" = $2) OR ("playerAId" = $2 AND "playerBId" = $1))`,
+      [userA, userB]
+    );
+    return rowCount ?? 0;
+  }
+
   async deleteDrafts(challengerId: string, gameId: string | null, staleSeconds: number, client?: PoolClient): Promise<number> {
     this.requireId(challengerId, 'challengerId');
     // One statement, so the status check and the delete cannot be raced apart: a concurrent

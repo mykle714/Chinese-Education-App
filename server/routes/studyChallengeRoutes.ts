@@ -8,9 +8,9 @@ import { handle } from './asyncHandler.js';
  *
  * LAYER: HTTP route layer (registration only). See docs/STUDY_CHALLENGE.md.
  *
- * ⚠️ ORDERING MATTERS HERE, exactly as it does in `friendRoutes`. Every STATIC
+ * ⚠️ ORDERING MATTERS HERE, exactly as it does in `followRoutes`. Every STATIC
  * segment is declared ABOVE the parameterized `/:id` routes, because "badge",
- * "history", "candidates", "strike" and "blocks" are all legal values for an `:id`
+ * "history", "candidates" and "strike" are all legal values for an `:id`
  * segment and a mis-ordered route would swallow them. The service also rejects a
  * non-UUID id (so a mis-ordered match would 400 rather than act on the wrong
  * challenge), but ordering is the real guarantee.
@@ -24,9 +24,6 @@ router.get('/api/studyChallenges/badge', authenticateToken, handle(studyChalleng
 router.get('/api/studyChallenges/history', authenticateToken, handle(studyChallengeController.getHistory, studyChallengeController));
 router.get('/api/studyChallenges/candidates', authenticateToken, handle(studyChallengeController.getCandidates, studyChallengeController));
 router.post('/api/studyChallenges/strike', authenticateToken, handle(studyChallengeController.strikeWord, studyChallengeController));
-// The per-pair opt-out. Keyed by the FRIEND's user id, not by a friendship id: the
-// client holds friend ids everywhere and has no reason to know friendship ids.
-router.put('/api/studyChallenges/blocks/:friendUserId', authenticateToken, handle(studyChallengeController.setBlock, studyChallengeController));
 
 // ── The challenges page and issuing ──
 router.get('/api/studyChallenges', authenticateToken, handle(studyChallengeController.getChallengesPage, studyChallengeController));

@@ -1303,10 +1303,9 @@ At this density random placement rarely fits a full-length set, so the board has
 template set ([WORD_SEARCH_TEMPLATES.md](./WORD_SEARCH_TEMPLATES.md)). A set of shorter words,
 the usual case, still places randomly.
 
-In focus mode a compact break needs 7 cards rather than 9 (`FlpBreakGame.focusMinimum`,
-[FOCUS_MODE.md](./FOCUS_MODE.md) § 5). The controller's lending retry still tops up to the
-9-word `CARD_BASELINES` target, so a learner short of cards can be lent two more than this
-board uses.
+The controller's lending retry tops up to the 9-word `CARD_BASELINES` target, so a learner
+short of cards can be lent two more than this board uses. In focus mode the break is always
+offered; it draws from outside today's set ([FOCUS_MODE.md](./FOCUS_MODE.md) § 4a, § 5).
 
 `WordSearchGrid` takes its dimensions from the payload. Its tile comes from the cpcd cell's
 natural box (§3 "Cell size"), so five columns of `sm` tiles would leave the board narrower

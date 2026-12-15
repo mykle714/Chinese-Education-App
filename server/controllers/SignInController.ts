@@ -6,6 +6,7 @@ import type { AuthResponse } from '../types/index.js';
 import { clearAuthCookies, setAuthCookies } from './authCookies.js';
 import { respondWithError } from './httpErrors.js';
 import { isFeatureEnabled } from '../contracts/featureFlags.js';
+import { DELETE_ACCOUNT_CONFIRMATION_PHRASE, isDeleteAccountConfirmation } from '../contracts/wire.js';
 
 /**
  * SignInController — HTTP for the identifier-first sign-in and the account-channel settings
@@ -35,7 +36,7 @@ import { isFeatureEnabled } from '../contracts/featureFlags.js';
  *   POST /api/auth/password/set          { newPassword, stepUpToken } → user (accounts with no password)
  *   PUT  /api/users/username             { username }               → user
  *   PUT  /api/users/name                 { name }                   → user
- *   DELETE /api/auth/deleteAccount       { password } | { stepUpToken }
+ *   DELETE /api/auth/deleteAccount       { confirmation: "Please delete my account" }
  *
  * Every response that signs someone in sets the cookies here (authCookies.ts) and returns
  * `{ status: 'signed-in', user, token }`; a sign-up continuation returns
@@ -233,21 +234,21 @@ export class SignInController {
   }
 
   /**
-   * DELETE /api/auth/deleteAccount — with the password (an email account) or a step-up token
-   * (any account; the only way for a phone account). The credential is checked BEFORE any
-   * session is revoked: the old handler revoked every refresh token first, so a mistyped
-   * password still logged the account out everywhere.
+   * DELETE /api/auth/deleteAccount { confirmation } — the learner typed
+   * DELETE_ACCOUNT_CONFIRMATION_PHRASE ("Please delete my account"). No password or step-up
+   * (owner, 2026-12-14): the signed-in session is the credential, and the typed phrase is the
+   * guard against an accidental delete. Checked BEFORE anything is touched.
    */
   private async deleteAccountImpl(req: Request, res: Response): Promise<void> {
     const userId = this.userIdOf(req);
-    const { password, stepUpToken } = req.body ?? {};
-    if (typeof stepUpToken === 'string' && stepUpToken) {
-      await this.signInService.deleteAccountWithStepUp(userId, stepUpToken);
-    } else if (typeof password === 'string' && password) {
-      await this.userService.deleteUser(userId, password);
-    } else {
-      throw new DALError('Please confirm it’s you to delete your account', 'ERR_STEP_UP_REQUIRED', 400);
+    if (!isDeleteAccountConfirmation(req.body?.confirmation)) {
+      throw new DALError(
+        `Type "${DELETE_ACCOUNT_CONFIRMATION_PHRASE}" to delete your account`,
+        'ERR_DELETE_CONFIRMATION_REQUIRED',
+        400,
+      );
     }
+    await this.userService.deleteUser(userId);
     // ON DELETE CASCADE removed the account's refresh_tokens rows with it.
     clearAuthCookies(res);
     res.json({ message: 'Account deleted successfully' });

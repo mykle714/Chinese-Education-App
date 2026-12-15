@@ -1,5 +1,5 @@
 import { styled } from "@mui/material/styles";
-import { Shelf, ShelfRow, Spine, relativeSpineHeights, SPINE_VARIANTS } from "./shelf";
+import { Shelf, ShelfRow, Spine, SPINE_VARIANTS } from "./shelf";
 import { BAND_COLORS } from "../utils/categoryColors";
 
 // The four utcm bands as a shelf row on the Account page — one spine per band.
@@ -27,7 +27,7 @@ const BucketsContainer = styled(Shelf, {
     // The 22px gutter is INHERITED from Shelf when this row is a PAGE section, not
     // overridden: zeroing it there would put the spines 22px left of a 22px-gutter
     // section header above them. A caller that has already paid for its own margin —
-    // `LibraryShelfPanel` (the Account tab and a friend's expanded row), whose root
+    // `LibraryShelfPanel` (the General tab and a friend's expanded row), whose root
     // carries the page margin — passes `gutter={false}`, because there the shelf's
     // gutter is a SECOND indent and the spines no longer line up with the Velocity
     // card's column under them. (Every current caller passes `false`.)
@@ -72,9 +72,8 @@ const WIDE_SPINE_CAP = 86;
  * and wrapping — the original bug: the old ResizeObserver read `clientWidth`, which
  * rounds to a whole pixel, and a row 0.4px too wide wrapped Mastered underneath.
  *
- * Shrinking uniformly is safe for this particular shelf because the information is
- * carried by HEIGHT (the count band) and all four spines share one width. Do not
- * generalise it to a row whose spines have different widths.
+ * Shrinking uniformly is safe for this particular shelf because all four spines share
+ * one width and one height. Do not generalise it to a row whose spines differ in width.
  */
 const ROUNDING_CUSHION = 1;
 function fittedSpineWidth(count: number, cap: number): string {
@@ -132,6 +131,16 @@ const NAME_FIT_WIDTHS: Partial<Record<(typeof BUCKETS)[number], number>> = { Com
 // `BUCKET_GLYPHS`) until 2026-11-15; the user removed them. The count numeral alone
 // fills the spine's foot now. Spine's `glyph` prop is still supported for other callers.
 
+/**
+ * The one height every band box is drawn at, in px. Fixed for all four bands so height
+ * says nothing about the count (user, 2026-12-14: "same sized boxes" in place of the
+ * bar chart). 44 = 2×6 stat padding (`SPINE_SIZES.statPadY`) + the ~14px name line +
+ * the 16px count (`Spine` → `statLayout`, line-height 1) + ~2px of air between them
+ * (was 52 with a 20px count and ~6px of air until the user tightened both, 2026-12-14). Exported because
+ * `LibraryShelfWithVelocity` reserves this height while the counts load.
+ */
+export const BAND_BOX_HEIGHT = 44;
+
 interface DeckBucketsProps {
     // Per-category library card counts, keyed by category label.
     counts: Record<string, number>;
@@ -148,21 +157,17 @@ interface DeckBucketsProps {
  * `components/velocity/LibraryShelfWithVelocity`, which hangs the Velocity card's
  * boundary arrows off these spines. Its hosts are the Account sheet's Account
  * pane (`src/pages/account/AccountPane.tsx`) and a friend's expanded leaderboard row
- * (`src/features/friends/FriendExpandedDetail.tsx`). The expanded row is the narrow host
+ * (`src/features/follows/FollowExpandedDetail.tsx`). The expanded row is the narrow host
  * that the `gutter` prop and the fitted spine width exist for.
  *
- * The row carries the count TWICE on purpose — as each spine's relative height and as
- * its mono numeral — which A3 warns against by reflex but is right here: the height
- * makes the four bands comparable at a glance (the shape of the user's library),
- * while the numeral is the figure someone reads a stats block to get. On a shelf
- * that is a navigation surface rather than a report, drop the numeral.
+ * Every band is the SAME SIZE BOX (`BAND_BOX_HEIGHT`) and the count is carried by its
+ * large numeral alone, name and count centred (`Spine` → `statLayout`) (user, 2026-12-14). Until then each spine's height encoded its
+ * count relative to the row (`relativeSpineHeights`, deleted with this change), so the
+ * row read as a bar chart; the user dropped that for plain counts.
  */
 const DeckBuckets: React.FC<DeckBucketsProps> = ({ counts, gutter = true }) => {
     const spineWidth = fittedSpineWidth(BUCKETS.length, WIDE_SPINE_CAP);
     const interiorWidth = fittedSpineWidth(BUCKETS.length, SPINE_VARIANTS.base.width);
-    // Heights relative to the row, with a minimum step between different counts, so
-    // 9 vs 12 still reads as a difference (`relativeSpineHeights`).
-    const heights = relativeSpineHeights(BUCKETS.map((category) => counts[category] ?? 0));
 
     return (
         <BucketsContainer className="decks-buckets-container" gutter={gutter}>
@@ -176,12 +181,13 @@ const DeckBuckets: React.FC<DeckBucketsProps> = ({ counts, gutter = true }) => {
             <ShelfRow className="decks-buckets-row" distribute board={false}>
                 {BUCKETS.map((category, index) => (
                     <Spine
-                        key={category}
                         className={`${BAND_SPINE_CLASS} ${BAND_SPINE_CLASS}--${category.toLowerCase()}`}
                         label={BUCKET_LABELS[category]}
                         nameFitWidth={NAME_FIT_WIDTHS[category]}
                         count={counts[category] ?? 0}
-                        height={heights[index]}
+                        // The numeral is the only size cue now: a compact, centred stat box.
+                        statLayout
+                        height={BAND_BOX_HEIGHT}
                         color={BAND_COLORS[category].main}
                         // CSS lengths against the row (`fittedSpineWidth`): the spine
                         // widens up to 86px when there is room, but its interior stays
@@ -190,7 +196,7 @@ const DeckBuckets: React.FC<DeckBucketsProps> = ({ counts, gutter = true }) => {
                         interiorWidth={interiorWidth}
                         // Stagger so the four cascade left-to-right instead of firing at once.
                         animationDelay={index * 70}
-                    />
+                        />
                 ))}
             </ShelfRow>
         </BucketsContainer>

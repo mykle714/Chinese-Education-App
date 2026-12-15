@@ -26,7 +26,7 @@ import focusModeRoutes from './routes/focusModeRoutes.js';
 import communityRoutes from './routes/communityRoutes.js';
 import leaderboardRoutes from './routes/leaderboardRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
-import friendRoutes from './routes/friendRoutes.js';
+import followRoutes from './routes/followRoutes.js';
 import arenaRoutes from './routes/arenaRoutes.js';
 import weatherRoutes from './routes/weatherRoutes.js';
 import studyChallengeRoutes from './routes/studyChallengeRoutes.js';
@@ -127,7 +127,7 @@ if (isFeatureEnabled('writingNotebook')) app.use(writingNotebookRoutes);
 if (isFeatureEnabled('community')) app.use(communityRoutes);
 app.use(leaderboardRoutes);
 app.use(adminRoutes);
-app.use(friendRoutes);
+app.use(followRoutes);
 // Arena is flagged (server/contracts/featureFlags.ts). Unlike community and Study
 // Challenge, arena has NO endpoint outside this router — all six live in
 // arenaRoutes.ts — so this single mount is the whole server gate. See the note in

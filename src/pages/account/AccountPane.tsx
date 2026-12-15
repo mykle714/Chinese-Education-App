@@ -1,31 +1,37 @@
 import { useRef, useState } from "react";
-import { Box, Typography, Button, Switch } from "@mui/material";
+import { Box, Typography, Switch } from "@mui/material";
 import DelayedCircularProgress from "../../components/DelayedCircularProgress";
 import LibraryShelfPanel from "../../components/velocity/LibraryShelfPanel";
 import MonthlyCalendar from "../../components/MonthlyCalendar";
 import IconPickerDialog from "../../components/IconPickerDialog";
 import BankBanner from "../../minutePoints/BankBanner";
-import Icon from "../../components/Icon";
 import { Row, RowList, SectionRule } from "../../components/primitives";
 import { API_BASE_URL } from "../../constants";
 import { useAuth } from "../../AuthContext";
-import { useConfirmation } from "../../contexts/ConfirmationContext";
 import { useCategoryCounts } from "../../hooks/useCategoryCounts";
 import { useVelocity } from "../../hooks/useVelocity";
-import { COLORS } from "../../theme/colors";
+import { COLORS, RAMP } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
 import { forgiveAutoFocusNotice, oweAutoFocusNotice } from "../../features/focusMode/autoFocusNotice";
+import { displayName } from "../../utils/displayName";
+import {
+    ACCOUNT_AVATAR_IMAGE_INSET_PX,
+    ACCOUNT_AVATAR_INITIAL_FONT_PX,
+    ACCOUNT_AVATAR_PX,
+    ACCOUNT_AVATAR_RADIUS_PX,
+} from "../../components/HeaderAvatarButton";
 
 /**
- * AccountPane — the AccountSheet's Account tab: artboard 5 of the shelf redesign
+ * AccountPane — the AccountSheet's General tab: artboard 5 of the shelf redesign
  * (docs/SHELF_REDESIGN.md entry 5).
  *
  * Assembled ENTIRELY from shelf-system primitives, in the artboard's order: the profile as
- * a `Row`, the minute bank as a two-column `SectionCard` (`BankBanner`, docs/DAILY_MINUTE_BANKING.md § 6 —
+ * a `Row`, the minute bank as an unboxed figure (`BankBanner`, docs/DAILY_MINUTE_BANKING.md § 6 —
  * not on the artboard, added 2026-10-10), the four utcm bands and Velocity together in an
  * unboxed `LibraryShelfPanel` (the same panel a friend's row uses, without its header), this
- * month's study days as `MonthlyCalendar` (added 2026-12-10, not on the artboard), the two mastery goals as `Row`s with switches,
- * and Log Out as the `.btn3` outlined block.
+ * month's study days as `MonthlyCalendar` (added 2026-12-10, not on the artboard), and the two
+ * mastery goals as `Row`s with switches. (Log Out moved to the Settings tab, SettingsBody,
+ * on 2026-12-14.)
  *
  * ⚠️ THE PANE ITSELF HAS NO SIDE PADDING. Every primitive here carries its own page gutter
  * (`RowList` 16px, `SectionRule` 22px, `SectionCard` 18px) plus its own top margin,
@@ -38,14 +44,8 @@ import { forgiveAutoFocusNotice, oweAutoFocusNotice } from "../../features/focus
  * docs/MASTERY_REWORK.md.
  */
 
-interface AccountPaneProps {
-    // Called immediately on logout, tearing the whole sheet down.
-    onClose: () => void;
-}
-
-function AccountPane({ onClose }: AccountPaneProps) {
-    const { confirm } = useConfirmation();
-    const { user, isLoading, logout, updateAvatar, updateGoals } = useAuth();
+function AccountPane() {
+    const { user, isLoading, updateAvatar, updateGoals } = useAuth();
 
     // Goal toggles (docs/MASTERY_REWORK.md). Reading/Writing are only meaningful where
     // those marks can be earned (zh games), so the section is hidden for Spanish accounts.
@@ -93,16 +93,6 @@ function AccountPane({ onClose }: AccountPaneProps) {
     // Avatar picker (modal) open state.
     const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
 
-    // Logging out tears the sheet down at once (no dismiss animation) — the host page
-    // is about to lose its signed-in state, so there is nothing to slide back to.
-    const handleLogout = async () => {
-        const confirmed = await confirm("Are you sure you want to log out?");
-        if (confirmed) {
-            onClose();
-            logout();
-        }
-    };
-
     // Per-category library card counts, shown as the shelf's spine heights.
     const { counts: categoryCounts, loaded: countsLoaded } = useCategoryCounts();
 
@@ -125,12 +115,14 @@ function AccountPane({ onClose }: AccountPaneProps) {
         );
     }
 
-    // Header identity: the username is the title (`@`-prefixed, like FriendPersonRow's
-    // title) and the optional display name (migration 188, docs/LOGIN_REWORK.md Q19) is
-    // the subtitle, omitted when unset. Email/phone are deliberately NOT shown here
-    // (user, 2026-11-14) — contact details stay off the account header.
-    const profileTitle = `@${user.username}`;
-    const profileSubtitle = user.name || undefined;
+    // Header identity, matching the leaderboards (user, 2026-12-14): the title is
+    // `displayName` — the optional name (migration 188, docs/LOGIN_REWORK.md Q19), else
+    // `@username` — exactly as LeaderboardPlaceholder labels a row. The `@username`
+    // subtitle shows only when a name took the title, so the handle is never printed
+    // twice. Email/phone are deliberately NOT shown here (user, 2026-11-14) — contact
+    // details stay off the account header.
+    const profileTitle = displayName(user);
+    const profileSubtitle = user.name?.trim() ? `@${user.username}` : undefined;
 
     // The avatar OWNS the whole 48px slot (Row's `avatar` escape hatch) because it is
     // tappable and the styled 36px box the primitive draws for `icon`/`initials` is
@@ -144,9 +136,11 @@ function AccountPane({ onClose }: AccountPaneProps) {
             aria-label="Change avatar"
             onClick={() => setAvatarPickerOpen(true)}
             sx={{
-                width: 48,
-                height: 48,
-                borderRadius: "15px",
+                // The size and corners td's header avatar shares (HeaderAvatarButton's
+                // floating plate opens this sheet, so the two squares match).
+                width: ACCOUNT_AVATAR_PX,
+                height: ACCOUNT_AVATAR_PX,
+                borderRadius: `${ACCOUNT_AVATAR_RADIUS_PX}px`,
                 flexShrink: 0,
                 display: "flex",
                 alignItems: "center",
@@ -160,7 +154,7 @@ function AccountPane({ onClose }: AccountPaneProps) {
                 color: COLORS.onSurface,
                 boxShadow: `inset 0 0 0 1px ${COLORS.markOutline}`,
                 fontFamily: FONTS.sans,
-                fontSize: 17,
+                fontSize: ACCOUNT_AVATAR_INITIAL_FONT_PX,
                 fontWeight: 600,
             }}
         >
@@ -170,7 +164,7 @@ function AccountPane({ onClose }: AccountPaneProps) {
                     className="account-sheet__avatar-image"
                     src={`${API_BASE_URL}/api/icons8/${encodeURIComponent(user.avatarIconId)}/image`}
                     alt=""
-                    sx={{ width: "100%", height: "100%", objectFit: "contain", padding: "6px" }}
+                    sx={{ width: "100%", height: "100%", objectFit: "contain", padding: `${ACCOUNT_AVATAR_IMAGE_INSET_PX}px` }}
                 />
             ) : (
                 (user.name || user.username).charAt(0).toUpperCase()
@@ -180,8 +174,8 @@ function AccountPane({ onClose }: AccountPaneProps) {
 
     return (
         <>
-                    {/* Profile — one Row: avatar, @username, name. No email/phone. No user ID: the copyable ID
-                        lives on the Friends tab, the one place a learner hands it out
+                    {/* Profile — one Row: avatar, name (else @username), then @username. No email/phone. No user ID: the copyable ID
+                        lives on the Follow tab, the one place a learner hands it out
                         (user, 2026-11-13). */}
                     <RowList className="account-sheet__profile">
                         <Row
@@ -189,6 +183,11 @@ function AccountPane({ onClose }: AccountPaneProps) {
                             avatar={avatarButton}
                             title={profileTitle}
                             subtitle={profileSubtitle}
+                            // The org MID fill, the same "this is you" orange as the Follow
+                            // tab's own-@username card (FollowBody → follow-page__my-id), with
+                            // its border gone transparent the same way: a fill and a grey ring
+                            // would say the same edge twice (user, 2026-12-14).
+                            sx={{ backgroundColor: RAMP.org.mid, borderColor: "transparent" }}
                         />
                     </RowList>
 
@@ -198,7 +197,7 @@ function AccountPane({ onClose }: AccountPaneProps) {
                     <BankBanner className="account-sheet__bank-banner" />
 
                     {/* The library, unboxed on the page (user, 2026-11-14): one spine per
-                        utcm band (height encodes its count), then the Velocity card
+                        utcm band (same-size boxes showing each band's count), then the Velocity card
                         whose U-arrows join neighbouring spines with the cards that climbed
                         between them in the last 7 days (docs/VELOCITY.md). The same `LibraryShelfPanel` a friend's profile
                         draws per language, minus its flag/name header and minutes flame —
@@ -207,7 +206,7 @@ function AccountPane({ onClose }: AccountPaneProps) {
                         2026-11-13). The panel holds each half
                         back until it loads and reserves its height, so nothing below
                         shifts. The panel's default `14px 18px 0` margin lines it up
-                        with BankBanner's card directly above. */}
+                        with BankBanner directly above. */}
                     <LibraryShelfPanel
                         className="account-sheet__library"
                         counts={countsLoaded ? categoryCounts : null}
@@ -273,21 +272,6 @@ function AccountPane({ onClose }: AccountPaneProps) {
                     </>
                 )}
 
-                {/* Log Out — the `.btn3` outlined block. Its own RowList rather than the
-                    goals' one (where the artboard draws it) so it survives the Spanish
-                    case, which hides the goals section entirely. */}
-                <RowList className="account-sheet__logout">
-                    <Button
-                        className="account-sheet__logout-button"
-                        fullWidth
-                        variant="outlined"
-                        color="primary"
-                        startIcon={<Icon name="logout" size={17} color="inherit" />}
-                        onClick={handleLogout}
-                    >
-                        Log Out
-                    </Button>
-                </RowList>
 
             {/* Avatar icon picker — shared icon search/browser. Empty query browses all
                 downloaded icons; typing searches icons8 (download-on-select). */}
@@ -298,7 +282,7 @@ function AccountPane({ onClose }: AccountPaneProps) {
                 currentIconId={user.avatarIconId ?? null}
                 onPick={(id) => updateAvatar(id)}
                 onRemove={() => updateAvatar(null)}
-                removeLabel="Remove avatar"
+                removeLabel="Remove icon"
             />
         </>
     );

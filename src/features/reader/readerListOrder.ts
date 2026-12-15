@@ -37,7 +37,7 @@ export const READER_COLLECTIONS: readonly ReaderCollection[] = isFeatureEnabled(
 
 /**
  * Carousel position of each collection, for the list body's slide direction (the Friends
- * tab's FRIENDS_VIEW_ORDER rule: moving right in tile order slides in from the right).
+ * tab's FOLLOW_VIEW_ORDER rule: moving right in tile order slides in from the right).
  */
 export const READER_COLLECTION_ORDER: Record<ReaderCollection, number> = { document: 0, journal: 1, adventure: 2 };
 

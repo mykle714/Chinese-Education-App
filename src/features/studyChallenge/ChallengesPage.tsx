@@ -4,7 +4,7 @@ import { Box, Button, Switch, Typography } from "@mui/material";
 import HistoryIcon from "@mui/icons-material/History";
 import NodePage from "../../components/NodePage";
 import { FooterSpacer } from "../../components/MobileFooter";
-import FriendPersonRow from "../friends/FriendPersonRow";
+import PersonRow from "../follows/PersonRow";
 import { fetchChallengesPage } from "../../api/studyChallenges";
 import type { ChallengeFriendRow, ChallengesPageResponse } from "../../api/studyChallenges";
 import { useAuth } from "../../AuthContext";
@@ -46,7 +46,7 @@ import { navigateBackOr } from "../../utils/navigateBack";
  * Review words → Play test → See results). There is deliberately never a second
  * place to look for "what is happening with Bob".
  *
- * ⚠️ THE ROW IS THE BUTTON. Unlike every other `FriendPersonRow` in the app, this one
+ * ⚠️ THE ROW IS THE BUTTON. Unlike every other `PersonRow` in the app, this one
  * is a single tap target (`onRowPress`) whose action is the row's own lifecycle step —
  * issue, accept, or open the challenge — and it never opens a profile. The pill on the
  * right only NAMES that action; it is a Box, not a Button, because a control nested in
@@ -72,7 +72,7 @@ function ChallengesPage() {
     usePageTitle("Challenges");
     const slideNavigate = useSlideNavigate();
     // Back goes one history entry (to the page the AccountSheet's Friends tab was over),
-    // since the `/friends` page was deleted 2026-11-06 (docs/FRIENDS_FEATURE.md).
+    // since the `/friends` page was deleted 2026-11-06 (docs/FOLLOW_FEATURE.md).
     const navigate = useNavigate();
     const { user, isAuthenticated } = useAuth();
     // The anytime row + notice show only while testing features are on (useTestingFeatures).
@@ -286,7 +286,7 @@ function ChallengesPage() {
                             const rowIsActionable = showAction && action !== "none";
 
                             return (
-                                <FriendPersonRow
+                                <PersonRow
                                     key={row.friend.userId}
                                     className="challenges-page__row"
                                     name={row.friend.name}

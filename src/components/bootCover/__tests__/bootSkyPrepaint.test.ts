@@ -66,6 +66,16 @@ describe("index.html sky pre-paint", () => {
         expect(STYLE).toContain(`html[${BOOT_SKY_ATTR}="home"]`);
     });
 
+    it("paints only the phone card on desktop, never the whole window", () => {
+        // The whole-page rule must sit inside the mobile media query (MUI's down("md")).
+        const mobile = /@media \(max-width: 899\.95px\) \{([\s\S]*?)\n {6}\}/.exec(STYLE)?.[1] ?? "";
+        expect(mobile).toContain(`html[${BOOT_SKY_ATTR}="home"] body`);
+        const outside = STYLE.replace(/@media[^{]*\{[\s\S]*?\n {6}\}/g, "");
+        expect(outside).not.toContain("body");
+        // Desktop: a box the phone card's width.
+        expect(STYLE).toMatch(/@media \(min-width: 900px\)[\s\S]*::before[\s\S]*max-width: 402px/);
+    });
+
     const cases: Array<[string, () => void]> = [
         ["nothing stored", () => {}],
         ["cached user, no saved count", () => writeCachedUser(USER)],

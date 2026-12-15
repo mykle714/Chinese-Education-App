@@ -1,5 +1,7 @@
 import type { IStudyChallengeDAL } from '../dal/interfaces/IStudyChallengeDAL.js';
-import type { IFriendshipDAL } from '../dal/interfaces/IFriendshipDAL.js';
+import type { IFollowDAL } from '../dal/interfaces/IFollowDAL.js';
+import type { IUserBlockDAL } from '../dal/interfaces/IUserBlockDAL.js';
+import type { BlockSeveranceHook } from './FollowsService.js';
 import type { StarterPacksService } from './StarterPacksService.js';
 import { dbManager } from '../dal/base/DatabaseManager.js';
 import type { TransactionRunner } from '../types/dal.js';
@@ -181,16 +183,17 @@ export interface ChallengeUserLookup {
  *     claimed round, so its board is never issued again. Leaving the game finalises
  *     it where it stands.
  *
- * Depends on: StudyChallengeDAL (the table), FriendshipDAL (the friend graph and
- * the two block booleans), UserDAL (timezones + public identity), StarterPacksService
+ * Depends on: StudyChallengeDAL (the table), FollowDAL (who the challenges page lists),
+ * UserBlockDAL (a block forbids challenges both ways, migration 219), UserDAL (timezones + public identity), StarterPacksService
  * (level estimate, and the shared "already known" write). (DeckService / DeckDAL left
  * 2026-11-04: the challenge STUDY phase — a generated "vs <name>" deck per player — was
  * dropped with the Decks feature; scored play is unchanged.)
  */
-export class StudyChallengeService {
+export class StudyChallengeService implements BlockSeveranceHook {
   constructor(
     private studyChallengeDAL: IStudyChallengeDAL,
-    private friendshipDAL: IFriendshipDAL,
+    private followDAL: IFollowDAL,
+    private blockDAL: IUserBlockDAL,
     private userDAL: ChallengeUserLookup,
     private starterPacksService: StarterPacksService,
     /**
@@ -205,10 +208,11 @@ export class StudyChallengeService {
   // ───────────────────────────────────────────────────────────────────────────
 
   /**
-   * The challenges page: ONE ROW PER FRIEND, always present, whether or not a
-   * challenge is active (§ 1, Q43). The friend is the unit — the row is the whole
-   * lifecycle of your standing with that person, so there is never a second place
-   * to look.
+   * The challenges page: ONE ROW PER PERSON — everyone the viewer FOLLOWS, plus anyone
+   * else they have a live or this-week challenge with (since migration 219 anyone not
+   * blocked may challenge you, so an opponent need not be someone you follow). Always
+   * present whether or not a challenge is active (§ 1, Q43): the person is the unit —
+   * the row is the whole lifecycle of your standing with them.
    *
    * Language-scoped, deliberately: the row set is "friends who study this
    * language", matching the per-language partitioning minute points and the
@@ -230,8 +234,8 @@ export class StudyChallengeService {
     // Needed before the fetch below, because the resolved-rows query is scoped to it.
     const weekIndex = localChallengeWeekIndex(viewerTz, now);
 
-    const [friends, live, resolvedThisWeek, activeCount] = await Promise.all([
-      this.friendshipDAL.listFriends(userId),
+    const [following, live, resolvedThisWeek, activeCount] = await Promise.all([
+      this.followDAL.listFollowing(userId),
       this.studyChallengeDAL.listLiveForUser(userId),
       // This week's already-finished challenges. They are not live, but their
       // results stay on the row until the next challenge period opens (§ 1).
@@ -263,15 +267,28 @@ export class StudyChallengeService {
       rowByOpponent.set(other, row);
     }
 
+    // The people the page lists: everyone followed, then every challenge opponent not
+    // already among them (blocked pairs excluded — a block ends their live challenges,
+    // and this keeps last week's results with a blocked person off the page too).
+    const friends: ChallengeOpponent[] = following.map((p) => ({
+      userId: p.userId, name: p.name, username: p.username, avatarIconId: p.avatarIconId,
+    }));
+    const listed = new Set(friends.map((p) => p.userId));
+    for (const opponentId of rowByOpponent.keys()) {
+      if (listed.has(opponentId)) continue;
+      listed.add(opponentId);
+      if (await this.blockDAL.isBlockedEitherWay(userId, opponentId)) continue;
+      const other = await this.userDAL.findById(opponentId);
+      if (!other) continue;
+      friends.push({
+        userId: other.id, name: other.name ?? null, username: other.username ?? '', avatarIconId: other.avatarIconId ?? null,
+      });
+    }
+
     const rows: ChallengeFriendRow[] = [];
     for (const friend of friends) {
       const row = rowByOpponent.get(friend.userId);
-      const opponent: ChallengeOpponent = {
-        userId: friend.userId,
-        name: friend.name,
-        username: friend.username,
-        avatarIconId: friend.avatarIconId,
-      };
+      const opponent = friend;
 
       // The crown marks whoever won the pair's most recent RESOLVED challenge. A
       // draw or a no_contest leaves the previous champion in place, so this walks
@@ -280,7 +297,7 @@ export class StudyChallengeService {
       const lastResolved = await this.studyChallengeDAL.findLastResolvedForPair(userId, friend.userId);
       const championUserId = lastResolved?.winnerUserId ?? null;
 
-      const { canChallenge, blockedReason, viewerBlocked } = await this.challengeability(
+      const { canChallenge, blockedReason } = await this.challengeability(
         userId, friend.userId, language, weekIndex, activeCount, row, issueWindowOpen, anytimeOn
       );
 
@@ -290,7 +307,6 @@ export class StudyChallengeService {
         championUserId,
         canChallenge,
         blockedReason,
-        viewerBlocked,
       });
     }
 
@@ -456,7 +472,7 @@ export class StudyChallengeService {
     language: Language,
     struckWords: string[] = []
   ): Promise<ChallengeCandidate[]> {
-    await this.requireFriend(userId, friendUserId);
+    await this.requireChallengeable(userId, friendUserId);
     // A different-word set is built per player, so the band collapses to this one
     // player's level and the exclusions consult only them (§ 8.1).
     const otherId = variant === 'same_word' ? friendUserId : null;
@@ -486,7 +502,7 @@ export class StudyChallengeService {
     if (variant !== 'same_word' && variant !== 'different_word') {
       throw new ValidationError('Unknown challenge variant');
     }
-    await this.requireFriend(userId, friendUserId);
+    await this.requireChallengeable(userId, friendUserId);
 
     const now = new Date();
     const anytimeOn = await this.resolveAnytime(userId, anytime);
@@ -623,12 +639,12 @@ export class StudyChallengeService {
       throw new DuplicateError('You already have a challenge running with this friend');
     }
 
-    // 2. The per-pair opt-out. Either player's flag suppresses challenges BOTH ways,
-    //    which is the honest reading of opting out of a mutual commitment.
-    if (await this.pairIsBlocked(userId, friendUserId)) {
-      // Deliberately not "Bob blocked you" — a block is never disclosed to the
-      // blocked friend (§ 1). The controller renders this as a neutral unavailable.
-      throw new ValidationError('Challenges are not available with this friend');
+    // 2. A block in either direction (migration 219). requireChallengeable already
+    //    refused it before any work; re-checked here, inside the transaction, because a
+    //    block can land between the two. Deliberately not "Bob blocked you" — a block is
+    //    never disclosed to the blocked person.
+    if (await this.blockDAL.isBlockedEitherWay(userId, friendUserId, client)) {
+      throw new ValidationError('Challenges are not available with this person');
     }
 
     // 3. The commitment cap, in THIS language. Lifted by `anytime` so a tester
@@ -1087,7 +1103,7 @@ export class StudyChallengeService {
         otherUserId = row.challengerId === userId ? row.challengeeId : row.challengerId;
       }
     } else if (context.friendUserId) {
-      await this.requireFriend(userId, context.friendUserId);
+      await this.requireChallengeable(userId, context.friendUserId);
       if (context.variant !== 'different_word') otherUserId = context.friendUserId;
     } else {
       return null;
@@ -1106,43 +1122,25 @@ export class StudyChallengeService {
   }
 
   /**
-   * Set or clear the caller's half of the per-pair challenge opt-out (§ 1).
-   *
-   * OWNERSHIP IS SPLIT, THE EFFECT IS SYMMETRIC: each player may only touch their
-   * own flag, so a blocked person cannot unblock themselves; but a challenge goes
-   * through only when NEITHER flag is set, so setting yours also stops your own
-   * outgoing challenges to that person. That is the honest reading — it means "I do
-   * not want to play challenges with this person", not "don't let them challenge me".
-   *
-   * Setting it mid-challenge only blocks NEW challenges; the in-flight one plays out
-   * (Q57). Unfriending remains the hard exit.
-   */
-  async setChallengeBlock(userId: string, friendUserId: string, blocked: boolean): Promise<void> {
-    const friendship = await this.requireFriend(userId, friendUserId);
-    const endpoint = friendship.requesterId === userId ? 'requester' : 'addressee';
-    await this.friendshipDAL.setChallengesBlocked(friendship.id, endpoint, blocked);
-  }
-
-  /**
-   * Resolve every in-flight challenge for a pair as `no_contest` — the unfriend hook
-   * (§ 6, Q41). (It also dropped both generated study decks until those stopped being
+   * Resolve every in-flight challenge for a pair as `no_contest` — the BLOCK hook
+   * (BlockSeveranceHook; § 6, Q41 — it was the unfriend hook until migration 219). (It also dropped both generated study decks until those stopped being
    * created on 2026-11-04; any left from older challenges are swept by the hourly job,
    * database/cron/expire-study-challenges.sql passes 3/4.)
    *
-   * ⚠️ CALLED FROM INSIDE FriendsService's delete transaction, and it takes the
+   * ⚠️ CALLED FROM INSIDE FollowsService.block's transaction, and it takes the
    * caller's client for exactly that reason: there must be no window in which a
-   * challenge outlives the friendship it depended on.
+   * challenge outlives the block. (Unfollowing ends nothing: a challenge needs no follow.)
    *
-   * The unfriend itself is NEVER blocked by an active challenge — it is a
+   * The block itself is NEVER refused because of an active challenge — it is a
    * social-safety action and must always succeed on the first tap. The accepted cost
-   * is that this is a rage-quit button: a player who is losing can unfriend to erase
+   * is that this is a rage-quit button: a player who is losing can block to erase
    * the result. It resolves to `no_contest` rather than a forfeit win, so the escape
    * works; the mitigation is social, not technical.
    *
    * A RESOLVED challenge is untouched — the history entry and the crown survive,
    * because the record is of something that actually happened.
    */
-  async resolveForUnfriend(
+  async endSharedStateForBlock(
     userA: string,
     userB: string,
     client?: import('pg').PoolClient
@@ -1497,7 +1495,8 @@ export class StudyChallengeService {
    * Only the CAP is disclosed with its real reason — it is the one unavailable state
    * that is genuinely the user's own doing, so unlike a block it should explain
    * itself. A block surfaces as the neutral 'unavailable', because a visible
-   * "Bob blocked you" is worse than a quiet absence (§ 1).
+   * "Bob blocked you" is worse than a quiet absence (§ 1). (Blocked pairs are normally
+   * not on the page at all — getChallengesPage drops them — so this is the fallback.)
    */
   private async challengeability(
     userId: string,
@@ -1514,34 +1513,26 @@ export class StudyChallengeService {
     issueWindowOpen: boolean,
     /** Tester escape hatch, ALREADY RESOLVED — lifts the cap and the pair-week rule. */
     anytime = false
-  ): Promise<Pick<ChallengeFriendRow, 'canChallenge' | 'blockedReason' | 'viewerBlocked'>> {
-    const friendship = await this.friendshipDAL.findBetween(userId, friendUserId);
-    const viewerBlocked = friendship
-      ? (friendship.requesterId === userId
-          ? !!friendship.requesterChallengesBlocked
-          : !!friendship.addresseeChallengesBlocked)
-      : false;
-    const eitherBlocked = friendship
-      ? !!friendship.requesterChallengesBlocked || !!friendship.addresseeChallengesBlocked
-      : false;
+  ): Promise<Pick<ChallengeFriendRow, 'canChallenge' | 'blockedReason'>> {
+    const eitherBlocked = await this.blockDAL.isBlockedEitherWay(userId, friendUserId);
 
     // A current challenge is not a "blocked" state — the row already shows its own
     // lifecycle control (Review words / Play test / Waiting on them / See results),
     // so there is nothing to explain. This covers a challenge that has already
     // RESOLVED this week: it cannot be re-issued either, but "See results" is a far
     // better answer than the 'declined-this-week' reason below.
-    if (currentRow) return { canChallenge: false, blockedReason: null, viewerBlocked };
+    if (currentRow) return { canChallenge: false, blockedReason: null };
     // The block is NOT lifted by `anytime` — it is a person's decision about another
     // person, not a clock, and a tester flag must never override it.
-    if (eitherBlocked) return { canChallenge: false, blockedReason: 'unavailable', viewerBlocked };
+    if (eitherBlocked) return { canChallenge: false, blockedReason: 'unavailable' };
     // The calendar comes before the cap: off-Monday it is the reason for EVERY friend,
     // and "you're in 6 challenges" would wrongly suggest that finishing one frees a
     // slot today. Lifted by `anytime`, like every other calendar gate (§ 2a).
     if (!anytime && !issueWindowOpen) {
-      return { canChallenge: false, blockedReason: 'not-issue-day', viewerBlocked };
+      return { canChallenge: false, blockedReason: 'not-issue-day' };
     }
     if (!anytime && activeCount >= MAX_ACTIVE_CHALLENGES) {
-      return { canChallenge: false, blockedReason: 'at-cap', viewerBlocked };
+      return { canChallenge: false, blockedReason: 'at-cap' };
     }
 
     // A resolved row still occupies the pair's week — the decline cooldown, and the
@@ -1550,10 +1541,10 @@ export class StudyChallengeService {
     // friend per week and then cannot exercise the flow again until Monday.
     if (!anytime) {
       const thisWeek = await this.studyChallengeDAL.findForPairInWeek(userId, friendUserId, weekIndex);
-      if (thisWeek) return { canChallenge: false, blockedReason: 'declined-this-week', viewerBlocked };
+      if (thisWeek) return { canChallenge: false, blockedReason: 'declined-this-week' };
     }
 
-    return { canChallenge: true, blockedReason: null, viewerBlocked };
+    return { canChallenge: true, blockedReason: null };
   }
 
   /**
@@ -1608,14 +1599,6 @@ export class StudyChallengeService {
     return active;
   }
 
-  /** True when either player has opted out of challenges with the other. */
-  private async pairIsBlocked(userA: string, userB: string): Promise<boolean> {
-    const friendship = await this.friendshipDAL.findBetween(userA, userB);
-    if (!friendship) return false;
-    // The OR is where the symmetry lives: one flag suppresses challenges both ways.
-    return !!friendship.requesterChallengesBlocked || !!friendship.addresseeChallengesBlocked;
-  }
-
   /** Load a challenge the caller is a party to, or 404. */
   private async requireParty(userId: string, challengeId: string): Promise<StudyChallengeRow> {
     if (!challengeId || !UUID_RE.test(challengeId)) {
@@ -1630,17 +1613,21 @@ export class StudyChallengeService {
     return row;
   }
 
-  /** The pair must be accepted friends. Returns the friendship so callers can read its flags. */
-  private async requireFriend(userId: string, friendUserId: string) {
+  /**
+   * The other player must be a real account that neither side has blocked (migration
+   * 219 — "anyone not blocked", user 2026-12-14; until then they had to be friends). A
+   * block answers the same NotFound an unknown id gets, so it is never disclosed.
+   */
+  private async requireChallengeable(userId: string, friendUserId: string): Promise<void> {
     if (!friendUserId || !UUID_RE.test(friendUserId)) {
       throw new ValidationError('Invalid user ID');
     }
     if (friendUserId === userId) throw new ValidationError('You cannot challenge yourself');
-    const friendship = await this.friendshipDAL.findBetween(userId, friendUserId);
-    if (!friendship || friendship.status !== 'accepted') {
-      throw new NotFoundError('You are not friends with this user');
-    }
-    return friendship;
+    const [other, blocked] = await Promise.all([
+      this.userDAL.findById(friendUserId),
+      this.blockDAL.isBlockedEitherWay(userId, friendUserId),
+    ]);
+    if (!other || blocked) throw new NotFoundError('User not found');
   }
 
   /**

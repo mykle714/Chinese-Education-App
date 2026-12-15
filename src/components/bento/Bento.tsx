@@ -46,7 +46,7 @@ import { FONTS } from "../../theme/fonts";
  * It is also the one exception to the app-wide button/card outline rule
  * (CLAUDE.md § "Buttons & cards").
  *
- * Used by: GamesPage, FriendsBody (+ FriendActionTiles, its toggle tiles). (MenuPage, the hp, was deleted 2026-11-06.)
+ * Used by: GamesPage, FollowBody (+ FollowActionTiles, its toggle tiles). (MenuPage, the hp, was deleted 2026-11-06.)
  */
 
 /**
@@ -189,14 +189,14 @@ export interface BentoTileProps {
     onClick?: (e: React.MouseEvent) => void;
     /**
      * Set for a tile that is a TOGGLE rather than a destination — the Friends tab's
-     * action tiles (features/friends/FriendActionTiles.tsx). Drives `aria-pressed`;
-     * the look of "selected" is the host's (FriendActionTiles passes a press-and-latch scale in `sx`).
+     * action tiles (features/follows/FollowActionTiles.tsx). Drives `aria-pressed`;
+     * the look of "selected" is the host's (FollowActionTiles passes a press-and-latch scale in `sx`).
      * Leave undefined on every navigating tile.
      */
     pressed?: boolean;
     /**
      * Extra styles merged AFTER the tile's own, so a host can replace the resting drop
-     * shadow or add a selection scale (FriendActionTiles). Not for re-skinning the
+     * shadow or add a selection scale (FollowActionTiles). Not for re-skinning the
      * face: the face is the family's, and changing it per call site is the drift
      * `CardShell` exists to stop.
      */

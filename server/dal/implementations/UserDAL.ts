@@ -55,24 +55,9 @@ export class UserDAL extends BaseDAL<User, UserCreateData, UserUpdateData> imple
   }
 
   /**
-   * The account holding a friend code (migration 187). Id only: the caller
-   * (FriendsService.sendRequest) re-reads the target through `findById` like the
-   * by-UUID path, so the two paths cannot diverge. Served by `uq_users_friend_code`.
-   */
-  async findByFriendCode(code: string): Promise<{ id: string } | null> {
-    if (!code) {
-      throw new ValidationError('Friend code is required');
-    }
-    const result = await this.dbManager.executeQuery<{ id: string }>(async (client) => {
-      return await client.query('SELECT id FROM users WHERE "friendCode" = $1', [code]);
-    });
-    return result.recordset[0] || null;
-  }
-
-  /**
    * The account holding this username (migration 188), id only, or null. `username` must
    * already be normalized (wire.ts → normalizeUsername). Served by `uq_users_username`.
-   * Used by add-friend-by-username and the username-taken check.
+   * Used by the username-taken check.
    */
   async findByUsername(username: string): Promise<{ id: string } | null> {
     if (!username) {
@@ -101,7 +86,7 @@ export class UserDAL extends BaseDAL<User, UserCreateData, UserUpdateData> imple
   /**
    * The password hash for an account, by id (null when it has none: the password is optional).
    * Replaces the old `findByEmailWithPassword(findById(id).email)` round-trip in
-   * changePassword / deleteUser, which cannot work for an account with no email.
+   * changePassword (and formerly deleteUser), which cannot work for an account with no email.
    */
   async findPasswordHashById(id: string): Promise<string | null> {
     if (!id) {
@@ -196,7 +181,7 @@ export class UserDAL extends BaseDAL<User, UserCreateData, UserUpdateData> imple
     const result = await this.dbManager.executeQuery<User>(async (client) => {
       // `username`, `phone`, the two verified-at stamps and the derived `hasPassword` were added
       // with migration 188 (docs/LOGIN_REWORK.md § 4d); `password` itself never leaves this query.
-      return await client.query('SELECT id, email, name, username, phone, "emailVerifiedAt", "phoneVerifiedAt", (password IS NOT NULL) AS "hasPassword", "friendCode", "isValidator", "isFeatureTester", "isAdmin", "avatarIconId", "selectedLanguage", "readingGoal", "writingGoal", "showSegmentSpaces", "chineseFont", "gender", "birthDate", "arenaMessage", "timezone", "lastMinutePointIncrement", "createdAt" FROM Users WHERE id = $1', [id]);
+      return await client.query('SELECT id, email, name, username, phone, "emailVerifiedAt", "phoneVerifiedAt", (password IS NOT NULL) AS "hasPassword", "isValidator", "isFeatureTester", "isAdmin", "avatarIconId", "selectedLanguage", "readingGoal", "writingGoal", "showSegmentSpaces", "chineseFont", "gender", "birthDate", "arenaMessage", "timezone", "lastMinutePointIncrement", "createdAt" FROM Users WHERE id = $1', [id]);
     });
 
     // ⚠️ "gender" and "birthDate" (migration 164) are PRIVATE to the account, as are email and

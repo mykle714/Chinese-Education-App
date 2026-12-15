@@ -85,24 +85,26 @@ export function dueTodayState(arrivalDueToday: number, countedSorts: number): Du
     return { total, toGo: Math.max(0, DUE_TODAY_TARGET - total), overWarnLine: total >= DUE_TODAY_WARN_AT };
 }
 
-// ── Copy (drafts — the owner will edit these) ────────────────────────────────────────
+// ── Copy (owner's wording, 2026-12-14) ────────────────────────────────────────────────────
 
-/** The goal line. On arrival it names the minimum; once sorting, it counts down. */
-export function dueTodayGoalCopy(toGo: number, sortedSoFar: number): string {
+/**
+ * The goal line. One sentence on arrival and while sorting; only the count changes,
+ * counting down as counted sorts land (owner, 2026-12-14).
+ */
+export function dueTodayGoalCopy(toGo: number): string {
     const cards = toGo === 1 ? "card" : "cards";
-    return sortedSoFar === 0
-        ? `Sort at least ${toGo} new ${cards} to reach ${DUE_TODAY_TARGET} due today.`
-        : `${toGo} more ${cards} to reach ${DUE_TODAY_TARGET} due today.`;
+    return `Sort at least ${toGo} new ${cards} to get to at least ${DUE_TODAY_TARGET} cards!`;
 }
 
 /**
- * The warning line. A learner who ARRIVES at or over the line (nothing sorted yet) is told
- * they need not add any; one who sorted their way over it is told to slow down.
+ * The warning line. A learner who ARRIVES at or over the line (nothing sorted yet) reads
+ * "already have"; one who sorted their way over it reads "have". Both end on the same
+ * "Don't burn yourself out!" (owner, 2026-12-14).
  */
 export function dueTodayWarningCopy(total: number, sortedSoFar: number): string {
     return sortedSoFar === 0
-        ? `You already have ${total} cards due today. You don't need to add any more.`
-        : `You have ${total} cards due today. Adding many more may be hard to keep up with.`;
+        ? `You already have ${total} cards due today. Don't burn yourself out!`
+        : `You have ${total} cards due today. Don't burn yourself out!`;
 }
 
 /**
@@ -113,6 +115,6 @@ export function dueTodayWarningCopy(total: number, sortedSoFar: number): string 
  */
 export function dueTodayPromptCopy(state: DueTodayState, sortedSoFar: number): string | null {
     if (state.overWarnLine) return dueTodayWarningCopy(state.total, sortedSoFar);
-    if (state.toGo > 0) return dueTodayGoalCopy(state.toGo, sortedSoFar);
+    if (state.toGo > 0) return dueTodayGoalCopy(state.toGo);
     return null;
 }

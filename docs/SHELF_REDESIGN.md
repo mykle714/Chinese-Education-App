@@ -875,7 +875,6 @@ Its first host, entry 2's Decks shelf, was deleted with the fdp on 2026-11-04.
 | `ShelfNote` | `.shnote` | A sentence under a row. |
 | `ShelfRow` `board={false}` | — | A row without a board also drops its 12px board gap. Used by the utcm band row (`DeckBuckets`), which `LibraryShelfWithVelocity` closes with a plain section divider instead. |
 | `Spine` | `.sp` and all its modifiers | The set-of-cards atom. |
-| `relativeSpineHeights(counts)` | — | A row's count→height mapping: relative to the row's max, with a minimum step between different counts (`spineGeometry.ts`). |
 
 The five spine variants — `base` 74×116, `tall` 140, `short` 52 (the design's 96; 64 from 2026-11-13, so a small band reads compact; 52 since 2026-11-14, once every band label fit one line — one name line plus the foot row plus ~4px of air. A two-line label would overflow it),
 `uni` 126, `vol` 86×134 — exist, as are the three slots (`pin`, `caption`,
@@ -936,19 +935,16 @@ The five spine variants — `base` 74×116, `tall` 140, `short` 52 (the design's
 
 ### Consequences worth a second look
 
-- **Spine heights are relative to the row, not banded (user, 2026-11-15).** The first
-  cut (`spineHeight`: `< 20` short, `< 100` base, `100+` tall, absolute) drew 9 and 12
-  cards at the identical height. `relativeSpineHeights` now maps each count linearly
-  from the floor (`short`, 52px) to the ceiling (`tall`, 140px) by `count / max`, then
-  opens every gap between DISTINCT counts to at least `SPINE_MIN_HEIGHT_STEP` (14px),
-  pulling back under the ceiling if that overshoots. Ties stay level; order is kept.
-  Example: 43 / 9 / 12 / 9 → 140 / 70 / 84 / 70. Consequence: the largest band is always
-  the full 140px, even on a brand-new account with 3 cards.
-  Code: `src/components/shelf/spineGeometry.ts` → `relativeSpineHeights`,
-  `SPINE_MIN_HEIGHT_STEP`; `src/components/DeckBuckets.tsx` (passes `height`).
-- **Two counts on Account.** A3 warns against encoding the count as both height and
-  numeral by reflex. Account keeps both (it is a stats block — the height compares the
-  four bands, the numeral is the figure you went there for).
+- **The utcm band row no longer encodes counts as height (user, 2026-12-14).** All
+  four band spines are the same size box (`BAND_BOX_HEIGHT`, 44px) and the count
+  numeral alone carries the size. The boxes use `Spine`'s compact `statLayout`: name
+  and count centred, the count at `SPINE_SIZES.countFontSizeLarge` (16px, full ink,
+  `WEIGHT.medium`), vertical padding cut to `SPINE_SIZES.statPadY` (6px), ~2px of air
+  between name and count. Previously the heights were
+  relative to the row (`relativeSpineHeights`, 2026-11-15 → 2026-12-14: linear from
+  `short` to `tall` by `count / max`, with a 14px minimum step), which made the row read
+  as a bar chart; the user replaced it with plain counts and the function was deleted.
+  Code: `src/components/DeckBuckets.tsx` → `BAND_BOX_HEIGHT`.
 
 ### The glyph slot, and what a browser pass changed
 
@@ -1307,7 +1303,7 @@ re-derived yet.
 
 ### Consumers converted
 
-`src/features/friends/FriendPersonRow.tsx` wears the `.rw` **skin** (white ground, radius
+`src/features/follows/PersonRow.tsx` wears the `.rw` **skin** (white ground, radius
 16, 36px rounded avatar with its ring, 14.5/11.5 type) but keeps its own structure and is
 **not** a `Row`. A `Row` has one tap target; this has two nesting models
 (`onPersonPress` leaves the actions outside the tappable half, `onRowPress` swallows the
@@ -1320,7 +1316,7 @@ used on exactly one screen, so it stayed a page component rather than becoming a
 A7 widget.
 
 **Code:** `src/components/primitives/*`; `src/contexts/ThemeContext.tsx`;
-`src/features/friends/FriendPersonRow.tsx`. Verified unchanged: `src/components/TipBox.tsx` (`.dots` is now
+`src/features/follows/PersonRow.tsx`. Verified unchanged: `src/components/TipBox.tsx` (`.dots` is now
 `src/components/ScoreMeters.tsx`).
 **Size: M.**
 
@@ -1597,7 +1593,7 @@ made structural rather than left to a comment.
   (`CommunityFeedRow`), ranked by upvotes but rendered as cards. Nothing to migrate.
 - **Friends (8)** ❌ correctly stays off `.bd`: entry 8's own artboard draws that
   leaderboard as **`.rw` rows with podium tints**, not as a board. It already gets the
-  right skin via `FriendPersonRow` (A5).
+  right skin via `PersonRow` (A5).
 
 Two departures from the artboard, both recorded in the component:
 1. **Zone captions use `RAMP.grn.ink` / `RAMP.red.ink`, not the artboard's `#0B5C46` /
@@ -1844,10 +1840,10 @@ Bento strip — it is the single largest piece of hub work, and it is why D8
 > (`src/features/deckTower/DeckTowerAvatar.tsx`, docs/DECK_TOWER.md § Layers) — its only
 > launcher since the old Home header (avatar + Settings gear) was deleted 2026-11-04.
 > There is no Settings gear any more; Settings is the sheet's Settings tab.
-> **Since 2026-10-31** this body is the sheet's Account tab (`src/pages/account/AccountPane.tsx`),
+> **Since 2026-10-31** this body is the sheet's General tab (`src/pages/account/AccountPane.tsx`),
 > beside Friends and Settings tabs.
 > The artboard notes below still describe the body's contents.
-> **Off-artboard addition (2026-10-10):** a minute bank (`BankBanner`, a two-column `SectionCard`) sits
+> **Off-artboard addition (2026-10-10):** a minute bank (`BankBanner`, since 2026-12-14 an unboxed figure with a today pill on its corner) sits
 > directly under the profile row. See [DAILY_MINUTE_BANKING.md](./DAILY_MINUTE_BANKING.md) § 6.
 
 **Status: DONE (2026-08-23).** Typecheck, lint, `vite build` and the unit suite all
@@ -1865,7 +1861,7 @@ the artboard's order:
 | `.card` Velocity | `StatCard`, centred | bespoke `VelocityCard` on the `sectionCard` fill |
 | `.shelfhd` "Goals" | `SectionRule` (since 2026-11-14; was `SectionHeader`, which is only for an overline WITH an action — Goals has none) | a bold sentence-case `Typography` + a 5-line paragraph |
 | two goal rows | `Row` + MUI `Switch` | `FormGroup` of `Checkbox` / `FormControlLabel` |
-| `.btn3` Log Out | outlined MUI `Button` (theme-skinned) | same, but `size="small"`, which overrode `.btn3`'s 13px padding |
+| `.btn3` Log Out | outlined MUI `Button` (theme-skinned) | same, but `size="small"`, which overrode `.btn3`'s 13px padding | — **moved to the Settings body 2026-12-14** (entry 11)
 
 **The page has NO padding of its own, and that is what made the conversion work.**
 Every primitive carries its own page gutter — `RowList` 16px, `SectionHeader` and
@@ -2357,7 +2353,7 @@ out, the glyph is inked rather than muted.
 
 **What it was.** `FriendsPage` was a `NodePage` with three MUI `Button`s to the mutating
 pages, a fourth for challenges, a hand-rolled `sectionCardSx` box for the friend ID, and a
-velocity leaderboard of `FriendPersonRow`s.
+velocity leaderboard of `PersonRow`s.
 
 **What landed.** The artboard's shape: a 3-up `Bento` of `compact` tiles (Send / Accept /
 Remove) carrying their counts as tile `pin`s, a full-width Challenges tile, the friend-ID
@@ -2381,7 +2377,7 @@ elsewhere:
 `navButtonSx` and `cornerBadgeSx` are **gone**. The badge in particular was a friends-only
 recipe for a thing the app does everywhere; it is the tile `pin` now.
 
-`sectionCardSx` is gone from **both** `friendStyles.ts` and `arenaStyles.ts`, along with a
+`sectionCardSx` is gone from **both** `followStyles.ts` and `arenaStyles.ts`, along with a
 third inline copy — three hand-written spellings of the design's `.card`, and **all three
 had drifted from it**: a `borderRadius: 3` (24px) where the design says 18px, and `p: 1.5`
 (12px) where it says 14/16. They are now `SectionCard` (§ A5), which `StatCard` also
@@ -2407,15 +2403,15 @@ so at ~1.15:1 it was barely a shape on white (D2). It matters more now than it d
 viewer's own row is filled with the same org pastel that rank 1's chip wears, so a rank-1
 viewer would have watched their chip dissolve into their row.
 *(Superseded 2026-11-13: the viewer's row is no longer filled, and the rank is now the
-row's full-height left section with no ring — docs/FRIENDS_FEATURE.md § 1a.)*
+row's full-height left section with no ring — docs/FOLLOW_FEATURE.md § 1a.)*
 
-**Code:** `src/features/friends/FriendsBody.tsx` (was `FriendsPage.tsx`) → `rankFill`, `RankNumeral` (was `RankBadge`), `VelocityStat`, `slideTo`;
-`src/features/friends/FriendPersonRow.tsx`; `src/features/friends/friendStyles.ts`;
-`src/features/friends/SentRequestsBody.tsx` (was `SentRequestsPage.tsx`);
+**Code:** `src/features/follows/FollowBody.tsx` (was `FriendsPage.tsx`) → `rankFill`, `RankNumeral` (was `RankBadge`), `VelocityStat`, `slideTo`;
+`src/features/follows/PersonRow.tsx`; `src/features/follows/followStyles.ts`;
+`src/features/follows/SentRequestsBody.tsx` (was `SentRequestsPage.tsx`);
 `src/components/bento/Bento.tsx` → `TILE_VARIANTS`, `BentoTile`;
 `src/components/primitives/SectionCard.tsx`; `src/components/primitives/StatCard.tsx`;
 `src/components/primitives/Label.tsx` → `SectionHeader`.
-**Docs:** `docs/FRIENDS_FEATURE.md`, `docs/BENTO_SYSTEM.md`, `docs/VELOCITY.md`,
+**Docs:** `docs/FOLLOW_FEATURE.md`, `docs/BENTO_SYSTEM.md`, `docs/VELOCITY.md`,
 `docs/STUDY_CHALLENGE.md`.
 
 ## 9 · Arena — `/arena` — **Size: M** *(L if all four states are drawn)*
@@ -2666,7 +2662,20 @@ pastels.
 `src/pages/AccountSecurityPage.tsx`. The only entry that added a route.
 
 **Since the redesign:** two "About you" cards — **Gender** and **Date of birth** (migration
-164, each with "Prefer not to answer") — sit between Learning Language and Narration. They are a
+164, each with "Prefer not to answer") — sit above Voice. **Removed 2026-12-14:** the Color
+Theme swatch row (Light is the only supported theme; Dark is delisted in `ThemeContext` →
+`availableThemes`), Learning Language (Chinese only while Spanish is paused) and Narration
+(the `AudioModeChip` in each audio-bearing header sets it). Also 2026-12-14: Gender became a
+2×2 `OptionTileGrid` and Voice a 1×2 one (`OptionTile`, a title-only radio tile in
+`src/components/primitives/SettingsSection.tsx`); Date of birth reads as text with a pencil
+(edit) button that opens month · day · year dropdowns with Clear / Cancel / Confirm (all three blank
+saves no date, a partial pick is refused); and **Log Out moved here** from entry 5's Account
+tab. **11b is no longer a route in use:** the Account & security row slides
+`src/pages/account/AccountSecurityBody.tsx` in place of the list (inside the AccountSheet's
+Settings pane, under the tabs); `AccountSecurityPage` is now just a LeafPage shell around that
+body with no entry point. Current order: Soft introductions (testers only) · Gender · Date of birth · Voice ·
+Display · Blocked accounts row (slides `src/features/follows/BlockedAccountsBody.tsx` in place,
+2026-12-14 — docs/FOLLOW_FEATURE.md) · Account & security row · Log Out. The two About-you cards are a
 separate component, `src/pages/settings/AboutYouSections.tsx`, because the page was already past
 ~600 lines. They were added for Immersive World (removed 2026-11-09 — docs/ARCHIVED_FEATURES.md).
 
@@ -2691,8 +2700,8 @@ missing) — nothing else. `routeMeta` is also what tells `pageTransition` and
 **Code:** `src/pages/SettingsPage.tsx`; `src/routes/routeMeta.ts` → `ROUTE_META`;
 `src/routes/registry.ts` → `PAGE_COMPONENTS`; `src/components/LeafPage.tsx`;
 `src/components/LeafPageHeader.tsx`; `src/contexts/ThemeContext.tsx` → `useTheme`,
-`ThemeMode`; `src/hooks/useTTSSettings.ts`; `src/types.ts` → `LANGUAGE_FLAGS`,
-`LANGUAGE_NAMES`.
+`ThemeMode`; `src/pages/settings/SettingsBody.tsx`; `src/hooks/useTTSSettings.ts` →
+`NARRATION_VOICE_ORDER`.
 **Docs:** `docs/UX_AND_NAVIGATION.md`, `docs/LEAF_NODE_PAGES.md`.
 
 > ## ▶️ Entries 12–16 were UNPARKED (2026-08-21)
@@ -3782,7 +3791,7 @@ the only entry that adds a route), and A7's **`.cpcd`** restyle.
 `docs/BENTO_SYSTEM.md`, `docs/UX_AND_NAVIGATION.md`,
 `docs/MOBILE_TAB_SCREEN_LAYOUT.md`, `docs/LEAF_NODE_PAGES.md`,
 `docs/DECK_TOWER.md`, `docs/TOWER_STYLE_SHIFT.md`, `docs/DISCOVER_FLOW.md`, `docs/GAMES_FEATURE.md`,
-`docs/MASTERY_REWORK.md`, `docs/COMMUNITY_PAGE.md`, `docs/FRIENDS_FEATURE.md`,
+`docs/MASTERY_REWORK.md`, `docs/COMMUNITY_PAGE.md`, `docs/FOLLOW_FEATURE.md`,
 `docs/ARENA_FEATURE.md`, `docs/VELOCITY.md`, `docs/WORD_SEARCH_GAME.md`,
 `docs/MATCH_SPEED_GAME.md`, `docs/SPEED_READING_GAME.md`,
 `docs/USER_DOCUMENT_FEATURE_SUMMARY.md`, `docs/designGuidelines.md`.

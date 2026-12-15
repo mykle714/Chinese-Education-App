@@ -19,7 +19,7 @@ import { isFeatureEnabled } from '../../contracts/featureFlags.js';
  *   Phone             phoneSignIn (a Firebase ID token → our own session)
  *   Sign-up           completeSignUp (a sign-up TICKET proves the channel; Q14)
  *   Step-up re-auth   sendStepUpCode / verifyStepUp (password, email code or phone)
- *   Channel changes   startEmailChange / confirmEmailChange / changePhone / deleteAccountWithStepUp
+ *   Channel changes   startEmailChange / confirmEmailChange / changePhone
  *
  * ── The `verificationCodes` flag (server/contracts/featureFlags.ts) ─────────────
  * While it is OFF no code can be sent (no sender accounts yet), so two flag-off-only paths
@@ -450,12 +450,6 @@ export class SignInService {
     if (holder && holder.id !== userId) throw new DuplicateError('That phone number is already in use');
     await this.userDAL.update(userId, { phone, phoneVerifiedAt: new Date() });
     return this.requireUser(userId);
-  }
-
-  /** Delete the account after a step-up (the way for an account with no password, which is optional). */
-  async deleteAccountWithStepUp(userId: string, stepUpToken: unknown): Promise<void> {
-    this.assertStepUp(userId, stepUpToken);
-    await this.userService.deleteUserUnchecked(userId);
   }
 
   // ── Internals ───────────────────────────────────────────────────────────────

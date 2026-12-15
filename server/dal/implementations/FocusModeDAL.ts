@@ -163,21 +163,6 @@ export class FocusModeDAL implements IFocusModeDAL {
     return result.recordset.map(toCardRow);
   }
 
-  async countWorldCards(userId: string, language: string, world: MasteryWorldId): Promise<number> {
-    if (!userId) throw new ValidationError('userId is required');
-    // Keep this population identical to listWorldCards (both read worldSource).
-    const source = worldSource(world, language);
-    const result = await this.dbManager.executeQuery<{ count: number }>((client) => client.query(
-      `SELECT COUNT(*)::int AS count
-         FROM ${source.from}
-        WHERE ve."userId" = $1
-          AND ve."language" = $2
-          ${source.membership}`,
-      [userId, language]
-    ));
-    return result.recordset[0]?.count ?? 0;
-  }
-
   async listCardsByIds(userId: string, language: string, world: MasteryWorldId, ids: number[]): Promise<FocusCardRow[]> {
     if (!userId) throw new ValidationError('userId is required');
     if (ids.length === 0) return [];

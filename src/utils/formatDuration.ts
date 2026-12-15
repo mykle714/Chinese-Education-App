@@ -12,8 +12,8 @@
  * `m` of minutes (the cooldown countdown below lives with that ambiguity; a balance
  * does not have to).
  *
- * Depended on by: src/features/friends/friendLabels.ts,
- * src/features/friends/FriendExpandedDetail.tsx, src/features/deckTower/cardView/TowerMasteryPanel.tsx,
+ * Depended on by: src/features/follows/followLabels.ts,
+ * src/features/follows/FollowExpandedDetail.tsx, src/features/deckTower/cardView/TowerMasteryPanel.tsx,
  * src/minutePoints/BankBanner.tsx (docs/DAILY_MINUTE_BANKING.md § 6).
  * Tested by: src/__tests__/formatDuration.test.ts.
  */

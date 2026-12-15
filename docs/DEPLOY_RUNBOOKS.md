@@ -16,7 +16,7 @@ CLAUDE.md § "Nonstandard deploys need a temp runbook"; the deploy procedure its
 > `schema_migrations` and `migrate.sh --dry-run`, and treat any disagreement as this
 > file (or the runbook banner) being stale.
 
-PPE is current through migration **218** (2026-12-13). Latest code deploy: `4e90c32` (2026-12-14, no migrations).
+PPE is current through migration **219** (2026-12-14). Latest code deploy: `cdc729f` (2026-12-14, migration 219).
 
 ## Open runbooks
 
@@ -35,6 +35,8 @@ PPE is current through migration **218** (2026-12-13). Latest code deploy: `4e90
 | [GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md](./GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md) | Gloss phase-2 half B, the runtime guard (**no migration**) | Deployed 2026-08-24; infrastructure checks passed | Someone must open a real game board and confirm it fills rather than coming back short (the one over-blocking symptom the checks cannot see) |
 
 ## Deploy history and lessons
+
+Deployed 2026-12-14 (`cdc729f`), migration **219** (expand-only `follows` + `user_blocks`, applied by hand before the rebuild and recorded in `schema_migrations`; carried over 3 accepted friendships as 6 mutual follow rows plus 1 pending request as a one-way follow → 6 rows after `ON CONFLICT`), no runbook. Ships the one-way follow graph replacing friends (docs/FOLLOW_FEATURE.md), Settings → Blocked accounts, the ghost hour, the boot sky launch scene and the pawn ouch overlay. Health passed, all three containers healthy, `/api/follows/following` → 401 (mounted), no backend errors on boot, `install-timers.sh` re-run. No new env vars. `friendships` + `users."friendCode"` remain until the deferred contract drop (docs/DEFERRED_WORK.md item 49).
 
 Deployed 2026-12-14 (`4e90c32`, also carrying the PPE-authored `bdc7005` oracle-cron cadence change), **no migrations**, no runbook. Ships the acp sort-bin card-move rework (`useBinCardMove`, new starter-pack endpoints), QuietBootCover + cached-user boot, the arena promotion trophy sticker, and the token-refresh/auth-sync hardening. Health passed, all three containers healthy, no backend errors on boot, `install-timers.sh` re-run. No new env vars.
 

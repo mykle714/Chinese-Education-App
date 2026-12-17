@@ -48,7 +48,7 @@ const OVERLAP_GAP = 8;
  *                      to be cleared, instead of the whole toolbar. The cdp passes
  *                      `.card-edit-toolbar__row` (the primary row): the column reserves the
  *                      basic toolbar's band, and the advanced rows below it are then MEANT to
- *                      land on the word-tools rail rather than push the page down a second
+ *                      land on the strip kept clear above the card rather than push the page down a second
  *                      time. Because the toolbar is anchored at its top, that row's bottom
  *                      edge doesn't move when the advanced menu opens — so the reservation is
  *                      the same in both modes and nothing shifts on the adv toggle.

@@ -13,7 +13,7 @@ import { useScrollSafeTap } from "../hooks/useScrollSafeTap";
  * stuck to the bottom-right corner of a page. First built for td's cards page "back to the
  * tower" button (features/deckTower/TowerCardsPage.tsx, owner 2026-12-13); also the flp's
  * back button (features/flashcards/FlashcardsLearnPage, `placement="absolute"` +
- * `walls="down"`, owner 2026-12-13).
+ * `walls="down"`, owner 2026-12-13) and td's card view's (the same form, owner 2026-12-17).
  *
  * ── Placement: two distances, nothing else ──────────────────────────────────
  *   right   the FACE's inset from the screen's right edge (`right`, default
@@ -54,7 +54,7 @@ import { useScrollSafeTap } from "../hooks/useScrollSafeTap";
  *   "diagonal" (default) — wall + shadow down-right along the tower's (1, 1), like td's menu
  *            row; td's cards page.
  *   "down"   — ONE-SIDED: wall + shadow straight down only, for a scene seen from straight
- *            above (the flp's study camera — the tower floor plate's one-wall rule).
+ *            above (the flp's study camera, td's card view — the tower floor plate's one-wall rule).
  *
  * Colour (owner 2026-12-13: "make all these buttons the same color … the gold"): the app's
  * ACTION GOLD, `COLORS.gld` (#FFB100 — the Friends tab's Withdraw pill, the Arena's one
@@ -67,9 +67,10 @@ import { useScrollSafeTap } from "../hooks/useScrollSafeTap";
  *
  * Layer: shared component (src/components). Depended on by:
  * features/deckTower/TowerCardsPage.tsx, features/flashcards/FlashcardsLearnPage/FlashcardsLearnPage.tsx,
+ * features/deckTower/cardView/TowerCardView.tsx,
  * components/NodePage.tsx (`backPlate` — acp's exit, features/discover/AddCardsPage.tsx).
  * Docs: docs/DECK_TOWER.md § "The cards page" → "The up plate", § "Studying the tower" →
- * "The buttons".
+ * "The buttons", § "The card view" → "The back plate".
  */
 
 /** The face, px: square, just over a header button (owner 2026-12-13: 52 read too big). */
@@ -82,6 +83,8 @@ export const FLOATING_CORNER_PLATE_FLOOR_GAP_PX = 12;
 export const FLOATING_CORNER_PLATE_SCREEN_FLOOR = SAFE_BOTTOM;
 /** The cast shadow's reach past the face, px (floatingPlate.ts default float). */
 const CAST_PX = plateCastPx();
+/** A disabled plate's opacity — the flp More Info plate's (styled.ts → MoreInfoPill `isDisabled`). */
+const DISABLED_OPACITY = 0.32;
 
 /**
  * The bottom padding a page using the plate must have: from the screen's bottom to the
@@ -89,6 +92,26 @@ const CAST_PX = plateCastPx();
  */
 export const floatingCornerPlateClearance = (floor: string = FLOATING_CORNER_PLATE_SCREEN_FLOOR) =>
     `calc(${floor} + ${FLOATING_CORNER_PLATE_FLOOR_GAP_PX}px)`;
+
+/**
+ * The plate's face: skin, size and centring, without placement or state. Exported for the flp's
+ * reaction button, the exit plate's twin in the other corner
+ * (features/studyGroups/StudyGroupReactionButton.tsx).
+ */
+export const floatingCornerPlateFaceSx = ({ nightShare = 0, walls = "diagonal" }: { nightShare?: number; walls?: FloatingPlateWalls } = {}) =>
+    ({
+        // The floating plate in the action gold (header § The skin): face, inset outline,
+        // wall (gldFrame), detached cast shadow, snap press.
+        ...floatingPlateSx({ face: COLORS.gld, wall: COLORS.gldFrame, nightShare, walls }),
+        borderRadius: `${CARD_SURFACE_RADIUS}px`,
+        width: FLOATING_CORNER_PLATE_PX,
+        height: FLOATING_CORNER_PLATE_PX,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: 0,
+        WebkitTapHighlightColor: "transparent",
+    }) as const;
 
 interface FloatingCornerPlateProps {
     /** Material Symbols glyph name. */
@@ -108,6 +131,8 @@ interface FloatingCornerPlateProps {
     walls?: FloatingPlateWalls;
     /** Hidden and untappable, kept in the layout. */
     hidden?: boolean;
+    /** Drawn greyed and inert. */
+    disabled?: boolean;
     /** BEM block for class names, e.g. "tower-cards-page__up-plate". */
     className: string;
 }
@@ -122,6 +147,7 @@ const FloatingCornerPlate: React.FC<FloatingCornerPlateProps> = ({
     placement = "sticky",
     walls = "diagonal",
     hidden = false,
+    disabled = false,
     className,
 }) => {
     const scrollSafeHandlers = useScrollSafeTap(onTap);
@@ -133,28 +159,20 @@ const FloatingCornerPlate: React.FC<FloatingCornerPlateProps> = ({
             type="button"
             className={className}
             aria-label={label}
+            disabled={disabled}
             // In a scroller a tap must land mid-fling (useScrollSafeTap); off one, a plain click.
             {...(sticky ? scrollSafeHandlers : { onClick: onTap })}
             sx={{
-                // The floating plate in the action gold (header § The skin): face, inset
-                // outline, wall (gldFrame), detached cast shadow, snap press.
-                ...floatingPlateSx({ face: COLORS.gld, wall: COLORS.gldFrame, nightShare, walls }),
-                borderRadius: `${CARD_SURFACE_RADIUS}px`,
+                ...floatingCornerPlateFaceSx({ nightShare, walls }),
                 position: "absolute",
                 right,
                 // Sticky: the dock already stands floor + gap up. Absolute: stand there directly.
                 bottom: sticky ? 0 : floatingCornerPlateClearance(floor),
                 zIndex: sticky ? undefined : 2,
-                width: FLOATING_CORNER_PLATE_PX,
-                height: FLOATING_CORNER_PLATE_PX,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                padding: 0,
-                cursor: "pointer",
-                pointerEvents: hidden ? "none" : "auto",
+                cursor: disabled ? "default" : "pointer",
+                opacity: disabled ? DISABLED_OPACITY : 1,
+                pointerEvents: hidden || disabled ? "none" : "auto",
                 visibility: hidden ? "hidden" : "visible",
-                WebkitTapHighlightColor: "transparent",
             }}
         >
             <Icon

@@ -50,7 +50,7 @@ import type { DefinitionCluster } from "../../../types";
  *   - the RESTING chip is a small WHITE outlined pill (the CLAUDE.md "Buttons & cards"
  *     outline), so it reads as a tab of the white sheet it opens.
  *   - the OPEN sheet is white with TINTED READING BANDS: each reading's pinyin sits in a
- *     full-width `COLORS.header` band (`READING_BAND_FILL`) that divides one reading group
+ *     full-width `COLORS.grey` band (`READING_BAND_FILL`) that divides one reading group
  *     from the next; the senses under it are plain rows with no dividers. No sheet header.
  *   - the showing sense's row carries a light grey `COLORS.rowHoverBg` highlight
  *     (`SELECTED_SENSE_FILL`, 2026-12-13; 2026-11-21 had removed all selected styling).
@@ -94,16 +94,19 @@ export interface SensePickerProps {
 // ── Sheet tokens ───────────────────────────────────────────────────────────────
 
 /**
- * The reading band's fill: `COLORS.header` (--header), the app's quiet neutral tint, so a
- * band reads as a group label rather than as a row, a selection (`COLORS.background`) or
- * a mastery colour.
+ * The reading band's fill: `COLORS.grey` (--grey), so a band reads as a group label rather
+ * than as a row, a selection or a mastery colour. It must stay visibly DARKER than
+ * `SELECTED_SENSE_FILL`: it was `COLORS.header` until 2026-12-17, which is almost exactly
+ * what 5% ink renders as on white (#F2F2F4 vs ~#F3F3F4), so a selected first row merged
+ * with the band above it. (Owner's call: a darker grey, not `cardBeige`.) Don't go much
+ * darker: the tone-coloured pinyin printed on the band loses contrast quickly.
  */
-const READING_BAND_FILL = COLORS.header;
+const READING_BAND_FILL = COLORS.grey;
 
 /**
  * The showing sense's row fill: `COLORS.rowHoverBg` (--hover, 5% ink), a light GREY
  * (owner's call, 2026-12-13 — a yellow tint was tried and rejected the same day). It sits
- * a shade apart from the reading bands' `COLORS.header`.
+ * a clear step lighter than the reading bands (`READING_BAND_FILL`).
  */
 const SELECTED_SENSE_FILL = COLORS.rowHoverBg;
 

@@ -160,7 +160,7 @@ Code: `src/features/flashcards/writingNotebook/` → `WritingNotebookPage`, `Not
 
 `NotebookWordPickerSheet` — a modal `SheetPanel` hosting `DictionaryWordSearch`
 (`src/components/DictionaryWordSearch.tsx`), which is **the same mini dictionary search the
-Compare panel uses**: it was extracted from Compare's old `CompareWorkspace` when the notebook
+eip's Compare uses**: it was extracted from Compare's old `CompareWorkspace` when the notebook
 arrived, so there is one selector, not two. Since 2026-11-21 it is the Dictionary page's search
 (the 50px field and format placeholder, labelled result slabs, infinite scroll, the no-results
 well — no Ask AI, no history; docs/WORD_COMPARE_FEATURE.md § The search). The picker passes the

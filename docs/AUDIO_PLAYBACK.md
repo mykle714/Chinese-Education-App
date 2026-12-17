@@ -111,7 +111,10 @@ persisted contracts and do not move:
   (`DEFAULT_SETTINGS.route`), and "passthrough" names the iOS audio-session
   mechanism — accurate, but nothing a learner can act on. The subtitle explains.
 
-**Skin: outlined, on every surface (since 2026-11-04).** No fill in any state: the glyph
+**Skins.** Two, picked by `skin`. `"boxed"` is the flp's: the study header and a game break's
+header row draw the chip as the `outlined` `HeaderIconButton`'s 36 px box with the label in it
+(`pageHeaderSizing.ts` → `boxedChipSx`; docs/DECK_TOWER.md § Studying the tower → "The audio
+chip"). Every other surface uses the default, `"outlined"`: no fill in any state: the glyph
 and label in `ink`, bundled by a thin 1px pill outline in that same ink
 (`pageHeaderSizing.ts` → `outlinedChipSx`, also the skin of `PageHeader` → `HeaderActionChip`),
 12 px type / 15 px glyph (`OUTLINED_CHIP_TEXT_PX` / `OUTLINED_CHIP_ICON_PX`), the label in
@@ -119,7 +122,7 @@ the page header title's face — Instrument Sans (`pageHeaderSizing.ts` → `PAG
 which `PageHeader`'s title also reads) — at semibold 600, the title's weight and the Reader's
 keys' (`readerStyles.ts` → `readerKeySx`), pinned so a bold ancestor (the acp header
 layer) cannot push it to bold. With no fill to light
-up, the label alone carries the state. `ink` is the only per-surface choice: it defaults to
+up, the label alone carries the state, in both skins. `ink` is the other per-surface choice: it defaults to
 `COLORS.iconColor` (--ink2, the header's icon ink) on paper; the Deck Tower study header passes
 white for the sky (docs/DECK_TOWER.md § Studying the tower → "The audio chip") and the acp
 its ground look's `ink` (docs/SORT_CARDS_REQUIREMENTS.md), and the Reader document page its
@@ -132,9 +135,9 @@ mono face — grey when muted, mid blue (`COLORS.bluM`, `tone="blu"`) when audib
 Sans was tried for the label on 2026-11-04 and reverted to 975 Maru the same day; on 2026-11-18
 the whole outlined family (audio chip, `HeaderActionChip`, Superposition's hint button) moved to
 the header title's face for good, by owner decision.
-*Code:* `src/components/AudioModeChip.tsx` (`ink`, `sx`),
+*Code:* `src/components/AudioModeChip.tsx` (`skin`, `ink`, `sx`),
 `src/components/PageHeader.tsx` → `HeaderCycleChip` (`tone="bare"`, `fitLabels`, `iconPx`),
-`src/components/pageHeaderSizing.ts` → `outlinedChipSx`,
+`src/components/pageHeaderSizing.ts` → `outlinedChipSx`, `boxedChipSx`,
 `src/games/shared/gameSurface.ts` → `gameSurfaceSx`.
 
 ⚠️ **Verify every glyph name against Material Symbols.** `multitrack_audio` was the
@@ -650,7 +653,7 @@ Game blips kept working throughout, which is the diagnostic signature. A
 redundant second latch (`audioUnlockedRef` in `AddCardsPage`) was removed in the
 same pass.
 
-Two supporting details:
+Supporting details:
 
 - **`isContextRunning`** compares against `'running'` through a widened `string`,
   because WebKit has a fourth state — `'interrupted'` — that the DOM
@@ -663,16 +666,28 @@ Two supporting details:
   fix. The await is a fresh cancellation window, so the generation is re-checked
   after it.
 
+- **A `'running'` state is not proof of sound.** A context can claim `'running'` while
+  its clock (`currentTime`) stands still: sources start without error, make no sound
+  and never fire `onended`, and `resume()` does nothing. `isContextFrozen` detects it
+  from two gestures at least a second apart reading the same `currentTime`, or from a
+  clip whose watchdog saw no clock movement after one re-arm (`frozenCtx`).
+  `unlockContext` then discards the context and builds a new one inside the gesture,
+  logging a `[CloudTTSProvider]` warning.
+- **No wait on the context is unbounded.** `resume()` may stay pending rather than
+  reject, so `playViaWebAudio` gives it `RESUME_TIMEOUT_MS`; otherwise the speaker's
+  playing state never ends.
+
 A `visibilitychange` handler also attempts a resume on return to the foreground.
 It is best-effort by construction — not a gesture — and exists only so the
 platforms that allow it need no tap at all.
 
 *Code:* `CloudTTSProvider` → `ensureUnlockListener`, `handleGesture`,
 `handleVisibilityChange`, `unlock`, `unlockContext`, `unlockElement`,
-`applyAudioSessionType`, `isContextRunning`, `playViaWebAudio`, `SILENT_MP3`.
+`applyAudioSessionType`, `isContextRunning`, `isContextFrozen`, `discardContext`,
+`playViaWebAudio`, `SILENT_MP3`.
 *Tests:* `src/__tests__/ttsUnlockRecovery.test.ts` — pins the three repeatability
 properties (persistent listener, mid-session resume, no latch on a refused
-`play()`). Verified to fail against the pre-fix logic.
+`play()`), the frozen-context replacement and the bounded waits. Verified to fail against the pre-fix logic.
 
 ---
 

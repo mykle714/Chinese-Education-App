@@ -53,6 +53,10 @@ deck once the world holds 80 off-cooldown cards (or focus is on), and switches t
 daily cap of 30, or 15 on the writing world (`FOCUS_DAILY_CARDS[world]`). While focus is on, the world's ready counts — and so its Learning tower —
 cover only today's remaining focus set.
 
+Sub-document: [STUDY_GROUPS.md](./STUDY_GROUPS.md): **study groups**, live rooms of up to
+6 learners whose card flips and swipes are mirrored in the space above the flp card. Only the circle
+is built, with fake members for feature testers; the room server is design.
+
 Parent: [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md) (sub-documents table).
 
 ## Status
@@ -1283,7 +1287,7 @@ each:
 
 | Row | Groups |
 |---|---|
-| `TesterSharedRow name="settings"` | `TimeOfDayToggle` │ `AuroraToggle` │ `FlameBracketToggle` │ `GhostToggle` │ `BankingAlwaysPlayToggle` │ `ForcedBreakPicker` (all `TesterCycleChip`s) |
+| `TesterSharedRow name="settings"` | `TimeOfDayToggle` │ `AuroraToggle` │ `FlameBracketToggle` │ `GhostToggle` │ `BankingAlwaysPlayToggle` │ `ForcedBreakPicker` │ `StudyGroupMembersToggle` (all `TesterCycleChip`s) |
 | own rows | `WeatherToggle` (family row, plus a variant row while a multi-look family is pinned) |
 | `TesterSharedRow name="actions"` | `LightningStrikeChips` │ `SnowResetChip` │ `BalloonSpawnChip` │ `ShootingStarChip` │ `StickerTestChip` │ `LoaderPreviewChip` |
 
@@ -1313,7 +1317,7 @@ separate rows, so the whole stack is three rows plus Weather's optional variant 
 - **Fitting a phone.** Measured 2026-11-08 at 12px bold: time │ aurora ≈ 344px, and
   lightning │ banking ≈ 330px, against the ≈ 343px a 375px phone leaves inside the row's
   gutter. That width is why tester chips have 8px side padding (`testerChipSx`), why the
-  pawn chip reads "⚡ Pawn". The settings row (five cycle chips) is wider than a phone and
+  pawn chip reads "⚡ Pawn". The settings row (seven cycle chips) is wider than a phone and
   wraps onto a second line, so its dividers drop as above; the actions row fits.
 - **Instant.** Every tester control shows its effect the moment it is tapped (owner,
   2026-11-13), even where the real thing eases in:
@@ -1329,8 +1333,8 @@ separate rows, so the whole stack is three rows plus Weather's optional variant 
   A mid-sky start still fades in over `FADE_MS` (1.6 s, `cloudDriftMotion.ts`), so it appears
   at once without popping. `FlameBracketToggle` is immediate too (the badge subscribes to
   the pin's store). **Not visual, so not covered:** `ForcedBreakPicker` pins the
-  *next* break and `BankingAlwaysPlayToggle` the *next* landing on td; neither has anything
-  to show at tap time.
+  *next* break, `BankingAlwaysPlayToggle` the *next* landing on td and `StudyGroupMembersToggle`
+  the *next* study session; none has anything to show at tap time.
 
 ## Forced game breaks
 
@@ -1600,20 +1604,23 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
   layer is wrapped the same way in and out of a session, so a session starting re-styles the
   wrappers without remounting the pawn. The plate and the lever stay where they stand and
   fade with the platform; both ignore taps while a session is up (`study.active`).
+  The one time the deck is hidden is while the cards over it are pulled down for the study group's
+  chat (`setDeckHidden`, [STUDY_GROUPS.md](./STUDY_GROUPS.md) § 5a); the climb always shows it again.
   The camera does not follow the tower: a mark, undo or cleared game card only changes the
   count (`setCards`), and `climbOut` settles the camera on the tower's real top before it
   flies out. The sky is held at the tap's altitude for the whole session, so it stays put too.
-- **Hint labels in the card's corners** (`FlashCardSection.tsx` → `TOWER_TOP_BAND_VARS` /
-  `PLAIN_TOP_BAND_VARS`; `FlashcardsLearnPage/styled.ts` → `SwipeHintLabel` /
-  `FlipHintLabel`). The flp's
-  hint labels (← Incorrect / Correct →, Tap to flip) are children of the card FRAME, in the
-  card's top-left / top-right corners (Tap to flip centred), vertically centred in the card's
-  top band (`--card-hint-band`) and in from the side by the card's corner radius. On the
-  tower the band is the stock's cream rim (`--card-stock-inset`); the plain flp has no rim, so
-  it is a fixed 30px row. They used to sit above the card in the slot, where on the tower they
-  landed on the platform's floor and its light top-edge bevel with no contrast. Nothing else
-  sits on the card's top edge (the `•••` card-options rail and the card-note strip were
-  deleted 2026-11-05), so the band is the labels' alone.
+- **Hint labels on the card** (`FlashcardsLearnPage/styled.ts` → `SwipeHintLabel`,
+  `FlipHintLabel`, `LastCardLabel`; rendered by `FlashCardSection.tsx`).
+  - ← Incorrect / Correct → sit INSIDE the inner beige panel, in its top-left / top-right
+    corners: `SWIPE_HINT_PANEL_GAP_PX` in from the panel's top and side edges, i.e. past the
+    cream rim (`--card-stock-inset`). They were in the rim until 2026-12-17 (owner).
+  - "Tap to flip" and "Last card!" are centred in the card's top band (`--card-hint-band`,
+    `card/cardStock.ts` → `cardStockVars`), which is the cream rim.
+  - All of them are children of their card's SLOT, so they shake, drag and fly off with the
+    card (the 3D flip is inside `CardFace`, so it does not turn them). A shake remounts the
+    slot, so the entrance is an animation (a fade in place, no movement) played only by the shake that first raises the label
+    (`hintEntry` → `fadeIn`). A card swiped with the swipe labels up keeps them as it flies
+    (`outgoingHadSwipeHint`), except on the tuck, whose slot already shows another card.
 - **The climb** (the back plate in the bottom-right corner — § The buttons — or the "Done for the day!" card's Exit plate — the lent-card sort offer no longer stands in the way; it opens on the tower once the climb lands, docs/PROVISIONAL_CARDS.md § 5 "On flp" — a dry session no longer climbs out by itself, § Running out of ready cards). Those are the ONLY ways out: a tap on the bare space round the card does nothing (it was Back until 2026-11-21, `handleTowerOffCardTap`, removed so a stray tap can't end a study). The dive
   in reverse (`CLIMB_MS` 480; a climb that cuts a dive short flies back from where it
   had got to), after the count card is back on (`covering`, above; skipped at 0 cards — there is
@@ -1632,7 +1639,7 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
   palette still repaint it.
 - **The session.** It is `FlashcardsLearnPage` itself, lazily loaded and memoised
   (`StudySession`), with its required `tower` host (`FlpTowerHost`): the host's world in
-  Mix (the working-loop request is `{ world }`), `onExit` instead of a navigation, transparent backgrounds, `TowerStudyHeader` (the flp header's undo
+  Mix (the working-loop request is `{ world }`), `onExit` instead of a navigation, transparent backgrounds, `TowerStudyHeader` (the flp header's Customize pencil — CARD_ICON_LAYOUT.md § "Entry point" — undo
   and narration controls — no back arrow since 2026-12-13, see § The buttons → the back plate — plus the tower's own platform toggle, in the tower's white-on-sky PageHeader style, with
   **no title** — dropped 2026-11-08 to free the row for controls; `PageHeader`'s `title` is optional for it), and the
   card stack as the tower's top card (the next two cards wait flush under the current one; an
@@ -1654,8 +1661,7 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
   panel (`--card-panel-clip`, CARD_ICON_LAYOUT.md § "Where the clip lives"). Fixed tokens,
   not the theme's `flashCard`. (Not washed at night — § Time of day → "The wash".)
   See TOWER_STYLE_SHIFT.md § "Card stock".
-- **The buttons.** The session's page buttons — the word-tools rail's `Compare` and
-  `Customize` (no `Write it`: the flp passes `showWriteIt={false}`, 2026-11-17) and the `More Info` pill — are the tower's floor-plate push button redrawn in
+- **The buttons.** The session's page button, the `More Info` pill, is the tower's floor-plate push button redrawn in
   HTML (`src/theme/towerPlate.ts` → `towerPlateSx`):
   a WHITE plate (`FlpTowerHost.plateTones` = `bandMaterial(COLORS.white)`,
   `useTowerStudy.ts` → `STUDY_PLATE_TONES`: white face, walls stepped down to light greys), seen from the
@@ -1666,19 +1672,14 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
   press SNAPS the face down flush and back up with no transition — the app's raised-key
   press (`src/theme/keycapPress.ts` → `keycapPressSx`; every HTML keycap snaps since
   2026-10-29); the in-scene plate is decorative and never presses (since 2026-12-13). No `COLORS.border` outline, like the scene's plate.
-  Wired through `WordToolsRail` `pillSx` and
-  `MoreInfoPill` `plate` (`styled.ts`). The rail's plates (`Compare` · `Customize`)
-  are also sized down from the shared pill (`towerPlate.ts` → `TOWER_RAIL_PILL_SIZE_SX`: 7 px
-  vertical padding, 11 px type, 15 px glyph) and fixed at `TOWER_RAIL_PILL_WIDTH` (104 px) each
-  as a centred group `TOWER_RAIL_GAP` (24 px) apart; `TOWER_RAIL_SX` sets that gap and lifts
-  the rail's card-width cap so the group stays centred. `More Info` keeps its size. While the card under them is not a word (a game break, the
+  Wired through `MoreInfoPill` `plate` (`styled.ts`). While the card is not a word (a game break, the
   out-of-ready-cards card, or the last card just passed — `useWorkingLoop.ts` → `frontVacated`)
-  every button stays drawn but greyed and inert at opacity 0.32: `MoreInfoPill` `isDisabled`,
-  `WordToolsRail` `disabled` (`FlashcardsLearnPage` → `railDisabled`; with no word on the
-  front the rail keeps the last word's buttons, `lastRailEntry`). Any rail plate pressed while the question
-  face is up flips the card first (`FlashcardsLearnPage` → `revealAnswer`, wired as
-  `WordToolsRail` `onToolPress`); `Customize` then waits for the flip to land before opening
-  the fie ([CARD_ICON_LAYOUT.md](./CARD_ICON_LAYOUT.md) § "Entry point").
+  it stays drawn but greyed and inert at opacity 0.32, and so does the header's Customize pencil
+  (`FlashcardsLearnPage` → `cardActionsDisabled`). Customize pressed while the question face is
+  up flips the card first (`revealAnswer`), then waits for the flip to land before opening
+  the fie ([CARD_ICON_LAYOUT.md](./CARD_ICON_LAYOUT.md) § "Entry point"). Compare is inside the
+  eip ([WORD_COMPARE_FEATURE.md](./WORD_COMPARE_FEATURE.md)); the rail that held it above the
+  card is gone (2026-12-17), its strip kept clear (`CARD_SLOT_TOP_STRIP_PX`).
   - **The back plate** (owner 2026-12-13: replaces the study header's back arrow). The shared
     `FloatingCornerPlate` (`src/components/FloatingCornerPlate.tsx`) with
     `placement="absolute"` and `walls="down"`: the cards page's gold floating plate
@@ -1694,38 +1695,38 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
     `handleBack` (the climb). Hidden (`gameBreak.areaMounted`) while a game break's area is
     up: the break's own header row draws its back arrow (GameBreakChrome, FLP_GAME_BREAKS.md).
     Not disabled while the card is not a word, unlike the other buttons: leaving is always open.
-- **The lettering.** The session's button labels (`Compare`, `Customize`,
+- **The lettering.** The session's button labels (`Compare`,
   `More Info`) are set in 975 Maru SC
   (`src/theme/towerPlate.ts` → `TOWER_STUDY_FONT`, which is `FONTS.cjk`), overriding only the
   family: size, weight, case and tracking stay as each control defines them. The face ships
-  one weight, so semibold and bold labels are browser-synthesised. The pills get it through
-  `FlashcardsLearnPage` → `towerPlatePillSx`. acp and game plates keep their own faces. The header title stays in `FONTS.sans` and the
+  one weight, so semibold and bold labels are browser-synthesised. acp and game plates keep their own faces. The header title stays in `FONTS.sans` and the
   minute-points count in `DATA_TYPE` (sans, tabular figures). The audio chip is NOT 975 Maru: since 2026-11-18 the
-  shared outlined skin (`outlinedChipSx`) letters it in the header title's sans (below).
-- **The audio chip.** The study header's narration chip (`TowerStudyHeader` →
-  `AudioModeChip`) is NOT a plate: it is the app-wide outlined audio chip with white `ink`
-  (`HeaderCycleChip` `tone="bare"` — no fill), so its glyph and label are plain white in every audio
-  mode; the label carries the state. A 1px white pill outline (`AudioModeChip` →
-  `outlinedChipSx` in `src/components/pageHeaderSizing.ts`) bundles the pair into one button — white rather than
-  `COLORS.border`, which is a paper hairline and goes muddy on the sky. Type 12 px and
-  glyph 15 px (`OUTLINED_CHIP_TEXT_PX` / `OUTLINED_CHIP_ICON_PX`), the label in
-  the page header title's face (Instrument Sans, `pageHeaderSizing.ts` → `PAGE_HEADER_TITLE_FONT`) at semibold 600,
-  pinned in `outlinedChipSx` (975 Maru SC until 2026-11-18); the label is centred in a box sized to
-  the longest label in its real face (`fitLabels` — its `sx` resizes the label, so
-  the default `ch` width would be wrong). It was a grey floor plate until 2026-10-26, stripped
-  because a filled chip drew the eye off the card. Every audio chip in the app has used this skin since 2026-11-04, each in its own ground's ink (docs/AUDIO_PLAYBACK.md § The chip).
+  shared chip skins (`outlinedChipSx`, `boxedChipSx`) letter it in the header title's sans (below).
+- **The header buttons.** Customize and undo (`TowerStudyHeader`) are td's card view's header
+  buttons: the `outlined` `HeaderIconButton` (36 px box, 12 px corner, 22 px glyph) with glyph
+  and 1px ring in the sky's white — white rather than `COLORS.border`, which is a paper
+  hairline and goes muddy on the sky.
+- **The audio chip.** The narration chip is the same box with a word in it: `AudioModeChip`
+  `skin="boxed"` (`src/components/pageHeaderSizing.ts` → `boxedChipSx`, which reads the icon
+  button's own sizes), white `ink`, no fill, 13 px semibold label in the page header title's face
+  (`PAGE_HEADER_TITLE_FONT`). The label alone carries the state, centred in a box sized to the
+  longest label (`fitLabels`), so cycling never resizes it. It is NOT a plate: it was a grey
+  floor plate until 2026-10-26, stripped because a filled chip drew the eye off the card. A
+  game break's header row draws the same boxed chip at the same spot (FLP_GAME_BREAKS.md § 6);
+  every other surface keeps the outlined pill (docs/AUDIO_PLAYBACK.md § The chip). The row is
+  `TOWER_STUDY_ROW_PX` tall, which the break row and the break games' top clearance derive from.
 - **Reduced motion** is not handled yet: the dive and the climb always play
   ([DEFERRED_WORK.md](./DEFERRED_WORK.md)).
 - **Tap responsiveness** (2026-10-30). Opening the eip from `More Info` costs a blocked frame
   (no network: `useEipTabs.openForRoot` seeds the root tab from the in-memory entry), so
   the tap path is built to show its press first and to keep that frame small:
-  - **Press on pointerdown, held ≥ `KEYCAP_MIN_HELD_MS`** (100 ms) — every plate (Write
-    it, Compare, More Info) presses through the app-wide keycap delegate
+  - **Press on pointerdown, held ≥ `KEYCAP_MIN_HELD_MS`** (100 ms) — every plate
+    presses through the app-wide keycap delegate
     (`src/utils/keycapPressDelegate.ts`; EIP_SHEET_GESTURES.md § Add key → "Every raised
     key presses through one delegate"), which sets `KEYCAP_PRESSED_CLASS` on the DOM with
-    no React render. The two taps that open the eip — More Info
-    (`FlashcardsLearnPage` → the `MoreInfoPill` `onClick`) and Compare (`handleCompare`) —
-    run through `src/utils/afterNextPaint.ts` → `afterNextPaint`, so the pressed frame
+    no React render. The tap that opens the eip — More Info
+    (`FlashcardsLearnPage` → the `MoreInfoPill` `onClick`) —
+    runs through `src/utils/afterNextPaint.ts` → `afterNextPaint`, so the pressed frame
     paints before the mount.
   - **The card stack does not re-render** for eip state: `FlashCardSection` is
     `React.memo`'d, and `FlashcardsLearnPage` keeps its props identity-stable ("Stable
@@ -2176,8 +2177,8 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
   up to the tower before the grid's top has shown. The footer's Flashcards tab shares `up`,
   so the same guard holds for it.
   It must work **mid-fling**: a tap on a coasting scroller is spent on stopping it (no
-  `click`). So it passes `scrollSafeTap` (`src/hooks/useScrollSafeTap.ts` →
-  `useScrollSafeTap`: touch fires on `pointerup`), and the grid glide holds the cards
+  `click`). So the plate uses `src/hooks/useScrollSafeTap.ts` → `useScrollSafeTap` (touch
+  fires on `touchend`, not `pointerup`, which iOS cancels mid-fling), and the grid glide holds the cards
   scroller's overflow `hidden` so any momentum the tap did not stop cannot overwrite its
   frames. Because the browser can still land the momentum's last offset after the hold, and
   can restore it when the hold is released, the glide reads its start one frame AFTER the
@@ -2216,14 +2217,13 @@ no slide. It replaced the routed card detail page (`/flashcards/card/:id`,
 `VocabCardDetailPage`, deleted 2026-11-23) and does everything that page did.
 
 ```
-  ┌ [←]                                [🗑] ┐ ← back · Remove from Learning (outlined, sky ink)
-  │       [ COMPARE ]   [ CUSTOMIZE ]       │ ← the flp session's plate rail (no Write it)
+  ┌                                [✎] [🗑] ┐ ← Customize · Remove from Learning (outlined, sky ink)
   │           ┌───────────────┐             │
   │           │   hero card   │             │ ← the answer face; fits the slot
   │           └───────────────┘             │
   │  [Read]                   3h 12m        │ ← track keycap (blue/green/pink; press = next) · cooldown, top right
   │  ██████··················               │ ← the bar grows red → blue in a dashed full-bar outline
-  │            [ ↑ MORE INFO ]              │ ← the flp's More Info plate, same spot
+  │            [ ↑ MORE INFO ]         [⇥]  │ ← the flp's More Info and gold exit plates, same spots
   └─────────────────────────────────────────┘     (footer hidden)
 ```
 
@@ -2254,20 +2254,24 @@ no slide. It replaced the routed card detail page (`/flashcards/card/:id`,
 - **Back.** Opening pushes a history entry on `/` carrying `{ towerCard: <vet id> }` beside
   `towerWorld` in the route state (`useTowerCardView` → `open`, read from
   `history.state.usr`, the same entry `useRememberTowerWorld` writes). Any browser / system
-  Back is a POP that drops it, and a watcher turns that into the close; the header's back
-  arrow is `navigate(-1)` through the same door. A reload on that entry does not restore the
+  Back is a POP that drops it, and a watcher turns that into the close; the back
+  plate is `navigate(-1)` through the same door. A reload on that entry does not restore the
   card: the stale key is stripped at mount. React Router 7 applies the push as a
   transition, so `awaitingPushRef` keeps the watcher from reading the not-yet-updated
   location as a Back.
+- **The back plate** (owner 2026-12-17: replaces the header's back arrow) is the flp's exit
+  button (§ "Studying the tower" → "The back plate"): the shared gold `FloatingCornerPlate`,
+  `placement="absolute"`, `walls="down"`, the `logout` glyph, in the same bottom-right spot.
+  It fades with the rest of the chrome and ignores taps mid-zoom. Unlike the flp's it is
+  `disabled` (greyed) while the fie is open, so a tap cannot drop an unsaved layout.
 - **Layout** (`TowerCardView`). One screen, no scroll: the header row is laid out as td's hub
-  header (`HUB_HEADER_*` + safe-area top), then a body column (rail band → card slot →
+  header (`HUB_HEADER_*` + safe-area top; the Customize pencil and Remove from Learning on
+  the right, nothing on the left), then a body column (card slot →
   mastery → More Info clearance). The card slot is the flexible row (`containerType: size`)
   and the hero fits whichever side binds (`HERO_WIDTH`). The body takes the fie toolbar's
   intrusion as top padding (`useToolbarInset`), as the routed page's column did.
 - **The plates** are the flp session's white plate (`useTowerStudy.ts` →
-  `STUDY_PLATE_TONES`, `theme/towerPlate.ts` → `towerPlateSx`): Compare and Customize on
-  `WordToolsRail` with `showWriteIt={false}` and the tower rail sizing (`TOWER_RAIL_SX`,
-  `TOWER_RAIL_PILL_SIZE_SX`); More Info is the flp's own `MoreInfoPill`
+  `STUDY_PLATE_TONES`, `theme/towerPlate.ts` → `towerPlateSx`): More Info is the flp's own `MoreInfoPill`
   (`FlashcardsLearnPage/styled.ts`) at the flp's `bottom: 24px + safe area`, ghosted until
   the full entry has loaded (`GET /api/vocabEntries/:id`; the library rows the view opens
   with may lack fields the eip reads) and while the fie is open.
@@ -2306,8 +2310,8 @@ no slide. It replaced the routed card detail page (`/flashcards/card/:id`,
   view sits on td's sky and inks with td's `skyInk`. Its one night switch is the mastery
   bar's outline (`cardViewNight`).
 - **Unchanged from the routed page:** the hero's sense picker (persists `selectedSense`),
-  manual narration only, the fie (docs/CARD_ICON_LAYOUT.md), Compare closing any open eip
-  first (docs/WORD_COMPARE_FEATURE.md), the eip with its word trail and `learningSkipsRoot`
+  manual narration only, the fie (docs/CARD_ICON_LAYOUT.md), the eip with its word trail, Compare
+  (docs/WORD_COMPARE_FEATURE.md) and `learningSkipsRoot`
   (docs/EIP_SHEET_GESTURES.md § mount sites).
 
 Code: `cardView/TowerCardView.tsx` → `TowerCardView`, `localRect`, `HERO_WIDTH`;

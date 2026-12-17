@@ -11,7 +11,7 @@ import { useTTS } from "../../../hooks/useTTS";
 import { CARD_SURFACE } from "../../../theme/surfaces";
 import { SAFE_BOTTOM, SAFE_TOP } from "../../../theme/safeArea";
 import { SIZE, TRACKING, WEIGHT } from "../../../theme/scale";
-import { towerPlateSx, TOWER_RAIL_PILL_SIZE_SX, TOWER_RAIL_SX, TOWER_STUDY_FONT } from "../../../theme/towerPlate";
+import { TOWER_STUDY_FONT } from "../../../theme/towerPlate";
 import { CardFaceSide, ChineseBlock, EnglishBlock } from "../../flashcards/FlashcardsLearnPage/FlashCardSection";
 import { MoreInfoPill } from "../../flashcards/FlashcardsLearnPage/styled";
 import { measureDefaultTextCenters } from "../../../cardIcons/cardTextLayout";
@@ -23,14 +23,13 @@ import CardIconCanvas from "../../../cardIcons/editor/CardIconCanvas";
 import CardEditPanel from "../../../cardIcons/editor/CardEditPanel";
 import CardEditToolbar, { CARD_EDIT_ANIM_MS, CARD_EDIT_ANIM_EASING, TOOLBAR_DROPDOWN_SELECTOR } from "../../../cardIcons/editor/CardEditToolbar";
 import { useToolbarInset } from "../../../cardIcons/editor/useToolbarInset";
-import WordToolsRail from "../../../components/WordToolsRail";
 import MiniVocabCard from "../../../components/MiniVocabCard";
 import { MINI_CARD_DIMENSIONS } from "../../../components/miniCardFace";
 import type { GridCardSize } from "../../../components/MiniVocabCardGrid";
 import { HeaderIconButton } from "../../../components/PageHeader";
+import FloatingCornerPlate from "../../../components/FloatingCornerPlate";
 import PawnLoader from "../../../components/PawnLoader";
 import { HUB_HEADER_PAD_TOP_PX, HUB_HEADER_PAD_X_PX } from "../../../components/pageHeaderSizing";
-import { useCompareSheet } from "../../flashcards/compare/useCompareSheet";
 import EipSheet from "../../flashcards/FlashcardsLearnPage/EipSheet";
 import { useEipTabs } from "../../flashcards/FlashcardsLearnPage/useEipTabs";
 import { apiGet } from "../../../api/http";
@@ -49,17 +48,16 @@ import { resolveCardLook } from "../../../cardIcons/cardLook";
  * (docs/DECK_TOWER.md § "The card view"). It replaced the routed card detail page
  * (`features/flashcards/VocabCardDetailPage`, `/flashcards/card/:id`, deleted 2026-11-23),
  * and keeps everything that page did — the hero card with its sense picker and narration,
- * the icon editor (fie), Compare, the eip with its word trail, Remove from Learning — in the
+ * the icon editor (fie), the eip with its word trail and Compare, Remove from Learning — in the
  * tower's study look.
  *
- *   ┌ [←]                                     [🗑] ┐  back / remove, outlined in the sky's ink
- *   │        [ COMPARE ]   [ CUSTOMIZE ]          │  the flp session's plate rail (no Write it)
+ *   ┌                                     [✎] [🗑] ┐  customize / remove, in the sky's ink
  *   │            ┌─────────────────┐              │
  *   │            │    hero card    │              │  the answer face, sized to the slot
  *   │            └─────────────────┘              │
  *   │  [Read]                        3h 12m        │  TowerMasteryPanel: track keycap, cooldown
  *   │  ██████··························            │  (top right), the bar that grows red → blue
- *   │              [ ↑ MORE INFO ]                 │  the flp's More Info plate, same spot
+ *   │              [ ↑ MORE INFO ]            [⇥]  │  the flp's More Info and gold exit plates, same spots
  *   └──────────────────────────────────────────────┘
  *
  * ── The open / close choreography: ONE motion ──
@@ -74,7 +72,7 @@ import { resolveCardLook } from "../../../cardIcons/cardLook";
  *   - as they grow, the hero fades in early (`HERO_FADE`) and the ghost fades out across the
  *     middle of the motion (`GHOST_FADE`), so the keycap turns into the flat card while it is
  *     still small and moving, and the hero is opaque before the ghost thins (no see-through);
- *   - the chrome (header, rail, mastery, More Info) fades in on the same motion.
+ *   - the chrome (header, mastery, More Info, back plate) fades in on the same motion.
  * The close is the exact mirror (the fade windows reflected in time), with the page fading
  * back in from its first frame; `onClosed` unhides the tile in the same frame the ghost
  * unmounts. A tile that is gone (the window resized it off, the grid re-rendered it away)
@@ -90,11 +88,11 @@ import { resolveCardLook } from "../../../cardIcons/cardLook";
  * ── Not scrolling ──
  * Everything fits one screen: the card slot is the flexible row, and the hero is sized to
  * whichever of the slot's width or height binds (`HERO_WIDTH`). The footer is hidden while
- * the view is up (DeckTowerPage → useHideFooter), so the More Info plate stands exactly
- * where the flp's does.
+ * the view is up (DeckTowerPage → useHideFooter), so the More Info and back plates
+ * stand exactly where the flp's do.
  *
  * Layer: feature view (src/features/deckTower/cardView). Imports the flashcards feature's
- * card face, eip, Compare and the fie, as the routed page did. Mounted by DeckTowerPage.
+ * card face, eip and the fie, as the routed page did. Mounted by DeckTowerPage.
  * Docs: docs/DECK_TOWER.md § "The card view"; docs/CARD_ICON_LAYOUT.md (fie);
  * docs/EIP_SHEET_GESTURES.md (§ mount sites); docs/WORD_COMPARE_FEATURE.md.
  */
@@ -127,7 +125,7 @@ const HERO_CARD_STOCK_VARS = cardStockVars("100cqw");
  * slot (`containerType: size`), the hero's nearest container ancestor.
  */
 const HERO_WIDTH = `min(100cqw, ${CARD_BASE_WIDTH}px, calc(100cqh * ${CARD_BASE_WIDTH} / ${CARD_BASE_HEIGHT}))`;
-/** The column the rail, mastery panel and hero share. The cards page grid's width (TowerCardsPage). */
+/** The column the mastery panel and hero share. The cards page grid's width (TowerCardsPage). */
 const COLUMN_MAX_PX = 364;
 /** The flp More Info plate's height (styled.ts MoreInfoPill at its padding and type) plus its wall, px. */
 const MORE_INFO_HEIGHT_PX = 36;
@@ -161,9 +159,15 @@ function localRect(el: Element, root: HTMLElement): LocalRect {
     };
 }
 
+/**
+ * The strip kept clear above the hero, px, which the icon editor's advanced rows land on. A
+ * button rail stood there until 2026-12-17 (the flp keeps its own: FlashcardsLearnPage).
+ */
+const CARD_SLOT_TOP_STRIP_PX = 60;
+
 export interface TowerCardViewProps {
     view: TowerCardViewState;
-    /** Ink on the sky (DeckTowerPage `skyInk`) — the header buttons and mastery heading. */
+    /** Ink on the sky (DeckTowerPage `skyInk`) — the header actions and mastery heading. */
     ink: string;
     /** Night outweighs day in td's light (DeckTowerPage `cardViewNight`) — the mastery bar's outline darkens. */
     night: boolean;
@@ -171,7 +175,7 @@ export interface TowerCardViewProps {
     sky: string;
     /** Mastery tracks offered (Know + the goals that are on). */
     tracks: readonly MasteryWorldId[];
-    /** The back arrow, and the exit after Remove from Learning. */
+    /** The back plate, and the exit after Remove from Learning. */
     onRequestClose: () => void;
     /** The zoom back has landed on the tile — fade the page back in. */
     onRevealHost: () => void;
@@ -324,16 +328,6 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
     const [selectedSenseIndex, setSelectedSenseIndex] = useState(() => resolveSelectedSenseIndex(view.entry));
     useEffect(() => { setSelectedSenseIndex(resolveSelectedSenseIndex(entry)); }, [entry.id, fullLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Compare — never stacked over the eip (owner, 2026-11-21): an open eip closes first.
-    // Deferred past the next paint like the flp's, so the plate's press paints first.
-    const { openCompare, compareSheet } = useCompareSheet();
-    const handleCompare = useCallback((compareEntry: VocabEntry) => {
-        afterNextPaint(() => {
-            setInfoOpen(false);
-            openCompare(compareEntry);
-        });
-    }, [openCompare]);
-
     // The fie — the same editor the flp opens on its back face (docs/CARD_ICON_LAYOUT.md).
     // No "next card" here, so nextEntry is null.
     const {
@@ -363,14 +357,15 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
 
     // ── Edit-toolbar reservation (the routed page's rule, docs/CARD_ICON_LAYOUT.md) ──
     // The fie toolbar lives in CardEditPanel, portaled over the header with no flow height.
-    // The body (rail → mastery) is pushed down by exactly what the toolbar's PRIMARY row
+    // The body (card slot → mastery) is pushed down by exactly what the toolbar's PRIMARY row
     // intrudes past its top — usually 0, since the row ends inside the header band. The
-    // advanced rows are NOT cleared: they are meant to land over the rail.
+    // advanced rows are NOT cleared: they land on the strip kept clear
+    // above the hero (CARD_SLOT_TOP_STRIP_PX).
     const bodyRef = useRef<HTMLDivElement | null>(null);
     const toolbarRef = useRef<HTMLDivElement | null>(null);
     const toolbarInset = useToolbarInset(editMode, bodyRef, toolbarRef, 0, ".card-edit-toolbar__row");
 
-    // Customize opens the fie on the hero (the answer face — no flip to wait for).
+    // Customize (the header's pencil) opens the fie on the hero (the answer face — no flip to wait for).
     const handleCustomize = useCallback(() => {
         if (editMode) return;
         enterEdit(() => (heroCardRef.current ? measureDefaultTextCenters(heroCardRef.current) : null));
@@ -405,12 +400,8 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
         }
     };
 
-    // The rail's plates — the flp session's white plate skin, sized for the rail.
+    // The page's plates wear the flp session's white plate skin.
     const plateTones = STUDY_PLATE_TONES;
-    const railPillSx = useMemo(
-        () => ({ ...towerPlateSx(plateTones), ...TOWER_RAIL_PILL_SIZE_SX, fontFamily: TOWER_STUDY_FONT }),
-        [plateTones]
-    );
 
     // The chrome (everything but the card) fades in once the hero is up, out at the close's start.
     const chromeSx = {
@@ -446,9 +437,9 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
                 }
             }}
         >
-            {/* ── Header: back (left), remove from Learning (right). Laid out as td's hub
-                header (same padding + safe-area inset) so the arrow stands where the cards
-                page's ↑ does. Not a PageHeader: td's own stays mounted (faded) and a page runs
+            {/* ── Header: customize + remove from Learning (right); the way out is the corner plate
+                at the bottom. Laid out as td's hub header (same padding + safe-area inset) so
+                the actions stand where its own do. Not a PageHeader: td's own stays mounted (faded) and a page runs
                 exactly one minute-points tick. ── */}
             <Box
                 className="tower-card-view__header"
@@ -456,7 +447,7 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
                     alignSelf: "stretch",
                     display: "flex",
                     alignItems: "center",
-                    justifyContent: "space-between",
+                    justifyContent: "flex-end",
                     minHeight: 40,
                     paddingTop: `calc(${HUB_HEADER_PAD_TOP_PX}px + ${SAFE_TOP})`,
                     paddingLeft: `${HUB_HEADER_PAD_X_PX}px`,
@@ -465,17 +456,19 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
                     ...chromeSx,
                 }}
             >
+                <Box className="tower-card-view__header-actions" sx={{ display: "flex", alignItems: "center", gap: "11px" }}>
+                {/* Customize: the same pencil as the flp header's (TowerStudyHeader). */}
                 <HeaderIconButton
-                    className="tower-card-view__back-button"
-                    icon="arrow_back"
-                    label="Back to your cards"
+                    className="tower-card-view__customize-button"
+                    icon="edit"
+                    label="Customize card"
                     variant="outlined"
                     color={ink}
                     outlineColor={ink}
-                    disabled={busy}
-                    onClick={onRequestClose}
+                    disabled={busy || actionLoading}
+                    onClick={handleCustomize}
                 />
-                {/* Remove from Learning stays a header action, never a rail plate: it is rare
+                {/* Remove from Learning stays a header action, never a plate: it is rare
                     and takes the card out of every list (not destructive — see handleDelete). */}
                 <HeaderIconButton
                     className="tower-card-view__delete-button"
@@ -487,6 +480,7 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
                     disabled={busy || actionLoading}
                     onClick={handleDelete}
                 />
+                </Box>
                 {/* P5 (docs/DECK_TOWER.md § "Loading feedback"): the button only disables while the
                     removal saves; the loader speaks for a slow one. (A failure — after removeFromLibrary's
                     quiet retries — re-enables the button with no message of its own: the card
@@ -566,22 +560,6 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
                     transition: `padding-top ${CARD_EDIT_ANIM_MS}ms ${CARD_EDIT_ANIM_EASING}`,
                 }}
             >
-            {/* ── The word tools: the flp session's two plates, Compare · Customize. No
-                `Write it` (owner, 2026-11-23 — the flp dropped it 2026-11-17). Greyed while
-                the fie is open, like the More Info plate. ── */}
-            <Box className="tower-card-view__rail-band" sx={{ alignSelf: "stretch", ...chromeSx }}>
-                <WordToolsRail
-                    className="tower-card-view__word-tools"
-                    entry={entry}
-                    onCompare={handleCompare}
-                    onCustomize={handleCustomize}
-                    disabled={editMode}
-                    showWriteIt={false}
-                    sx={{ marginTop: "14px", paddingLeft: "18px", paddingRight: "18px", ...TOWER_RAIL_SX }}
-                    pillSx={railPillSx}
-                />
-            </Box>
-
             {/* ── The card slot: the flexible row; the hero fits whichever of its sides binds. ── */}
             <Box
                 className="tower-card-view__card-slot"
@@ -593,7 +571,7 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    padding: "18px 22px 14px",
+                    padding: `${CARD_SLOT_TOP_STRIP_PX + 18}px 22px 14px`,
                 }}
             >
                 {/* The hero: the answer face on the tower's card stock — the flp back face's
@@ -716,6 +694,23 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
                 </MoreInfoPill>
             </Box>
 
+            {/* ── The way out: the flp's gold exit plate (FlashcardsLearnPage → FloatingCornerPlate),
+                same glyph, form and spot. Greyed while the fie is open, so a tap cannot drop
+                an unsaved layout. ── */}
+            <Box className="tower-card-view__back-plate-layer" sx={{ ...chromeSx }}>
+                <FloatingCornerPlate
+                    className="tower-card-view__back-plate"
+                    placement="absolute"
+                    walls="down"
+                    icon="logout"
+                    label="Back to your cards"
+                    // The plate sets its own pointer-events, so the layer's "none" does not reach
+                    // it: ignore taps mid-zoom here (a second Back would pop past td's own entry).
+                    onTap={() => { if (!busy) onRequestClose(); }}
+                    disabled={editMode}
+                />
+            </Box>
+
             {/* ── The ghost: the tapped tile's stand-in through the zoom (see the header). ── */}
             {ghostShown && origin && (
                 <Box
@@ -755,9 +750,6 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
                 showLearning
                 learningSkipsRoot
             />
-
-            {/* The Compare sheet portals to the overlay host; its place here is moot. */}
-            {compareSheet}
 
             {/* Add / change-icon search (download-on-select). docs/CARD_ICON_LAYOUT.md */}
             <IconPickerDialog

@@ -53,7 +53,7 @@ import type { VocabEntry } from "../../../types";
  * ── Raised, like the session's plates ──
  * Everything here is the flp session's plate (theme/towerPlate.ts): a STRAIGHT-DOWN wall,
  * not the cards page's diagonal one, because the card view is read the way the study
- * session is — straight down onto the card — and its Compare / Customize / More Info plates
+ * session is — straight down onto the card — and its Compare / More Info plates
  * are already straight-walled. Each plate's walls are its face stepped down the way the
  * scene's floor plates are (`bandMaterial`), so a coloured plate keeps a wall of its own hue.
  *   - The bar is a plate at rest (`towerPlateShadow(tones, 0)`) in its band's Mark tier: it

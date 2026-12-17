@@ -9,7 +9,7 @@ import { EIP_LIGHT_PALETTE, eipShelfLook } from "../FlashcardsLearnPage/eipPalet
 /**
  * NotebookWordPickerSheet — the Writing Notebook's word selector (docs/WRITING_NOTEBOOK.md
  * § "Word picker"): the mini dictionary search (`DictionaryWordSearch`, shared with the
- * Compare panel — the Dictionary page's field, slabs and infinite scroll) in a modal
+ * eip's Compare — the Dictionary page's field, slabs and infinite scroll) in a modal
  * SheetPanel.
  *
  * Only all-Han words of one to four characters are offered (`isNotebookWord` — the
@@ -52,7 +52,7 @@ export default function NotebookWordPickerSheet({ language, onPick, onClose }: N
                     minHeight: 0,
                     overflow: "auto",
                     // `pan-y`, not `none`: SheetPanel leaves scroll gestures to the browser
-                    // (the same correction the Compare panel's shelf body carries).
+                    // (the same correction Compare's shelf body carries).
                     touchAction: "pan-y",
                 }}
             >

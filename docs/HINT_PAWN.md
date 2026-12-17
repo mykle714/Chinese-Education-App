@@ -40,6 +40,13 @@ The flp now imports the iso framework too, which makes it the framework's third 
 outside td (after acp's bins). This adds weight to moving it to `src/components/iso/`
 (DEFERRED_WORK.md #28).
 
+## Sharing the corner
+
+`HintPawn.tsx` → `HintPawnPresence`, `onPresenceChange`, `HINT_PAWN_FOOTPRINT_PX`. The study
+group's reaction button rests in this corner when the pawn is absent, steps to the pawn's right
+while it stands, and hides while its bubble is up. The group's chat sends the pawn `away`, as a
+game break does. See [STUDY_GROUPS.md](./STUDY_GROUPS.md) § 5a, § 5b.
+
 ## Hints
 
 Code: `pawnHints.ts` → `pawnHintFor(world, entry)`.
@@ -109,16 +116,17 @@ in-session patch).
 |---|---|---|
 | `breakdown` | multi-character card with breakdown items (`getBreakdownItems`) | learn each character's meaning in the Breakdown tab |
 | `examples` | `exampleSentences` non-empty | read the example sentences |
-| `customize` | none | customize the card (the Customize button above the card) |
-| `compare` | none | compare it with a similar card (the Compare button above the card) |
+| `customize` | none | customize the card (the pencil button at the top of the screen) |
+| `compare` | none | compare it with a similar card (the arrows beside the eip's speaker) |
 | `focus` | none | focus on just this card and hold the answer until next time |
 
 - The tips that point **into the eip** (breakdown, examples) name More Info but carry no
   "dismiss this bubble" instruction (removed, owner 2026-11-10), even though the bubble
-  covers the More Info pill until it is tapped closed. Customize and Compare are on the
-  word-tools rail above the card in main and reading.
+  covers the More Info pill until it is tapped closed. Compare is the
+  arrows beside the eip's speaker and Customize the header's pencil; both are icons with no
+  label, so their tips say `{arrows}` (after `{More Info}`) and `{pencil}`.
 - **Button keywords in Red Salmon** (owner, 2026-11-08). A word in a tip that names a
-  button in the app (More Info, Breakdown, Customize, Compare) is wrapped in braces in the
+  button in the app (More Info, Breakdown, the arrows, the pencil) is wrapped in braces in the
   copy, `{More Info}`, and drawn in `COLORS.keywordInk` (`#E8604C`, a deep salmon outside
   the ramp, 3.4:1 on the white bubble) with the braces dropped. Code:
   `pawnHintLines.ts` → `splitHintKeywords`; `PawnHintBody.tsx` → `HintLine` (both bubble

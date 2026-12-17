@@ -283,7 +283,7 @@ detail that used to carry them are deleted.) Hidden entirely for non-validators.
   `!entry.definitionsApproved`, so its inverse is exactly "already approved" — same
   signal that drives the AI-generated border/tint/badge). Wired from
   `FlashcardsLearnPage/InfoCardTabContent.tsx` (the eip Definition tab, passing
-  `entry.entryKey`/`entry.language`) — the only det-backed host. **Not** wired from the Compare panel (`features/flashcards/compare/CompareShelfBody.tsx`) — its
+  `entry.entryKey`/`entry.language`) — the only det-backed host. **Not** wired from Compare (`features/flashcards/compare/CompareShelfBody.tsx`) — its
   `LongDefinitionDisplay` renders the AI word-comparison paragraph
   (docs/WORD_COMPARE_FEATURE.md), which has no backing det field at all.
 - **Meta-strip chips** (migration 132): `src/features/flashcards/MetaChipLabel.tsx`
@@ -418,7 +418,7 @@ the host palette's card fill in a 1px orange inset ring, 14px radius, no tint, w
 - `LongDefinitionDisplay.tsx` takes an `aiGenerated` prop; when true (i.e. the
   caller passes `!entry.definitionsApproved`) it wraps the rendered long definition.
   With the `aiCard` prop (`{ face, ink }` — the eip Definition tab passes
-  `useEipColors().card/.ink`) it draws the AI card; without it (the Compare panel's `CompareShelfBody`) the
+  `useEipColors().card/.ink`) it draws the AI card; without it (Compare's `CompareShelfBody`) the
   tinted surface + inline badge.
 - `DefinitionFacts.tsx`'s grouped all-unapproved block draws the AI card (below).
 - The **three meta-strip chips** in `DefinitionFacts.tsx` (the eip Definition tab) each get **only** `aiGeneratedSurfaceSx` (border/tint, no

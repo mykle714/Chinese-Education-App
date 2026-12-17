@@ -3,7 +3,7 @@
  *
  * A self-contained button that opens the writing-practice popup for a target
  * word. It has two appearances and one behaviour (see `appearance`): the `.wtl`
- * word-tools rail above the card on the flp and both cdps (rail), and any plain
+ * word-tools rail in the Dictionary / Reader eip (rail), and any plain
  * action row (labeled). Chinese-only for now (the recognizer is zh_CN); renders
  * nothing for other languages.
  *
@@ -15,7 +15,6 @@
  */
 import { useState } from "react";
 import { Badge, Button, Typography } from "@mui/material";
-import type { SxProps, Theme } from "@mui/material/styles";
 // Writing practice uses the pencil; the flp icon-layout "edit" uses the brush
 // (the two were swapped per design).
 import EditIcon from "@mui/icons-material/Edit";
@@ -45,15 +44,9 @@ interface PracticeWritingButtonProps {
    *
    *   `labeled` — the default MUI outlined button, "Practice Writing Me".
    *   `rail`    — the shelf system's `.wtl` pill, "Write it", for `WordToolsRail`
-   *               (artboards 18–25). Its look comes from WORD_TOOL_PILL_SX so the two
-   *               pills on that rail cannot drift apart.
+   *               (artboards 18–25). Its look is WORD_TOOL_PILL_SX.
    */
   appearance?: "labeled" | "rail";
-  /**
-   * Layered over WORD_TOOL_PILL_SX on the `rail` appearance — a host restyling the whole
-   * rail (WordToolsRail `pillSx`, e.g. the Deck Tower's plate buttons). Ignored by `labeled`.
-   */
-  railSx?: SxProps<Theme>;
 }
 
 export default function PracticeWritingButton({
@@ -63,7 +56,6 @@ export default function PracticeWritingButton({
   variant = "outlined",
   size = "small",
   appearance = "labeled",
-  railSx,
 }: PracticeWritingButtonProps) {
   const [open, setOpen] = useState(false);
   // The trigger that opened the popup — its single-char panel grows out of it.
@@ -113,10 +105,7 @@ export default function PracticeWritingButton({
   // and opens the same popup below.
   const trigger =
     appearance === "rail" ? (
-      // "Write it", not "Practice Writing Me": the rail sits beside "Compare", and a
-      // four-word label next to a one-word one makes the pair read as one button and
-      // one sentence. The glyph is the design's `draw`, not the MUI pencil, so the
-      // rail's two icons come from the same face.
+      // "Write it", with the design's `draw` glyph rather than the MUI pencil.
       <Typography
         component="button"
         type="button"
@@ -124,7 +113,7 @@ export default function PracticeWritingButton({
         onClick={openPopup}
         onMouseDown={stop}
         onTouchStart={stop}
-        sx={[WORD_TOOL_PILL_SX, ...(Array.isArray(railSx) ? railSx : [railSx])]}
+        sx={WORD_TOOL_PILL_SX}
       >
         <Icon name="draw" size={17} />
         Write it

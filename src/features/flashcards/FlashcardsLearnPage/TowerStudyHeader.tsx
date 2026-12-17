@@ -10,7 +10,8 @@ import { useTowerSkyFlameKeyline } from "./towerSkyFlameKeyline";
  * TowerStudyHeader — the flp's header. The flp runs only inside the Deck Tower, so this
  * is drawn over the tower's sky (docs/DECK_TOWER.md § "Studying the tower"; FlpTowerHost).
  *
- * Its controls — undo, the narration chip, and the minute-points flame PageHeader
+ * Its controls — Customize (the pencil: opens the fie on the front card,
+ * docs/CARD_ICON_LAYOUT.md § "Entry point"), undo, the narration chip, and the minute-points flame PageHeader
  * always draws — are in the Deck Tower's own header style: the
  * shelf-redesign PageHeader with no bar, in white so it reads on the sky and on space
  * (`titleColor`), like the tower page's own header. It has NO TITLE (dropped 2026-11-08;
@@ -18,13 +19,12 @@ import { useTowerSkyFlameKeyline } from "./towerSkyFlameKeyline";
  * out moved to a floor-plate button in the bottom-right corner (FlashcardsLearnPage →
  * `FloatingCornerPlate`, owner 2026-12-13).
  *
- * Its AUDIO CHIP is the shared AudioModeChip's `outlined` skin in white: no fill, its glyph
- * and label in plain white, the same in every audio mode — the label carries the state —
- * held together by a thin white pill outline so they read as one button. The acp uses the
- * same skin in its ground's ink. The box is sized to the longest label, so it does not
- * resize as it cycles. Its label face (975 Maru, like the session's other lettering) comes
- * from the shared outlined skin (`outlinedChipSx`), not from this header.
- * A filled chip (it was a grey floor plate until 2026-10-26) drew the eye off the card.
+ * Its buttons are td's card view's header buttons (TowerCardView; owner, 2026-12-17): the
+ * `outlined` HeaderIconButton, a 36px rounded box ringed in the sky's white. The AUDIO CHIP
+ * is the same box with a word in it (AudioModeChip `skin="boxed"`): no fill, the same white in
+ * every audio mode — the label carries the state — and sized to the longest label, so it does
+ * not resize as it cycles. A filled chip (it was a grey floor plate until 2026-10-26) drew
+ * the eye off the card.
  *
  * (The plain-paper FlashcardsLearnHeader it once sat beside was deleted with the
  * standalone flp route on 2026-11-04.)
@@ -38,7 +38,14 @@ interface TowerStudyHeaderProps {
      */
     lastMarkUndoSnapshot: LastMarkUndoSnapshot | null;
     onUndo: () => void;
-    /** The icon-layout editor is open: undo is disabled while it is. */
+    /**
+     * Open the flashcard icon editor (fie) on the front card. Omitted in the writing world,
+     * whose face is not the word layout the editor edits: the pencil is then not drawn.
+     */
+    onCustomize?: () => void;
+    /** The card on top is not a word (break card, out-of-ready-cards card): pencil greyed + inert. */
+    customizeDisabled: boolean;
+    /** The icon-layout editor is open: undo and the pencil are disabled while it is. */
     editMode: boolean;
     /**
      * A game break's area is up: its own header row (GameBreakChrome) is drawn at these
@@ -56,6 +63,8 @@ const ON_SKY_INK = COLORS.white;
 const TowerStudyHeader: React.FC<TowerStudyHeaderProps> = ({
     lastMarkUndoSnapshot,
     onUndo,
+    onCustomize,
+    customizeDisabled,
     editMode,
     hidden,
 }) => {
@@ -79,16 +88,33 @@ const TowerStudyHeader: React.FC<TowerStudyHeaderProps> = ({
         flameGauge
         rightContent={
             <>
+                {/* First in the row, so undo and the chip stand in the same spots in the
+                    writing world, where it is absent. */}
+                {onCustomize && (
+                    <HeaderIconButton
+                        className="tower-study-header__customize"
+                        icon="edit"
+                        label="Customize card"
+                        variant="outlined"
+                        color={ON_SKY_INK}
+                        outlineColor={ON_SKY_INK}
+                        onClick={onCustomize}
+                        disabled={customizeDisabled || editMode}
+                    />
+                )}
                 <HeaderIconButton
                     className="tower-study-header__undo"
                     icon="undo"
                     label="Undo last mark"
+                    variant="outlined"
                     color={ON_SKY_INK}
+                    outlineColor={ON_SKY_INK}
                     onClick={onUndo}
                     disabled={!lastMarkUndoSnapshot || editMode}
                 />
                 <AudioModeChip
                     className="tower-study-header__audio-chip"
+                    skin="boxed"
                     ink={ON_SKY_INK}
                 />
             </>

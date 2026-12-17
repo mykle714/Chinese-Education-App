@@ -1,7 +1,7 @@
 /**
  * dictionarySearchField — the dictionary SEARCH FIELD's look and placeholder, shared by every
  * dictionary search box: the Dictionary page and the mini search (DictionaryWordSearch — the
- * Compare panel, the Writing Notebook picker). Moved here from features/dictionary/
+ * eip's Compare, the Writing Notebook picker). Moved here from features/dictionary/
  * DictionaryPage.tsx on 2026-11-21 so the two read as one search.
  *
  * LAYER: shared client styling (src/components/dictionarySearch). Pure; no React.

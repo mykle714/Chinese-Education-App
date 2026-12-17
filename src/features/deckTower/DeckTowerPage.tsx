@@ -99,6 +99,7 @@ import GhostToggle from "./GhostToggle";
 import { useGhostHour } from "../../timeOfDay/ghostHour";
 import { auroraCanRoll, auroraShowing, auroraStrength, useAuroraGlowWash, useTowerAurora } from "./towerAurora";
 import ForcedBreakPicker from "./ForcedBreakPicker";
+import StudyGroupMembersToggle from "./StudyGroupMembersToggle";
 import type { Language } from "../../types";
 import TowerCoverCard from "./TowerCoverCard";
 import { readTowerHeight, writeTowerHeight } from "./towerHeightStore";
@@ -1942,6 +1943,7 @@ const DeckTowerPage: React.FC = () => {
                                         <GhostToggle />
                                         <BankingAlwaysPlayToggle />
                                         <ForcedBreakPicker world={worldId} language={language as Language} />
+                                        <StudyGroupMembersToggle />
                                     </TesterSharedRow>
                                     <WeatherToggle value={towerWeather.override} onChange={towerWeather.setOverride} />
                                     <TesterSharedRow name="actions">

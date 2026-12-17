@@ -8,10 +8,8 @@ import { resolveSelectedSenseIndex } from "../../../utils/definitionUtils";
 // One crumb on the word trail — a looked-up dictionary entry with its own
 // definition/examples/breakdown sub-tabs (rendered by InfoCardPanelBody).
 //
-// Every crumb is a WORD. The trail used to hold a second kind, a singleton Compare crumb
-// (`CompareEipTab`, `kind: "compare"`); Compare left the eip on 2026-11-21 and is now its
-// own panel (features/flashcards/compare/CompareSheet), so the `kind` discriminator went
-// with it. Docs: docs/WORD_COMPARE_FEATURE.md.
+// Every crumb is a WORD. Compare is not one: it is a mode of the panel over the showing word
+// (compare/useEipCompare, docs/WORD_COMPARE_FEATURE.md).
 export interface EipTab {
     id: string;            // entryKey — used as React key and for dedupe
     entry: VocabEntry;

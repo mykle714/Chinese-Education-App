@@ -3,15 +3,14 @@ import { CIRCLE_MOTION } from "../../../../utils/pageTransition";
 // ── The flp game break's motion (docs/FLP_GAME_BREAKS.md § 2) ──────────────────
 //
 // What the page around the card does as a game break comes and goes: More Info fades,
-// the word tools leave through the top, and on the way back the next card rises in with
-// them. The game area itself is not here — `GameBreakArea` animates its own box with
+// and on the way back the next card rises in with it. The game area itself is not here — `GameBreakArea` animates its own box with
 // `BREAK_AREA_MOTION` (the circle growing into the game's ground, the shrink or fall on
 // exit).
 //
 // ── How elements are found ───────────────────────────────────────────────────
 // Each step names its targets by CSS selector, scoped to the flp's ContentArea. The
 // selectors name other components' classes (`.mobile-demo-more-info-pill`,
-// `.word-tools-rail`, `.mobile-demo-card-slot`), so renaming one of those classes needs
+// `.mobile-demo-card-slot`), so renaming one of those classes needs
 // a matching edit here.
 //
 // Motion runs on the CSS `translate` PROPERTY through the Web Animations API, never on
@@ -52,22 +51,19 @@ const EXIT_EASING = "cubic-bezier(0.4, 0, 1, 1)";
 /** …decelerate into place — the app's page-slide curve (usePageSlide, FooterPresenter). */
 const ENTER_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 
-/** Into a break: More Info fades, the word tools leave through the top. */
+/** Into a break: More Info fades. */
 const BREAK_ENTER_MS = 300;
 const BREAK_AWAY: readonly ChoreographyStep[] = [
     { selector: ".mobile-demo-more-info-pill", edge: "fade", delayMs: 0, durationMs: 220 },
-    { selector: ".word-tools-rail > *", edge: "top", delayMs: 0, durationMs: BREAK_ENTER_MS },
 ];
 
-/** Back to the cards: the next card rises, the word tools drop back in, More Info
- *  fades up last — FLP_ENTER's beat, minus the header (which never left). */
+/** Back to the cards: the next card rises, More Info fades up last — FLP_ENTER's beat, minus the header (which never left). */
 const BREAK_RETURN: readonly ChoreographyStep[] = [
-    { selector: ".word-tools-rail > *", edge: "top", delayMs: 0, durationMs: 380 },
     { selector: ".mobile-demo-card-slot", edge: "bottom", delayMs: 40, durationMs: 460 },
     { selector: ".mobile-demo-more-info-pill", edge: "fade", delayMs: 260, durationMs: 320 },
 ];
 
-/** Skip / undo off the break's card: the stack never left, so only the tools come back. */
+/** Skip / undo off the break's card: the stack never left, so only More Info comes back. */
 const BREAK_TOOLS_RETURN: readonly ChoreographyStep[] = BREAK_RETURN.filter(
     (step) => step.selector !== ".mobile-demo-card-slot",
 );

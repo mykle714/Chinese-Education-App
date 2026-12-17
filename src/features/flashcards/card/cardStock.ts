@@ -26,7 +26,7 @@ import {
  *   --card-content-gutter-basic  the gap a BASIC face keeps between its content and the
  *                        rim (CardFaceSide resolves it to `--card-content-gutter`; 0 on an
  *                        advanced face, where the panel edge is the cutoff)
- *   --card-hint-band     the card's top band (the rim) — the flp's swipe/flip hint labels
+ *   --card-hint-band     the card's top band (the rim) — the flp's "Tap to flip" and "Last card!" labels
  *
  * Layer: feature presentation helper (src/features/flashcards/card).
  * Depended on by: FlashcardsLearnPage/FlashCardSection.tsx, deckTower/cardView/TowerCardView.tsx.

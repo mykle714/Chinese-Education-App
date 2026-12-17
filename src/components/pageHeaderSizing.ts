@@ -8,7 +8,7 @@ import { HEADER_FIRE_GLYPH_PX } from "../minutePoints/FireCount";
  * docs/FLP_GAME_BREAKS.md § 6). Kept in a component-free module so the components stay
  * Fast Refresh boundaries, and so the two arrows cannot drift apart.
  *
- * Read by: `PageHeader` (SIZE_SPEC.dense, the back icon), `AudioModeChip` (the outlined skin),
+ * Read by: `PageHeader` (SIZE_SPEC.dense, the back icon), `AudioModeChip` (its two skins),
  * `GameBreakChrome` (features/flashcards/…/gameBreak: the break's whole row).
  */
 
@@ -72,7 +72,8 @@ export const OUTLINED_CHIP_TEXT_PX = 12;
  * The outlined chip's pill: a 1px outline in the chip's own `ink` (not `COLORS.border` —
  * the --line2 hairline is built for paper and goes muddy on a scene ground), pill ends like
  * the tower's plates. Shared by AudioModeChip's `outlined` skin and HeaderActionChip, so a
- * labelled action and the audio chip read as one family.
+ * labelled action and the audio chip read as one family. In a row of boxed header buttons
+ * use `boxedChipSx` (below) instead.
  */
 export const outlinedChipSx = (ink: string) =>
     ({
@@ -90,24 +91,46 @@ export const outlinedChipSx = (ink: string) =>
         fontSize: OUTLINED_CHIP_TEXT_PX,
     }) as const;
 
-/**
- * The outlined chip's box height: glyph + vertical padding + a 1px outline each way. Also
- * the height a control sharing a game break's Leave row takes (SuperpositionHintButton).
- */
-export const OUTLINED_CHIP_HEIGHT_PX = OUTLINED_CHIP_ICON_PX + 2 * OUTLINED_CHIP_PAD_Y_PX + 2;
+/** A `HeaderIconButton`'s glyph, px (19 before the 2026-11-05 scale-up). */
+export const HEADER_ICON_PX = 22;
+/** The `outlined` HeaderIconButton's box and corner, px (a 32px box before the scale-up). */
+export const HEADER_OUTLINED_BTN_PX = 36;
+export const HEADER_OUTLINED_BTN_RADIUS_PX = 12;
+
+/** The boxed header chip's label type and side padding, px (`boxedChipSx`). */
+const BOXED_CHIP_TEXT_PX = 13;
+const BOXED_CHIP_PAD_X_PX = 10;
 
 /**
- * The tower study header's row height = its TALLEST child, which is either the outlined
- * audio chip or the minute-points flame (`HEADER_FIRE_GLYPH_PX`). The header has no title
- * (TowerStudyHeader). Which one wins has flipped with retunes (chip 25 vs flame 26 today),
- * hence the max rather than a hard-coded pick. The row centres the arrow, so the
- * tallest child sets where the arrow sits: this derivation is what keeps a game break's
- * arrow (GameFrame) on top of it.
+ * The BOXED chip: the `outlined` HeaderIconButton stretched to hold a word — the same
+ * height, corner and 1px outline in `ink`, with a `HEADER_ICON_PX` glyph (the caller's
+ * `iconPx` / Icon size) — so a labelled control stands in a row of those buttons as one of
+ * them. The label keeps the outlined chip's face and weight (`outlinedChipSx`).
+ * Read by: `AudioModeChip` (`skin="boxed"`: the flp's study header and a game break's header
+ * row), `SuperpositionHintButton` (which sits beside it in that row).
+ * Docs: docs/DECK_TOWER.md § "Studying the tower" → "The header buttons".
  */
-export const TOWER_STUDY_ROW_PX = Math.max(OUTLINED_CHIP_HEIGHT_PX, HEADER_FIRE_GLYPH_PX);
+export const boxedChipSx = (ink: string) =>
+    ({
+        ...outlinedChipSx(ink),
+        boxSizing: "border-box",
+        height: HEADER_OUTLINED_BTN_PX,
+        borderRadius: `${HEADER_OUTLINED_BTN_RADIUS_PX}px`,
+        padding: `0 ${BOXED_CHIP_PAD_X_PX}px`,
+        fontSize: BOXED_CHIP_TEXT_PX,
+    }) as const;
+
+/**
+ * The tower study header's row height = its TALLEST child: the outlined buttons (Customize,
+ * undo, the boxed audio chip — all `HEADER_OUTLINED_BTN_PX`) or the minute-points flame
+ * (`HEADER_FIRE_GLYPH_PX`), hence the max. The header has no title (TowerStudyHeader). A
+ * game break's header row (GameBreakChrome) centres its controls and its back arrow on this
+ * row, and the break games clear it (gameFrameExit.ts).
+ */
+export const TOWER_STUDY_ROW_PX = Math.max(HEADER_OUTLINED_BTN_PX, HEADER_FIRE_GLYPH_PX);
 
 /** The tower study header's bottom edge, below the status bar. */
 export const TOWER_STUDY_HEADER_BOTTOM_PX = DENSE_HEADER_PAD_TOP_PX + TOWER_STUDY_ROW_PX;
 
-/** The top edge of the tower study header's back arrow, below the status bar. */
+/** The top edge of a game break's back arrow, centred on the study header's row, below the status bar. */
 export const TOWER_STUDY_BACK_ARROW_TOP_PX = DENSE_HEADER_PAD_TOP_PX + (TOWER_STUDY_ROW_PX - BACK_ARROW_PX) / 2;

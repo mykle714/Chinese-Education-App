@@ -58,9 +58,9 @@ export interface WrongStreakLine {
  * kind's shuffle bag, skipping any whose `requires` the card fails. Keep at least one
  * unconditional line so every card has something to say.
  *
- * Customize and Compare are on the word-tools rail ABOVE the card in both worlds
- * (FlashcardsLearnPage → WordToolsRail), not in the eip. The breakdown and example hints
- * point into the eip but no longer tell the learner to dismiss the bubble to uncover the
+ * Customize is the header's pencil (TowerStudyHeader) and Compare the arrows beside the eip's
+ * speaker (EipCompareButton); both are icons with no label, so their tips name the glyph. The
+ * breakdown, example and compare hints point into the eip but no longer tell the learner to dismiss the bubble to uncover the
  * More Info pill (suffix removed, owner 2026-11-10). Copy is provisional (owner, 2026-11-08:
  * "use this for now").
  */
@@ -77,11 +77,11 @@ export const WRONG_STREAK_LINES: readonly WrongStreakLine[] = [
     },
     {
         id: "customize",
-        line: "Try customizing this card with the {Customize} button above it to build a stronger relationship with it.",
+        line: "Try customizing this card with the {pencil} button at the top of the screen to build a stronger relationship with it.",
     },
     {
         id: "compare",
-        line: "Are you confusing this card with another one? Tap {Compare} above the card to see their subtle differences.",
+        line: "Are you confusing this card with another one? Open {More Info} and tap the {arrows} beside the speaker to see their subtle differences.",
     },
     {
         id: "focus",

@@ -656,6 +656,10 @@ swapped-with member is a sort neighbour by construction.
 > same cell through `ArenaDAL.getGeoCell`, and its Settings switch can WRITE it through
 > `shareArenaLocation` / `POST /api/arena/location` when no cell is stored yet. One stored
 > location serves both; the weather switch never clears it.
+>
+> **Planned third reader (not built):** study groups seat learners within 20 miles of each other
+> ([STUDY_GROUPS.md](./STUDY_GROUPS.md) § 6, § 11). The owner's decision there overrides the
+> "never used for anything else" rule below.
 
 Why a geohash cell rather than a country code or a coordinate pair:
 

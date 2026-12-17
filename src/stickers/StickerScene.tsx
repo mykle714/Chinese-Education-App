@@ -47,8 +47,9 @@ import { STICKER_ERASE_MS, STICKER_PLACE_MS, type StickerAnimation } from "./sti
  * a close, and a close on touch-down would let a long press release onto the app beneath.
  *
  * ONE FINGER WAITS A BEAT: a two-finger touch never lands both fingers in the same frame,
- * so a lone touch waits `SECOND_FINGER_GRACE_MS` for a second one before placing. A mouse
- * or pen places at once.
+ * so a lone touch waits `SECOND_FINGER_GRACE_MS` for a second one before placing. A finger
+ * that LIFTS during the wait places right then: a quick tap is often shorter than the grace.
+ * A mouse or pen places at once.
  *
  * Placements are written as they happen (`POST /api/stickers/place`); the scene shows the
  * sticker optimistically and only takes it back if the server refuses it.
@@ -267,14 +268,19 @@ export default function StickerScene({ language, pending, onDone, rehearsal = fa
 
     // ── Placement ───────────────────────────────────────────────────────────────────
     const pointers = useRef(new Map<number, { x: number; y: number }>());
+    /** The lone touch's pending wait (see ONE FINGER WAITS A BEAT); 0 when none is pending. */
     const graceTimer = useRef(0);
+    const cancelGrace = useCallback(() => {
+        window.clearTimeout(graceTimer.current);
+        graceTimer.current = 0;
+    }, []);
     const placedRef = useRef(false);
     useEffect(() => {
         // A fresh sticker to place: forget the last one's fingers.
         if (stage === "place") placedRef.current = false;
         pointers.current.clear();
-        window.clearTimeout(graceTimer.current);
-    }, [stage]);
+        cancelGrace();
+    }, [stage, cancelGrace]);
 
     const place = useCallback(
         (clientX: number, clientY: number, angle: number, size: number) => {
@@ -366,13 +372,14 @@ export default function StickerScene({ language, pending, onDone, rehearsal = fa
         }
         const fingers = [...pointers.current.values()];
         if (fingers.length >= 2) {
-            window.clearTimeout(graceTimer.current);
+            cancelGrace();
             // A midpoint outside the cell is ignored like any other; the fingers must lift.
             placeTwoFinger(fingers[0], fingers[1]);
             return;
         }
-        window.clearTimeout(graceTimer.current);
+        cancelGrace();
         graceTimer.current = window.setTimeout(() => {
+            graceTimer.current = 0;
             const only = pointers.current.get(e.pointerId);
             if (only && pointers.current.size === 1) placeOneFinger(only.x, only.y);
         }, SECOND_FINGER_GRACE_MS);
@@ -381,7 +388,19 @@ export default function StickerScene({ language, pending, onDone, rehearsal = fa
         if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     };
     const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+        const lifted = pointers.current.get(e.pointerId);
         pointers.current.delete(e.pointerId);
+        // Still waiting for a second finger: this was a quick one-finger tap, so place it now.
+        // (Left to the timer, it would find no finger down and drop the tap.)
+        if (lifted && graceTimer.current !== 0) {
+            cancelGrace();
+            placeOneFinger(lifted.x, lifted.y);
+        }
+    };
+    /** The browser or OS took the touch over: it was not a tap, so nothing is placed. */
+    const onPointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
+        pointers.current.delete(e.pointerId);
+        cancelGrace();
     };
 
     // ── Rest: tap off the board to close, tap a day to zoom into it ────────────────
@@ -423,7 +442,7 @@ export default function StickerScene({ language, pending, onDone, rehearsal = fa
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
-            onPointerCancel={onPointerUp}
+            onPointerCancel={onPointerCancel}
             onClick={onClick}
             sx={{
                 position: "absolute",

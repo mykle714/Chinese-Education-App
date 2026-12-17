@@ -43,20 +43,21 @@ on the card renders that arrangement instead of the single default icon.
 The arrangement is **per user, per word** because it is stored on the vet row
 (identity `(userId, entryKey, language)`), not on the shared det icon.
 
-### Entry point: the `Customize` pill
+### Entry point: the header's pencil
 
-The editor is opened from the **`Customize`** pill on the word-tools rail above the card
-(`src/components/WordToolsRail.tsx` → `onCustomize`, beside `Compare`; no card surface shows
-`Write it` any more), on both card surfaces:
+The editor is opened from a **pencil icon** (`edit`, labelled "Customize card" for screen
+readers) in the page header (`HeaderIconButton`, `src/components/PageHeader.tsx`) on both
+card surfaces:
 
-| Surface | Handler | Behaviour |
-|---|---|---|
-| flp (Deck Tower study session) | `FlashcardsLearnPage` → `handleCustomizeCard` | If the question face is up, the rail's capture-phase `onToolPress` (`revealAnswer`) flips the card first and the editor opens once the flip lands (`TOWER_CARD_FLIP_MS`), because `enterEdit` measures the answer face's text blocks and a mid-flip card measures edge-on. Ignored mid-animation; the delayed open is dropped if the front card changes during the wait. While the editor is open the rail stays drawn but **greyed + inert** (`disabled={editMode || railDisabled}`, the More Info pill's treatment); it is hidden only on the writing flp. |
-| td's card view (`deckTower/cardView/TowerCardView`; replaced the routed cdp 2026-11-23) | `handleCustomize` | The hero card IS the answer face — opens immediately. While the editor is open the rail's `Compare` / `Customize` are greyed + inert (`disabled={editMode}`). The rail is the flp session's plate rail with `showWriteIt={false}` — the cdp's `Write it` was removed. |
-| Dictionary page eip | — | No pill (no card to customize; its rail at the bottom of the definition tab omits `onCustomize`). |
+| Surface | Button | Handler | Behaviour |
+|---|---|---|---|
+| flp (Deck Tower study session) | `TowerStudyHeader` → `onCustomize`, outlined, left of undo | `FlashcardsLearnPage` → `handleCustomizeCard` | If the question face is up, it flips the card first (`revealAnswer`) and opens the editor once the flip lands (`TOWER_CARD_FLIP_MS`), because `enterEdit` measures the answer face's text blocks and a mid-flip card measures edge-on. Ignored mid-animation; the delayed open is dropped if the front card changes during the wait. Greyed + inert while the editor is open or the card on top is not a word (`customizeDisabled={cardActionsDisabled}`). Absent on the writing flp. |
+| td's card view (`deckTower/cardView/TowerCardView`) | `.tower-card-view__customize-button`, outlined, left of Remove from Learning | `handleCustomize` | The hero card IS the answer face, so it opens immediately. Greyed + inert while the editor is open or a removal is saving. |
 
-It used to sit behind a `•••` on the card's own top edge (`CardOpsRail`), which was deleted
-2026-11-05 together with the card-note feature that shared it.
+The Dictionary page eip has no button (no card to customize).
+
+It was a labelled pill on the word-tools rail until 2026-12-17, and before that sat behind a
+`•••` on the card's own top edge (`CardOpsRail`), which was deleted 2026-11-05 together with the card-note feature that shared it.
 
 ## Where icons render (face-gating rule)
 
@@ -66,7 +67,7 @@ the default single icon and a custom layout.
 
 The card face carries **no practice-writing button**; the audio button is the only
 action on it, and appears on whichever face shows the Chinese. Practice Writing moved
-off the card entirely (2026-08-28) to `WordToolsRail` above it — see
+off the card entirely (2026-08-28) — see
 docs/PRACTICE_WRITING.md ("Entry points").
 
 Icons are drawn in a layer **behind** the cpcd, English text, buttons, and labels (a
@@ -412,22 +413,22 @@ All in `src/features/flashcards/FlashcardsLearnPage/`.
 
    **td's card view reserves the BASIC row, and only that** (`deckTower/cardView/TowerCardView.tsx`,
    the rule carried over from the routed cdp it replaced on 2026-11-23). There the
-   card is not centered in a slot but sits under the word-tools rail, so the reservation is
+   card is not centered in a slot but sits under a strip kept clear (`CARD_SLOT_TOP_STRIP_PX`,
+   60), so the reservation is
    the view body's `paddingTop` (`toolbarInset`, transitioned in lockstep; `bodyRef`) and the hook is given `.card-edit-toolbar__row` — the toolbar's
    primary row — as the band to clear (`clearSelector`), measured against ContentArea's top
    plus its own padding:
 
-   - **Basic mode pushes only if it must.** If the single row would reach the word-tools
-     rail, the column slides down so the row sits ABOVE it. Since the panel starts at the frame
+   - **Basic mode pushes only if it must.** If the single row would reach that
+     strip, the column slides down so the row sits ABOVE it. Since the panel starts at the frame
      top (over the header), the row normally ends inside the header band and the push is 0.
      (`enabled` is plain `editMode`, not `editMode && advMode`.)
-   - **Advanced mode pushes no further.** The advanced rows are sized to land on the rail
-     (`Compare` / `Customize`) — covering it is the intent. The primary row's bottom edge does
+   - **Advanced mode pushes no further.** The advanced rows land on the strip; that
+     is what it is kept for (a button rail stood there until 2026-12-17). The primary row's bottom edge does
      not move when the menu opens (the toolbar is anchored at its top), so the reservation is
      identical in both modes and nothing shifts on the adv toggle.
 
-   The panel is portaled to the frame, so the column's padding never moves it. On both
-   surfaces the rail stays visible but greyed + inert while editing (see the Entry point table).
+   The panel is portaled to the frame, so the column's padding never moves it.
 
    **Measurements discount the entry slide.** Rects include transforms and the toolbar enters
    under `<Slide>`, so a first measurement taken mid-animation would read a too-high bottom
@@ -456,18 +457,14 @@ All in `src/features/flashcards/FlashcardsLearnPage/`.
      = `[12, 48]`. The bottom pad cannot shrink (it is a hard reservation), so on a short slot
      the reservation is paid out of the whitespace **above** the card instead of out of the
      card. A roomy slot (≳480px) still rests at the familiar 48px.
-   - `pad.top` also **clears the word-tools rail** (`Compare` / `Customize`): never less than
-     the rail band's height + `CARD_SLOT_TOP_BAND_GAP` (12). The rail is not in the flex flow:
-     it sits in `.mobile-demo-word-tools-band`, an absolute overlay across the top of
-     `ContentArea` (FlashcardsLearnPage → `wordToolsBandRef`), measured via `offsetHeight` like
-     the pill. The band's LAST non-zero height is kept while the rail is hidden (no rail
-     entry, the writing flp), with `WORD_TOOLS_BAND_FALLBACK` (54) before its first
-     measurement, so hiding the rail never moves the card. A width-bound card (vertical slack)
-     is centred in the full slot, so it sits higher than it did below an in-flow rail;
-     a height-bound one stops below the rail.
+   - `pad.top` also **keeps a strip clear above the card**: never less than
+     `CARD_SLOT_TOP_STRIP_PX` (65, `FlashcardsLearnPage.tsx`) + `CARD_SLOT_TOP_BAND_GAP` (12).
+     The word-tools rail stood there until 2026-12-17; the strip keeps the card's size and
+     place, and the toolbar's advanced rows land on it. A width-bound card (vertical slack)
+     is centred in the full slot; a height-bound one stops below the strip.
 
    There is no feedback loop: the slot's height comes from the `ContentArea` flex layout and
-   the pill and the rail band are absolutely positioned, so none of them moves when the
+   the pill is absolutely positioned, so neither moves when the
    padding changes.
 
    **Animations (all share one timing — both directions).** The toolbar drop, the

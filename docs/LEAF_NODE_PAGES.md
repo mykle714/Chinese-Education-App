@@ -159,7 +159,7 @@ styled MUI `Button`/`IconButton`. Three headers each carried a byte-identical
 | Export | Design class | Shape |
 | --- | --- | --- |
 | `HeaderMetaLabel` | `.hd .meta` | mono uppercase metadata (a count, a status word) |
-| `HeaderIconButton` | `.hd .btn` | an icon action. `variant="bare"` (default) for drill-in/game headers carrying 2–4 actions; `variant="outlined"` for a hub header's single lone action, which needs the 36×36 box to separate it from bare paper. Optional `title` (tooltip), `pressed` (`aria-pressed`, for a toggle) and `fill` (filled glyph for a toggle's on state). **Every header icon action uses this** — no raw MUI `IconButton` in a header slot, or it misses header-wide size changes |
+| `HeaderIconButton` | `.hd .btn` | an icon action. `variant="bare"` (default) for drill-in/game headers carrying 2–4 actions; `variant="outlined"` for a hub header's single lone action, which needs the 36×36 box to separate it from bare paper, and for the buttons over the tower's sky (td's card view, the flp's study header). Optional `title` (tooltip), `pressed` (`aria-pressed`, for a toggle) and `fill` (filled glyph for a toggle's on state). **Every header icon action uses this** — no raw MUI `IconButton` in a header slot, or it misses header-wide size changes |
 | `HeaderToggleChip` | `.lhd .tg` | a mono toggle chip. On = solid ink ground + white text — an inversion, not a tint change |
 | `HeaderActionChip` | AudioModeChip's `outlined` skin (`outlinedChipSx`, pageHeaderSizing.ts) | a labelled action — glyph + words in `ink` (default ink2), no fill, a thin pill outline in that ink, the tower's study lettering (`TOWER_STUDY_FONT`), no on state. For an action a glyph alone doesn't explain (the Writing Notebook's "Change") |
 
@@ -471,11 +471,10 @@ is not a saved card is shown only in the eip sheet; the read-only dictionary cdp
   capsule (`src/components/SheetPill.tsx`): `EipSheet` → `InfoCardSection` (`SheetPanel` +
   `InfoCardPanelBody`), the same sheet acp and the Dictionary page raise, with its own
   `useEipTabs` word trail. Props: `showSynonymsRelated`, `showLearning`, `learningSkipsRoot`;
-  no `showWordTools` — the word-tools rail (`WordToolsRail`) sits above the hero card, and its
-  Compare closes the eip and raises the Compare panel (`useCompareSheet`). See EIP_SHEET_GESTURES.md § Mount sites.
+  no `showWordTools`. Compare is inside the eip. See EIP_SHEET_GESTURES.md § Mount sites.
   *(Card view: same eip, props and trail; More Info is the flp's `MoreInfoPill`
-  (`FlashcardsLearnPage/styled.ts`) at the flp's position instead of the `SheetPill`; the rail
-  is the flp session's plate rail with Compare + Customize only — `Write it` was removed.)*
+  (`FlashcardsLearnPage/styled.ts`) at the flp's position instead of the `SheetPill`; there is no
+  rail above the card — Customize is the header's pencil.)*
 - **Drill-ins push a crumb.** Breakdown rows (`BreakdownRow`), single-char **Used In** rows and
   example-sentence segments open the tapped word as a new crumb on the trail in the same sheet
   — the flp's behaviour (EIP_SHEET_GESTURES.md § The trail is a breadcrumb stack). The cdp
@@ -524,9 +523,8 @@ whichever word is showing on the trail.
   (`lookupVocabEntry`), seeds `useEipTabs.openForRoot` (on the hit's `matchedSense` when
   there is one) and raises the shared `EipSheet`. Every link inside — breakdown / used-in
   rows, example and long-definition segments — opens as an eip crumb in the word trail,
-  never a page. Props: `showSynonymsRelated`, `showWordTools` (`Write it` · `Compare` under
-  the synonyms; Compare closes the eip and raises the Compare panel —
-  docs/WORD_COMPARE_FEATURE.md) and `showLearning`.
+  never a page. Props: `showSynonymsRelated`, `showWordTools` (`Write it` under
+  the synonyms) and `showLearning`.
 
 ### Narration on entry: none (removed 2026-08-19)
 

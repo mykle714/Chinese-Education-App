@@ -31,11 +31,13 @@ vi.mock('../hooks/useTTSSettings', async (importOriginal) => ({
  *   1. the gesture listener is persistent, not one-shot;
  *   2. unlock() resumes a context that has gone un-running mid-session;
  *   3. a refused element play() does not latch, so a later gesture retries.
+ * A context that claims 'running' with a stopped clock is replaced on a gesture, and no
+ * playback promise hangs on it or on a resume() that never settles.
  * Plus the media-route rule: no media element is ever played there (iOS would pause the
  * user's music), and the audio session is declared 'ambient'.
  *
- * Covers: src/services/tts/CloudTTSProvider.ts → unlock, unlockContext,
- * unlockElement, ensureUnlockListener. Documented in docs/AUDIO_PLAYBACK.md § 5.
+ * Covers: src/services/tts/CloudTTSProvider.ts → unlock, unlockContext, isContextFrozen,
+ * playViaWebAudio, unlockElement, ensureUnlockListener. Documented in docs/AUDIO_PLAYBACK.md § 5.
  */
 
 type Listener = (ev?: unknown) => void;
@@ -45,6 +47,9 @@ class FakeAudioContext {
     // Starts suspended, exactly as a context constructed outside a gesture does.
     state = 'suspended';
     sampleRate = 48000;
+    /** Never advances by itself: a test moves it to model a healthy clock. */
+    currentTime = 0;
+    closed = false;
     destination = {};
     resumeCalls = 0;
     /** Flip false to model WebKit refusing a resume outside a gesture. */
@@ -56,6 +61,7 @@ class FakeAudioContext {
         this.state = 'running';
         return Promise.resolve();
     }
+    close(): Promise<void> { this.closed = true; this.state = 'closed'; return Promise.resolve(); }
     createBuffer() { return { duration: 0 }; }
     createBufferSource() {
         return { buffer: null, connect() { }, start() { }, stop() { }, onended: null };
@@ -146,6 +152,13 @@ async function makeProvider() {
     return new CloudTTSProvider() as unknown as { unlock(): void };
 }
 
+/** Play a 1 s clip straight on the media sink, skipping the fetch + decode. */
+function playClip(provider: unknown): Promise<void> {
+    return (provider as {
+        playViaWebAudio(buffer: { duration: number }, generation: number): Promise<void>;
+    }).playViaWebAudio({ duration: 1 }, 0);
+}
+
 describe('CloudTTSProvider gesture unlock', () => {
     it('keeps the pointerdown listener registered after the first gesture', async () => {
         const provider = await makeProvider();
@@ -195,6 +208,60 @@ describe('CloudTTSProvider gesture unlock', () => {
         await flush();
 
         expect(ctx.resumeCalls).toBe(settled);
+    });
+
+    it('replaces a context that claims to run while its clock stands still', async () => {
+        vi.useFakeTimers();
+        try {
+            const provider = await makeProvider();
+            provider.unlock();
+            dispatch('pointerdown'); // first clock reading
+            vi.advanceTimersByTime(5000);
+            contexts[0].currentTime = 5; // healthy: the clock moved
+            dispatch('pointerdown');
+            expect(contexts).toHaveLength(1);
+
+            vi.advanceTimersByTime(5000); // frozen: it did not
+            dispatch('pointerdown');
+            expect(contexts).toHaveLength(2);
+            expect(contexts[0].closed).toBe(true);
+            expect(contexts[1].state).toBe('running');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('settles a clip on a frozen context after one re-arm, and the next tap replaces it', async () => {
+        vi.useFakeTimers();
+        try {
+            const provider = await makeProvider();
+            provider.unlock();
+            let settled = false;
+            void playClip(provider).then(() => { settled = true; });
+            // A 1 s clip: 1.75 s deadline + one re-arm. It used to spin for 7 s.
+            await vi.advanceTimersByTimeAsync(3600);
+            expect(settled).toBe(true);
+            dispatch('pointerdown');
+            expect(contexts).toHaveLength(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not hang when resume() never settles', async () => {
+        vi.useFakeTimers();
+        try {
+            const provider = await makeProvider();
+            provider.unlock();
+            contexts[0].state = 'interrupted';
+            contexts[0].resume = () => new Promise<void>(() => { });
+            let settled = false;
+            void playClip(provider).then(() => { settled = true; });
+            await vi.advanceTimersByTimeAsync(1600);
+            expect(settled).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('retries element priming when the browser refused the silent play()', async () => {

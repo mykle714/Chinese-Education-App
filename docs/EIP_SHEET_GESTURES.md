@@ -12,8 +12,8 @@ optional tab strip). It hosts a *body* that exposes `{root, scroll}` through a
 `scroll` is the element whose `scrollTop` decides resize-vs-scroll, and which the
 browser pans natively in `scroll` mode (so it needs `touch-action: pan-y` +
 `overscroll-behavior: contain` — see "Gesture mode lock"). Current bodies:
-`InfoCardPanelBody` (eip), `CompareShelfBody` (the Compare panel,
-`src/features/flashcards/compare/CompareSheet.tsx`), and the own bodies of `AccountSheet`,
+`InfoCardPanelBody` (eip), `CompareShelfBody` (the eip while Compare is open,
+`src/features/flashcards/compare/`), and the own bodies of `AccountSheet`,
 `SkippedCardsSheet` and `NotebookWordPickerSheet`. A former one,
 `SettingsPanelBody` (the flp settings sheet), was deleted on 2026-08-28 when the
 last of its rows moved out — see [AUDIO_PLAYBACK.md](./AUDIO_PLAYBACK.md).
@@ -30,13 +30,11 @@ a dictionary word is shown: there is no read-only dictionary card page (deleted 
 | Host | `EipSheet` props that differ |
 |---|---|
 | acp (`AddCardsPage.tsx`) | `depth` 1 while its skipped-cards sheet is open |
-| td's card view (`deckTower/cardView/TowerCardView.tsx`) | `showSynonymsRelated`, `showLearning`, `learningSkipsRoot` (the Add key is hidden on the root — the saved card itself — and appears on drilled-in words); no `showWordTools` (its rail — Compare + Customize — sits above the hero card; its Compare closes the eip and raises the Compare panel via `useCompareSheet`). Opened from the flp's `MoreInfoPill` at the flp's position |
+| td's card view (`deckTower/cardView/TowerCardView.tsx`) | `showSynonymsRelated`, `showLearning`, `learningSkipsRoot` (the Add key is hidden on the root — the saved card itself — and appears on drilled-in words); no `showWordTools`. Opened from the flp's `MoreInfoPill` at the flp's position |
 | Dictionary page (`DictionaryPage.tsx`) | `showSynonymsRelated`, `showWordTools`, `showLearning`, `defaultHeightRatio` 0.8 | Everything on this
-page applies to all of them, and to the Compare panel, a `SheetPanel` host of its own that
-reuses the eip's chrome — `EipUpperPanel`, `EipShelf`, the palette
-([WORD_COMPARE_FEATURE.md](./WORD_COMPARE_FEATURE.md) § Layout). With `showWordTools`, `EipSheet`
-also owns that panel: the rail's Compare closes the eip and opens it (`EipSheet.tsx` →
-`handleCompare`); Compare never stacks over an eip.
+page applies to all of them. `showWordTools` adds the `Write it` pill under the synonyms. Every
+host also gets **Compare**, a mode of the panel itself that swaps the band and the shelf's
+content ([WORD_COMPARE_FEATURE.md](./WORD_COMPARE_FEATURE.md)).
 
 **The eip always shows pinyin (2026-10-04).** It is reference info, so `InfoCardSection`,
 `InfoCardPanelBody` and `InfoCardTabContent` take **no `showPinyin` prop** — a study
@@ -240,8 +238,8 @@ and the tab strip: the top edge is where a hand reaches to pull a sheet back dow
 before that binding only the 44px pill above it responded. `useDrag`'s `filterTaps` is
 what keeps the ✕ inside it tappable.
 
-Titles, one per host: the eip's **"More Info"** and the Compare panel's **"Compare"** are drawn
-by their upper panel (§ Telescope), not through this prop; `SkippedCardsSheet` **"Skipped Cards"**, `NotebookWordPickerSheet` **"Choose a word"**, and
+Titles, one per host: the eip's **"More Info"** (**"Compare"** while comparing) is drawn
+by its upper panel (§ Telescope), not through this prop; `SkippedCardsSheet` **"Skipped Cards"**, `NotebookWordPickerSheet` **"Choose a word"**, and
 `AccountSheet` its selected tab's label. A panel with no `title` has no header and therefore no ✕ — it still grows to
 full height, it just has no way out but a downward drag. Nothing ships in that state.
 
@@ -256,7 +254,7 @@ not".
 and it does that precisely while the learner is reading a definition — which *is* study
 time. So the eip panels on flp, acp and td's card view pass `showMinutePoints` (every `EipSheet` does), and the
 indicator survives at every panel height. **Pull-up dictionary flows never show it**
-(2026-10-06): the Compare panel (`CompareSheet` → `EipUpperPanel` without `showMinutePoints`)
+(2026-10-06): the eip's compare band (`CompareBand`)
 and the Writing Notebook's `NotebookWordPickerSheet` omit it. That changes only the indicator, not earning — the host page's own `PageHeader`
 stays mounted under the sheet and its `useMinutePoints` tick keeps accruing. Only the **root** panel draws it (`depth === 0`):
 a stacked child covers its parent completely, so a second flame would be one indicator
@@ -360,7 +358,7 @@ The eip is two stacked panels (design file "Tower Tier 2 - Time of Day", EIP art
 
 | Panel | Rows | Component |
 |---|---|---|
-| **Upper** — the tinted `ground` | TITLE ("More Info" / "Compare" + flame — a leaf `PageHeader`; maximized only) · TRAIL (speaker · words · Add key) · HEADER (headword tile, gloss — ONE dd, the chosen sense's else the default's; a multi-sense word's full list sits at the top of the Definition tab, `EipSenseList`) | `EipUpperPanel` |
+| **Upper** — the tinted `ground` | TITLE ("More Info" + flame — a leaf `PageHeader`; maximized only) · TRAIL (speaker · compare · words · Add key) · HEADER (headword tile, gloss — ONE dd, the chosen sense's else the default's; a multi-sense word's full list sits at the top of the Definition tab, `EipSenseList`) | `EipUpperPanel` (its compare face: `compare/CompareBand`) |
 | **Lower** — the white SHELF | its own small grabber · content tabs (sunken segmented track) · tab body | `InfoCardSection` (`.eip-shelf`) + `InfoCardPanelBody` (draws no entry header — `EipEntryHeader` is mounted only by `InfoCardSection` in the upper panel) |
 
 The shelf has a 24px top radius and a solid 3px `edge` lip above it; the sheet's `surface`
@@ -414,21 +412,21 @@ brought in its own.
   `writeTelescope` sets on the frame alongside its height.
 
 **The speaker cluster leads the trail row (2026-10-31)** (`.eip-upper__speaker-cluster`; the
-`SpeakerButton` comes from `InfoCardSection` as `speaker`). The speaker is dead centre between
-the caret's ink and the first crumb's ink. Toward max the cluster slides left by
+`SpeakerButton` comes from `InfoCardSection` as `speaker`). The caret, the speaker and the
+**compare button** (2026-12-17, `EipCompareButton`, `.eip-upper__compare`) are evenly spaced at
+the open height, measured between their glyphs' ink (`eipBandLayout.ts` → `SPEAKER_CENTER`). Toward max the cluster slides left by
 `CLUSTER_TRAVEL` until the speaker is directly under the caret, and the trail moves with it.
 
-- The cluster's width places the trail's left boundary on the right edge of a one-character
-  headword keycap (`HEADWORD_TILE_MIN`), as if the keycap's edge ran up through the row. The
-  crumb list then runs off the screen's right edge, unless the Add key ends it at the gutter.
-- The gloss shares those boundaries (`EipEntryHeader` → `glossToScreenEdge`): its box runs
+- The cluster's width places the trail's left boundary one button right of a one-character
+  headword keycap's right edge (`eipBandLayout.ts` → `TRAIL_LEFT`), to clear the compare button.
+  The crumb list then runs off the screen's right edge, unless the Add key ends it at the gutter.
+- The gloss (`EipEntryHeader` → `glossToScreenEdge`) starts at the keycap itself: its box runs
   from the keycap's right edge to the screen edge. The text stays inside it: its left inset
   (`GLOSS_KEYCAP_CLEARANCE`) keeps it off the keycap, and its right inset is
   `EIP_PANEL_GUTTER`. (The box ran edge to edge so a swiped sense list clipped at the screen;
   the gloss has been one wrapping dd since 2026-11-05, so nothing swipes in it now.) A multi-character keycap pushes the gloss right; the
   trail does not move.
-- The cluster keeps its width when there is no speaker (the Compare panel, which reuses
-  this band), so the row's geometry is the same on both sheets.
+- The cluster keeps its width when either button is absent.
 - The speaker speaks the showing word. It is the eip's only speaker: `EipEntryHeader` has
   no speaker/Learning action stack (and always draws an md cpcd).
 
@@ -615,7 +613,7 @@ tap's click does heavy work. A release sooner than `KEYCAP_MIN_HELD_MS` (100 ms,
 drag, a scroll) or a `pointercancel` lets it up at once. Disabled keys (`:disabled`,
 `aria-disabled="true"`) are skipped, presses are per pointer, and a `MutationObserver` puts
 the class back if React rewrites a held key's `className` (the Add key flips to Added! on
-the tap itself). No consumer wires anything: the tower plates (Compare, Customize, More
+the tap itself). No consumer wires anything: the tower plates (Compare, More
 Info), these two eip keys, the acp toolbar, the Dictionary page's keycaps and the beginner
 keyboard all get it by spreading `keycapPressSx`.
 
@@ -753,8 +751,7 @@ No row changes size:
   up **every vertical gap below the title row**: `TRAIL_TOP_PAD` (10, title → trail),
   the trail row's slack around its 30px buttons (`TRAIL_ROW_SLACK`, 3 above and 3 below:
   the row is 36px), `HEADER_GAP` (6, trail → entry header) and `HEADER_BOTTOM_PAD` (17,
-  entry header → shelf), 39px in all. The Compare panel's header row is its word keycaps, so it
-  gives up the same 39px.
+  entry header → shelf), 39px in all. The compare face rides the same squeeze.
   Lips are not spacing and stay: the headword keycap's 4px bottom margin, and, when the
   Add key is present, the trail row's bottom slack, which its lip hangs into;
 - `writeTelescope` shrinks the frame by `S = rubberBand(raw, squeezable)` (the iOS
@@ -1158,9 +1155,10 @@ Code: `src/components/OverlayScrollbar.tsx` → `OverlayScrollbar`,
 - `src/components/CPCDRow.tsx` — `tapToCopy` (the header copy gesture) and
   `src/components/CpcdPopup.tsx` — the shared caption card it confirms with
 - `src/utils/copyToClipboard.ts` — clipboard write with the non-secure-context fallback
-- `src/features/flashcards/compare/CompareSheet.tsx` — the Compare panel: `EipUpperPanel` +
-  `EipShelf` (`FlashcardsLearnPage/EipShelf.tsx`, shared with `InfoCardSection`) +
-  `CompareShelfBody`, its sheet body
+- `src/features/flashcards/compare/` — Compare, the eip's second face (`CompareBand`,
+  `CompareShelfBody`, `useEipCompare`, `useCompareSwap`)
+- `src/features/flashcards/FlashcardsLearnPage/eipBandLayout.ts`, `EipBandCaret.tsx`,
+  `EipBandTitle.tsx` — the band geometry and the parts both faces share
 - `src/pages/AccountSheet.tsx`, `src/features/discover/SkippedCardsSheet.tsx`,
   `src/features/flashcards/writingNotebook/NotebookWordPickerSheet.tsx` — the other
   MODAL hosts. Persistent mode has no callers

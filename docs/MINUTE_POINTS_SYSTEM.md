@@ -339,11 +339,11 @@ draws is study vs. **navigation**, and none of these is a place you merely pick 
 read-only `/dictionary/card/:word` under it was deleted 2026-11-10). Adding a browse-shaped
 route under `/dictionary` would silently make it earn.
 
-This is also how the **compare sheet** earns. Compare has no route since 2026-09-04
-([WORD_COMPARE_FEATURE.md](./WORD_COMPARE_FEATURE.md)) — it is a panel raised over the page
+This is also how **Compare** earns. Compare has no route since 2026-09-04
+([WORD_COMPARE_FEATURE.md](./WORD_COMPARE_FEATURE.md)) — it is a mode of the eip, over the page
 you are already on — so it cannot appear in any of these lists. It accrues because every
 surface that can open it does: the flp, the acp, the Dictionary page and td's card view. **Keep the two in step:** a
-future host that raises the compare sheet from a non-earning page would silently make
+future host that raises the eip from a non-earning page would silently make
 Compare stop earning there, and nothing would report it.
 
 Like every eligible surface, these **start active on entry** (2026-12-12) and then stay active

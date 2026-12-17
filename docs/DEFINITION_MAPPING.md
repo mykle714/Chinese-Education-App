@@ -251,7 +251,7 @@ Child docs:
 - **Pipeline position:** immediately AFTER `backfill-long-definitions.js`; re-running that
   script for a word **invalidates** this column for that word. See
   `.claude/commands/mark-discoverable.md`.
-- **Compare twin:** the Compare panel stores the identical `{ zh, en }` shape in
+- **Compare twin:** Compare stores the identical `{ zh, en }` shape in
   `word_comparison_cache.citations` (migration 127) and renders through the same component —
   see [WORD_COMPARE_FEATURE.md](./WORD_COMPARE_FEATURE.md). Compare is a live path, so its
   citations come from the comparison call itself rather than a backfill — and since the

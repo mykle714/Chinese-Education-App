@@ -264,10 +264,10 @@ const GameBreakChrome: React.FC<{
                     {showAudioChip && (
                         <Box className="game-break-chrome__audio" sx={{ display: "grid" }}>
                             <Box className="game-break-chrome__audio-light" sx={{ ...overlay, visibility: lightVisibility }}>
-                                <AudioModeChip ink={ON_SKY_INK} sx={{ pointerEvents: "auto" }} />
+                                <AudioModeChip skin="boxed" ink={ON_SKY_INK} sx={{ pointerEvents: "auto" }} />
                             </Box>
                             <Box ref={darkRef} className="game-break-chrome__audio-dark" sx={overlay}>
-                                <AudioModeChip ink={ON_GROUND_ICON_INK} sx={{ pointerEvents: "auto" }} />
+                                <AudioModeChip skin="boxed" ink={ON_GROUND_ICON_INK} sx={{ pointerEvents: "auto" }} />
                             </Box>
                         </Box>
                     )}

@@ -1,11 +1,11 @@
 import type { DictionaryEntry, LongDefinitionPart, VocabEntry } from "../../../types";
 
 /**
- * compareState — the Compare panel's state shape and the pure rules over it
+ * compareState — Compare's state shape and the pure rules over it
  * (docs/WORD_COMPARE_FEATURE.md § State).
  *
  * LAYER: feature logic (src/features/flashcards/compare). Pure; no React.
- * Depended on by: CompareSheet.tsx (owner), CompareSlots.tsx, CompareShelfBody.tsx;
+ * Depended on by: useEipCompare.ts (owner), CompareBand.tsx, CompareSlots.tsx, CompareShelfBody.tsx;
  * __tests__/compareState.test.ts.
  */
 
@@ -13,8 +13,8 @@ import type { DictionaryEntry, LongDefinitionPart, VocabEntry } from "../../../t
 export type CompareSlot = "A" | "B";
 
 /**
- * The two words being compared plus the result of comparing them — everything the panel
- * renders from. Lives in `CompareSheet`'s state and is discarded when the panel closes.
+ * The two words being compared plus the result of comparing them — everything Compare
+ * renders from. Lives in `useEipCompare` and is reset on every open.
  */
 export interface CompareState {
     slotA: VocabEntry | null;

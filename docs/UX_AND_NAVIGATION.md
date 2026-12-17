@@ -73,12 +73,14 @@ content into `userSelect: "text"` (desktop-gated) when called out.
 ### Buttons that must work mid-fling (scroll-to-top)
 
 A tap that lands while a scroller is still coasting from a fling is spent by iOS/Chrome
-Android on **stopping** the scroll: `pointerdown`/`pointerup` fire but `click` does not, so
-an `onClick` scroll-to-top button needs two taps. And a JS scroll tween started while
+Android on **stopping** the scroll: `click` never fires, so an `onClick` scroll-to-top button
+needs two taps. `pointerup` is no substitute: on iOS the touch that catches a coasting
+scroller is already a native pan, and WebKit sends `pointercancel` on its first sub-pixel of
+movement. `touchend` does arrive. And a JS scroll tween started while
 native momentum is still running gets each frame overwritten, so the page stops instead of
 gliding. Any back-to-top / scroll-action button therefore needs both of these:
 
-1. **Fire on release.** Pass `scrollSafeTap` to `HeaderIconButton` / `HeaderActionChip`
+1. **Fire on `touchend`.** Pass `scrollSafeTap` to `HeaderIconButton` / `HeaderActionChip`
    (`src/components/PageHeader.tsx`), or spread `useScrollSafeTap(onTap)`
    (`src/hooks/useScrollSafeTap.ts`) onto a custom button. Opt-in only: the trailing `click`
    comes after the action, so don't use it for a button that opens something under the finger.
@@ -527,7 +529,7 @@ a new popup inherits it by being one of them, and nothing per call site opts in.
 |---|---|---|
 | Every MUI `Dialog` | The Dialog **root** gets `padding-bottom: var(--keyboard-inset)`, so the paper re-centres in the space above the keyboard and a tall dialog's own `max-height` shrinks it (its content scrolls). Animated on the keyboard's own slide curve via `--keyboard-inset-timing`. | `src/contexts/ThemeContext.tsx` → `MuiDialog.styleOverrides.root` |
 | `IconPickerDialog` (on top of the Dialog rule) | Pans up: pins to the top of the space above the keyboard, fills it (≤ 520px), and hides its Remove row, so the icon grid stays usable instead of being squeezed. | `src/components/IconPickerDialog.tsx` → `keyboardUp` |
-| Every `SheetPanel` (eip, Compare panel, acp) | The sheet does **not** move. The body's scroll element gets extra bottom padding equal to the inset, so every row can be scrolled up above the keyboard. | `src/components/sheet/SheetPanel.tsx` → the "Keyboard clearance" layout effect |
+| Every `SheetPanel` (eip, its Compare, acp) | The sheet does **not** move. The body's scroll element gets extra bottom padding equal to the inset, so every row can be scrolled up above the keyboard. | `src/components/sheet/SheetPanel.tsx` → the "Keyboard clearance" layout effect |
 
 **A long-form writing field keeps the caret comfortable.** Where a learner writes a
 passage (the Reader's edit mode, the cyoa passage editor), the page ends its scroll box at
@@ -541,8 +543,8 @@ to scroll into (docs/USER_DOCUMENT_FEATURE_SUMMARY.md § Editing → Comfortable
 marked `data-sheet-maximize-on-focus` animates its `SheetPanel` to full height (the same
 snap as a drag to the top), on the tap itself — so the sheet grows as the keyboard rises
 rather than leaving a part-height sheet showing only the field. The marker sits on
-`DictionaryWordSearch`'s field, so every paneled dictionary gets it: the Compare panel
-(`features/flashcards/compare/CompareSheet.tsx`) and the Writing Notebook's word picker
+`DictionaryWordSearch`'s field, so every paneled dictionary gets it: the eip's Compare
+(`features/flashcards/compare/CompareShelfBody.tsx`) and the Writing Notebook's word picker
 (`NotebookWordPickerSheet`). Other sheet inputs are deliberately not marked. Code: `src/components/sheet/SheetPanel.tsx` → the "Maximize
 when a dictionary search takes focus" effect; `src/components/DictionaryWordSearch.tsx`.
 

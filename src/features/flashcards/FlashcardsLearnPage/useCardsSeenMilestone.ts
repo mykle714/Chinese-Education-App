@@ -67,9 +67,11 @@ export interface StackMilestone {
     count: number;
 }
 
-export function useCardsSeenMilestone({ language, breakPhase }: {
+export function useCardsSeenMilestone({ language, breakPhase, onReached }: {
     language: string;
     breakPhase: GameBreakPhase;
+    /** A new milestone was reached, whenever its celebration plays (the study group's line). */
+    onReached?: (count: number) => void;
 }): {
     /** Feed every count learned (useWorkingLoop's `onCardsSeenToday`). Stable. */
     noteSeen: (seen: CardsSeenToday) => void;
@@ -84,12 +86,15 @@ export function useCardsSeenMilestone({ language, breakPhase }: {
     const heldRef = useRef<number | null>(null);
     const phaseRef = useRef(breakPhase);
     phaseRef.current = breakPhase;
+    const onReachedRef = useRef(onReached);
+    onReachedRef.current = onReached;
     const nonceRef = useRef(0);
 
     const noteSeen = useCallback((seen: CardsSeenToday) => {
         const { baseline, celebrate: count } = advanceMilestone(baselineRef.current, seen);
         baselineRef.current = baseline;
         if (count === null) return;
+        onReachedRef.current?.(count);
 
         const phase = phaseRef.current;
         if (phase === "results") {

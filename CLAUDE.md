@@ -216,8 +216,8 @@ An hourly Postgres cron on the PPE server. For each **(user, language)** balance
 ### Character Breakdown Feature
 → See [docs/BREAKDOWN_FEATURE_IMPLEMENTATION.md](./docs/BREAKDOWN_FEATURE_IMPLEMENTATION.md)
 
-### Word Compare (the Compare panel)
-→ See [docs/WORD_COMPARE_FEATURE.md](./docs/WORD_COMPARE_FEATURE.md) — **BUILT**: a standalone sheet (`features/flashcards/compare/CompareSheet`, not an eip tab since 2026-11-21; pressing Compare closes any open eip) in the eip's band + shelf layout — two xl-cpcd word keycaps in the tinted band, the mini dictionary search (the Dictionary page's look) and the AI paragraph in the white shelf; `POST /api/dictionary/compare` returns it, cached in `word_comparison_cache` (migration 105) under the shared `dictionary_ai_usage` daily cap.
+### Word Compare (a mode of the eip)
+→ See [docs/WORD_COMPARE_FEATURE.md](./docs/WORD_COMPARE_FEATURE.md) — **BUILT**: a mode of the eip (`features/flashcards/compare/`), opened by the icon beside the speaker: the blue band drops behind the white shelf and a light-orange one rises with two word keycaps, while the shelf slides to the mini dictionary search (the Dictionary page's look) and the AI paragraph; the back arrow reverses it; `POST /api/dictionary/compare` returns it, cached in `word_comparison_cache` (migration 105) under the shared `dictionary_ai_usage` daily cap.
 
 ### User Document Feature
 → See [docs/USER_DOCUMENT_FEATURE_SUMMARY.md](./docs/USER_DOCUMENT_FEATURE_SUMMARY.md)

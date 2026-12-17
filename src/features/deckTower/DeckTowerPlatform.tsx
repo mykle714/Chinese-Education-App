@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { KEPT_DECK_CLASS } from "./keptDeck";
 import { usePawnOuch } from "./pawnOuch/usePawnOuch";
 import PawnOuchOverlay from "./pawnOuch/PawnOuchOverlay";
 import type { SnowComponent } from "./towerSnow";
@@ -116,7 +117,7 @@ import { useSoftIntro } from "../../softIntro/useSoftIntro";
 const IMPACT_SINK = 0.55;
 /** The landing's blow: down fast, back up past rest, a small settle (fits inside IMPACT_MS) — plus the falling rule. */
 const PLATFORM_SINK_CSS = `
-.deck-tower-page__kept-deck .iso-card-stack__shadow { opacity: var(--platform-fade); }
+.${KEPT_DECK_CLASS} .iso-card-stack__shadow { opacity: var(--platform-fade); }
 @keyframes deck-tower-platform-sink {
     0% { transform: translateY(0); }
     16% { transform: translateY(var(--sink)); }
@@ -880,7 +881,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
             <g
                 key={el.key ?? undefined}
                 id={el.key != null ? layerId(el.key) : undefined}
-                className={isDeck && keepDeck ? "deck-tower-page__layer deck-tower-page__kept-deck" : "deck-tower-page__layer"}
+                className={isDeck && keepDeck ? `deck-tower-page__layer ${KEPT_DECK_CLASS}` : "deck-tower-page__layer"}
                 style={isDeck ? (keepDeck ? keptDeckStyle : undefined) : layerFade}
             >
                 {el}

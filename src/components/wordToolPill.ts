@@ -1,16 +1,8 @@
 import { COLORS } from "../theme/colors";
 
 /**
- * The shared look of one pill on the word-tools rail (`.wtl b` in `shelf-system.css`;
- * artboards 18–25).
- *
- * Its own module, and not a constant inside `WordToolsRail`, because the rail's
- * pills are rendered by two different components: `Compare` and `Customize` are the rail's own markup
- * while `Write it` is `PracticeWritingButton` in its `rail` appearance (that component
- * owns the star fetch, the popup and the Writing mark, so it cannot be inlined). With
- * the constant living in `WordToolsRail` the two files import each other in a cycle —
- * harmless as written, but a cycle nobody should have to reason about for a style
- * object. Anything that needs to look like a rail pill imports this.
+ * The look of a word-tools pill (`.wtl b` in `shelf-system.css`). Its own module so that
+ * `PracticeWritingButton` (the pill) and `WordToolsRail` (its row) do not import each other.
  */
 export const WORD_TOOL_PILL_SX = {
     flex: 1,

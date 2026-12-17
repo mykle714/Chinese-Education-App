@@ -15,6 +15,9 @@ import {
     DENSE_HEADER_TITLE_PX,
     DENSE_HEADER_TITLE_TRACKING,
     DENSE_HEADER_RIGHT_GAP_PX,
+    HEADER_ICON_PX,
+    HEADER_OUTLINED_BTN_PX,
+    HEADER_OUTLINED_BTN_RADIUS_PX,
     HUB_HEADER_PAD_TOP_PX,
     HUB_HEADER_PAD_X_PX,
     HUB_HEADER_TITLE_PX,
@@ -83,10 +86,7 @@ interface SizeSpec {
 }
 
 // ── Right-slot control sizes (scaled with the titles, 2026-11-05) ──────────────
-/** A HeaderIconButton's glyph, px (19 before the scale-up). */
-const HEADER_ICON_PX = 22;
-/** The `outlined` HeaderIconButton's box, px (32 before). */
-const HEADER_OUTLINED_BTN_PX = 36;
+// HeaderIconButton's own sizes live in pageHeaderSizing.ts, shared with the boxed audio chip.
 /** The leaf header's drill-in `keyboard_arrow_down` chevron, px (22 before). */
 const DOWN_CHEVRON_PX = 25;
 /** HeaderMetaLabel's mono caps, px (10.5 before). */
@@ -486,7 +486,8 @@ export const HeaderMetaLabel: React.FC<{ children: React.ReactNode; color?: stri
  *   - `"outlined"` (`.hd .btn`) — a 36×36 rounded-12 outlined box (32×32 before the 2026-11-05 scale-up). Used on HUB
  *     headers (see the Account artboard). The outline is the point there: a hub
  *     header carries a single lone action on bare paper, and an unboxed glyph has
- *     nothing to separate it from the page.
+ *     nothing to separate it from the page. Also td's card view and the flp's study header,
+ *     in the sky's ink (`outlineColor`), beside the matching boxed audio chip.
  *   - `"bare"` (default) — the glyph alone at 22px (`HEADER_ICON_PX`). Used on leaf/game and drill-in
  *     headers, where 2–4 actions sit in a row and boxing each one would build the
  *     toolbar strip the redesign just removed.
@@ -537,7 +538,7 @@ export const HeaderIconButton: React.FC<{
             cursor: disabled ? "default" : "pointer",
             opacity: disabled ? 0.4 : 1,
             ...(variant === "outlined"
-                ? { width: HEADER_OUTLINED_BTN_PX, height: HEADER_OUTLINED_BTN_PX, borderRadius: "12px", border: `1px solid ${outlineColor}` }
+                ? { width: HEADER_OUTLINED_BTN_PX, height: HEADER_OUTLINED_BTN_PX, borderRadius: `${HEADER_OUTLINED_BTN_RADIUS_PX}px`, border: `1px solid ${outlineColor}` }
                 : {}),
         }}
     >

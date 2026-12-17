@@ -146,7 +146,7 @@ interface SheetPanelProps {
     showClose?: boolean;
     // Draw the minute-points flame to the LEFT of the ✕. Passed by the STUDY SURFACES
     // eip sheets (flp, acp, cdp — the minute-eligible pages of src/constants.ts) and
-    // NEVER by pull-up dictionary flows (CompareSheet, NotebookWordPickerSheet), because a sheet
+    // NEVER by pull-up dictionary flows (Compare, NotebookWordPickerSheet), because a sheet
     // covers its page's header and takes the page's own flame with it: without this the
     // one indicator that says "your time is counting" disappears exactly while the
     // learner is reading a definition, which IS study time.
@@ -177,6 +177,10 @@ interface SheetPanelProps {
     // Override for the sheet's own background. The eip passes its time-of-day ground
     // (eipPalette.ts) and AccountSheet the page ground; every other sheet stays white.
     surface?: string;
+    // Paint NO ground and no shadow of its own (default false): for as long as it is on, the
+    // host draws and moves the sheet's ground itself. `surface` still names the colour the
+    // status bar takes. The eip, while its band swaps for Compare's (compare/useCompareSwap).
+    surfaceHidden?: boolean;
     // Draw the top grabber row (default true). The eip turns it off (2026-10-29): its
     // whole upper panel is the resize handle, and the shelf carries its own small pill.
     // With it off there is also no untitled-panel ✕ fallback, so pass `showClose={false}`
@@ -373,6 +377,7 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
     showMinutePoints = false,
     telescopeRef,
     surface,
+    surfaceHidden = false,
     showGrabber = true,
     edgePadding = true,
     squeezeOnOverstretch = false,
@@ -391,6 +396,15 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
     const lastMergeRef = useRef(-1);
     // Release for the theme-colour claim held while fully merged (writeMergeChrome).
     const mergeClaimRef = useRef<(() => void) | null>(null);
+    // Read by writeMergeChrome, a stable callback.
+    const surfaceRef = useRef(surface);
+    surfaceRef.current = surface;
+    // The ground changed colour under a merged sheet (the eip opening Compare): re-claim.
+    useEffect(() => {
+        if (!mergeClaimRef.current || !surface) return;
+        mergeClaimRef.current();
+        mergeClaimRef.current = claimThemeColor(surface);
+    }, [surface]);
     // The "unmerged" top padding, read through a ref so writeMergeChrome stays stable.
     const restTopPaddingRef = useRef(SHEET_TOP_PADDING_PX);
     // An open sheet is a locked activity for the sticker scene: it waits until the sheet
@@ -523,10 +537,9 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
         if (t === lastMergeRef.current) return;
         lastMergeRef.current = t;
         // A fully merged sheet IS the page, so the status-bar fade takes the sheet's ground
-        // rather than the host page's. Read from the element so a `surface` override and
-        // the eip's time-of-day palette are both covered.
+        // rather than the host page's: the `surface` override, else the element's own colour.
         if (t >= 1 && !mergeClaimRef.current) {
-            mergeClaimRef.current = claimThemeColor(getComputedStyle(el).backgroundColor);
+            mergeClaimRef.current = claimThemeColor(surfaceRef.current ?? getComputedStyle(el).backgroundColor);
         } else if (t < 1 && mergeClaimRef.current) {
             mergeClaimRef.current();
             mergeClaimRef.current = null;
@@ -767,7 +780,7 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
     // Escape = the ✕ (desktop). Only the most recently opened dismissible panel reacts
     // (see `escapeStack`), and a persistent panel never registers — it has no closed
     // state. Deliberately fires even while focus is in a text field inside the sheet
-    // (the Compare panel's search box): one press closes, as in most web modals.
+    // (Compare's search box): one press closes, as in most web modals.
     // Skipped when:
     //   - the key is auto-repeating — holding Escape would otherwise strip the eip's
     //     whole word trail in a blink;
@@ -905,7 +918,7 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
     }), []);
 
     // The telescope's content changes height (a gloss wrapping to two lines on the next
-    // word, an xl word filling a Compare slot): re-measure and re-place the frame at the CURRENT
+    // word): re-measure and re-place the frame at the CURRENT
     // sheet height, so the bottom of the panel never drifts off the frame's bottom edge.
     useEffect(() => {
         const tel = telescopeRef?.current;
@@ -1182,7 +1195,7 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
     // machinery above is all relative to `bottom: 0`), the body's SCROLL element gets
     // extra bottom padding equal to the inset — the scroll range grows by exactly the
     // covered band, so every row can be brought above the keyboard. The sheet itself
-    // never moves. Motivating case: the Compare panel's dictionary search (CompareShelfBody), whose
+    // never moves. Motivating case: Compare's dictionary search (CompareShelfBody), whose
     // results run under the keyboard (also the old decks-sheet search, now deleted).
     //
     // Imperative, on the element behind bodyRef, so it applies to every body without
@@ -1216,7 +1229,7 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
     // `data-sheet-maximize-on-focus` animates the sheet to its max on focus, the same
     // snap a drag to the top would end in. The marker lives on the FIELD's side
     // (DictionaryWordSearch carries it), not as a SheetPanel prop, so every sheet that
-    // hosts a dictionary search — the Compare panel (CompareSheet), the notebook's
+    // hosts a dictionary search — the eip's Compare (CompareShelfBody), the notebook's
     // word picker — gets it without opting in, and a sheet's other inputs do not.
     //
     // A focusin, not the keyboard inset: it fires on the tap itself, so the sheet grows
@@ -1255,6 +1268,7 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
     const sheetStyle: React.CSSProperties = {
         zIndex: SHEET_BASE_Z_INDEX + stackZ,
         ...(surface && { background: surface }),
+        ...(surfaceHidden && { background: "transparent" }),
         // Top padding is written inline by writeMergeChrome (from restTopPaddingRef).
         ...(!edgePadding && { paddingBottom: 0 }),
     };
@@ -1293,7 +1307,7 @@ const SheetPanel = forwardRef<SheetPanelHandle, SheetPanelProps>(({
             {scrimHost && createPortal(
             <InfoSheetContainer
                 ref={sheetContainerRef}
-                className="mobile-demo-eic-sheet"
+                className={surfaceHidden ? "mobile-demo-eic-sheet mobile-demo-eic-sheet--no-surface" : "mobile-demo-eic-sheet"}
                 style={sheetStyle}
             >
                 {/* Draggable zone: the grabber pill, alone. The header below carries the

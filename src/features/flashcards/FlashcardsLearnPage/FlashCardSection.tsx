@@ -115,7 +115,7 @@ interface FlashCardSectionProps {
     // so the surfaces that render a card slot without a pill keep the default reservation.
     pad?: CardSlotPadding;
     // Lets the page measure the slot (useCardSlotPadding / useToolbarInset both need its
-    // height, and neither can reach it from ContentArea once the word-tools rail is above it).
+    // height).
     slotRef?: React.Ref<HTMLDivElement>;
     // ── Writing flp (`?world=writing`, docs/WRITING_PRACTICE_REWORK.md § 3) ──────────
     // Same card, same stack, same flip and fly-out — only the CONTENT differs. When set,
@@ -655,6 +655,29 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
     const frontShowsLastCard = !flyOut && currentEntry !== null && lastCardLabelFor === currentEntry.id
         && nextEntry === null && !(showTapToFlipHint && !isFlipped);
 
+    // The hint labels are printed on the card: rendered inside its SLOT, so they shake, drag
+    // and fly with it (docs/DECK_TOWER.md § "Hint labels on the card").
+    // `hintEntry` remembers the shake that first raised the label on show: only that one fades
+    // it in. Each shake remounts the slot, so fading on every mount would blink it.
+    const hintShown = showSwipeHint ? "swipe" : showTapToFlipHint && !isFlipped ? "flip" : null;
+    const [hintEntry, setHintEntry] = React.useState<{ kind: "swipe" | "flip"; nonce: number } | null>(null);
+    if ((hintEntry?.kind ?? null) !== hintShown) setHintEntry(hintShown && { kind: hintShown, nonce: shakeNonce });
+    const hintFadesIn = hintEntry?.nonce === shakeNonce;
+    // Whether the swipe labels were up when the card was swiped: the dismiss clears
+    // `showSwipeHint` in the same batch that starts the fly-out, and the leaving card keeps them.
+    const [outgoingHadSwipeHint, setOutgoingHadSwipeHint] = React.useState(false);
+    if (!flyOut && outgoingHadSwipeHint !== showSwipeHint) setOutgoingHadSwipeHint(showSwipeHint);
+    const renderSwipeHints = (visible: boolean, fadeIn: boolean) => (
+        <>
+            <SwipeHintLabel className="mobile-demo-swipe-hint-incorrect" visible={visible} fadeIn={fadeIn} side="left">
+                ← Incorrect
+            </SwipeHintLabel>
+            <SwipeHintLabel className="mobile-demo-swipe-hint-correct" visible={visible} fadeIn={fadeIn} side="right">
+                Correct →
+            </SwipeHintLabel>
+        </>
+    );
+
     // Side 1 language pairs with its slot's entry — not its slot index — so the
     // peeking card behind shows the correct language before promotion.
     const roleLanguages = [sideOneLanguage, nextSideOneLanguage, deepSideOneLanguage] as const;
@@ -949,6 +972,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                                     }}
                                                 >
                                                     {outgoingEntry && renderFace(outgoingEntry, true, slotSideOneLanguages[slot], dragPosition, "flying")}
+                                                    {outgoingHadSwipeHint && renderSwipeHints(true, false)}
                                                     <LastCardLabel
                                                         className="mobile-demo-last-card-label"
                                                         visible={outgoingEntry !== null && lastCardLabelFor === outgoingEntry.id}
@@ -989,6 +1013,15 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                                     // the previous card is still flying out (isAnimating window).
                                                     (isFront && isAnimating) ? { x: 0, y: 0 } : dragPosition,
                                                     writingRole,
+                                                )}
+                                                {isFront && renderSwipeHints(showSwipeHint, hintFadesIn)}
+                                                {holdsDismissedCard && outgoingHadSwipeHint && renderSwipeHints(true, false)}
+                                                {/* Shown when the user tries to swipe before flipping. `hintShown`
+                                                    drops it the moment the card flips. */}
+                                                {isFront && (
+                                                    <FlipHintLabel className="mobile-demo-flip-hint" visible={hintShown === "flip"} fadeIn={hintFadesIn}>
+                                                        Tap to flip
+                                                    </FlipHintLabel>
                                                 )}
                                                 {/* The front card that came back alone keeps its label (frontShowsLastCard). */}
                                                 <LastCardLabel className="mobile-demo-last-card-label" visible={isFront && frontShowsLastCard}>
@@ -1044,32 +1077,6 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                     {readyOutCard && (
                         <ReadyOutCardLayer key={readyOutCard} kind={readyOutCard} look={readyOutLook} onGone={onReadyOutCardGone ?? noop} onExit={onReadyOutCardExit} />
                     )}
-                    {/* Swipe-direction tutorial labels — in the card's top corners, centred in its
-                        top band (`--card-hint-band`; styled.ts). Children of the FRAME, not of a
-                        card, so the cards' 3D flip / drag transforms don't carry them. */}
-                    <SwipeHintLabel
-                        className="mobile-demo-swipe-hint-incorrect"
-                        visible={showSwipeHint}
-                        side="left"
-                    >
-                        ← Incorrect
-                    </SwipeHintLabel>
-                    <SwipeHintLabel
-                        className="mobile-demo-swipe-hint-correct"
-                        visible={showSwipeHint}
-                        side="right"
-                    >
-                        Correct →
-                    </SwipeHintLabel>
-                    {/* "Tap to flip" hint — shown when user tries to swipe before flipping.
-                        Guarded on !isFlipped so the label disappears the moment the user
-                        flips, even before the parent resets the flag on next card. */}
-                    <FlipHintLabel
-                        className="mobile-demo-flip-hint"
-                        visible={showTapToFlipHint && !isFlipped}
-                    >
-                        Tap to flip
-                    </FlipHintLabel>
                     {/* The every-25 celebration — over everything in the frame, the break's
                         card included (a milestone can land as a break opens). Taps pass through. */}
                     {milestoneBurst && (

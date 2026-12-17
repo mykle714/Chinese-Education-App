@@ -36,10 +36,12 @@ interface CompareShelfBodyProps {
     /** A comparison arrived — the owner persists it with the pair. */
     onResult: (comparison: string | null, comparisonParts: LongDefinitionPart[] | null) => void;
     showPinyinColor: boolean;
+    /** Open a Chinese word of the paragraph in the eip. Omitted = its popup stays passive. */
+    onSegmentOpen?: (segment: string) => void;
 }
 
 /**
- * CompareShelfBody — the Compare panel's WHITE SHELF content (docs/WORD_COMPARE_FEATURE.md
+ * CompareShelfBody — Compare's WHITE SHELF content (docs/WORD_COMPARE_FEATURE.md
  * § Layout). Two modes, chosen by the owner's `searchSlot`:
  *
  *   SEARCH  — the mini dictionary search (DictionaryWordSearch, in the Dictionary page's
@@ -52,7 +54,7 @@ interface CompareShelfBodyProps {
  * Request-driving: it owns `useWordComparison` (the in-flight request) and fires it once
  * both slots are filled and no paragraph is cached for the pair; a result is handed back
  * through `onResult`, so `state.comparison` stays the source of truth for what is shown.
- * It is mounted for the panel's whole life, so a comparison already running keeps running
+ * It is mounted for as long as Compare is open, so a comparison already running keeps running
  * while the learner opens the search to look at a replacement.
  *
  * Replaces CompareWorkspace (src/components, deleted 2026-11-21), whose two slots moved
@@ -64,10 +66,10 @@ interface CompareShelfBodyProps {
  * `flex-shrink: 1` squeezes a long paragraph inside its box instead of extending the scroll.
  *
  * Layer: feature component (src/features/flashcards/compare). Must sit under an
- * EipPaletteProvider. Depended on by: CompareSheet.
+ * EipPaletteProvider. Depended on by: InfoCardSection.
  */
 const CompareShelfBody = forwardRef<CompareShelfBodyHandle, CompareShelfBodyProps>(function CompareShelfBody(
-    { state, searchSlot, onPick, onResult, showPinyinColor },
+    { state, searchSlot, onPick, onResult, showPinyinColor, onSegmentOpen },
     ref,
 ) {
     const colors = useEipColors();
@@ -84,7 +86,7 @@ const CompareShelfBody = forwardRef<CompareShelfBodyHandle, CompareShelfBodyProp
     const bothFilled = !!state.slotA && !!state.slotB;
 
     // Fire the compare request whenever both slots are filled and no paragraph is cached for
-    // this pair (filling or replacing either slot clears `comparison` — CompareSheet).
+    // this pair (filling or replacing either slot clears `comparison` — useEipCompare).
     useEffect(() => {
         if (state.slotA && state.slotB && !state.comparison) {
             wordComparison.compare(state.slotA.entryKey, state.slotB.entryKey, language);
@@ -174,8 +176,8 @@ const CompareShelfBody = forwardRef<CompareShelfBodyHandle, CompareShelfBodyProp
                         // Generated live by AI (word_comparison_cache) with no validation field,
                         // so it always carries the AI-generated treatment. Embedded Chinese
                         // (comparisonParts — DictionaryService.withComparisonParts) renders as
-                        // inline cpcd with a passive definition popup: the panel has no eip to
-                        // drill into (it closed when Compare opened), so no `onSegmentOpen`.
+                        // inline cpcd; its definition popup opens the word in the eip's trail
+                        // (`onSegmentOpen`), like the example sentences'.
                         <LongDefinitionDisplay
                             className="compare-shelf-body__result-text"
                             longDefinition={state.comparison}
@@ -183,6 +185,7 @@ const CompareShelfBody = forwardRef<CompareShelfBodyHandle, CompareShelfBodyProp
                             showPinyin
                             showPinyinColor={showPinyinColor}
                             aiGenerated
+                            onSegmentOpen={onSegmentOpen}
                             sx={{ fontSize: SIZE.body, color: colors.ink, lineHeight: 1.6, fontFamily: UI_FONT, width: "100%" }}
                         />
                     )}

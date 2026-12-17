@@ -8,9 +8,9 @@
  * host owns the search state (useDictionarySearch).
  *
  * Moved here from features/dictionary/DictionaryPageParts.tsx on 2026-11-21, when the mini
- * dictionary search (DictionaryWordSearch — the Compare panel and the Writing Notebook's
+ * dictionary search (DictionaryWordSearch — Compare and the Writing Notebook's
  * word picker) adopted the page's result layout. Every piece takes a `look` (Tier2Look):
- * the Dictionary page passes its time-of-day look; the Compare panel a look derived from
+ * the Dictionary page passes its time-of-day look; Compare a look derived from
  * the eip palette (eipPalette.ts → `eipShelfLook`).
  *
  * Depended on by: DictionarySearchResults.tsx, features/dictionary/DictionarySearchHistoryPanel.tsx,

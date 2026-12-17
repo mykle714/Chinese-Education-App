@@ -143,12 +143,28 @@ once. The surface then picks the presses that belong to the card:
 | Anywhere, while the icon editor is open | Never |
 | On the front card (`cardRef`) | Always, as before the surface. The card's own controls either stop propagation (SensePicker, WritingSourceWords, EipAddKey, a writing cell's click) or belong to the card's press. |
 | Elsewhere in `.mobile-demo-card-frame`: the break's card, the out-of-ready-cards card, or the frame showing through a hidden front | Never |
-| On a control off the card (`SURFACE_EXCLUDE`): buttons, links, inputs, `[role=button]`, the word-tools rail, the More Info pill, the hint pawn, or anything marked `data-card-gesture="off"` | Never |
+| On a control off the card (`SURFACE_EXCLUDE`): buttons, links, inputs, `[role=button]`, the More Info pill, the hint pawn, or anything marked `data-card-gesture="off"` | Never |
 | On bare surface | Only while `outsideLive` holds: not parked, the stack not covered, no break card on top (`stackHold` null or `"due"`), no out-of-ready-cards card, no vacated front, no last-card return in flight, no eip or Compare open, and a front card exists |
 
 The surface changes only which presses reach the gesture, so the locks and the release
 classification below apply unchanged. Mark a new control placed on the study area with
 `data-card-gesture="off"` unless it is already a `button` or `[role=button]`.
+
+## Pulling the cards down
+
+`useCardsPullDown.ts` → `useCardsPullDown`, `judgePull`, `pullCompletes`; `useCardDrag.ts` and
+`useWritingFlashcard.tsx` → `cancelPress`. Only with a study group
+([STUDY_GROUPS.md](./STUDY_GROUPS.md) § 5a): it opens the group's chat.
+
+The surface hands each press to the card and to the pull. The pull decides once, at the first
+sample past `CARD_TAP_SLOP`: at least twice as far down as sideways (`PULL_STEEPNESS`) is a pull,
+which cancels the card's press with no verdict; anything else stays the card's, however far down
+it goes later. A press while the panels are still sliding is never a pull. A pull completes past 80 px, or on a flick of 0.5 px/ms over 24 px. It works before
+the flip too. It cannot start during a fly-out, or while anything but a word card is on top.
+With the cards away the card takes no presses, and the **same downward pull** on the chat box, or
+on the bare surface round it, slides the box off and brings the cards back up. The box's text field
+and Send keep their own presses. The Deck Tower's deck behind the cards is hidden for as long as
+they are out of place (`FlpTowerHost.setDeckHidden`), so they uncover sky.
 
 ## Release classification
 

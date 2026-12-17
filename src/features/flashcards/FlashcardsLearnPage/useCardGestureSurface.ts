@@ -17,7 +17,7 @@ import { useEventCallback } from "../../../hooks/useEventCallback";
  *
  * A press is the card's when:
  *  1. Its target is a DOM descendant of the surface. React bubbles synthetic events
- *     through PORTALS, so the eip sheet, the Compare sheet, MUI Dialogs (the writing focus
+ *     through PORTALS, so the eip sheet, MUI Dialogs (the writing focus
  *     editor), tooltips and the game break area would otherwise all reach this handler.
  *  2. The icon editor is closed (the card must not move under an edit gesture).
  *  3. Then, by where it landed:
@@ -42,8 +42,6 @@ const SURFACE_EXCLUDE = [
     "textarea",
     "select",
     "[role='button']",
-    // The word-tools rail (Compare / Customize), gaps between its pills included.
-    ".mobile-demo-word-tools",
     ".mobile-demo-more-info-pill",
     // The hint pawn and its bubble (it has its own poke/drag).
     ".hint-pawn",
@@ -60,7 +58,7 @@ interface SurfaceHandlers {
     onMouseDown: (e: React.MouseEvent) => void;
 }
 
-export function useCardGestureSurface({ surfaceRef, frontCardRef, editMode, outsideLive, handlers, onTap }: {
+export function useCardGestureSurface({ surfaceRef, frontCardRef, editMode, outsideLive, handlers, onTap, cardsAway = false, pull }: {
     /** The surface element (ContentArea). */
     surfaceRef: React.RefObject<HTMLElement | null>;
     /** The front card's slot element (useCardDrag's `cardRef`). */
@@ -72,20 +70,33 @@ export function useCardGestureSurface({ surfaceRef, frontCardRef, editMode, outs
     handlers: SurfaceHandlers;
     /** The writing card's tap (submit / send off); undefined on the other worlds. */
     onTap?: () => void;
+    /** The cards are pulled off the screen (study group chat): the surface has no card to move. */
+    cardsAway?: boolean;
+    /**
+     * The pull that swaps the cards for the chat box and back (useCardsPullDown). It shares each
+     * press the card gets; while the cards are away it alone has the surface, the box included.
+     */
+    pull?: Pick<SurfaceHandlers, "onTouchStart" | "onMouseDown">;
 }) {
     const accepts = useEventCallback((target: EventTarget | null): boolean => {
         if (!(target instanceof Element)) return false;
         const surface = surfaceRef.current;
         if (!surface || !surface.contains(target)) return false;
-        if (editMode) return false;
+        if (editMode || cardsAway) return false;
         if (frontCardRef.current?.contains(target)) return true;
         if (target.closest(CARD_FRAME_SELECTOR)) return false;
         if (target.closest(SURFACE_EXCLUDE)) return false;
         return outsideLive;
     });
 
+    /** A press that can only pull the chat box down: the cards are away, and it is on no control. */
+    const pullsChat = (target: EventTarget | null) =>
+        cardsAway && target instanceof Element && !!surfaceRef.current?.contains(target) && !target.closest(SURFACE_EXCLUDE);
+
     const onTouchStart = useEventCallback((e: React.TouchEvent) => {
-        if (accepts(e.target)) handlers.onTouchStart(e);
+        const forCard = accepts(e.target);
+        if (forCard) handlers.onTouchStart(e);
+        if (forCard || pullsChat(e.target)) pull?.onTouchStart(e);
     });
     // Same test as the start (a touch's end targets its start element), so a refused
     // press never has its touchend preventDefault'ed — that would kill a button's click.
@@ -93,7 +104,9 @@ export function useCardGestureSurface({ surfaceRef, frontCardRef, editMode, outs
         if (accepts(e.target)) handlers.onTouchEnd(e);
     });
     const onMouseDown = useEventCallback((e: React.MouseEvent) => {
-        if (accepts(e.target)) handlers.onMouseDown(e);
+        const forCard = accepts(e.target);
+        if (forCard) handlers.onMouseDown(e);
+        if (forCard || pullsChat(e.target)) pull?.onMouseDown(e);
     });
     const onClick = useEventCallback((e: React.MouseEvent) => {
         if (onTap && accepts(e.target)) onTap();

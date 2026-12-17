@@ -51,8 +51,8 @@ export interface GameFrameProps {
     /**
      * Under a break host only: game controls for the break's header row, portaled into it
      * just LEFT of the audio chip and the flame (Superposition's hint button, Writing Grid's
-     * phase label). They fade in with the rest of the game. Size them to the outlined
-     * chip's height (`OUTLINED_CHIP_HEIGHT_PX`) so the row reads as one header. Ignored on
+     * phase label). They fade in with the rest of the game. Size them to the boxed
+     * audio chip (`boxedChipSx`, `HEADER_OUTLINED_BTN_PX` tall) so the row reads as one header. Ignored on
      * a game's own route. (The row itself is the host's: GameBreakChrome.)
      */
     exitRowTrailing?: React.ReactNode;

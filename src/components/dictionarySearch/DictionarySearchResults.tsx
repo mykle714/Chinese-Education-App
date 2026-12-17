@@ -23,7 +23,7 @@ import { groupByMatchSection, matchSectionLabel } from './dictionaryMatchSection
  * The SAME markup for both hosts, which is the point of the component (it was written
  * once, inline, in DictionaryPage until 2026-11-21):
  *   - the Dictionary page — swipeable glosses, tap-to-copy headwords, the page's scroller;
- *   - DictionaryWordSearch (the Compare panel, the Writing Notebook picker) — a `filter`
+ *   - DictionaryWordSearch (the eip's Compare, the Writing Notebook picker) — a `filter`
  *     on what may be picked, and the host sheet's own scroller for the infinite scroll.
  *
  * Loading, error, empty and no-results states are the HOST's: they differ between the two

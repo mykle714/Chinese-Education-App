@@ -30,13 +30,13 @@ import { FONTS } from "../theme/fonts";
  * not a det row, so it cannot be picked or grounded — and the search history.
  *
  * Owns the search state (`useDictionarySearch`), so every mount starts empty — hosts
- * mount it only while picking (the Compare panel keys it on the slot being filled).
+ * mount it only while picking (Compare keys it on the slot being filled).
  *
  * Inside a SheetPanel, focusing the search field maximizes the sheet (the field's wrapper
  * carries `data-sheet-maximize-on-focus`; SheetPanel listens for it) — the keyboard that
  * focus raises would otherwise leave a part-height sheet showing only the field.
  *
- * Used by: features/flashcards/compare/CompareShelfBody (the Compare panel),
+ * Used by: features/flashcards/compare/CompareShelfBody (Compare),
  * features/flashcards/writingNotebook/NotebookWordPickerSheet.
  * LAYER: shared presentational + request hook.
  */

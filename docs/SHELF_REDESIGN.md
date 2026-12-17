@@ -2059,7 +2059,7 @@ come from `getToneColor` inside cpcd, never the artboard's inlined hexes.
     header's dd and the underlined cell in the list.
   - **The search row** goes through `src/utils/definitionUtils.ts` → `resolveSearchRowView`, then
     `joinDefinitionList`. A `matchedSense` moves that sense's dd to the front and supplies the
-    pinyin. The Compare panel's search and `CommunitySearchBar`'s section headers share the row.
+    pinyin. Compare's search and `CommunitySearchBar`'s section headers share the row.
   - **Search still reads every gloss** (`server/dal/implementations/DictionaryDAL.ts` →
     `STRIPPED_ALL_GLOSSES`), so a hit on a later gloss can show a row that does not print the
     searched word: "pretty" finds 漂亮, whose row reads "beautiful".
@@ -3086,7 +3086,7 @@ Hydra's pinyin display genuinely is a live toggle.
 > the account has on (`users.readingGoal` / `writingGoal`), and is hidden entirely when only
 > Know is on — reversing "all three tracks regardless of goals". The section below is kept as
 > the record.
-> The same day the rail lost `Write it` (Compare + Customize only, the flp session's plates),
+> The same day the rail lost `Write it` (Compare + Customize, the flp session's plates; Customize moved to the header 2026-12-17),
 > More Info became the flp's `MoreInfoPill` at the flp's position, delete became an outlined
 > trash button top-right of the view's header, and the slab footer / Tier 2 ground went (the
 > footer is hidden while the view is open; the view sits on td's sky).
@@ -3111,9 +3111,8 @@ Hydra's pinyin display genuinely is a live toggle.
   since the 2026-09-25 know merge (docs/MASTERY_REWORK.md § 6) — until 2026-09-28, when
   the legend was dropped and the countdown moved inline beside the band pill.
 - **A `Know / Read / Write` switcher.** See the **D6 amendment** below.
-- **`WordToolsRail` (`.wtl.top`)** above the card — Write it / Compare. Compare raises the
-  Compare panel over the page (since 2026-11-21 the only Compare surface; an open eip closes
-  first — WORD_COMPARE_FEATURE.md).
+- **`WordToolsRail` (`.wtl.top`)** above the card — Write it / Compare. *(Removed from above the
+  card: Compare is a mode of the eip since 2026-12-17 — WORD_COMPARE_FEATURE.md.)*
   **Amended 2026-09-04:** it used to navigate to a standalone `/compare` page through route
   state; that page is deleted — see WORD_COMPARE_FEATURE.md.
 - **A "More Info" pill + a pull-up sheet.** The definition / breakdown / examples boxes
@@ -3141,7 +3140,7 @@ Flashcards tab), the **Tier 2** time-of-day ground (`useTier2Look`, as on the Di
 and a hero card printed on the tower's **card stock** (`card/cardStock.ts` →
 `cardStockVars`, `VocabCardDetailPage` → `HERO_CARD_STOCK_VARS`) —
 [TOWER_STYLE_SHIFT.md](./TOWER_STYLE_SHIFT.md) § "Card stock". (The hero card's `•••`
-rail, `CardOpsRail`, was deleted 2026-11-05; Customize is on the word-tools rail.)
+rail, `CardOpsRail`, was deleted 2026-11-05; Customize is the header's pencil since 2026-12-17.)
 
 **Preserved, as the entry required:** the whole card-icon editor overlay
 (`useCardIconEditor` / `CardIconCanvas` / `CardEditToolbar`) is untouched — the peek
@@ -3159,8 +3158,7 @@ greys out while it is open, because the sheet would cover the canvas being edite
 `src/timeOfDay/useTier2Look.ts` → `useTier2Look`;
 `src/components/NodePage.tsx` (the `overlay` slot);
 `src/components/primitives/Label.tsx` (`SectionRule`'s `right` slot);
-`src/features/flashcards/compare/CompareSheet.tsx` (seeds slot A from the calling word; was
-`src/components/CompareSheet.tsx` until 2026-11-21, and replaced
+`src/features/flashcards/compare/` (Compare; replaced
 `src/features/dictionary/ComparePage.tsx`, deleted 2026-09-04).
 **Deleted:** `src/features/flashcards/MasteryProgressBar.tsx` (368 lines).
 **Docs:** `docs/MASTERY_REWORK.md`, `docs/CARD_ICON_LAYOUT.md`,

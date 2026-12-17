@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { Box, Tooltip, Typography, useMediaQuery, useTheme } from "@mui/material";
+import StyleIcon from "@mui/icons-material/Style";
 import PawnLoader from "../../../components/PawnLoader";
 import { useAuth } from "../../../AuthContext";
 import type { Language } from "../../../types";
@@ -8,7 +9,6 @@ import { ContentArea, MoreInfoPill } from "./styled";
 import type { ReadyOutKind } from "./ReadyOutCardLayer";
 import { afterNextPaint } from "../../../utils/afterNextPaint";
 import { useEventCallback } from "../../../hooks/useEventCallback";
-import WordToolsRail from "../../../components/WordToolsRail";
 import { TOWER_CARD_FLIP_MS } from "../constants";
 import { playBreakAway, playBreakReturn, playBreakToolsReturn } from "./gameBreak/breakMotion";
 import { SIZE, WEIGHT, TRACKING } from "../../../theme/scale";
@@ -19,14 +19,21 @@ import { useCardIconEditor } from "../../../cardIcons/editor/useCardIconEditor";
 import { useToolbarInset } from "../../../cardIcons/editor/useToolbarInset";
 import { useCardSlotPadding } from "./useCardSlotPadding";
 import TowerStudyHeader from "./TowerStudyHeader";
-import FloatingCornerPlate from "../../../components/FloatingCornerPlate";
+import FloatingCornerPlate, { FLOATING_CORNER_PLATE_EDGE_PX } from "../../../components/FloatingCornerPlate";
 import type { FlpTowerHost } from "./flpTowerHost";
-import { towerPlateSx, TOWER_RAIL_PILL_SIZE_SX, TOWER_RAIL_SX, TOWER_STUDY_FONT } from "../../../theme/towerPlate";
+import { TOWER_STUDY_FONT } from "../../../theme/towerPlate";
+import StudyGroupArea from "../../studyGroups/StudyGroupArea";
+import StudyGroupChat from "../../studyGroups/StudyGroupChat";
+import StudyGroupReactionButton from "../../studyGroups/StudyGroupReactionButton";
+import { useFakeMembers } from "../../studyGroups/fakeMembers";
+import { clearRoomFeed, postChat, postMilestone, VIEWER_SPEAKER_ID } from "../../studyGroups/roomFeed";
+import { setMinutePointsPaused } from "../../../minutePoints/minutePointsPause";
+import { displayName } from "../../../utils/displayName";
+import { useCardsPullDown } from "./useCardsPullDown";
 import InfoCardSection from "./InfoCardSection";
 import { getBreakdownItems as buildBreakdownItems } from "../../../utils/breakdownUtils";
 import { useEipTabs } from "./useEipTabs";
 import EipTabStrip from "./EipTabStrip";
-import { useCompareSheet } from "../compare/useCompareSheet";
 import { useEipOverflowNotice } from "./useEipOverflowNotice";
 import { useNotificationFor } from "../../../components/notifications/useNotify";
 import { useLearningToggle } from "../../../hooks/useLearningToggle";
@@ -41,7 +48,7 @@ import { useCardsSeenMilestone } from "./useCardsSeenMilestone";
 import type { CardsSeenToday } from "../../../../server/contracts/wire";
 import { flpBreakGameFor } from "../../../games/flpBreak";
 import { useWritingFlashcard } from "./useWritingFlashcard";
-import HintPawn from "./hintPawn/HintPawn";
+import HintPawn, { HINT_PAWN_FOOTPRINT_PX, type HintPawnPresence } from "./hintPawn/HintPawn";
 import type { GameBreakPhase } from "./gameBreak/useGameBreak";
 import { pawnHintFor } from "./hintPawn/pawnHints";
 import { useDeckReviewHint } from "./hintPawn/useDeckReviewHint";
@@ -64,15 +71,22 @@ import { clearWritingDraft } from "../../../components/handwriting/writingDraftS
 import { useTestingFeatures } from "../../../hooks/useTestingFeatures";
 import { useTTS } from "../../../hooks/useTTS";
 import { useFlashcardLearnSettings } from "../../../hooks/useFlashcardLearnSettings";
-import type { VocabEntry, SideOneLanguage } from "../types";
+import type { SideOneLanguage } from "../types";
 import { useLockStickerScene } from "../../../stickers/stickerSceneLock";
 
 /**
- * The word-tools band's height (its 18px top margin + the pills) before it is first measured
- * — only for a session that opens with the rail hidden (a dry visit's out-of-ready-cards
- * card). Once the rail has shown, its measured height is used.
+ * The strip kept clear above the card, px. A button rail stood there until 2026-12-17; the
+ * strip stays because the card's size and the icon editor's advanced toolbar, which lands on
+ * it, are both laid out around it (docs/CARD_ICON_LAYOUT.md).
  */
-const WORD_TOOLS_BAND_FALLBACK = 54;
+const CARD_SLOT_TOP_STRIP_PX = 65;
+/** The reaction button's left edge while the hint pawn stands in its corner, px. */
+const REACTION_BESIDE_PAWN_PX = HINT_PAWN_FOOTPRINT_PX + 4;
+/**
+ * How far More Info then moves right of centre, px: to the middle of what is left between the
+ * reaction button and the exit plate, which the button would otherwise run into.
+ */
+const MORE_INFO_SHIFT_PX = Math.round((REACTION_BESIDE_PAWN_PX - FLOATING_CORNER_PLATE_EDGE_PX) / 2);
 /**
  * The game-break phases in which the hint pawn is `away` — thrown off the left edge, back
  * when the cards return (docs/HINT_PAWN.md § "Game breaks"). The title phase joins them only
@@ -216,6 +230,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         resetCard,
         restoreFlipped,
         resetDragPosition,
+        cancelPress: cancelDragPress,
         showSwipeHint,
         showTapToFlipHint,
         shakeNonce,
@@ -319,13 +334,43 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         pushAdvHistory,
     } = useCardIconEditor({ currentEntry, nextEntry });
 
+    // ── The study group (docs/STUDY_GROUPS.md) ────────────────────────────────
+    // Testers only: its members are fake until the room server is built. The chat box takes
+    // the cards' place while they are pulled off the bottom of the screen (useCardsPullDown).
+    const testingFeatures = useTestingFeatures();
+    const groupMembers = useFakeMembers();
+    const inStudyGroup = testingFeatures && !parked && groupMembers.length > 0;
+    const groupSpeaker = { id: VIEWER_SPEAKER_ID, name: !user || user.isGuest ? "Guest" : displayName(user) };
+    const chatPanelRef = useRef<HTMLDivElement | null>(null);
+    const [chatWanted, setChatWanted] = useState(false);
+    const chatOpen = chatWanted && inStudyGroup;
+    // What was said belongs to the visit, as the room does. On the visit's END only: other
+    // worlds' sessions are mounted too, parked, and must not clear the studied one's lines.
+    useEffect(() => {
+        if (parked) return;
+        return () => {
+            setChatWanted(false);
+            clearRoomFeed();
+        };
+    }, [parked]);
+    // Chatting is not studying: no minutes while the cards are away (as in the icon editor,
+    // which cannot be open at the same time).
+    useEffect(() => {
+        if (!chatOpen) return;
+        setMinutePointsPaused(true);
+        return () => setMinutePointsPaused(false);
+    }, [chatOpen]);
+    const sendGroupChat = (text: string) => postChat(groupSpeaker, text);
+    // The hint pawn shares the reaction button's corner (HintPawnPresence).
+    const [pawnPresence, setPawnPresence] = useState<HintPawnPresence>("gone");
+    const reactionBesidePawn = inStudyGroup && pawnPresence === "standing";
+
     // ── Game breaks (docs/FLP_GAME_BREAKS.md) ────────────────────────────────
     // Every BREAK_INTERVAL cards the stack holds an empty slot instead of a card, and the
     // dismiss of the card before it raises the game area. Not while the card editor is
     // open: the editor locks the card, and a break would land on top of an unsaved draft.
     // A feature tester's pin (the tower's ForcedBreakPicker) applies to a studied session
     // only: a parked one must not plan and prefetch a break nobody is looking at.
-    const testingFeatures = useTestingFeatures();
     const forcedBreakKey = useForcedBreak(flpWorld, !parked && testingFeatures);
     const gameBreak = useGameBreak({
         userId: user?.id,
@@ -341,6 +386,10 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     const cardsSeen = useCardsSeenMilestone({
         language: user?.selectedLanguage ?? "zh",
         breakPhase: gameBreak.phase,
+        // Told to the study group too, in the middle of the circle.
+        onReached: (count) => {
+            if (inStudyGroup) postMilestone(groupSpeaker, count);
+        },
     });
     cardsSeenSinkRef.current = cardsSeen.noteSeen;
     // Undo stays live only on the break's card itself (it cancels the break). Past that
@@ -435,6 +484,8 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     const onTowerExit = tower.onExit;
     const leaveSession = useCallback(() => {
         if (editMode) exitEdit();
+        // The cards glide home from the chat as the count card lands on them.
+        setChatWanted(false);
         onTowerExit();
     }, [editMode, exitEdit, onTowerExit]);
 
@@ -470,11 +521,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // above the card rather than the card itself. See cardSlotPadding in styled.ts.
     const cardSlotRef = useRef<HTMLDivElement | null>(null);
     const moreInfoPillRef = useRef<HTMLDivElement | null>(null);
-    // The word-tools rail floats over the top of the card slot (`.mobile-demo-word-tools-band`),
-    // and the slot's top pad clears it — so the card sits in the same place whether the rail
-    // is up or hidden (the out-of-ready-cards card hides it).
-    const wordToolsBandRef = useRef<HTMLDivElement | null>(null);
-    const cardSlotPad = useCardSlotPadding(cardSlotRef, contentAreaRef, moreInfoPillRef, wordToolsBandRef, WORD_TOOLS_BAND_FALLBACK);
+    const cardSlotPad = useCardSlotPadding(cardSlotRef, contentAreaRef, moreInfoPillRef, CARD_SLOT_TOP_STRIP_PX);
 
     // The card frame goes to the tower (its camera aims at it) AND to the hint pawn, which
     // clips its bubble to the space below it (docs/HINT_PAWN.md).
@@ -541,16 +588,10 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // A game break is a locked activity for the sticker scene: a sticker earned mid-game
     // waits for the break to end (docs/CALENDAR_STICKERS.md § 3a).
     useLockStickerScene(breakUp);
-    // The word-tools rail greys out (like `More Info`) rather than vanishing while the card
-    // under it is not a word: a game break, the out-of-ready-cards card, or the moment the
-    // loop's last card has just been passed (`frontVacated`). With no word on the front it
-    // keeps the last word's buttons, inert — so it is drawn the whole time. The last word is
-    // kept by id: the page's entry is an override-merged object whose identity can change
-    // every render, so a render-time set keyed on identity would loop.
-    const [lastRailEntry, setLastRailEntry] = useState<VocabEntry | null>(displayCurrentEntry ?? null);
-    if (displayCurrentEntry && displayCurrentEntry.id !== lastRailEntry?.id) setLastRailEntry(displayCurrentEntry);
-    const railEntry = displayCurrentEntry ?? lastRailEntry;
-    const railDisabled = breakUp || readyOutUp || frontVacated || !displayCurrentEntry;
+    // More Info and Customize grey out rather than vanish while what is under them is not a
+    // word: a game break, the out-of-ready-cards card, or the moment the loop's last card has
+    // just been passed (`frontVacated`).
+    const cardActionsDisabled = breakUp || readyOutUp || frontVacated || !displayCurrentEntry;
     // The hint pawn (docs/HINT_PAWN.md): what it would say about the front card, and the
     // per-device switch (Settings → Display → Study helper). Memoised on the entry so the
     // pawn's bubble presence only reconciles when the card changes. On a dive's first card,
@@ -677,7 +718,6 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
             exitOfferPending.current = false;
             gameBreak.reset();
             closeEip();
-            closeCompare();
             // The lend switch belongs to the visit: the next one starts on the learner's
             // own ready cards again (re-dealt now, while parked, if the switch was on).
             resetLend();
@@ -721,12 +761,9 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         openEicSheet();
     };
 
-    // ── Word tools: flip to the answer first ─────────────────────────────────
-    // Every word-tools button (`Compare`, `Customize`) acts on the ANSWER: Compare shows
-    // the word in full, and the fie edits the answer face's design. So a press while the question face is up first flips the card, the
-    // same as tapping it would — the learner sees the answer they are about to act on
-    // rather than having it revealed sideways by a popup. Fired from the rail's CAPTURE
-    // phase (WordToolsRail `onToolPress`), so it runs before any pill's own handler.
+    // ── Customize: flip to the answer first ──────────────────────────────────
+    // The fie edits the answer face's design, so Customize (the header's pencil) pressed while
+    // the question face is up first flips the card, the same as tapping it would.
     const revealAnswer = useEventCallback(() => {
         if (!isFlipped && !isAnimating) setIsFlipped(true);
     });
@@ -755,13 +792,17 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // handlers are no longer among these props: they live on the study area
     // (cardGestureSurface, below).
 
-    // `Customize` on the word-tools rail — opens the fie on the front card. Ignored while the
+    // The header's pencil (TowerStudyHeader `onCustomize`) — opens the fie on the front card. Ignored while the
     // card is flying (nothing safe to edit). See revealAnswer above for the flip-first wait.
     const handleCustomizeCard = useEventCallback(() => {
         if (isAnimating || editMode || !currentEntry) return;
         const open = () => enterEdit(() => cardRef.current ? measureDefaultTextCenters(cardRef.current) : null);
+        // A second press mid-flip: `isFlipped` is already true but the card is still edge-on,
+        // so leave it to the open already waiting.
+        if (pendingCustomizeRef.current !== null && isFlipped) return;
         if (isFlipped) { open(); return; }
-        // revealAnswer (capture phase) has already started the flip; open once it lands.
+        // Question face up: start the flip, and open once it lands.
+        revealAnswer();
         if (pendingCustomizeRef.current !== null) window.clearTimeout(pendingCustomizeRef.current);
         const entryId = currentEntry.id;
         pendingCustomizeRef.current = window.setTimeout(() => {
@@ -770,53 +811,43 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         }, TOWER_CARD_FLIP_MS);
     });
 
-    // The word-tools pills wear the tower's plate skin, sized down for it
-    // (TOWER_RAIL_PILL_SIZE_SX). Memoised on the host's tones so the rail's sx is stable.
-    const plateTones = tower.plateTones;
-    const towerPlatePillSx = useMemo(
-        () => ({ ...towerPlateSx(plateTones), ...TOWER_RAIL_PILL_SIZE_SX, fontFamily: TOWER_STUDY_FONT }),
-        [plateTones],
-    );
-
-    // "Compare" on the word-tools rail above the card — raises the Compare panel
-    // (compare/CompareSheet, docs/WORD_COMPARE_FEATURE.md) with the answer word in slot A.
-    // Compare never stacks over the eip (owner's call 2026-11-21), so an open eip closes
-    // first; the eip used to host Compare as a crumb in its word trail.
-    // Deferred past the next paint, like More Info: mounting a sheet blocks a frame, and the
-    // Compare plate's press (keycapPressDelegate) must paint first.
-    const { openCompare, closeCompare, compareSheet, compareOpen } = useCompareSheet();
-
     // ── The card gesture surface (useCardGestureSurface, docs/FLP_CARD_GESTURES.md) ──
     // The whole study area takes the front card's tap and drag, not only the card. A press
     // off the card counts only while nothing else owns the stack: no break card or
     // out-of-ready-cards card on top, no sheet open, the stack not covered or parked, and a
     // front card actually drawn (not hidden for the last card's return or a vacated front).
+    const stackLive = !parked
+        && !tower.cardsCovered
+        && (gameBreak.stackHold === null || gameBreak.stackHold === "due")
+        && !readyOutUp
+        && !frontVacated
+        && !flyOut?.returnsAlone
+        && !isEicOpen
+        && !!currentEntry;
+    // Pulling the cards down brings the study group's chat up, and pulling the chat down brings
+    // the cards back. Not mid-fly-out: the flying card is part of the stack that would slide.
+    const cardsPull = useCardsPullDown({
+        slotRef: cardSlotRef,
+        chatRef: chatPanelRef,
+        enabled: inStudyGroup && !editMode && (chatOpen || (stackLive && !isAnimating)),
+        open: chatOpen,
+        onOpenChange: setChatWanted,
+        cancelCardPress: writingMode ? writing.cancelPress : cancelDragPress,
+        setDeckHidden: tower.setDeckHidden,
+    });
     const cardGestureSurface = useCardGestureSurface({
         surfaceRef: contentAreaRef,
         frontCardRef: cardRef,
         editMode,
-        outsideLive: !parked
-            && !tower.cardsCovered
-            && (gameBreak.stackHold === null || gameBreak.stackHold === "due")
-            && !readyOutUp
-            && !frontVacated
-            && !flyOut?.returnsAlone
-            && !isEicOpen
-            && !compareOpen
-            && !!currentEntry,
+        outsideLive: stackLive,
+        cardsAway: chatOpen,
+        pull: cardsPull,
         // Dispatches to the writing hook's or the drag hook's handlers per world.
         handlers: writingMode ? writing.swipeHandlers : handlers,
         // The writing card's tap (submit on the front, send off on the graded back). Not
         // during a fly-out: the front slot's old onClick had the same gate.
         onTap: writingMode && !isAnimating ? writing.handleCardClick : undefined,
     });
-    const handleCompare = (target: VocabEntry) => {
-        afterNextPaint(() => {
-            closeEip();
-            openCompare(target);
-        });
-    };
-
     // Lock body scroll while this page is mounted so wheel/touch events that
     // bubble past the EIC sheet can't shift the iPhone frame.
     useEffect(() => {
@@ -834,8 +865,8 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [frontCardId]);
 
-    // The break's card reached the top of the stack: it has no word, so the word tools and
-    // More Info have nothing to act on.
+    // The break's card reached the top of the stack: it has no word, so More Info has
+    // nothing to act on.
     const breakCardOnTop = gameBreak.phase === "title";
     useLayoutEffect(() => {
         if (breakCardOnTop && contentAreaRef.current) void playBreakAway(contentAreaRef.current);
@@ -947,14 +978,26 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                 zIndex={1400}
                 onNothingToOffer={closeExitOffer}
             />
+            {/* The study group, above the card and behind the header (docs/STUDY_GROUPS.md).
+                Testers only: its members are fake until the room server is built. */}
+            {testingFeatures && !parked && (
+                <StudyGroupArea
+                    cardFrameRef={cardFrameElRef}
+                    visible={!tower.cardsCovered && !editMode && !gameBreak.areaMounted}
+                    chatOpen={chatOpen}
+                />
+            )}
             {/* Parked: the Deck Tower's own header is up (one PageHeader at a time). Undo
                 stays live on the break's title card (it cancels the break and brings the
                 last card back); it is locked once the game is playing. In edit mode the back
                 arrow first cancels the edit (discarding the draft, unpausing minute points). */}
             {!parked && (
                 <TowerStudyHeader
-                    lastMarkUndoSnapshot={breakLocksUndo ? null : lastMarkUndoSnapshot}
+                    lastMarkUndoSnapshot={breakLocksUndo || chatOpen ? null : lastMarkUndoSnapshot}
                     onUndo={handleUndoLastMark}
+                    // Not in the writing world: its face is not the word layout the fie edits.
+                    onCustomize={writingMode ? undefined : handleCustomizeCard}
+                    customizeDisabled={cardActionsDisabled || chatOpen}
                     editMode={editMode}
                     // The break's area draws its own header row, flame included, from the grow
                     // on (GameBreakChrome): step aside so only one minute-points tick runs.
@@ -1056,61 +1099,6 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                         saving={savingLayout}
                     />
                 </CardEditPanel>
-                {/* WORD TOOLS — `Compare` and `Customize`, on the PAGE above
-                    the card and outside its boundary (`.wtl.top`, artboards 19–25). Not at
-                    the bottom of the screen, which belongs to the thumb: the card is swiped
-                    there and the info panel is raised from there. Any of them pressed on
-                    the question face flips the card first (revealAnswer).
-
-                    Greyed + inert (not hidden) while the icon editor is open, the same
-                    treatment as the More Info pill: the Customize panel now drops over the
-                    header rather than over this band, so the rail stays in view.
-
-                    No `Write it` here (`showWriteIt={false}`, owner 2026-11-17) — the cdp
-                    and Dictionary eip keep theirs.
-
-                    Hidden on the writing flp too: `Compare` would show the characters before they are written, and the
-                    writing face is not the word layout `Customize` edits. */}
-                {/* The rail's band: an overlay across the top of ContentArea, NOT in the flex
-                    flow, so showing or hiding the rail never moves the card. The card slot's
-                    top pad reserves its height instead (useCardSlotPadding `topBandRef`).
-                    Always mounted (empty while the rail is hidden); taps pass through it
-                    except on the rail itself. */}
-                <Box
-                    ref={wordToolsBandRef}
-                    className="mobile-demo-word-tools-band"
-                    sx={{
-                        position: "absolute",
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        zIndex: 1,
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        pointerEvents: "none",
-                        "& > *": { pointerEvents: "auto" },
-                    }}
-                >
-                    {railEntry && !writingMode && (
-                        <WordToolsRail
-                            className="mobile-demo-word-tools"
-                            entry={railEntry}
-                            disabled={editMode || railDisabled}
-                            onCompare={handleCompare}
-                            onCustomize={handleCustomizeCard}
-                            onToolPress={revealAnswer}
-                            showWriteIt={false}
-                            sx={{
-                                marginTop: "18px", paddingLeft: "18px", paddingRight: "18px",
-                                // The pills are a fixed-width centred group, wider than the card (towerPlate.ts).
-                                ...TOWER_RAIL_SX,
-                            }}
-                            // The pills are the tower's floor-plate push buttons (towerPlate.ts).
-                            pillSx={towerPlatePillSx}
-                        />
-                    )}
-                </Box>
                 {/* Flashcard fills the rest of the ContentArea. The EIC sheet overlays
                     at the bottom rather than stacking above the flashcard. */}
                 <FlashCardSection
@@ -1216,6 +1204,17 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     toolbarInset={toolbarInset}
                 />
                 {writing.overlays}
+                {/* The study group's chat box, in the cards' place while they are pulled away,
+                    and the reaction button, the exit plate's twin (docs/STUDY_GROUPS.md § 5). */}
+                {inStudyGroup && (
+                    <>
+                        <StudyGroupChat panelRef={chatPanelRef} open={chatOpen} cardFrameRef={cardFrameElRef} onSend={sendGroupChat} />
+                        <StudyGroupReactionButton
+                            hidden={tower.cardsCovered || editMode || gameBreak.areaMounted || pawnPresence === "speaking"}
+                            left={reactionBesidePawn ? REACTION_BESIDE_PAWN_PX : undefined}
+                        />
+                    </>
+                )}
                 {/* THE HINT PAWN — the study helper in the bottom-left corner, which speaks
                     the front card's hint (docs/HINT_PAWN.md). Mounted in every world; it
                     arrives only once a hint is due (writing: used-in words; main and reading:
@@ -1235,7 +1234,9 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                         // Play on the break's card (from the tap, before the prefetch settles)
                         // until the cards return: thrown off left, slides back in after. Skip
                         // on the title card never sends it away.
-                        away={(gameBreak.phase === "title" && gameBreak.playPending) || PAWN_AWAY_PHASES.has(gameBreak.phase)}
+                        // The chat likewise: its hint is about a card that is off the screen.
+                        away={chatOpen || (gameBreak.phase === "title" && gameBreak.playPending) || PAWN_AWAY_PHASES.has(gameBreak.phase)}
+                        onPresenceChange={setPawnPresence}
                         parked={parked}
                         // Its bubble is clipped to the space below the card (over the pill).
                         contentRef={contentAreaRef}
@@ -1253,7 +1254,10 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
 
                     The writing flp has it too, gated the same way: its card only flips on
                     a submit tap, so the extra info (which shows the characters) is never
-                    available while the learner is still writing them. */}
+                    available while the learner is still writing them.
+
+                    While the study group's chat has the cards' place it is the way back to
+                    them instead, the tap twin of dragging the box down. */}
                 <Tooltip
                     open={showFlipHint}
                     title={writingMode ? "Submit your writing first to see extra info." : "Flip the card first to see extra info."}
@@ -1267,15 +1271,26 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     <MoreInfoPill
                         ref={moreInfoPillRef}
                         className="mobile-demo-more-info-pill"
-                        isFlipped={isFlipped}
-                        isDisabled={editMode || railDisabled}
+                        isFlipped={isFlipped || chatOpen}
+                        isDisabled={!chatOpen && (editMode || cardActionsDisabled)}
                         plate={tower.plateTones}
-                        onClick={() => (isFlipped && !editMode ? afterNextPaint(handleMoreInfoClick) : handleMoreInfoClick())}
-                        aria-disabled={editMode || railDisabled}
-                        aria-label="Open extra info"
+                        onClick={() => {
+                            if (chatOpen) setChatWanted(false);
+                            else if (isFlipped && !editMode) afterNextPaint(handleMoreInfoClick);
+                            else handleMoreInfoClick();
+                        }}
+                        aria-disabled={!chatOpen && (editMode || cardActionsDisabled)}
+                        aria-label={chatOpen ? "Back to the cards" : "Open extra info"}
+                        // Makes room for the reaction button beside the hint pawn.
+                        style={reactionBesidePawn ? { left: `calc(50% + ${MORE_INFO_SHIFT_PX}px)` } : undefined}
                     >
-                        <Typography sx={{ fontSize: SIZE.body, color: theme.palette.flashcard.onSurface, lineHeight: 1, transform: "translateY(-1px)" }}>↑</Typography>
-                        <Typography sx={{ fontSize: SIZE.caption, fontWeight: WEIGHT.semibold, color: theme.palette.flashcard.onSurface, letterSpacing: TRACKING.wide, fontFamily: TOWER_STUDY_FONT }}>More Info</Typography>
+                        {chatOpen ? (
+                            // As tall as the arrow's line, so the pill keeps its height.
+                            <StyleIcon className="mobile-demo-more-info-pill__cards-icon" sx={{ fontSize: SIZE.bodyLg, my: "-1px", color: theme.palette.flashcard.onSurface }} />
+                        ) : (
+                            <Typography sx={{ fontSize: SIZE.body, color: theme.palette.flashcard.onSurface, lineHeight: 1, transform: "translateY(-1px)" }}>↑</Typography>
+                        )}
+                        <Typography sx={{ fontSize: SIZE.caption, fontWeight: WEIGHT.semibold, color: theme.palette.flashcard.onSurface, letterSpacing: TRACKING.wide, fontFamily: TOWER_STUDY_FONT }}>{chatOpen ? "Back" : "More Info"}</Typography>
                     </MoreInfoPill>
                 </Tooltip>
                 {/* The way out (owner 2026-12-13: replaces the header's back arrow): the
@@ -1367,8 +1382,6 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                         />
                     );
                 })()}
-                {/* The Compare panel (handleCompare) — its own sheet, never over the eip. */}
-                {compareSheet}
                 {/* THE GAME BREAK, once Play is tapped (until then it is a card in the
                     stack). It portals to the phone frame, over the flp header and the
                     footer, so its own back arrow is the way out. docs/FLP_GAME_BREAKS.md § 2. */}

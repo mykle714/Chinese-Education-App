@@ -1,10 +1,9 @@
-# Word Compare Feature — the Compare panel
+# Word Compare Feature — Compare in the eip
 
-> Status: **BUILT.** Design questions were resolved with the user on 2026-07-07 and
-> 2026-07-26 (see [Resolved decisions](#resolved-decisions)). The surface was reworked twice:
-> on **2026-09-04** the standalone `/compare` page became a sheet, and on **2026-11-21** the
-> eip's Compare crumb was removed so Compare is **one standalone panel everywhere**, laid out
-> as the eip's tinted band + white shelf (see [Added 2026-11-21](#added-2026-11-21)).
+> Status: **BUILT.** Compare is a **mode of the eip** (since 2026-12-17): an icon beside the
+> eip's speaker swaps the panel's blue band for a light-orange one and its tabs for the
+> compare body, and a back arrow plays the same motion in reverse. Earlier shapes (an eip tab, a `/compare`
+> page, a standalone sheet) are in the [decision log](#resolved-decisions).
 
 A learner looking at a word often wants to know how it differs from a near-synonym (高兴 vs
 开心, ser vs estar). Compare lets them pick a second word, then fetches an AI-generated
@@ -13,88 +12,92 @@ and displays it.
 
 ---
 
-## One surface: the Compare panel
+## Entry point
 
-There is exactly one Compare surface, the **Compare panel**: `CompareSheet`
-(`src/features/flashcards/compare/CompareSheet.tsx`), raised through `useCompareSheet`
-(`compare/useCompareSheet.tsx`). It is a modal `SheetPanel` of its own, never a tab or crumb
-inside the eip.
+There is one way in: `EipCompareButton` (`compare_arrows`), right after the speaker in the eip's
+trail row (`EipUpperPanel` `compareButton`). `InfoCardSection` draws it itself, so every eip has
+it with no host wiring: the flp, td's card view, acp, the Dictionary page, the Reader and every
+other `EipSheet` host. It acts on the word the panel is **showing**, so a drilled-into word can
+be compared too. Slot A is seeded with that word.
 
-| Host | Entry point | When an eip is open |
-|---|---|---|
-| flp (`FlashcardsLearnPage`) | the `Compare` tower plate on `WordToolsRail` above the card (flips the card to the answer first — `revealAnswer`) | `closeEip()`, then `openCompare(word)` |
-| td's card view (`deckTower/cardView/TowerCardView`; replaced the routed saved-card cdp 2026-11-23) | the `Compare` tower plate on the flp-style rail above the hero card (Compare + Customize only) | `setInfoOpen(false)`, then `openCompare(word)` |
-| Dictionary page and Reader (`EipSheet` with `showWordTools`) | the `Compare` pill at the bottom of the eip's definition tab | the pill is INSIDE the eip, so it closes it (`onClose()`) and opens the panel at the eip's own `depth` |
-
-**Compare never stacks over the eip** (owner's call 2026-11-21). The eip closes first, and the
-panel slides up on its own. Because `EipSheet` owns the panel (`useCompareSheet` lives there,
-outside the eip's `open` guard), the panel outlives the eip it was opened from. On the Dictionary
-page and in the Reader the rail sits under whichever word the eip is showing, so a word the
-learner DRILLED INTO can be compared too. On the flp and td's card view the rail acts on the card's word.
-
-acp mounts `EipSheet` without `showWordTools`, so it has no Compare entry point.
-
-Slot A is seeded with the calling word. Every entry point starts from a word, so there is no
-cold open (the "Compare Words" hub tile went with the `/compare` page, 2026-09-04).
+The way out is the left arrow in the band's top-left corner, where the word face has its close
+caret. Escape does the same. Dragging the sheet down or tapping the scrim still closes the whole
+eip, Compare included.
 
 ### State resets on every open
 
-Decided 2026-09-04. `useCompareSheet` keys the mounted panel on a session id, so each open mounts a
-fresh component, and slot A is the INITIAL value of its state hook (never an effect, which
-would re-seed on every identity change of the entry object). Closing discards everything.
-Re-comparing a pair costs no extra AI call, because `word_comparison_cache` serves it.
+Decided 2026-09-04. `useEipCompare` → `open` seeds slot A and clears the rest, and the compare
+body mounts fresh. Re-comparing a pair costs no extra AI call, because `word_comparison_cache`
+serves it.
 
 ### Compare earns minute points
 
-The panel has no route, so it accrues through its HOST: the flp and td's card view (both
+Compare has no route, so it accrues through the eip's HOST: the flp and td's card view (both
 study surfaces claimed by `DeckTowerPage` through `useClaimStudySurface`,
 `src/minutePoints/studySurface.ts`) and the Dictionary page (`MINUTE_POINTS_ELIGIBLE_PAGES`,
 `src/constants.ts`).
 The learner reading a comparison earns for as long as they keep interacting (the 15-second
-activity window still applies). The panel itself draws **no** flame (2026-10-06: pull-up
-dictionary flows never show the counter). Earning is unaffected, because it rides the host
-page's header, which stays mounted under the sheet.
-⚠️ A future surface that raises the panel from a non-earning page would silently stop Compare
-earning there. See [MINUTE_POINTS_SYSTEM.md](./MINUTE_POINTS_SYSTEM.md)
+activity window still applies). The compare band draws **no** flame (2026-10-06: dictionary
+flows never show the counter). Earning is unaffected: the host page's header stays mounted.
+⚠️ An eip raised from a non-earning page does not earn, Compare included. See
+[MINUTE_POINTS_SYSTEM.md](./MINUTE_POINTS_SYSTEM.md)
 § "The cdp, the dictionary, and Compare all earn".
 
-References: `src/features/flashcards/compare/useCompareSheet.tsx` → `useCompareSheet`;
-`FlashcardsLearnPage.tsx` → `handleCompare`; `deckTower/cardView/TowerCardView.tsx` → `handleCompare`;
-`EipSheet.tsx` → `handleCompare`; `src/components/WordToolsRail.tsx` (the `Compare` pill).
+References: `FlashcardsLearnPage/InfoCardSection.tsx` (hosts the mode);
+`FlashcardsLearnPage/EipCompareButton.tsx`; `compare/useEipCompare.ts` → `useEipCompare`.
 
 ---
 
 <a id="layout"></a>
-## Layout: the eip's band + shelf
+## Layout: the eip's second face
 
-The panel uses the eip's own two-panel chrome and palette. That keeps the two sheets
-recognisably the same object, and it follows the app theme the same way (`useEipPalette`,
-cornflower band in light themes, slate in Dark).
+The sheet, the white shelf and its grabber are the eip's own and never move. Compare replaces
+the content of both halves.
 
 ```
-┌──────────────────────────────────────┐   UPPER — tinted `ground` (EipUpperPanel)
-│  ⌄                Compare            │   title row: telescopes in toward max only
-│     ┌──────────┐  vs  ┌──────────┐   │
-│     │ gāo xìng │      │          │   │   CompareSlots: two equal raised SQUARE keys —
-│     │  高 兴   │      │    ＋    │   │   a word (lg cpcd block) or a "+";
-│     └──────────┘      └──────────┘   │   2-state: up, or DOWN (sunk) while searching
-│     ▔▔▔▔▔▔▔▔▔▔▔▔      ▔▔▔▔▔▔▔▔▔▔▔▔   │
-╭───────────────── ═══ ────────────────╮   LOWER — white shelf (EipShelf) + its grabber
+┌──────────────────────────────────────┐   BAND — light orange (CompareBand)
+│  ←                Compare            │   title row: maximized sheet only
+│      ┌─────────┐      ┌─────────┐    │
+│      │  高 兴  │  vs  │   ＋    │    │   CompareSlots: two equal raised SQUARE keys;
+│      │ gāoxìng │      │         │    │   2-state: up, or DOWN (sunk) while searching
+│      └─────────┘      └─────────┘    │
+╭───────────────── ═══ ────────────────╮   SHELF — white (EipShelf) + its grabber
 │ [ 你好 · nǐ hǎo · ni3 hao3        ]   │   CompareShelfBody:
 │ english “happy”                      │     SEARCH  the Dictionary page's search
-│ ┌──────────────────────────────────┐ │             (field, labelled slabs, ∞ scroll)
-│ │ 开心  kāixīn   happy; joyful     │ │     RESULT  the AI comparison paragraph
-│ │ 快乐  kuàilè   happy; cheerful   │ │
+│ ┌──────────────────────────────────┐ │     RESULT  the AI comparison paragraph
+│ │ 开心  kāixīn   happy; joyful     │ │
 ╰──────────────────────────────────────╯
 ```
 
 | Part | Component | Notes |
 |---|---|---|
-| Sheet | `CompareSheet` → `SheetPanel` | the eip's options: `showClose={false}`, `showGrabber={false}`, `edgePadding={false}`, `squeezeOnOverstretch`, `surface={palette.ground}`, a `telescopeRef`. Opens at **0.8** of the frame (`COMPARE_OPEN_HEIGHT_RATIO`), taller than the eip's 0.6 — chosen when the shelf opened straight onto a search; under review now that it opens on the hint. |
-| Upper band | `EipUpperPanel` (shared with the eip) | `title="Compare"`, no trail, no speaker, no Add key; `header` = `CompareSlots`. The down caret closes the panel (`dismiss`). The trail row still exists, holding only the caret. Its leading cluster keeps its width with no speaker, so the band's geometry matches the eip's. |
-| Word keycaps | `compare/CompareSlots.tsx` | the eip headword tile's recipe (`EipEntryHeader`): palette `face` on a 4px `edge` lip, 1px outline, the rounded edge (`theme/roundedEdge.ts`), `keycapPressSx`. Both keys are the same fixed 140px square, filled or empty (`SLOT_SIZE`), and the word renders at cpcd `lg` (`SLOT_CPCD_SIZE`) so the largest slot content — a four-character 2×2 block, ≈ 124px — fits; at `xl` it would not, and two squares must fit the 393px band beside the "vs". **Two states**: up, or DOWN while its search is open — the press held (`restY` = the lip, lip shadow dropped), as EipAddKey's "Added!" rests low; no highlight ring. A muted "vs" sits between them. |
-| Shelf | `EipShelf` (extracted from `InfoCardSection` 2026-11-21, shared with the eip) | rounded white shelf, 3px `edge` lip, own grabber (a resize handle) |
-| Shelf body | `compare/CompareShelfBody.tsx` | the panel's ONE scroller, the `{root, scroll}` handle SheetPanel binds to; `touch-action: pan-y` |
+| Band | `compare/CompareBand.tsx` | laid over the word face inside the telescope frame (`EipUpperPanel` `overlay`). **The word face stays mounted and keeps setting the band's height**, so Compare is exactly as tall as the eip was on that word, and the sheet's height is untouched. The pinned arrow (`EipBandCaret`), title row (`EipBandTitle`) and spacing (`eipBandLayout.ts`) are shared with the word face. |
+| Word keycaps | `compare/CompareSlots.tsx` | the eip headword tile's recipe (`EipEntryHeader`): palette `face` on a 4px `edge` lip, 1px outline, rounded edge, `keycapPressSx`. Both are the same square, filled or empty: `SLOT_SIZE` 120, the most the band's shortest height (154px) leaves; they shrink in width on a phone narrower than 393px. Words of one or two characters render at cpcd `lg`, longer ones at `sm` (`slotCpcdSize`). **Two states**: up, or DOWN while its search is open; no highlight ring. |
+| Shelf body | `compare/CompareShelfBody.tsx` | its own scroller, the `{root, scroll}` handle SheetPanel binds to while Compare is up (`InfoCardSection` → `sheetBodyRef`, re-bound by `bodyKey="compare"`); `touch-action: pan-y` |
+| Colours | `eipPalette.ts` → `comparePaletteFor` | the eip palette with the band's hues turned orange. Light: mixed from `COLORS.org` / `orgM`. Dark: an authored warm brown, like the authored slate it replaces. The shelf and the ink stay the eip's; the shelf's lip and grabber take the band's hue (`EipShelf` `tint`). |
+
+<a id="the-swap"></a>
+### The swap
+
+`compare/useCompareSwap.ts`, driven by a phase (`closed → opening → open → closing`) that
+`useEipCompare` owns:
+
+1. the blue band drops straight down behind the white shelf (280ms);
+2. the orange band rises from behind it (340ms);
+3. over the whole 620ms, the word's tabs slide out to the left while the compare body slides in from the
+   right.
+
+Back is the same animations at `playbackRate −1`, so it is the exact reverse, and a tap mid-swap
+turns the motion around where it stands. `prefers-reduced-motion` swaps at once.
+
+- **The grounds.** The band's colour also shows in the shelf's rounded corners and in the
+  status-bar padding, so a band's ground must move as a sheet-wide layer. While swapping,
+  SheetPanel paints nothing (`surfaceHidden`) and `InfoCardSection` draws two grounds
+  (`.eip-swap-grounds`) that move with the two bands; the page shows through where neither is.
+  At rest SheetPanel's `surface` paints again, in the showing face's colour, and the status bar
+  follows it.
+- **The face that is away** is hidden, not unmounted, so Back returns to the same tab and scroll
+  position. The compare face unmounts when it is gone.
 
 ### The slots and the search
 
@@ -103,7 +106,7 @@ Which slot the shelf's search fills is a pure rule: `compareState.ts` → `activ
 - **Search mode is always the learner's choice** (owner's call 2026-11-21, revised the same
   day from an auto-opening search). With nothing tapped, the shelf shows the comparison, or —
   while a slot is empty — the hint "Tap the + to pick a word to compare."
-- **A keycap is a 2-state latch** (`requestedSlot` in `CompareSheet`). Tapping an up key presses
+- **A keycap is a 2-state latch** (`requestedSlot` in `useEipCompare`). Tapping an up key presses
   it down and opens the search for that slot (fill or replace), releasing the other key if it
   was down. Tapping the down key pops it up and puts the search away.
 - **Picking a row** fills the down key's slot, clears the cached paragraph (it described the old
@@ -130,12 +133,12 @@ Since 2026-11-21 it is the **Dictionary page's search** minus what only a lookup
 row, so it could not be picked or used to ground a comparison; and **search history**.
 
 Colours come from a `Tier2Look`, the dictionary pieces' colour contract. The Dictionary page
-passes its time-of-day look. The Compare panel passes `eipShelfLook(palette)`
-(`FlashcardsLearnPage/eipPalette.ts`), which follows the app theme like the rest of the panel.
+passes its time-of-day look. Compare passes `eipShelfLook(palette)`
+(`FlashcardsLearnPage/eipPalette.ts`), which follows the app theme like the rest of the eip.
 The notebook picker's sheet is white in every theme, so it passes the light shelf look.
 
 The pickable filter (`compareState.ts` → `isPickableFor`) offers words of up to four characters
-(an xl cpcd block, `COMPARE_MAX_CHARS`) and drops the word already in the OTHER slot (the server
+(a 2×2 cpcd block, `COMPARE_MAX_CHARS`) and drops the word already in the OTHER slot (the server
 refuses a word compared with itself). A query whose only hits are filtered out shows the
 no-results well.
 
@@ -148,12 +151,13 @@ learner's selected language, which matches.
 
 `CompareShelfBody` owns `useWordComparison` (the in-flight request). It fires once both slots
 are filled and no paragraph is cached for the pair, and it hands the result back through
-`onResult`. `CompareSheet`'s `state.comparison` stays the source of truth. The body is
-mounted for the panel's whole life, so a comparison already running keeps running while the
+`onResult`. `useEipCompare`'s `state.comparison` stays the source of truth. The body is
+mounted for as long as Compare is open, so a comparison already running keeps running while the
 learner opens the search to look at a replacement. States: "Comparing…", the daily-limit note,
 a tap-to-retry error, then the paragraph. It renders through `LongDefinitionDisplay`, always with
-the AI-generated treatment. Embedded Chinese renders as inline cpcd with a **passive** definition
-popup (no `onSegmentOpen`): the eip closed when Compare opened, so there is nothing to drill into.
+the AI-generated treatment. Embedded Chinese renders as inline cpcd; tapping a word's definition
+popup goes back to the word face and opens that word on the trail (`onSegmentOpen`), like an
+example sentence's.
 
 ### Client state rules
 
@@ -162,8 +166,7 @@ popup (no `onSegmentOpen`): the eip closed when Compare opened, so there is noth
   [TOKEN_EXPIRATION_IMPLEMENTATION.md](./TOKEN_EXPIRATION_IMPLEMENTATION.md)).
 - The `xl` `CPCDSize` was added for the slots (`COLUMN_WIDTH`, `CHAR_FONT_SIZE`,
   `PINYIN_RESERVED_HEIGHT` in `cpcdLayout.ts`; `PLAIN_CHAR_FONT` / `PLAIN_COMPACT_CHAR_FONT` in
-  ForeignText). Since 2026-11-21 the slots render at `lg` (their fixed square cannot hold an xl
-  2×2 block), leaving Speed Reading's option glyphs (`src/games/speed-reading/constants.ts` →
+  ForeignText). The slots now render at `lg` or smaller, leaving Speed Reading's option glyphs (`src/games/speed-reading/constants.ts` →
   `OPTION_GLYPH_SIZE`) as xl's only user.
 
 ---
@@ -275,21 +278,21 @@ CREATE TABLE word_comparison_cache (
 | Types | `server/types/*`, `src/types.ts` | compare request/response types |
 | Client hook | `src/hooks/useWordComparison.ts` (**new**) | fires the compare request; loading / error / `limitReached` states |
 | Client state | `src/features/flashcards/compare/compareState.ts` (**new** 2026-11-21) | `CompareState`, `EMPTY_COMPARE_STATE`, `activeSearchSlot` (which slot the search fills), `isPickableFor` (the search filter), `COMPARE_MAX_CHARS`; tested in `compare/__tests__/compareState.test.ts` |
-| Client UI | `src/features/flashcards/compare/CompareSheet.tsx` (**new** 2026-11-21; replaced `src/components/CompareSheet.tsx`) | the panel: `SheetPanel` + `EipUpperPanel` (slots in the header row) + `EipShelf` + `CompareShelfBody`; owns `CompareState` + `requestedSlot`, reset per open |
-| Client hook | `src/features/flashcards/compare/useCompareSheet.tsx` | `useCompareSheet` → `openCompare` / `closeCompare` / `compareSheet` wiring for a host (session-keyed remount; `depth` read at open time) |
-| Client UI | `src/features/flashcards/compare/CompareSlots.tsx` | the two raised word keycaps + "vs" in the tinted band; two equal 140px squares; 2-state (down while searching) |
+| Client hook | `src/features/flashcards/compare/useEipCompare.ts` | the mode: phase, `CompareState`, `requestedSlot`; `open` / `close` / `pressSlot` / `pick` / `setResult` |
+| Client hook | `src/features/flashcards/compare/useCompareSwap.ts` | the swap's motion, both directions |
+| Client UI | `src/features/flashcards/compare/CompareBand.tsx` | the orange band: back arrow, title, `CompareSlots` |
+| Client UI | `src/features/flashcards/compare/CompareSlots.tsx` | the two raised word keycaps + "vs"; 2-state (down while searching) |
 | Client UI | `src/features/flashcards/compare/CompareShelfBody.tsx` (replaced `src/components/CompareWorkspace.tsx`) | the shelf: the mini search or the comparison; owns `useWordComparison`; `{root, scroll}` handle |
-| Client UI | `src/features/flashcards/FlashcardsLearnPage/EipUpperPanel.tsx`, `EipShelf.tsx`, `EipPaletteContext.tsx`, `useEipPalette.ts`, `eipPalette.ts` → `eipShelfLook` | the eip chrome and palette the panel reuses |
-| Client UI | `src/components/sheet/SheetPanel.tsx`, `src/components/sheet/sheetStyled.ts` | the maximizable bottom-sheet primitive |
+| Client UI | `src/features/flashcards/FlashcardsLearnPage/InfoCardSection.tsx` | the host: mounts both faces, the grounds, and the entry icon (`EipCompareButton.tsx`) |
+| Client UI | `src/features/flashcards/FlashcardsLearnPage/EipUpperPanel.tsx`, `EipBandCaret.tsx`, `EipBandTitle.tsx`, `eipBandLayout.ts`, `EipShelf.tsx`, `eipPalette.ts` → `comparePaletteFor`, `eipShelfLook` | the shared band and shelf |
+| Client UI | `src/components/sheet/SheetPanel.tsx`, `src/components/sheet/sheetStyled.ts` | the maximizable bottom-sheet primitive; `surfaceHidden` for the swap |
 | Route / nav | — | **Nothing.** `/compare`, `ComparePage.tsx`, the `routeMeta`/`registry` rows and the hub's "Compare Words" tile were all deleted 2026-09-04; Compare has no route |
-| Hosts | `FlashcardsLearnPage.tsx`, `deckTower/cardView/TowerCardView.tsx`, `FlashcardsLearnPage/EipSheet.tsx` (Dictionary page, Reader) | each → `handleCompare`: close the eip, `openCompare(word)` |
 | Shared util | `src/utils/dictEntryAdapter.ts` | `dictionaryEntryToVocabEntry` — a picked search row → the slot's `VocabEntry`; also `src/api/dictionary.ts` |
 | Client UI | `src/components/LongDefinitionDisplay.tsx`, `src/components/SegmentedSentenceDisplay.tsx` | shared renderer; `runTranslation` puts a translated run into whole-run (passive) mode |
-| Client UI | `src/components/WordToolsRail.tsx` | the `Compare` pill: above the card on the flp and td's card view (`TowerCardView`); at the bottom of the eip's definition tab on `EipSheet` hosts with `showWordTools` (Dictionary page, Reader). Self-hides when `onCompare` is omitted |
 | Client UI | `src/components/DictionaryWordSearch.tsx` | the mini search (shared with the Writing Notebook picker) — see [The search](#the-search) |
 | Client UI | `src/components/dictionarySearch/` (**new** 2026-11-21) | `DictionarySearchResults.tsx`, `DictionaryResultParts.tsx`, `dictionaryMatchSections.ts`, `dictionarySearchField.ts` — the Dictionary page's result layout and field, shared with the mini search |
 | Client UI | `src/components/PinyinKeypad.tsx` | shared tone-vowel / accent keypad (es only above the dictionary fields) |
-| Client UI | `src/components/CPCDRow.tsx`, `src/components/ForeignText.tsx`, `src/components/CPCDBlock.tsx` | the slots' `lg` cpcd block (the `"xl"` size added for them is now unused here) |
+| Client UI | `src/components/CPCDRow.tsx`, `src/components/ForeignText.tsx`, `src/components/CPCDBlock.tsx` | the slots' `lg` / `sm` cpcd blocks |
 | Deleted 2026-11-21 | `src/components/CompareWorkspace.tsx`, `src/components/CompareSheet.tsx`, `src/components/WordSlot.tsx`; `useEipTabs`' `CompareEipTab` / `openCompareTab` / `setCompareSlot` / `setCompareResult` and the `EipTab.kind` discriminator; `InfoCardSection`'s `compareTab` / `onSetCompareSlot` / `onCompareResult` props | — |
 ---
 
@@ -309,7 +312,7 @@ English-query space. Cache hits are always free and don't consume a slot.
 1. **New table `word_comparison_cache` (migration 105)** — confirmed as proposed.
 2. **Cache key** — unordered (canonically sorted) pair; both directions share one row.
 3. ~~**Tab placement** — Compare is a singleton tab in the **entry-tab strip** (`useEipTabs`).~~
-   Superseded 2026-11-21: Compare is its own panel. Entering from a word still auto-populates slot A.
+   Superseded. Entering from a word still auto-populates slot A.
 4. ~~**Re-entry with a Compare tab already open** — refill slot A, clear slot B.~~ Superseded
    2026-11-21: every open is a fresh panel.
 5. **Slot-B search scope** — full dictionary (any det row), via `useDictionarySearch` unchanged.
@@ -342,7 +345,7 @@ English-query space. Cache hits are always free and don't consume a slot.
     tile are deleted; both cdps raise `CompareSheet` instead. Maximizing is SheetPanel's
     existing drag-to-full-height merge chrome, so no new UI was built for it.
 14. ~~**The flp/acp keep the eip TAB**~~ — superseded 2026-11-21 (the tab is gone).
-15. **State resets on every open** — keyed remount in `useCompareSheet`, no cross-navigation
+15. **State resets on every open** — `useEipCompare` resets `compareState.ts` state, no cross-navigation
     persistence, no clear-on-close effect.
 16. ~~**The eip header gets a Compare button**~~ — removed the same day; `WordToolsRail` is the
     only Compare affordance.
@@ -353,7 +356,7 @@ English-query space. Cache hits are always free and don't consume a slot.
     sheet was dragged to full height.
 
 <a id="added-2026-11-21"></a>
-### Added 2026-11-21 — one standalone panel, band + shelf
+### Added 2026-11-21 — one standalone panel, band + shelf (18, 19 and 23 superseded 2026-12-17)
 
 18. **Compare leaves the eip.** The Compare crumb, `CompareEipTab` and its `useEipTabs` plumbing
     are deleted. Every `Compare` pill raises the Compare panel.
@@ -372,14 +375,23 @@ English-query space. Cache hits are always free and don't consume a slot.
 23. **Embedded Chinese in the paragraph is a passive popup everywhere.** Before, the eip tab
     drilled into a word crumb. The panel has no eip under it now.
 
+### Added 2026-12-17 — back into the eip, as a mode
+
+24. **Compare is a mode of the eip**, opened by an icon beside the speaker; the trail starts one
+    button further right to make the room. `CompareSheet` and `useCompareSheet` are deleted, and so is every `Compare`
+    pill: the rails above the flp's and the card view's cards are gone, and the Dictionary / Reader
+    rail keeps only `Write it`.
+25. **Same height as the eip**, down to the band, so the white shelf never moves.
+26. **The swap** (above), with a light-orange band and a left arrow whose tap reverses it.
+27. **A word tapped in the paragraph opens on the trail** (reverses 23).
+
 ## Dependencies / cross-references
 
 - AI + cache pipeline this mirrors: [DICTIONARY_AI_FALLBACK_SEARCH.md](./DICTIONARY_AI_FALLBACK_SEARCH.md)
   (`DictionaryService.generateAiEntry`, `ai_dictionary_cache` migrations 97–98, daily-limit
   migrations 99–100, `streakDateOf`).
-- eip chrome the panel reuses: [EIP_SHEET_GESTURES.md](./EIP_SHEET_GESTURES.md) § Telescope
+- The eip chrome Compare lives in: [EIP_SHEET_GESTURES.md](./EIP_SHEET_GESTURES.md) § Telescope
   (`EipUpperPanel`), § "Light / dark theme" (`eipPalette.ts`); the shelf is `EipShelf.tsx`.
-  Entry point: `src/components/WordToolsRail.tsx`.
 - Search reuse: `src/components/DictionaryWordSearch.tsx` (shared with the Writing Notebook,
   [WRITING_NOTEBOOK.md § Word picker](./WRITING_NOTEBOOK.md)) over `src/hooks/useDictionarySearch.ts`
   and `src/components/dictionarySearch/` (the Dictionary page's layout, docs/SHELF_REDESIGN.md § Part B entry 7).

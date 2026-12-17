@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { bandMaterial, CARD_THICKNESS, frozenBobOffsetPx, type CameraView, type WorldRect } from "./iso";
 import { easeDive, studyCameraView, type StudyFrame } from "./towerCamera";
 import { CARD_D, CARD_W, FLOOR_Z } from "./towerPlatforms";
 import type { TowerWorldId } from "./towerWorlds";
+import { KEPT_DECK_CLASS } from "./keptDeck";
 import { COLORS } from "../../theme/colors";
+import { cardFrameHomeRect } from "../flashcards/FlashcardsLearnPage/cardFrameHomeRect";
 import type { FlpTowerHost } from "../flashcards/FlashcardsLearnPage/flpTowerHost";
 import { COVER_LIFT_MS, COVER_RETURN_MS, type TowerCover } from "./TowerCoverCard";
 
@@ -152,6 +154,7 @@ interface WorldHandles {
     onGameBreakChange: (up: boolean) => void;
     onLoopChange: (loop: LoopReport) => void;
     cardFrameRef: (el: HTMLDivElement | null) => void;
+    setDeckHidden: (hidden: boolean) => void;
 }
 
 /** The scene svg's viewBox (only what the screen ↔ viewBox mapping needs). */
@@ -162,7 +165,7 @@ export interface SceneBox {
 }
 
 /**
- * The session's plate-style buttons (Compare, Customize, More Info — the flp's towerPlate.ts):
+ * The session's plate-style buttons (Compare, More Info — the flp's towerPlate.ts):
  * the floor plate's slab in WHITE, per the design — its walls stepped down from white the
  * way a plate's are from its band (`bandMaterial`), so they read as light greys.
  */
@@ -183,8 +186,8 @@ function fallbackFrame(svg: SVGSVGElement, box: SceneBox): StudyFrame {
 }
 
 /** The element's screen box in the scene's viewBox units. */
-function toSceneFrame(el: Element, svg: SVGSVGElement, box: SceneBox): StudyFrame | null {
-    const r = el.getBoundingClientRect();
+function toSceneFrame(el: HTMLElement, svg: SVGSVGElement, box: SceneBox): StudyFrame | null {
+    const r = cardFrameHomeRect(el);
     const s = svg.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0 || s.width <= 0) return null;
     const scale = s.width / box.width;
@@ -348,7 +351,8 @@ export function useTowerStudy(opts: {
      */
     const slideCover = useCallback((mode: TowerCover["mode"], ms: number, then: TowerStudyPhase) => {
         const w = latest.current.world;
-        const r = (w ? frameEls.current.get(w) : undefined)?.getBoundingClientRect();
+        const el = w ? frameEls.current.get(w) : undefined;
+        const r = el ? cardFrameHomeRect(el) : null;
         if (!r || r.width <= 0) return false;
         setCoverBox({ left: r.left, top: r.top, width: r.width, height: r.height });
         setCoverMode(mode);
@@ -436,6 +440,17 @@ export function useTowerStudy(opts: {
     // `slideCover` is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [phase]);
+
+    // ── The deck, hidden while the cards are pulled away (FlpTowerHost `setDeckHidden`) ──
+    // Straight to the element: it happens under a moving finger, and the page's render is heavy.
+    const setDeckHidden = useCallback((hidden: boolean) => {
+        const deck = sceneRef.current?.svg.querySelector<SVGGElement>(`.${KEPT_DECK_CLASS}`);
+        if (deck) deck.style.visibility = hidden ? "hidden" : "";
+    }, []);
+    // The climb flies off the deck, so it must be back however the visit ended.
+    useLayoutEffect(() => {
+        if (phase === "climbing") setDeckHidden(false);
+    }, [phase, setDeckHidden]);
 
     // ── Leaving ───────────────────────────────────────────────────────────────
     const climbOut = useCallback(() => {
@@ -535,6 +550,7 @@ export function useTowerStudy(opts: {
                 loops.current.set(w, loop);
                 if (isStudied(w)) onStudiedLoopChange(loop);
             },
+            setDeckHidden: (hidden) => { if (isStudied(w)) setDeckHidden(hidden); },
             cardFrameRef: (el) => {
                 frameObservers.current.get(w)?.disconnect();
                 frameObservers.current.delete(w);
@@ -563,7 +579,7 @@ export function useTowerStudy(opts: {
     const parkedHostFor = (w: TowerWorldId): FlpTowerHost => {
         let h = parkedHosts.current.get(w);
         if (h) return h;
-        const { onExit, onMarked: marked, onUndone: undone, onGameCardCleared: gameCardCleared, onGameBreakChange: gameBreakChange, onLoopChange, cardFrameRef } = handlesFor(w);
+        const { onExit, onMarked: marked, onUndone: undone, onGameCardCleared: gameCardCleared, onGameBreakChange: gameBreakChange, onLoopChange, cardFrameRef, setDeckHidden: deckHidden } = handlesFor(w);
         h = {
             world: w,
             parked: true,
@@ -576,6 +592,7 @@ export function useTowerStudy(opts: {
             // Hidden at once, like under the count card (the page also hides the layer).
             cardsCovered: true,
             cardFrameRef,
+            setDeckHidden: deckHidden,
             plateTones: STUDY_PLATE_TONES,
         };
         parkedHosts.current.set(w, h);
@@ -591,7 +608,7 @@ export function useTowerStudy(opts: {
             mountedWorlds.map((w) => {
                 const key = `${w}:${dealKeys[w] ?? 0}`;
                 if (w !== world) return { world: w, key, host: parkedHostFor(w) };
-                const { onExit, onMarked: marked, onUndone: undone, onGameCardCleared: gameCardCleared, onGameBreakChange: gameBreakChange, onLoopChange, cardFrameRef } = handlesFor(w);
+                const { onExit, onMarked: marked, onUndone: undone, onGameCardCleared: gameCardCleared, onGameBreakChange: gameBreakChange, onLoopChange, cardFrameRef, setDeckHidden: deckHidden } = handlesFor(w);
                 const host: FlpTowerHost = {
                     world: w,
                     parked: false,
@@ -605,6 +622,7 @@ export function useTowerStudy(opts: {
                     // (it is back on) — and before both, while the session is measured.
                     cardsCovered: phase === "preparing" || phase === "diving" || phase === "climbing",
                     cardFrameRef,
+                    setDeckHidden: deckHidden,
                     plateTones: STUDY_PLATE_TONES,
                     focused: studiedFocused,
                     readyBandCounts: studiedReadyCounts,

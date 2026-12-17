@@ -161,24 +161,10 @@ carries `suppressed: true`, and **no client reads it today**.
 
 ---
 
-### 11. A drilled-in eip word lost its Compare
+### 11. ~~A drilled-in eip word lost its Compare~~ — resolved 2026-12-17
 
-> **Compare half: fixed and then REVERTED, both on 2026-09-04.** The eip entry header briefly
-> carried a `compare_arrows` button (`InfoCardPanelBody`'s `onCompare`) acting on the word the
-> header was showing; it was removed at the user's request, along with the `onCompare` prop on
-> `InfoCardPanelBody`/`InfoCardSection` and its four call sites. Compare is once again reachable
-> only from `WordToolsRail` above the card: a drilled-into word must be opened as its own
-> page before it can be compared. (The Add-to-Deck half is moot: Decks were deleted
-> 2026-11-04, and the card's `•••` rail, `CardOpsRail`, was deleted 2026-11-05 — Customize is on `WordToolsRail` too.) See
-> [WORD_COMPARE_FEATURE.md](./WORD_COMPARE_FEATURE.md).
-
-| | |
-|---|---|
-| **What** | `InfoCardActionBar` (Add to Deck… / Compare To… / Practice Writing Me) rode at the end of the eip's definition tab and is **deleted**: artboards 20–25 make the panel information-only, so compare and write-it moved to `WordToolsRail` above the card, which acts on the **card's** word. A word the learner has DRILLED INTO from the breakdown rows or an example segment therefore has no in-panel way to be compared |
-| **Why deferred** | It is a deliberate consequence of the design's own rule ("card operations have left the panel entirely"), not an oversight, and there IS a path: the breakdown rows are tappable and open that word's own page, where both actions live. But it is one more navigation than before for a real thing learners do |
-| **Cost of leaving it** | Comparing a component character costs a drill-in instead of a tap. Nothing is unreachable |
-| **Trigger** | If it comes up in use. The fix is NOT to put the action bar back — it is to let the word trail's active pill carry a small ops affordance, so the actions stay attached to "the word you are looking at" rather than to a tab body |
-| **References** | [SHELF_REDESIGN.md](./SHELF_REDESIGN.md) entries 19–25; `src/features/flashcards/FlashcardsLearnPage/InfoCardTabContent.tsx` (the comment at tab 0), `src/components/WordToolsRail.tsx` |
+Compare is an icon beside the eip's speaker and acts on the word the panel is showing
+([WORD_COMPARE_FEATURE.md](./WORD_COMPARE_FEATURE.md) § Entry point).
 
 ---
 

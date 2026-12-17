@@ -19,7 +19,7 @@ import type { Projector, Pt } from "./geometry";
  * shortens its heights a little (`Projector.heightUnit`). Heights are in world z; radii are camera-facing world units, which that view
  * draws at unit·√2 (geometry.ts → `Projector.facingScaleAt`) — hence the √2 below.
  *
- * Pure: no React, no DOM. Depended on by: iso/usePawnMotion.ts (writes it every frame), iso/ghostFigure.ts (`bendAxis`, the head constants),
+ * Pure: no React, no DOM. Depended on by: studyGroups/pawnSize.ts (one still figure), iso/usePawnMotion.ts (writes it every frame), iso/ghostFigure.ts (`bendAxis`, the head constants),
  * iso/IsoPawn.tsx (the elements it is written onto). Docs: docs/ISO_ART_FRAMEWORK.md
  * § "IsoPawn" (and its "Vest" for pawnVest), docs/HINT_PAWN.md § "Night vest".
  */

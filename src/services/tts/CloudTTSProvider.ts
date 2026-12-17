@@ -213,6 +213,16 @@ export class CloudTTSProvider implements TTSProvider {
     // for the whole session so decoded buffers stay valid and the gesture
     // activation we earn on iOS persists across utterances.
     private audioCtx: AudioContext | null = null;
+    // Frozen-context detection (see isContextFrozen). The context's clock as read on an
+    // earlier gesture, compared on a later one; null until the first reading.
+    private clockSample: { ctx: AudioContext; contextSec: number; wallMs: number } | null = null;
+    // Set by playViaWebAudio's watchdog when a clip was started and the clock never moved.
+    // The next gesture then replaces the context.
+    private frozenCtx: AudioContext | null = null;
+    /** Least wall time between two clock readings before "it did not move" means anything. */
+    private static CLOCK_SAMPLE_MS = 1000;
+    /** Longest playViaWebAudio waits for resume(), which may otherwise stay pending forever. */
+    private static RESUME_TIMEOUT_MS = 1500;
     // The source node for the utterance currently playing, or null when idle.
     // Source nodes are one-shot in Web Audio, so each speak() creates a fresh
     // one; this handle exists only so cancel() can stop the live one.
@@ -474,10 +484,13 @@ export class CloudTTSProvider implements TTSProvider {
      * 'media' sink priming: resume the shared context inside the gesture.
      *
      * The context's own state IS the latch — a running context needs nothing and
-     * returns on the first line, while a suspended or 'interrupted' one is
-     * re-primed however many gestures it takes.
+     * returns early, while a suspended or 'interrupted' one is re-primed however
+     * many gestures it takes. The one exception is a FROZEN context, whose state
+     * claims 'running': resume() is a no-op on it, so it is replaced, here inside
+     * the gesture because iOS only lets a new context start from one.
      */
     private unlockContext(): void {
+        if (this.audioCtx && this.isContextFrozen(this.audioCtx)) this.discardContext();
         const ctx = this.ensureContext();
         if (!ctx) return;
         if (isContextRunning(ctx)) return;
@@ -495,6 +508,48 @@ export class CloudTTSProvider implements TTSProvider {
             src.start(0);
         } catch {
             // ignore — gesture activation is best-effort
+        }
+    }
+
+    /**
+     * Does this context claim 'running' while its clock stands still? WebKit can leave a
+     * context that way after an audio interruption: sources start without error, make no
+     * sound and never end. Known either from a clip that failed to advance the clock
+     * (`frozenCtx`) or from two gestures at least CLOCK_SAMPLE_MS apart reading the same
+     * time, which repairs the context on the tap itself, before the clip is lost.
+     */
+    private isContextFrozen(ctx: AudioContext): boolean {
+        if (!isContextRunning(ctx)) {
+            // A suspended clock is meant to stand still; resume() is the repair there.
+            this.clockSample = null;
+            return false;
+        }
+        if (this.frozenCtx === ctx) return true;
+        const now = Date.now();
+        const last = this.clockSample;
+        if (last && last.ctx === ctx) {
+            // Too soon to judge: keep the older reading so rapid taps still add up.
+            if (now - last.wallMs < CloudTTSProvider.CLOCK_SAMPLE_MS) return false;
+            if (ctx.currentTime === last.contextSec) return true;
+        }
+        this.clockSample = { ctx, contextSec: ctx.currentTime, wallMs: now };
+        return false;
+    }
+
+    /**
+     * Drop a frozen context so ensureContext() builds a new one. The decoded-buffer caches
+     * stay: an AudioBuffer is not tied to the context that decoded it.
+     */
+    private discardContext(): void {
+        const ctx = this.audioCtx;
+        this.audioCtx = null;
+        this.clockSample = null;
+        this.frozenCtx = null;
+        console.warn('[CloudTTSProvider] audio context was running with a stopped clock; replacing it');
+        try {
+            void ctx?.close().catch(() => { /* already closed */ });
+        } catch {
+            // ignore — it is being thrown away
         }
     }
 
@@ -868,10 +923,20 @@ export class CloudTTSProvider implements TTSProvider {
         // with no audio rather than scheduling a source into a context that will
         // never run it — whose onended never fires and would hang the caller.
         if (!isContextRunning(ctx)) {
+            // Bounded: a browser may leave resume() PENDING instead of rejecting it, which
+            // would hold the caller's "playing" indicator on forever.
+            let resumeTimer: ReturnType<typeof setTimeout> | undefined;
             try {
-                await ctx.resume();
+                await Promise.race([
+                    ctx.resume(),
+                    new Promise<void>((resolve) => {
+                        resumeTimer = setTimeout(resolve, CloudTTSProvider.RESUME_TIMEOUT_MS);
+                    }),
+                ]);
             } catch {
                 // Refused. unlock() retries on the next pointerdown.
+            } finally {
+                clearTimeout(resumeTimer);
             }
             if (!isContextRunning(ctx)) return;
             // The await above is a fresh cancellation window — a newer speak()
@@ -911,7 +976,8 @@ export class CloudTTSProvider implements TTSProvider {
             // runs on the WALL clock, which can run ahead of the context's: a context
             // that is 'running' may still not be advancing while its output device
             // wakes up. See the watchdog for how this is used.
-            const endsAtContextTime = ctx.currentTime + playbackSeconds;
+            const startedAtContextTime = ctx.currentTime;
+            const endsAtContextTime = startedAtContextTime + playbackSeconds;
             try {
                 source.start(0, slice.startSec, playbackSeconds);
                 // TTSRequest.onStart: the source is scheduled at "now" on a running context.
@@ -941,7 +1007,12 @@ export class CloudTTSProvider implements TTSProvider {
             let rearms = 0;
             const onDeadline = () => {
                 const remainingSec = endsAtContextTime - ctx.currentTime;
-                if (isContextRunning(ctx) && remainingSec > 0.05 && rearms < MAX_REARMS) {
+                // One re-arm covers a slow output device. A clock that still has not moved
+                // at all is a frozen context: stop waiting, and let the next tap replace it.
+                const frozen = isContextRunning(ctx) && rearms > 0
+                    && ctx.currentTime === startedAtContextTime;
+                if (frozen) this.frozenCtx = ctx;
+                if (!frozen && isContextRunning(ctx) && remainingSec > 0.05 && rearms < MAX_REARMS) {
                     rearms += 1;
                     watchdog = setTimeout(onDeadline, Math.ceil(remainingSec * 1000) + 750);
                     return;

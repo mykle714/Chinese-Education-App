@@ -54,7 +54,7 @@ function progressToResume(cardsSinceBreak: number, phase: GameBreakPhase): numbe
     return MID_BREAK_PHASES.has(phase) ? BREAK_INTERVAL - 1 : cardsSinceBreak % BREAK_INTERVAL;
 }
 
-/** How the page brings the flp back: the word tools only, or the whole stack too. */
+/** How the page brings the flp back: More Info only, or the whole stack too. */
 export type BreakReturnMotion = "tools" | "full";
 
 /** A break that has been decided on: which game, and the board it will be dealt. */
@@ -340,7 +340,7 @@ export function useGameBreak(args: {
         setAbandoned(false);
         // Undo on the title card brings card 15 back and cancels the break (§ 2) — the
         // plan is kept (the card is due again), and the page plays the return so the
-        // word tools and More Info come back with it. Undo is locked once the game is
+        // More Info pill comes back with it. Undo is locked once the game is
         // playing, so only the title phase lands here.
         if (phase === "title") {
             setPhase("cards");
@@ -426,7 +426,7 @@ export function useGameBreak(args: {
      * mid-way (`MID_BREAK_PHASES`) resumes one card before it, so the break is re-planned
      * — possibly as another game — on the next visit's first card. Under a tester's pin
      * the count goes back to the stored, pre-pin figure. The return choreography still
-     * plays (unseen, the session is hidden) so the word tools are back for the next visit.
+     * plays (unseen, the session is hidden) so More Info is back for the next visit.
      */
     const reset = useCallback(() => {
         forcedOpeningSpentRef.current = false;

@@ -89,7 +89,7 @@ export interface InfoCardTabContentProps {
     /**
      * Host-supplied content rendered at the very BOTTOM of the definition tab, below
      * Synonyms + Related Words. Only the Dictionary page's eip passes it (EipSheet
-     * `showWordTools`) — its word-tools rail (`Write it` · `Compare`, WordToolsRail) lives
+     * `showWordTools`) — its word-tools rail (`Write it`, WordToolsRail) lives
      * here because a dictionary lookup has no card to set the rail above. Undefined
      * renders nothing.
      */
@@ -128,18 +128,9 @@ const InfoCardTabContent: React.FC<InfoCardTabContentProps> = ({
     } = avail;
 
         if (tabIndex === 0) {
-            // ⚠️ NO ACTION BAR any more. `InfoCardActionBar` (Add to Deck / Compare To /
-            // Practice Writing) used to ride at the end of this tab and is DELETED:
-            // artboards 20 and 20b make the panel information-only, and its three
-            // actions moved to where they belong. Practice Writing and Compare are word
-            // tools, so they are on `WordToolsRail` above the card; Add to Deck left with
-            // the Decks feature (2026-11-04).
-            //
-            // One consequence, accepted rather than overlooked: those rails act on the
-            // CARD's word, not on a word the learner has DRILLED INTO from the breakdown
-            // rows. To file or compare a drilled-in word you now open its own page (the
-            // rows are tappable, which is how you get there). The alternative was a
-            // per-tab action bar inside a panel the design deliberately emptied.
+            // No action bar in this tab (the panel body is information-only). Compare is the
+            // icon beside the eip's speaker (EipCompareButton), acting on the showing word;
+            // Practice Writing is the host's `definitionFooter`.
 
             // The definition paragraph. Handed to DefinitionFacts as a renderer so ONE
             // AI treatment can wrap the paragraph and the facts together when nothing in

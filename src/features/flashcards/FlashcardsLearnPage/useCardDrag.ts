@@ -60,6 +60,8 @@ interface UseCardDragReturn {
     restoreFlipped: (targetResetKey: number | null) => void;
     hasFlippedCurrentCard: boolean;
     resetDragPosition: () => void;
+    /** Drop the press in progress with no verdict, card home: another gesture took it (useCardsPullDown). */
+    cancelPress: () => void;
     // Whether the swipe-direction hint labels (← Incorrect / Correct →) should be
     // visible. Toggles on when the user taps an already-flipped card; off on dismiss.
     showSwipeHint: boolean;
@@ -251,6 +253,11 @@ export function useCardDrag(
         setIsDragging(false);
     }, []);
 
+    const cancelPress = useCallback(() => {
+        abandonGesture();
+        setDragPosition({ x: 0, y: 0 });
+    }, [abandonGesture]);
+
     // Clear timers and listeners on unmount.
     useEffect(() => () => {
         if (flipLockTimer.current) clearTimeout(flipLockTimer.current);
@@ -431,8 +438,7 @@ export function useCardDrag(
         const onCancel = (ev: TouchEvent) => {
             if (!find(ev.changedTouches)) return;
             // The OS took the touch (a system gesture, an alert): no verdict, card home.
-            abandonGesture();
-            setDragPosition({ x: 0, y: 0 });
+            cancelPress();
         };
         const opts = { passive: false } as AddEventListenerOptions;
         document.addEventListener('touchmove', onMove, opts);
@@ -482,6 +488,7 @@ export function useCardDrag(
         showTapToFlipHint,
         shakeNonce,
         resetDragPosition,
+        cancelPress,
         handlers: {
             onTouchStart: handleTouchStart,
             onTouchEnd: handleTouchEnd,

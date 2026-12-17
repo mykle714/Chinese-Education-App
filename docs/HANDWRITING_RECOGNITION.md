@@ -144,7 +144,7 @@ A **"Practice Writing Me"** button appears on:
 
 - the **eip** (extra info panel) on `showWordTools` hosts (the Dictionary page). The
   **word details page (cdp)** had one too; td's card view, which replaced it on 2026-11-23,
-  does not (its rail passes `showWriteIt={false}`).
+  does not.
 
 Tapping it opens a modal **popup** scoped to that single target character/word.
 

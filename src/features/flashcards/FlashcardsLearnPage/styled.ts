@@ -282,7 +282,7 @@ export const CARD_SLOT_BOTTOM_GAP = 8;
  * under-reserves for the one frame before the first measure lands.
  */
 export const CARD_SLOT_BOTTOM_INSET_FALLBACK = 56;
-/** Breathing room between the bottom of a top band (the flp's word-tools rail) and the card. */
+/** Breathing room between the strip kept clear above the card (`topBand`) and the card. */
 export const CARD_SLOT_TOP_BAND_GAP = 12;
 
 export interface CardSlotPadding {
@@ -303,9 +303,8 @@ export interface CardSlotPadding {
  *
  * @param slotHeight px height of the card slot (0 before it has been measured)
  * @param bottomInset px band at the bottom of the slot owned by the eip affordance
- * @param topBand px band at the TOP of the slot owned by an overlay (the flp's word-tools
- *                rail, which floats over the slot rather than taking layout space). The top
- *                pad never drops below it plus CARD_SLOT_TOP_BAND_GAP. 0 = none.
+ * @param topBand px strip kept clear at the TOP of the slot (the flp's CARD_SLOT_TOP_STRIP_PX).
+ *                The top pad never drops below it plus CARD_SLOT_TOP_BAND_GAP. 0 = none.
  */
 export function cardSlotPadding(
     slotHeight: number,
@@ -370,24 +369,44 @@ export const DraggableCardContainer = styled(Box, {
 }));
 
 /**
- * The hint labels sit IN the card's top corners, centred in its top band
- * (`--card-hint-band`, set on the card frame by FlashCardSection: the Deck Tower stock's
- * cream rim, or a fixed row on the plain flp), and in from the side by the card's corner
- * radius (`--card-radius`) so they start where the straight edge does.
- * Fallbacks are only for a frame that sets neither.
+ * The card's top band — the stock's cream rim (`--card-hint-band`, card/cardStock.ts →
+ * `cardStockVars`). FlipHintLabel and LastCardLabel are centred in it.
+ * The fallback is only for a frame that does not set it.
  */
 const HINT_BAND_CSS = "var(--card-hint-band, 32px)";
-const HINT_SIDE_CSS = "var(--card-radius, 24px)";
+/**
+ * Where the swipe labels sit: inside the card's inner beige panel, this far in from both
+ * of its edges at the corner. The panel starts where the rim (`--card-stock-inset`) ends.
+ */
+const SWIPE_HINT_PANEL_GAP_PX = 14;
+const SWIPE_HINT_INSET_CSS = `calc(var(--card-stock-inset, 0px) + ${SWIPE_HINT_PANEL_GAP_PX}px)`;
 
-// Swipe-direction tutorial label, in the card's top-left / top-right corner after the user
-// taps an already-flipped card. Left reads "← Incorrect" in the incorrect color, right
-// reads "Correct →" in the correct color. Fade + slight rise on entry.
+/**
+ * The hint labels' entrance. They are children of the card's SLOT, which remounts on every
+ * shake (FlashCardSection's `shakeNonce` key), so a transition has no previous state to run
+ * from: the entrance is an animation. `fadeIn` is set only for the shake that first raises
+ * the label, so a repeat shake does not blink it. The exit is still the transition.
+ * Opacity only: the labels are printed on the card, so they must not move against it (a 4px
+ * settle here read as the labels sliding down during the shake).
+ */
+const hintEntrance = (visible: boolean, fadeIn: boolean) =>
+    visible && fadeIn
+        ? {
+            animation: "cardHintIn 0.28s ease",
+            "@keyframes cardHintIn": { from: { opacity: 0 } },
+        }
+        : {};
+
+// Swipe-direction tutorial label, in the inner panel's top-left / top-right corner after the
+// user taps an already-flipped card (docs/DECK_TOWER.md § "Hint labels on the card"). Left
+// reads "← Incorrect" in the incorrect color, right reads "Correct →" in the correct color.
+// Fades in and out in place.
 export const SwipeHintLabel = styled(Box, {
-    shouldForwardProp: (prop) => prop !== "visible" && prop !== "side",
-})<{ visible: boolean; side: "left" | "right" }>(({ visible, side }) => ({
+    shouldForwardProp: (prop) => prop !== "visible" && prop !== "fadeIn" && prop !== "side",
+})<{ visible: boolean; fadeIn: boolean; side: "left" | "right" }>(({ visible, fadeIn, side }) => ({
     position: "absolute",
-    top: `calc(${HINT_BAND_CSS} / 2)`,
-    [side === "left" ? "left" : "right"]: HINT_SIDE_CSS,
+    top: SWIPE_HINT_INSET_CSS,
+    [side === "left" ? "left" : "right"]: SWIPE_HINT_INSET_CSS,
     display: "flex",
     alignItems: "center",
     gap: 6,
@@ -398,9 +417,8 @@ export const SwipeHintLabel = styled(Box, {
     letterSpacing: "0.02em",
     color: side === "left" ? INCORRECT_LABEL : CORRECT_LABEL,
     opacity: visible ? 1 : 0,
-    // Centred on the band's middle line; the hidden state sits 4px higher (the rise).
-    transform: visible ? "translateY(-50%)" : "translateY(calc(-50% - 4px))",
-    transition: "opacity 0.28s ease, transform 0.28s ease",
+    ...hintEntrance(visible, fadeIn),
+    transition: "opacity 0.28s ease",
     pointerEvents: "none",
     userSelect: "none",
     zIndex: 10,
@@ -411,8 +429,8 @@ export const SwipeHintLabel = styled(Box, {
 // to drag a card that hasn't been flipped yet. Mirrors SwipeHintLabel's entry
 // animation but in a neutral (instructional) color and a centered position.
 export const FlipHintLabel = styled(Box, {
-    shouldForwardProp: (prop) => prop !== "visible",
-})<{ visible: boolean }>(({ visible, theme }) => ({
+    shouldForwardProp: (prop) => prop !== "visible" && prop !== "fadeIn",
+})<{ visible: boolean; fadeIn: boolean }>(({ visible, fadeIn, theme }) => ({
     position: "absolute",
     top: `calc(${HINT_BAND_CSS} / 2)`,
     left: "50%",
@@ -426,8 +444,9 @@ export const FlipHintLabel = styled(Box, {
     letterSpacing: "0.02em",
     color: theme.palette.flashcard.textSecondary,
     opacity: visible ? 1 : 0,
-    transform: visible ? "translate(-50%, -50%)" : "translate(-50%, calc(-50% - 4px))",
-    transition: "opacity 0.28s ease, transform 0.28s ease",
+    transform: "translate(-50%, -50%)",
+    ...hintEntrance(visible, fadeIn),
+    transition: "opacity 0.28s ease",
     pointerEvents: "none",
     userSelect: "none",
     zIndex: 10,
@@ -436,7 +455,7 @@ export const FlipHintLabel = styled(Box, {
 
 // "Last card!" — across the top of the loop's ONLY card once an incorrect mark has sent it
 // off and back (FlashCardSection → LAST_CARD_RETURN_KEYFRAMES; docs/FLP_CARD_GESTURES.md §
-// "The last card"). A child of the CARD's slot, not of the frame like the hints above, so it
+// "The last card"). A child of the CARD's slot, like the hints above, so it
 // slides back in with the card. Centred in the card's top band, on the same line as
 // FlipHintLabel; FlashCardSection hides it while that hint is up so the two never overlap.
 // Ink (`flashcard.onSurface`, --ink) and larger than the hints: it names a state, not an

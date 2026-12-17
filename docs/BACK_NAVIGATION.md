@@ -102,7 +102,7 @@ The arrow should land exactly where browser Back (B/C/D) would land. That keeps 
 ### 2.2 Rule 2: A consumed entry is replaced, not left behind
 
 If the page just left can never be returned to meaningfully, the exit must use `{ replace: true }`. Otherwise Back lands on a dead page. Current examples:
-- the page's object was deleted (none today — td's card view's remove button, `TowerCardView` → `handleDelete`, closes the view with the same Back as its arrow, since the card survives as a `'tracked'` row);
+- the page's object was deleted (none today — td's card view's remove button, `TowerCardView` → `handleDelete`, closes the view with the same Back as its back plate, since the card survives as a `'tracked'` row);
 - a one-shot action spent it (`ChallengeRoundScoreboard` "Next round");
 - the learner is not allowed there (the `isFeatureTester`-or-`isAdmin` bounce);
 - a required launch parameter is missing (Word Search with no mode).
@@ -178,7 +178,7 @@ This is also the fallback source for Rule 1's first-entry case.
 
 | Page | File | Arrow | R1 | R3 restore | Guard |
 |---|---|---|---|---|---|
-| Card detail (saved) — td's card view, no route since 2026-11-23 | `deckTower/cardView/useTowerCardView.ts` → `requestClose` | `navigate(-1)` onto td's own entry: opening PUSHES an entry on `/` with route state `{ towerCard: <vet id> }`, and any Back (arrow, edge swipe, system back) is a POP the hook's watcher turns into the close | ✅ the entry is always the view's own push, and a reload strips the stale `towerCard` key at mount, so `-1` never leaves the app | ✅ td is not remounted, so the cards page keeps its state | — |
+| Card detail (saved) — td's card view, no route since 2026-11-23 | `deckTower/cardView/useTowerCardView.ts` → `requestClose` | `navigate(-1)` onto td's own entry: opening PUSHES an entry on `/` with route state `{ towerCard: <vet id> }`, and any Back (the gold back plate, edge swipe, system back) is a POP the hook's watcher turns into the close | ✅ the entry is always the view's own push, and a reload strips the stale `towerCard` key at mount, so `-1` never leaves the app | ✅ td is not remounted, so the cards page keeps its state | — |
 | Deck Tower | `DeckTowerPage.tsx` at `/` | tab root (Deck) | — | ✅ world restored on POP (`useRememberTowerWorld` stamps `towerWorld` into its entry); ⚠️ cards page not restored | — |
 | Add Cards | `AddCardsPage.tsx` → `leave` | `state.exitTo` (td's `towerExit(world)`: the world the menu row's Add Cards key was tapped on, dashing back onto it — NodePage `exitDash`), else `navigate("/")` with `towerWorld: "core"`; set mode `exitToOrigin` (`-1`, else `?from=`, else `/`) | ✅ set mode (idx-guarded) | — | done popup (arrow-independent) ✅ |
 | flp (inside td, no route) | `FlashcardsLearnPage.tsx` → `handleBack` | `leaveSession` → `tower.onExit` (the camera climbs back out) | — | — | provisional sort offer (arrow-only) ✅ |

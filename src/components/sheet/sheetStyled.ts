@@ -56,6 +56,8 @@ export const InfoSheetContainer = styled(Box)(({ theme }) => ({
     flexDirection: "column",
     zIndex: 11,
     boxShadow: theme.palette.flashcard.sheetShadow,
+    // SheetPanel `surfaceHidden`: the host is drawing the sheet's ground itself.
+    "&.mobile-demo-eic-sheet--no-surface": { boxShadow: "none" },
 }));
 
 // Symmetric vertical padding for the panel header's row — see the centring note below.

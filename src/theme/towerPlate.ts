@@ -17,8 +17,7 @@ export interface PlateTones {
 
 /**
  * towerPlate — the Deck Tower's floor-plate push button, redrawn in HTML for the flp's
- * page-level buttons (`Compare`, `Customize`, `More Info`, and — slab only — the header's
- * audio chip) while the session runs inside the tower (FlpTowerHost; docs/DECK_TOWER.md § "Studying the tower" → "The buttons").
+ * page-level `More Info` button while the session runs inside the tower (FlpTowerHost; docs/DECK_TOWER.md § "Studying the tower" → "The buttons").
  *
  * The plate in the scene (IsoFloorLabel `raised`) is a thin slab in its band's three tones:
  * face on top, walls a shade or two down, a contact shadow under it. The study
@@ -37,8 +36,7 @@ export interface PlateTones {
  * plate, its edge is its wall and shadow.
  *
  * Layer: shared theme style — in theme/ because the games draw plates too and may not
- * import features/. `towerPlateSx` is used by FlashcardsLearnPage.tsx (passed to
- * WordToolsRail `pillSx`), styled.ts → `MoreInfoPill` (`plate`) and GameBreakCard.tsx.
+ * import features/. `towerPlateSx` is used by styled.ts → `MoreInfoPill` (`plate`) and GameBreakCard.tsx.
  * `towerPlatePressSx` + `TOWER_PLATE_PRINT` are its two halves,
  * exported for a control that wants only one of them (none does today — the study
  * header's audio chip used both until it became bare text, 2026-10-26).
@@ -133,7 +131,7 @@ export const TOWER_PLATE_PRINT = {
 
 /**
  * The plate's full skin — the slab plus the plate's print — as an sx fragment, layered
- * OVER a pill's own sx (WORD_TOOL_PILL_SX, or MoreInfoPill's base).
+ * OVER a pill's own sx (MoreInfoPill's base).
  */
 export function towerPlateSx(tones: PlateTones, baseTransform = "") {
     return {
@@ -142,44 +140,3 @@ export function towerPlateSx(tones: PlateTones, baseTransform = "") {
         color: COLORS.onSurface,
     } as const;
 }
-
-/**
- * The tower session's word-tools rail (`Compare` · `Customize`; no `Write it` in the flp) at a smaller size than
- * WORD_TOOL_PILL_SX's 11px-padded, 12.5px pill: over the tower the plates sit between
- * the study header and the card, and full-size pills (plus the plate's 5 px wall) read
- * as heavier than the card they caption. Layered after `towerPlateSx` in
- * FlashcardsLearnPage.tsx → `towerPlatePillSx`; NOT applied to `MoreInfoPill`.
- *
- * The glyph is resized through `.ms` because every pill passes a fixed `size` to Icon;
- * the two-class selector outranks Icon's own `fontSize`. Icon clamps `opsz` to ≥ 20,
- * so the smaller glyph keeps the same optical size it had at 17 px.
- *
- * Width: a fixed `TOWER_RAIL_PILL_WIDTH` each instead of WORD_TOOL_PILL_SX's `flex: 1`
- * (which stretches them across the card), so the pills sit as a centred group and stay the
- * same width as each other. TOWER_RAIL_SX lifts the rail's card-width cap so a centred group
- * never overflows off-centre.
- */
-export const TOWER_RAIL_PILL_WIDTH = 104;
-
-export const TOWER_RAIL_PILL_SIZE_SX = {
-    flex: `0 0 ${TOWER_RAIL_PILL_WIDTH}px`,
-    padding: "7px 0",
-    gap: "5px",
-    fontSize: 11,
-    "& .ms": { fontSize: 15 },
-} as const;
-
-/**
- * The rail container's half of the tower sizing: lifts WordToolsRail's `CARD_BASE_WIDTH`
- * cap, so the fixed-width pills stay a centred group however many there are, and widens
- * the rail's 7 px gap to `TOWER_RAIL_GAP` — two 104 px plates 7 px apart read as one
- * bunched block over the card (owner, 2026-11-17). (It used to pin `Write it`'s
- * star-Badge root too; the flp dropped `Write it` on 2026-11-17.)
- * Merged into WordToolsRail `sx` by FlashcardsLearnPage.tsx while in the tower.
- */
-export const TOWER_RAIL_GAP = 24;
-
-export const TOWER_RAIL_SX = {
-    maxWidth: "none",
-    gap: `${TOWER_RAIL_GAP}px`,
-} as const;

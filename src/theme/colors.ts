@@ -372,7 +372,7 @@ export const COLORS = {
     // ── In-copy UI keywords ───────────────────────────────────────
     // ALSO outside the ramp (owner, 2026-11-08: "Red Salmon"). Colours the words in a
     // line of help copy that name a button the learner can press (More Info, Breakdown,
-    // Customize, Compare), so the eye finds the control the tip is talking about. A deep
+    // Compare, the header pencil), so the eye finds the control the tip is talking about. A deep
     // salmon rather than the classic #FA8072: that one is only 2.5:1 on white and faint at
     // caption size, this one is 3.4:1. Not the ramp's redMk (#FF767D), which means
     // Unfamiliar and is fainter still (2.6:1).
@@ -416,6 +416,27 @@ export const COLORS = {
 } as const;
 
 export type ColorToken = keyof typeof COLORS;
+
+/**
+ * SPEAKER_INKS — the colours of people's names in the study group chat, one per person so they
+ * can be told apart (owner, 2026-12-17; docs/STUDY_GROUPS.md § 5a). Which is whose is random
+ * (src/features/studyGroups/roomFeed.ts → `inkFor`), so none carries a meaning.
+ *
+ * ALSO outside the ramp, whose tiers are grounds and never text. Each is a ramp hue (olive is
+ * yel's, pink is pnkSky's) pulled down to about 54% L, the way `masteredInk` was, until it reads
+ * as text: all are at least 4.9:1 on white, and at least 4.5:1 on `cardFace`. A room seats 6;
+ * there are 8, so members who come and go rarely force one to be reused.
+ */
+export const SPEAKER_INKS = [
+    "#C13B42", // red    — oklch(55%   0.17   22)
+    "#AC5701", // orange — oklch(55%   0.136  55)
+    "#807104", // olive  — oklch(54.5% 0.112 100)
+    "#028321", // green  — oklch(53%   0.166 145)
+    "#077D7D", // teal   — oklch(53.5% 0.09  195)
+    "#2B6DD3", // blue   — oklch(55%   0.17  259)
+    "#8254C4", // purple — oklch(55%   0.17  300)
+    "#B23E88", // pink   — oklch(55%   0.17  345)
+] as const;
 
 /**
  * RAMP — each hue as its four v2 tiers {surface, mid, mark, tint}, rather than ~35 loose

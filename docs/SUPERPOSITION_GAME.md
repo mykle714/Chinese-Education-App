@@ -85,8 +85,8 @@ Refused: a character shared between words or repeated in one (two identical stac
   `DRAG_GRIP_Y_FRACTION`; `SuperpositionBoard.tsx` → `handlePointerMove`) — keeping the stroke
   visible above the finger. A drop clears the selection.
 - **Hint button:** `SuperpositionHintButton`, on the Leave arrow's row, just left of the
-  break's audio chip (`GameFrame` → `exitRowTrailing`), and in the chip's outlined pill at the
-  chip's height (`outlinedChipSx`, `OUTLINED_CHIP_HEIGHT_PX`) so the two read as a pair. A press outlines two tiles and inks their strokes in `RAMP.org.mark` (`board.ts` → `pickHintPair`, held by the
+  break's audio chip (`GameFrame` → `exitRowTrailing`), and in that
+  chip's box (`boxedChipSx`) so the two read as a pair. A press outlines two tiles and inks their strokes in `RAMP.org.mark` (`board.ts` → `pickHintPair`, held by the
   Stage as `hintedTileIds`). The pair belongs in one stack and is not in one yet; it reads `accepts`,
   so a lookalike swap counts. Locked tiles never qualify, and two lone loose tiles are
   preferred (a locked stack on the same cell does not count against "alone"); failing that, a tile in an unfinished pile can be picked, so a last tile can be

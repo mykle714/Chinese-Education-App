@@ -2,7 +2,7 @@ import React from "react";
 import type { SxProps, Theme } from "@mui/material/styles";
 import { HeaderCycleChip } from "./PageHeader";
 import { cycleChipWidthCh } from "./cycleChipSizing";
-import { OUTLINED_CHIP_ICON_PX, outlinedChipSx } from "./pageHeaderSizing";
+import { boxedChipSx, HEADER_ICON_PX, OUTLINED_CHIP_ICON_PX, outlinedChipSx } from "./pageHeaderSizing";
 import { COLORS } from "../theme/colors";
 import { useTTSSettings, type AudioMode } from "../hooks/useTTSSettings";
 
@@ -26,7 +26,7 @@ import { useTTSSettings, type AudioMode } from "../hooks/useTTSSettings";
  * StrictMode remount cancel the acp's first autoplay word (docs/AUDIO_PLAYBACK.md
  * § "Only the speaker stops on unmount").
  *
- * ONE skin everywhere (since 2026-11-04): the bare glyph + label in `ink`, bundled by a
+ * TWO skins (`skin`). `"outlined"`, the default on every surface since 2026-11-04: the bare glyph + label in `ink`, bundled by a
  * thin pill outline in that same ink (pageHeaderSizing.ts → `outlinedChipSx`, shared with
  * HeaderActionChip), the label in the page header title's face (Instrument Sans,
  * `PAGE_HEADER_TITLE_FONT`) at semibold 600 — 975 Maru SC at 400 until 2026-11-18. It floats as plain text
@@ -34,7 +34,11 @@ import { useTTSSettings, type AudioMode } from "../hooks/useTTSSettings";
  * the acp used this skin and every other surface had a filled blue mono chip; the label
  * now carries the state on every surface (there is no fill to light up when audio is on).
  *
- * `ink` is the one per-surface choice: it defaults to `COLORS.iconColor` (--ink2, the
+ * `"boxed"` (owner, 2026-12-17): the `outlined` HeaderIconButton's box with the label in it
+ * (`boxedChipSx`: 36px tall, 12px corner, 22px glyph), for a row of those buttons — the flp's
+ * study header, and the game break row that is drawn over the same spots.
+ *
+ * `ink` is the other per-surface choice: it defaults to `COLORS.iconColor` (--ink2, the
  * header's icon ink) for paper grounds; the tower passes white for the sky and the acp
  * its ground look's ink. On a game's accent ground `gameSurfaceSx` re-inks it to full ink
  * like the header's other icons.
@@ -117,7 +121,9 @@ interface AudioModeChipSkinProps {
     className?: string;
     /** Glyph, label and outline colour — pick the one that reads on the surface's ground. */
     ink?: string;
-    /** Layered over the outlined skin (HeaderCycleChip `sx`). */
+    /** The thin pill (default), or the header icon button's box — see the file doc. */
+    skin?: "outlined" | "boxed";
+    /** Layered over the skin (HeaderCycleChip `sx`). */
     sx?: SxProps<Theme>;
 }
 
@@ -127,9 +133,10 @@ interface AudioModeChipSkinProps {
  * WHICH setting it shows by name, never by wiring value/onChange itself.
  */
 const AudioModeCycleChip: React.FC<AudioModeChipSkinProps & { mode: AudioMode; onCycle: () => void }> = ({
-    className, ink = COLORS.iconColor, sx, mode, onCycle,
+    className, ink = COLORS.iconColor, skin = "outlined", sx, mode, onCycle,
 }) => {
     const chip = MODE_CHIP[mode];
+    const isBoxed = skin === "boxed";
 
     return (
         <HeaderCycleChip
@@ -140,11 +147,11 @@ const AudioModeCycleChip: React.FC<AudioModeChipSkinProps & { mode: AudioMode; o
             // `bare`: no fill in any state — glyph and label in `ink`, the outline below.
             tone="bare"
             ink={ink}
-            sx={[outlinedChipSx(ink), ...(Array.isArray(sx) ? sx : sx ? [sx] : [])] as SxProps<Theme>}
-            // The outlined skin resizes the label's font, so `widthCh` (measured in the
+            sx={[isBoxed ? boxedChipSx(ink) : outlinedChipSx(ink), ...(Array.isArray(sx) ? sx : sx ? [sx] : [])] as SxProps<Theme>}
+            // Both skins resize the label's font, so `widthCh` (measured in the
             // chip's mono `ch`) would be wrong: the box is sized to the real labels instead.
             fitLabels={MODE_LABELS}
-            iconPx={OUTLINED_CHIP_ICON_PX}
+            iconPx={isBoxed ? HEADER_ICON_PX : OUTLINED_CHIP_ICON_PX}
             // Required by HeaderCycleChip but unused once `fitLabels` is set.
             widthCh={MODE_LABEL_WIDTH_CH}
             icon={chip.icon}

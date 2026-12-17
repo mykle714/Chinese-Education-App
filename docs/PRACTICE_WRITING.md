@@ -47,22 +47,20 @@ The button renders only for **`language === "zh"`** and **1–4 code points**
 slots). Placements:
 
 There is exactly **one** entry point per page, the `Write it` pill on `WordToolsRail`
-(`src/components/WordToolsRail.tsx`, `rail` appearance) — a rail **above** the card and
-outside its boundary, because the drill acts on the WORD, not on the card. Hosts:
+(`src/components/WordToolsRail.tsx`, `rail` appearance) . Hosts:
 
 - ~~**vocab cdp**~~ — gone: the routed cdp (`VocabCardDetailPage.tsx`) was replaced
-  2026-11-23 by td's card view (`src/features/deckTower/cardView/TowerCardView.tsx`), whose
-  rail passes `showWriteIt={false}` — `Write it` was removed there (as on the flp since
-  2026-11-17)
+  2026-11-23 by td's card view (`src/features/deckTower/cardView/TowerCardView.tsx`), which
+  has no `Write it` (nor has the flp, since 2026-11-17)
 - **Dictionary page eip** — `src/features/flashcards/FlashcardsLearnPage/EipSheet.tsx`
   (`showWordTools`, from `src/features/dictionary/DictionaryPage.tsx`). The
-  exception to "above the card": it has no card, so the rail sits at the **bottom of
-  the eip's definition tab** (`definitionFooter`, 2026-10-10). Both pills show; a det
+  rail sits at the **bottom of
+  the eip's definition tab** (`definitionFooter`, 2026-10-10). It is the rail's only pill; a det
   entry with no vet row records no Writing mark (`WordToolsRail` passes
   `vocabEntryId={entry.id || undefined}`)
 
-**Removed placements.** The flp's `Write it` pill was removed on 2026-11-17: the flp
-renders `WordToolsRail` with `showWriteIt={false}` (Compare and Customize stay). The compact `icon` button that stacked above the speaker on the
+**Removed placements.** The flp's `Write it` pill was removed on 2026-11-17, and the
+rail above its card on 2026-12-17 (Compare moved into the eip, Customize to the header). The compact `icon` button that stacked above the speaker on the
 card face (`ChineseBlock`'s `showWriting` prop) was deleted on 2026-08-28 — a relic of
 the pre-rail design that put a word tool inside the card. `ChineseBlock` now renders the
 speaker only, and the `icon` appearance + `hideStarBadge` prop are gone with it. The eip's

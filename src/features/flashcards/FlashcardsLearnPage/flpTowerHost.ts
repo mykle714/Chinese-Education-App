@@ -17,7 +17,7 @@ export type { PlateTones };
  *   - the page is transparent and its header is the over-the-sky study header
  *     (TowerStudyHeader), and its card stack behaves as the tower's top card
  *     (FlashCardSection);
- *   - its page buttons (Compare, Customize, More Info) are drawn as the tower's floor-plate
+ *   - its page buttons (Compare, More Info) are drawn as the tower's floor-plate
  *     push button, in white (`plateTones`; towerPlate.ts);
  *   - every swipe and undo is reported, so the host can take cards off its tower and put
  *     them back. The tower's count is the host's OWN figure: the flp never sizes it (no
@@ -89,6 +89,12 @@ export interface FlpTowerHost {
      * its own frame ref for the hint pawn, so it must be invocable.
      */
     cardFrameRef: (el: HTMLDivElement | null) => void;
+    /**
+     * Hide or show the tower's own deck, which stands right behind the cards: hidden while the
+     * cards are pulled down for the study group's chat, so they uncover sky
+     * (useCardsPullDown.ts, docs/STUDY_GROUPS.md § 5a). Stable.
+     */
+    setDeckHidden: (hidden: boolean) => void;
     /** The floor plate's tones, for the page's plate-style buttons (towerPlate.ts). */
     plateTones: PlateTones;
 }

@@ -9,6 +9,7 @@ import type { Ink, WritingAttempt } from "../../../components/handwriting/types"
 import { PHONE_OVERLAY_SX } from "../../../components/phoneGeometry";
 import { writingLevelForMastery } from "../../../../server/contracts/writingLevels";
 import type { VocabEntry } from "../../../types";
+import { swallowNextClick } from "../../../utils/swallowNextClick";
 import { resolveDisplayPronunciation } from "../../../utils/definitionUtils";
 import { COLORS } from "../../../theme";
 import PawnLoader from "../../../components/PawnLoader";
@@ -289,12 +290,8 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
         !!pressStart.current && Math.hypot(x - pressStart.current.x, y - pressStart.current.y) >= SWIPE_ATTEMPT_PX;
     // The face-appropriate tap action for a swipe; false when it was ignored.
     const swipeAction = () => (isFlipped ? sendOff() : submitOrNudge());
-    const swallowNextClick = () => {
-        const block = (ev: MouseEvent) => { ev.stopPropagation(); ev.preventDefault(); };
-        window.addEventListener("click", block, { capture: true, once: true });
-        // No click followed (pointer released off the card) — drop the blocker.
-        window.setTimeout(() => window.removeEventListener("click", block, { capture: true }), 0);
-    };
+    /** Drop the press in progress with no verdict: another gesture took it (useCardsPullDown). */
+    const cancelPress = () => { pressStart.current = null; };
     const swipeHandlers = {
         onTouchStart: (e: React.TouchEvent) => {
             const t = e.touches[0];
@@ -417,5 +414,5 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
         </>
     ) : null;
 
-    return { renderFace, handleCardClick, swipeHandlers, shakeNonce, overlays, resetAttempt };
+    return { renderFace, handleCardClick, swipeHandlers, cancelPress, shakeNonce, overlays, resetAttempt };
 }

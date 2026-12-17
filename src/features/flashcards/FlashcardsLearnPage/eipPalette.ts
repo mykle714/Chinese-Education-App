@@ -1,5 +1,5 @@
 import { COLORS } from "../../../theme/colors";
-import { mixHex } from "../../../theme/shadeHex";
+import { mixHex, shadeHex } from "../../../theme/shadeHex";
 import type { ThemeMode } from "../../../contexts/ThemeContext";
 import type { Tier2Look } from "../../../timeOfDay/tier2Look";
 
@@ -40,8 +40,8 @@ import type { Tier2Look } from "../../../timeOfDay/tier2Look";
  * beside it. Nor is the dark palette derived from ThemeContext's own 'dark' theme, which is
  * still underived (docs/SHELF_REDESIGN.md decision D4).
  *
- * Depends on: theme/colors.ts, theme/shadeHex.ts (`mixHex`), contexts/ThemeContext.tsx (`ThemeMode`, type only).
- * Depended on by: useEipPalette.ts, EipPaletteContext.tsx.
+ * Depends on: theme/colors.ts, theme/shadeHex.ts (`mixHex`, `shadeHex`), contexts/ThemeContext.tsx (`ThemeMode`, type only).
+ * Depended on by: useEipPalette.ts, EipPaletteContext.tsx, InfoCardSection (`comparePaletteFor`).
  * Docs: docs/EIP_SHEET_GESTURES.md § "Light / dark theme".
  */
 
@@ -140,6 +140,40 @@ const DARK_PALETTE: EipPalette = {
     dark: true,
 };
 
+// ── The COMPARE face's palettes ────────────────────────────────────────────────
+// Compare swaps the upper band for a light-orange one (owner, 2026-12-17;
+// docs/WORD_COMPARE_FEATURE.md § Layout). Each is its eip palette with the band's hues
+// replaced, plus the shelf pieces that echo the band (lip, grabber, light wells), so the
+// white shelf and the ink stay exactly the eip's. Light: mixed from the framework's `org`.
+const COMPARE_WELL = mixHex(COLORS.white, COLORS.org, 0.75);
+const COMPARE_WELL_SHADOW = mixHex(COLORS.org, COLORS.orgM, 0.25);
+const COMPARE_LIGHT_PALETTE: EipPalette = {
+    ...LIGHT_PALETTE,
+    ground: mixHex(COLORS.white, COLORS.org, 0.5),
+    well: COMPARE_WELL,
+    wellShadow: COMPARE_WELL_SHADOW,
+    edge: shadeHex(COLORS.org, 0.03),
+    shelfGrab: shadeHex(COLORS.org, 0.04),
+    ...tabTrack(COMPARE_WELL, COMPARE_WELL_SHADOW),
+};
+
+// Dark: the slate palette's lightness steps turned to a warm brown. Authored, like the slate
+// itself — the framework has no dark tier. The shelf and its wells stay slate.
+const COMPARE_DARK_PALETTE: EipPalette = {
+    ...DARK_PALETTE,
+    ground: "#46372A",
+    well: "#33281E",
+    wellShadow: "#231B14",
+    face: "#33281E",
+    edge: "#1F1711",
+    shelfGrab: "#7A6653",
+};
+
+/** The compare face's palette for the eip palette it replaces. Stable (module constants). */
+export function comparePaletteFor(palette: EipPalette): EipPalette {
+    return palette.dark ? COMPARE_DARK_PALETTE : COMPARE_LIGHT_PALETTE;
+}
+
 /** The palette the light (non-Dark) themes use — also the default outside a provider. */
 export const EIP_LIGHT_PALETTE = LIGHT_PALETTE;
 
@@ -152,7 +186,7 @@ export function eipPaletteFor(mode: ThemeMode): EipPalette {
  * The palette's LOWER SHELF as a `Tier2Look` — the colour contract the shared dictionary
  * pieces paint with (src/components/dictionarySearch: the search field, the result slabs,
  * the no-results well; DictionaryEntryRow's tones). The Dictionary page hands them its
- * time-of-day look; a search that sits on the eip's white shelf (the Compare panel) hands
+ * time-of-day look; a search that sits on the eip's white shelf (Compare) hands
  * them this instead, so it follows the app theme like the rest of the panel.
  *
  *   ground  → the shelf itself      well / wellShadow → the content tabs' sunken track

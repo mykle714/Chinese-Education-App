@@ -188,7 +188,8 @@ td's feature-tester actions row has a **🔥 Sticker** chip (and a **🏆 Trophy
 | `inspect` | zoomed into the tapped day (the same zoom and faded border as `zoomIn`), with "Tap anywhere to zoom out" at the top. A tap anywhere goes back through `zoomOut` to `rest` | until tapped |
 | `leaving` | the board slides off to the left, and the scrim clears | `FLY_OFF_MS` 320 |
 
-**Placement (owner, 2026-12-12).** A sticker is placed on touch-DOWN, never on release.
+**Placement (owner, 2026-12-12).** A sticker is placed on touch-DOWN, without waiting for
+the release (a quick tap is the one that ends first; see "One finger waits a beat").
 - **One finger:** the sticker lands at the touch, `DEFAULT_SIZE` (0.4 cell-widths) wide,
   tilted randomly within ±`RANDOM_ANGLE_BOUND_DEG` (20°).
 - **Two fingers:** the sticker lands at the fingers' **midpoint**, tilted along the line
@@ -197,7 +198,9 @@ td's feature-tester actions row has a **🔥 Sticker** chip (and a **🏆 Trophy
 - **The placement point must be inside the day's cell.** That means the touch for one finger
   and the midpoint for two. A touch outside the cell is ignored.
 - **One finger waits a beat.** Two fingers never land in the same frame, so a lone touch
-  waits `SECOND_FINGER_GRACE_MS` (90 ms) for a second one. A mouse or pen places at once.
+  waits `SECOND_FINGER_GRACE_MS` (90 ms) for a second one. A finger that lifts during the
+  wait (a quick tap) places at that moment; a cancelled touch places nothing. A mouse or pen
+  places at once.
 - The scene draws the sticker optimistically and posts it at once. If the server refuses
   it, the sticker peels back off, and an owed sticker is offered again on the next check.
 

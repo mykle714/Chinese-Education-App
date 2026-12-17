@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
+import { cardFrameHomeRect } from "../cardFrameHomeRect";
 
 /**
  * useSpaceBelowCard — the free height between the card's bottom edge and ContentArea's
@@ -32,7 +33,7 @@ export function useSpaceBelowCard(
             if (!content || !frame || content.offsetHeight === 0) return;
             const contentRect = content.getBoundingClientRect();
             const scale = contentRect.height / content.offsetHeight || 1;
-            const next = Math.max(0, Math.round((contentRect.bottom - frame.getBoundingClientRect().bottom) / scale));
+            const next = Math.max(0, Math.round((contentRect.bottom - cardFrameHomeRect(frame).bottom) / scale));
             setSpace((prev) => (prev === next ? prev : next));
         };
         measure();

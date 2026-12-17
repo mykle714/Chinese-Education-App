@@ -1,6 +1,6 @@
-import { useRef, useEffect, forwardRef } from "react";
+import { useMemo, useRef, useEffect, forwardRef } from "react";
 import { Box, type SxProps, type Theme } from "@mui/material";
-import SheetPanel, { type SheetPanelHandle, type SheetTelescopeHandle } from "../../../components/sheet/SheetPanel";
+import SheetPanel, { type SheetPanelBodyHandle, type SheetPanelHandle, type SheetTelescopeHandle } from "../../../components/sheet/SheetPanel";
 import type { LearningToggleState } from "../../../hooks/useLearningToggle";
 import InfoCardPanelBody, { type InfoCardPanelBodyHandle } from "./InfoCardPanelBody";
 import type { VocabEntry, BreakdownItem, UsedInItem } from "../types";
@@ -9,9 +9,14 @@ import EipUpperPanel from "./EipUpperPanel";
 import { SpeakerButton } from "../../../components/SpeakerButton";
 import EipEntryHeader from "./EipEntryHeader";
 import EipAddKey from "./EipAddKey";
+import EipCompareButton from "./EipCompareButton";
 import { EipPaletteProvider } from "./EipPaletteContext";
 import { useEipPalette } from "./useEipPalette";
+import { comparePaletteFor } from "./eipPalette";
 import EipShelf from "./EipShelf";
+import CompareBand from "../compare/CompareBand";
+import CompareShelfBody, { type CompareShelfBodyHandle } from "../compare/CompareShelfBody";
+import { useEipCompare } from "../compare/useEipCompare";
 
 interface InfoCardSectionProps {
     currentEntry: VocabEntry | null;
@@ -165,6 +170,17 @@ const InfoCardSection = forwardRef<InfoCardSectionHandle, InfoCardSectionProps>(
     const telescopeRef = useRef<SheetTelescopeHandle | null>(null);
     // The theme palette (a pale-cornflower upper panel in light themes; Dark inverts the panel).
     const palette = useEipPalette();
+    // COMPARE — a mode of this panel, opened from the icon beside the speaker: its band and
+    // shelf content take the word's place and give it back (docs/WORD_COMPARE_FEATURE.md).
+    const compare = useEipCompare();
+    const comparePalette = comparePaletteFor(palette);
+    const compareBodyRef = useRef<CompareShelfBodyHandle | null>(null);
+    const compareActive = compare.active;
+    // SheetPanel binds its scroll/resize coupling to whichever body is showing; `bodyKey`
+    // (below) changes with it, which is what makes SheetPanel read this again.
+    const sheetBodyRef = useMemo<React.RefObject<SheetPanelBodyHandle | null>>(() => ({
+        get current() { return compareActive ? compareBodyRef.current : panelRef.current; },
+    }), [compareActive]);
     // Last (id, index) we animated FROM. Held in a ref rather than state: nothing renders
     // from it, and writing it during the effect keeps the comparison to exactly one place.
     const prevEntryTabRef = useRef<{ id: string | undefined; index: number } | null>(null);
@@ -224,21 +240,28 @@ const InfoCardSection = forwardRef<InfoCardSectionHandle, InfoCardSectionProps>(
             depth={depth}
             initialHeight={initialHeight}
             defaultHeightRatio={defaultHeightRatio}
-            bodyRef={panelRef}
+            bodyRef={sheetBodyRef}
             // Fold selectedTab into the key: InfoCardPanelBody's scrollable
             // element is the ACTIVE tab's pane (each pane scrolls on its own),
             // and SheetPanel captures the scroll element once per bodyKey — so
             // every tab change must re-bind the scroll/resize coupling.
-            bodyKey={`info-${selectedTab}`}
+            bodyKey={compareActive ? "compare" : `info-${selectedTab}`}
             // With no ✕ on the eip, `onCloseX` now drives only the Escape key (desktop):
-            // Escape pops the showing word, and closes the panel from the root.
-            onCloseX={onCloseX}
+            // Escape pops the showing word, and closes the panel from the root. In Compare it
+            // is the back arrow.
+            onCloseX={() => {
+                if (!compareActive) return onCloseX?.();
+                compare.close();
+                return true;
+            }}
             // No SheetPanel title/header and no SheetPanel ✕: the eip draws its own header
             // in its upper panel (EipUpperPanel) — the title row telescopes in toward max,
             // and a down caret (SheetPanel's `dismiss`) replaces the ✕.
             showClose={false}
             telescopeRef={telescopeRef}
-            surface={palette.ground}
+            surface={compareActive ? comparePalette.ground : palette.ground}
+            // Mid-swap the two bands' grounds move, so they are drawn below instead.
+            surfaceHidden={compare.swapping}
             // No top grabber: the whole upper panel is the resize handle, and the shelf
             // below keeps its own small pill.
             showGrabber={false}
@@ -252,6 +275,26 @@ const InfoCardSection = forwardRef<InfoCardSectionHandle, InfoCardSectionProps>(
         >
             {({ bindHeaderDrag, dismiss }) => (
                 <>
+                {/* The two bands' grounds, only while they trade places. They span the sheet, not
+                    the band, because the ground also shows in the shelf's rounded corners. */}
+                {compare.swapping && (
+                    <Box
+                        className="eip-swap-grounds"
+                        aria-hidden
+                        sx={{ position: "absolute", inset: 0, overflow: "hidden", borderRadius: "inherit", pointerEvents: "none" }}
+                    >
+                        <Box
+                            ref={compare.swap.eipGroundRef}
+                            className="eip-swap-grounds__word"
+                            sx={{ position: "absolute", inset: 0, borderRadius: "inherit", background: palette.ground }}
+                        />
+                        <Box
+                            ref={compare.swap.compareGroundRef}
+                            className="eip-swap-grounds__compare"
+                            sx={{ position: "absolute", inset: 0, borderRadius: "inherit", background: comparePalette.ground }}
+                        />
+                    </Box>
+                )}
                 <EipUpperPanel
                     ref={telescopeRef}
                     // Named for the ENTRY POINT rather than the word on screen — the pill
@@ -266,6 +309,9 @@ const InfoCardSection = forwardRef<InfoCardSectionHandle, InfoCardSectionProps>(
                             onClick={() => onSpeak(currentEntry)}
                             isLoading={speakingKey === currentEntry.entryKey}
                         />
+                    ) : undefined}
+                    compareButton={currentEntry ? (
+                        <EipCompareButton onClick={() => compare.open(currentEntry)} />
                     ) : undefined}
                     addKey={learning ? <EipAddKey state={learning} /> : undefined}
                     header={currentEntry ? (
@@ -287,10 +333,53 @@ const InfoCardSection = forwardRef<InfoCardSectionHandle, InfoCardSectionProps>(
                     onClose={dismiss}
                     showMinutePoints={showMinutePoints}
                     bindHeaderDrag={bindHeaderDrag}
+                    faceRef={compare.swap.eipBandRef}
+                    faceHidden={compare.phase === "open"}
+                    overlay={compare.phase !== "closed" ? (
+                        <EipPaletteProvider palette={comparePalette}>
+                            <CompareBand
+                                rootRef={compare.swap.compareBandRef}
+                                state={compare.state}
+                                searchSlot={compare.searchSlot}
+                                onSlotPress={compare.pressSlot}
+                                onBack={compare.close}
+                                showPinyinColor={showPinyinColor}
+                            />
+                        </EipPaletteProvider>
+                    ) : undefined}
                 />
-                {/* LOWER panel — the white SHELF (EipShelf, shared with the Compare panel):
-                    its grabber, then the content tabs and the tab body. */}
-                <EipShelf bindHeaderDrag={bindHeaderDrag}>
+                {/* LOWER panel — the white SHELF (EipShelf): its grabber, then two panes in one
+                    clipped box — the word's content tabs and tab body, and Compare's body, laid
+                    over it while Compare is open. */}
+                <EipShelf
+                    bindHeaderDrag={bindHeaderDrag}
+                    rootRef={compare.swap.shelfRef}
+                    tint={compareActive ? comparePalette : undefined}
+                >
+                <Box
+                    className="eip-shelf__panes"
+                    sx={{
+                        position: "relative",
+                        display: "flex",
+                        flexDirection: "column",
+                        flex: 1,
+                        minHeight: 0,
+                        // Clipped only for the swap, so nothing the tabs overhang with is cut off.
+                        overflow: compare.swapping ? "hidden" : undefined,
+                    }}
+                >
+                <Box
+                    ref={compare.swap.eipPaneRef}
+                    className="eip-shelf__word-pane"
+                    sx={{
+                        display: "flex",
+                        flexDirection: "column",
+                        flex: 1,
+                        minHeight: 0,
+                        // Kept mounted, so Back returns to the same tab and scroll position.
+                        visibility: compare.phase === "open" ? "hidden" : undefined,
+                    }}
+                >
                     {/* Slide wrapper for the entry-tab pager (see the effect above).
                         Transparent to layout: it repeats the body's own flex sizing. */}
                     <Box
@@ -326,6 +415,32 @@ const InfoCardSection = forwardRef<InfoCardSectionHandle, InfoCardSectionProps>(
                             headerDragBind={bindHeaderDrag}
                         />
                     </Box>
+                </Box>
+                {compare.phase !== "closed" && (
+                    <Box
+                        ref={compare.swap.comparePaneRef}
+                        className="eip-shelf__compare-pane"
+                        sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column" }}
+                    >
+                        <EipPaletteProvider palette={comparePalette}>
+                            <CompareShelfBody
+                                ref={compareBodyRef}
+                                state={compare.state}
+                                searchSlot={compare.searchSlot}
+                                onPick={compare.pick}
+                                onResult={compare.setResult}
+                                showPinyinColor={showPinyinColor}
+                                // A word in the paragraph opens like an example sentence's: back
+                                // to the word face, which pushes it onto the trail.
+                                onSegmentOpen={onExampleSegmentClick && ((segment) => {
+                                    compare.close();
+                                    onExampleSegmentClick(segment);
+                                })}
+                            />
+                        </EipPaletteProvider>
+                    </Box>
+                )}
+                </Box>
                 </EipShelf>
                 </>
             )}

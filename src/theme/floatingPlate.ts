@@ -44,7 +44,7 @@ const POP_EASING = KEYCAP_POP_TRANSITION.slice(KEYCAP_POP_TRANSITION.indexOf(" "
  * Depended on by: features/deckTower/TowerMenuRow.tsx (`floatingPlateSx`, the snap press),
  * features/community/CommunityPlateKey.tsx (`floatingPlateSquishParts` + `playFloatingPlateSquish`),
  * features/deckTower/home/HomeButtons.tsx (the home screen's Dictionary key; `floatingPlateSx`),
- * components/FloatingCornerPlate.tsx (both skins: diagonal on td's cards page, one-sided `walls: "down"` in the flp),
+ * components/FloatingCornerPlate.tsx (both skins: diagonal on td's cards page, one-sided `walls: "down"` in the flp and td's card view),
  * components/HeaderAvatarButton.tsx (td's header avatar, on the blue MID face).
  * Docs: docs/DECK_TOWER.md § "The menu row", docs/COMMUNITY_PAGE.md § Look,
  * docs/HOME_SCREEN.md § "The buttons".

@@ -122,7 +122,16 @@ interface HintPawnProps {
     contentRef: React.RefObject<HTMLElement | null>;
     /** The card's frame: the bubble is clipped to the space below it (useSpaceBelowCard). */
     cardFrameRef: React.RefObject<HTMLElement | null>;
+    /** What the pawn takes of the bottom row, reported as it changes. Must be identity-stable. */
+    onPresenceChange?: (presence: HintPawnPresence) => void;
 }
+
+/**
+ * What the pawn is doing to its corner: nothing there, `standing` (the study group's reaction
+ * button steps to its right, HINT_PAWN_FOOTPRINT_PX), or `speaking` (the bubble spans the row, so
+ * the button hides). docs/STUDY_GROUPS.md § 5b.
+ */
+export type HintPawnPresence = "gone" | "standing" | "speaking";
 
 // ── Scene ────────────────────────────────────────────────────────────────────
 
@@ -187,6 +196,8 @@ const GUTTER = 10;
  * lower on the screen") — the slab now rests 4 px above the safe area's bottom.
  */
 const BASELINE_DROP = 20;
+/** The bottom-row width the standing pawn takes, from ContentArea's left edge, px. */
+export const HINT_PAWN_FOOTPRINT_PX = Math.ceil(GUTTER + SCENE_BOX.width);
 /** Gap between the stage's right edge and the bubble's tail tip, px. */
 const BUBBLE_GAP = 4;
 /**
@@ -271,7 +282,7 @@ function DismissCueSoftIntro({ children }: { children: (showDismissCue: boolean)
     return <>{children(useSoftIntro("pawnDismissCue") === "intro")}</>;
 }
 
-export default function HintPawn({ world, hint, unseen, away, parked, contentRef, cardFrameRef }: HintPawnProps) {
+export default function HintPawn({ world, hint, unseen, away, parked, contentRef, cardFrameRef, onPresenceChange }: HintPawnProps) {
     // Re-measured when the card is uncovered — by the count card / icon editor, or the break.
     const spaceBelowCard = useSpaceBelowCard(contentRef, cardFrameRef, unseen || away);
     const dismissed = useHintPawnDismissed();
@@ -337,6 +348,16 @@ export default function HintPawn({ world, hint, unseen, away, parked, contentRef
         staggerMs: 0,
         exitMs: HINT_MOTION.popMs,
     });
+
+    // `showing` as well as `bubbles`: the row clears before a bubble grows, and stays clear
+    // until it has faded.
+    const presence: HintPawnPresence =
+        !arrival || dismissed || leaving || away ? "gone" : showing || bubbles.length > 0 ? "speaking" : "standing";
+    useEffect(() => {
+        onPresenceChange?.(presence);
+    }, [presence, onPresenceChange]);
+    // Switched off in Settings mid-visit: the corner is free again.
+    useEffect(() => () => onPresenceChange?.("gone"), [onPresenceChange]);
 
     // The back stretch: one cue per bubble entrance (see the header's "Back stretch"). Keyed
     // by the bubble's key AND its grow-in time, so a bubble revived mid-pop (a new entrance

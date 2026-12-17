@@ -604,7 +604,7 @@ other Menu row uses. `sentenceTilesStyles.ts` → `TILES_HUE`.
      may not have held these words." (rejected; "Their" for the opponent's line). Hidden when null
   5. **GRAMMAR TIP**: `grammarTip`
   Every Chinese run in 3–5 is inline cpcd: the server segments the judge's texts with the shared
-  mixed English/Chinese segmenter (`IDictionaryDAL.segmentTexts`, the Compare panel's and Voice's
+  mixed English/Chinese segmenter (`IDictionaryDAL.segmentTexts`, Compare's and Voice's
   path) into `LongDefinitionPart[]`, rendered by `LongDefinitionDisplay` (prose) or the popup's
   `CpcdParts` (standalone lines). If segmentation fails the popup shows the plain strings.
   Composed by `SentenceTilesService.ts` → `buildVerdictView`.

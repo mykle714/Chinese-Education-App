@@ -33,6 +33,20 @@ export const authLimiter = rateLimit({
 });
 
 /**
+ * "Continue as guest" (POST /api/auth/guest, docs/GUEST_MODE.md): each call that does not
+ * resume this device's guest INSERTs a `users` row, and every account carries its own daily
+ * AI allowance, so unthrottled guest creation is both table spam and a way around the AI
+ * caps. 10 an hour per IP covers a household or a classroom behind one address; a resume
+ * also counts, which is harmless at that ceiling.
+ */
+export const guestLimiter = rateLimit({
+  ...standardOptions,
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  message: { error: 'Too many guest accounts from this network. Please try again later', code: 'ERR_RATE_LIMITED' },
+});
+
+/**
  * The sign-up form's live "is this username free?" check (GET /api/auth/usernameAvailable,
  * docs/LOGIN_REWORK.md Q21). Debounced on the client, but typed character by character, so
  * it needs far more headroom than authLimiter; usernames are public, so the cap only stops

@@ -3,7 +3,7 @@ import { UserService } from '../services/UserService.js';
 import { SignInService, type SignInOutcome } from '../services/auth/SignInService.js';
 import { DALError } from '../types/dal.js';
 import type { AuthResponse } from '../types/index.js';
-import { clearAuthCookies, setAuthCookies } from './authCookies.js';
+import { clearAuthCookies, setAuthCookies, REFRESH_COOKIE } from './authCookies.js';
 import { respondWithError } from './httpErrors.js';
 import { isFeatureEnabled } from '../contracts/featureFlags.js';
 import { DELETE_ACCOUNT_CONFIRMATION_PHRASE, isDeleteAccountConfirmation } from '../contracts/wire.js';
@@ -18,6 +18,7 @@ import { DELETE_ACCOUNT_CONFIRMATION_PHRASE, isDeleteAccountConfirmation } from 
  *   POST /api/auth/password/reset        { email, code, newPassword } → signed-in
  *   POST /api/auth/password/resetWithPhone { idToken, newPassword } → signed-in
  *   POST /api/auth/phone/verify          { idToken }                → signed-in | sign-up
+ *   POST /api/auth/guest                 { tz? }  (docs/GUEST_MODE.md)
  *   POST /api/auth/signUp                { signUpTicket, username, name?, password?, gender?, birthDate?, tz? }
  *   GET  /api/auth/usernameAvailable     ?username=
  *   GET  /api/auth/methods               → which sign-in methods this server can run
@@ -65,6 +66,7 @@ export class SignInController {
   startUnverifiedSignUp = (req: Request, res: Response): Promise<void> => this.run(req, res, this.startUnverifiedSignUpImpl);
   changeEmailUnverified = (req: Request, res: Response): Promise<void> => this.run(req, res, this.changeEmailUnverifiedImpl);
   signUp = (req: Request, res: Response): Promise<void> => this.run(req, res, this.signUpImpl);
+  startGuest = (req: Request, res: Response): Promise<void> => this.run(req, res, this.startGuestImpl);
   usernameAvailable = (req: Request, res: Response): Promise<void> => this.run(req, res, this.usernameAvailableImpl);
   sendStepUpCode = (req: Request, res: Response): Promise<void> => this.run(req, res, this.sendStepUpCodeImpl);
   verifyStepUp = (req: Request, res: Response): Promise<void> => this.run(req, res, this.verifyStepUpImpl);
@@ -90,8 +92,14 @@ export class SignInController {
     return userId;
   }
 
-  /** Issue the refresh token, set both cookies, and send the signed-in body. */
+  /**
+   * Issue the refresh token, set both cookies, and send the signed-in body. Every sign-in on
+   * this controller passes through here, so it is also where a guest session this device held
+   * is retired when a DIFFERENT account signs in (docs/GUEST_MODE.md). A guest finishing its
+   * own account (signUp) or resuming itself (guest) is the same id and is left alone.
+   */
   private async sendSignedIn(req: Request, res: Response, auth: AuthResponse): Promise<void> {
+    await this.userService.retireGuestLeftBehind(req.cookies?.[REFRESH_COOKIE], auth.user.id);
     const refresh = await this.userService.issueRefreshToken(auth.user.id, req.headers['user-agent'] ?? null);
     setAuthCookies(res, auth.token, refresh);
     res.json({ status: 'signed-in', user: auth.user, token: auth.token });
@@ -165,8 +173,25 @@ export class SignInController {
     res.json(this.signInService.confirmDevPhoneCode(phone, code));
   }
 
+  /**
+   * POST /api/auth/guest { tz? } — the login screen's "Continue as guest" (docs/GUEST_MODE.md).
+   * A device that already holds a live guest session gets THAT guest back (its presented
+   * refresh token is swapped for the fresh one sendSignedIn issues); otherwise a new guest.
+   */
+  private async startGuestImpl(req: Request, res: Response): Promise<void> {
+    const rawRefresh = req.cookies?.[REFRESH_COOKIE];
+    const existingGuestId = await this.userService.liveGuestIdForRefreshToken(rawRefresh);
+    const auth = await this.signInService.startGuest(existingGuestId, req.body?.tz);
+    if (existingGuestId) await this.userService.revokeRefreshToken(rawRefresh);
+    await this.sendSignedIn(req, res, auth);
+  }
+
   private async signUpImpl(req: Request, res: Response): Promise<void> {
     const { signUpTicket, username, name, password, gender, birthDate, tz } = req.body ?? {};
+    // A sign-up from a guest session finishes THAT guest's account in place (docs/GUEST_MODE.md):
+    // the refresh cookie (scoped to /api/auth, so it rides this request) names the guest. The
+    // access token is not used: it lives 15 minutes, and the details form can outlast it.
+    const guestId = await this.userService.liveGuestIdForRefreshToken(req.cookies?.[REFRESH_COOKIE]);
     const auth = await this.signInService.completeSignUp({
       signUpTicket,
       username,
@@ -175,7 +200,7 @@ export class SignInController {
       gender,
       birthDate,
       timezone: tz,
-    });
+    }, guestId);
     await this.sendSignedIn(req, res, auth);
   }
 

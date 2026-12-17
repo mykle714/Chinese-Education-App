@@ -9,6 +9,7 @@ import OverlayScrollbar, { hiddenNativeScrollbarSx } from "../components/Overlay
 import FollowBody from "../features/follows/FollowBody";
 import AccountPane from "./account/AccountPane";
 import SettingsBody from "./settings/SettingsBody";
+import { useAuth } from "../AuthContext";
 import { COLORS } from "../theme/colors";
 import { SAFE_BOTTOM } from "../theme/safeArea";
 
@@ -47,6 +48,8 @@ import { SAFE_BOTTOM } from "../theme/safeArea";
 // "General" was "Account" and "Follow" was "Friends" until 2026-12-14 (user). The labels
 // also name the tab/pane classes (`account-sheet__pane--general`).
 const TAB_LABELS = ["General", "Follow", "Settings"] as const;
+/** The Settings tab — where a guest opens (docs/GUEST_MODE.md). */
+const SETTINGS_TAB_INDEX = TAB_LABELS.indexOf("Settings");
 
 // The selector, one per panel: its segments never change, so it is built once.
 const SELECTOR_TABS = TAB_LABELS.map((label) => ({
@@ -186,10 +189,16 @@ function AccountSheet({ onClose }: AccountSheetProps) {
     const bodyRef = useRef<SheetPanelBodyHandle | null>(null);
     const telescopeRef = useRef<SheetTelescopeHandle | null>(null);
 
-    const [selected, setSelected] = useState(0);
+    // A GUEST opens on Settings → Account & security (docs/GUEST_MODE.md; owner, 2026-12-16):
+    // the avatar is where a learner looks for "my account", and for a guest the one thing to
+    // do there is finish it. Read once, at open: finishing the account navigates away anyway.
+    const { user } = useAuth();
+    const [openedAsGuest] = useState(() => !!user?.isGuest);
+    const firstTab = openedAsGuest ? SETTINGS_TAB_INDEX : 0;
+    const [selected, setSelected] = useState(firstTab);
     // A pane mounts on its first visit, then stays mounted to keep its scroll and state:
     // opening the panel to glance at the account must not fetch the friends leaderboard.
-    const [visited, setVisited] = useState<ReadonlySet<number>>(() => new Set([0]));
+    const [visited, setVisited] = useState<ReadonlySet<number>>(() => new Set([firstTab]));
     const selectTab = (index: number) => {
         setSelected(index);
         setVisited((prev) => (prev.has(index) ? prev : new Set(prev).add(index)));
@@ -245,7 +254,7 @@ function AccountSheet({ onClose }: AccountSheetProps) {
                         onSelect={selectTab}
                         onWarm={warmNeighbours}
                         visited={visited}
-                        panes={[<AccountPane />, <FollowBody />, <SettingsBody onBeforeLogout={onClose} />]}
+                        panes={[<AccountPane />, <FollowBody />, <SettingsBody onBeforeLogout={onClose} initialView={openedAsGuest ? 'account' : 'main'} />]}
                     />
                 </>
             )}

@@ -23,6 +23,13 @@ export interface IUserDAL extends IBaseDAL<User, UserCreateData, UserUpdateData>
 
   // User deletion
   deleteUser(userId: string): Promise<boolean>;
+  /** Insert a guest account (no channel, "claimedAt" NULL; docs/GUEST_MODE.md). Returns its id. */
+  createGuest(username: string, timezone: string): Promise<string>;
+  /** Fill in a guest's channel + profile and stamp "claimedAt"; false if it was already claimed. */
+  claimGuest(
+    id: string,
+    data: Required<Pick<UserCreateData, 'email' | 'phone' | 'password' | 'username' | 'name' | 'emailVerifiedAt' | 'phoneVerifiedAt' | 'timezone' | 'gender' | 'birthDate'>>
+  ): Promise<boolean>;
 
   // Batch operations
   findUsersCreatedAfter(date: Date): Promise<User[]>;

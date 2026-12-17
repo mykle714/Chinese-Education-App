@@ -41,6 +41,7 @@ import SpeedLines from "./SpeedLines";
 import CardsCue from "./CardsCue";
 import WorldDots, { WORLD_DOTS_FOOTER_GAP_PX, WORLD_DOTS_HEIGHT_PX } from "./WorldDots";
 import DeckTowerAvatar from "./DeckTowerAvatar";
+import GuestBanner from "./GuestBanner";
 import BankingAlwaysPlayToggle from "./BankingAlwaysPlayToggle";
 import { DailyBankingOptOut, DailyBankingProvider } from "../../minutePoints/dailyBanking/DailyBankingContext";
 import BankingEmbers from "../../minutePoints/dailyBanking/BankingEmbers";
@@ -1925,6 +1926,9 @@ const DeckTowerPage: React.FC = () => {
                         >
                             <Box className="deck-tower-page__header-controls" sx={{ pointerEvents: headerInteractive ? "auto" : "none" }}>
                             {header}
+                            {/* A guest account's standing notice + Create account (docs/GUEST_MODE.md);
+                                nothing for an account. */}
+                            <GuestBanner />
                             {/* Feature-tester chips (docs/DECK_TOWER.md § "Feature-tester rows").
                                 Three rows: every SETTING that is a multi-state cycle chip,
                                 then Weather (too many states to cycle, so one chip per state),

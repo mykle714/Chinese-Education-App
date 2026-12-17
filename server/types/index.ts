@@ -159,6 +159,11 @@ export interface User extends UserProfile {
   /** Last successful minute-point increment (for rate limiting). */
   lastMinutePointIncrement?: Date;
   createdAt?: Date;
+  /**
+   * When the account got a way to sign in (migration 220): its sign-up, or the moment a guest
+   * finished its account. NULL = a guest (wire `isGuest`). docs/GUEST_MODE.md.
+   */
+  claimedAt?: Date | null;
 }
 
 export interface UserCreateData {
@@ -191,6 +196,11 @@ export interface UserCreateData {
   gender?: UserGender | null;
   /** Asked at signup (migration 164), `YYYY-MM-DD`. Null/absent = "Prefer not to answer". */
   birthDate?: string | null;
+  /**
+   * Migration 220. Omitted = the column default, now(): a real account. Only
+   * UserService.createGuest passes an explicit `null` (a guest, docs/GUEST_MODE.md).
+   */
+  claimedAt?: null;
 }
 
 export interface UserLoginData {

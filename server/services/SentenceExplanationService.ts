@@ -6,8 +6,7 @@ import type { LongDefinitionCitation, LongDefinitionPart, SentenceExplanationRes
 import type { DictionaryEntry } from '../types/index.js';
 import { computeCoreCategory } from '../contracts/mastery.js';
 import { getAllSubstrings, buildDictMap, buildExcludeSet, segmentWithDict } from '../dal/shared/segmentString.js';
-import { RateLimitError } from '../types/dal.js';
-import { DICTIONARY_AI_DAILY_LIMIT } from '../constants.js';
+import { assertAiAllowance } from './aiAllowance.js';
 import { getDictAiClient } from './anthropicClient.js';
 import { parseComparisonResponse } from './DictionaryService.js';
 
@@ -19,7 +18,7 @@ import { parseComparisonResponse } from './DictionaryService.js';
  *   1. CACHE — `sentence_explanation_cache` (migration 195) keyed by (userId, sentence,
  *      language, SENTENCE_EXPLAIN_PROMPT_VERSION). A hit is served free, forever (no expiry).
  *   2. BUDGET — a miss spends one call of the shared per-user daily AI budget
- *      (`dictionary_ai_usage`, DICTIONARY_AI_DAILY_LIMIT) — the same budget as the dictionary
+ *      (`dictionary_ai_usage`, aiAllowance.ts → assertAiAllowance) — the same budget as the dictionary
  *      AI fallback and Compare. Over it → RateLimitError (the controller answers 429).
  *   3. GROUNDING — the sentence is gsa-segmented against the det, and each word goes to the
  *      model with its pinyin, definitions and the learner's utcm mastery of it (core band,
@@ -134,12 +133,7 @@ export class SentenceExplanationService {
     const anthropic = getDictAiClient();
     if (!anthropic) return EMPTY_RESULT;
 
-    const usedToday = await this.dictionaryDAL.getAiUsageCount(userId, usageDate);
-    if (usedToday >= DICTIONARY_AI_DAILY_LIMIT) {
-      throw new RateLimitError(
-        `You've reached your daily limit of ${DICTIONARY_AI_DAILY_LIMIT} AI lookups. Try again tomorrow.`,
-      );
-    }
+    await assertAiAllowance(this.dictionaryDAL, userId, usageDate);
 
     const userText = await this.buildGrounding(userId, sentence, language);
 

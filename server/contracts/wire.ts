@@ -868,6 +868,15 @@ export interface UserProfile {
    * column.
    */
   hasPassword?: boolean;
+  /**
+   * A GUEST account (docs/GUEST_MODE.md): made by the login screen's "Continue as guest", with
+   * no email, phone or password — only this device's refresh cookie reaches it. Derived from
+   * `users."claimedAt" IS NULL` (migration 220), not a column. Signing up from a guest session
+   * fills in the same row and flips this to false. A guest is never shown to other users
+   * (search, followers, leaderboards, Community feeds) and cannot join the Arena or play
+   * against another person.
+   */
+  isGuest?: boolean;
   selectedLanguage?: Language;
   /**
    * May download/validate dictionary entries (migration 104, docs/DATA_VALIDATION_SYSTEM.md).

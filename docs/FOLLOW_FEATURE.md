@@ -1,5 +1,7 @@
 # Follow Feature
 
+> **Guest accounts** ([GUEST_MODE.md](./GUEST_MODE.md)): a guest may follow people and see their velocity board, but is never found by search, never listed in anyone's Followers, and cannot be followed or blocked (`FollowDAL.searchUsers`, `FollowDAL.listFollowers`, `FollowsService.requireOtherAccount`). The global leaderboard leaves guests out too (`UserDAL.getLeaderboardRoster`).
+
 The follow graph: following and unfollowing (one-way, instant, no request), the Followers
 list, blocking, and the velocity leaderboard of the people you follow. It was a mutual
 **friend** graph (requests, accept/decline, unfriend; migration 138) until **2026-12-14**,

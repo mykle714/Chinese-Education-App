@@ -86,6 +86,14 @@ Until 2026-12-14 the cover dropped that pawn onto that platform and the login sc
 it exactly where the drop left it; the cover is now a time-of-day sky (LAUNCH_SCREEN.md), so a
 night launch onto `/login` fades from a night sky onto this day screen (⚠️ open question).
 
+**Guest way in** (owner, 2026-12-16; [GUEST_MODE.md](./GUEST_MODE.md)): step 1 ends with an "or"
+divider and a secondary **Continue as guest** plate, above "Other ways to sign in"
+(`IdentifierStep` → `guest`). A guest session is authenticated but NOT signed in for this page
+(`LoginPage.tsx` → `signedIn = isAuthenticated && !user.isGuest`): a guest who opens `/login`
+from the Deck Tower's banner sees the form (the button then reads **Back to my guest account**),
+and only finishing an account, which fills in the guest's own row, or signing in to an existing
+one triggers the exit circle.
+
 **Layout: a fixed title, windows hung below it** (owner, 2026-11-15). The **app title** has one
 spot and never moves: `TITLE_TOP_SHARE` (14 %) of the way down the sky region, never above
 `TITLE_MIN_TOP` (`LoginPage.tsx`). It is a **placeholder**: the app name (`usePageTitle.ts` →

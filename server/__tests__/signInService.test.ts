@@ -72,7 +72,8 @@ function makeService(opts: { phone?: Partial<PhoneVerifier> } = {}) {
     findByEmail: async (email: string) => (email === ACCOUNT.email ? { id: ACCOUNT.id } : null),
     findByPhone: async (phone: string) => (phone === '+15550001111' ? { id: ACCOUNT.id } : null),
     findPasswordHashById: async (id: string) => (id === ACCOUNT.id ? 'hash' : null),
-    findById: async (id: string) => (id === ACCOUNT.id ? { ...ACCOUNT } : created.length ? { id, ...(created[0] as object) } : null),
+    findById: async (id: string) =>
+      id === ACCOUNT.id ? { ...ACCOUNT } : id.startsWith('guest-') ? { id, isGuest: true } : created.length ? { id, ...(created[0] as object) } : null,
     update: async (id: string, patch: Record<string, unknown>) => {
       updates.push({ id, patch });
       return {};
@@ -80,6 +81,8 @@ function makeService(opts: { phone?: Partial<PhoneVerifier> } = {}) {
   };
   const passwords: Record<string, string> = {};
   const signIns: { identifier: object; password: string }[] = [];
+  const guestsMade: string[] = [];
+  const claimed: { guestId: string; input: object }[] = [];
   const userService = {
     issueSession: (user: { id: string }) => ({ user, token: `session-for-${user.id}` }),
     suggestUsername: async (seed: string | null) => (seed ? `${seed}_s` : ''),
@@ -98,6 +101,15 @@ function makeService(opts: { phone?: Partial<PhoneVerifier> } = {}) {
       created.push(input);
       return { id: 'new-user', ...input };
     },
+    // Guest accounts (docs/GUEST_MODE.md): a claim records which guest it filled in.
+    createGuest: async () => {
+      guestsMade.push('guest');
+      return { id: `guest-${guestsMade.length}`, isGuest: true };
+    },
+    claimGuest: async (guestId: string, input: object) => {
+      claimed.push({ guestId, input });
+      return { id: guestId, ...input };
+    },
     authenticateWithPassword: async (identifier: object, p: string) => {
       signIns.push({ identifier, password: p });
       return { user: { id: ACCOUNT.id }, token: 'session-for-u1' };
@@ -109,7 +121,7 @@ function makeService(opts: { phone?: Partial<PhoneVerifier> } = {}) {
     ...opts.phone,
   };
   const service = new SignInService(userService as any, userDAL as any, codes, sender, phone);
-  return { service, codes, sender, created, passwords, signIns, updates };
+  return { service, codes, sender, created, passwords, signIns, updates, guestsMade, claimed };
 }
 
 describe('SignInService — hidden enumeration (Q13/Q17)', () => {
@@ -240,6 +252,43 @@ describe('SignInService — sign-up tickets (Q14)', () => {
   it('reports phone sign-in unavailable when Firebase is not configured', async () => {
     const { service } = makeService({ phone: { configured: false } });
     await expect(service.phoneSignIn('tok-known')).rejects.toMatchObject({ statusCode: 503 });
+  });
+});
+
+describe('SignInService — guest accounts (docs/GUEST_MODE.md)', () => {
+  it('makes a new guest when the device has none', async () => {
+    const { service, guestsMade } = makeService();
+    const auth = await service.startGuest(null, 'America/Los_Angeles');
+    expect(guestsMade).toHaveLength(1);
+    expect(auth.user).toMatchObject({ id: 'guest-1' });
+  });
+
+  it('hands back the device\'s own guest instead of making a second one', async () => {
+    const { service, guestsMade } = makeService();
+    const auth = await service.startGuest('guest-7', null);
+    expect(guestsMade).toHaveLength(0);
+    expect(auth.user).toMatchObject({ id: 'guest-7' });
+  });
+
+  it('finishes the guest\'s own row when a sign-up comes from a guest session', async () => {
+    const { service, sender, created, claimed } = makeService();
+    await service.sendEmailCode('fresh@example.com', 'sign-in');
+    const outcome = await service.redeemSignInCode('fresh@example.com', sender.last().code);
+    if (outcome.status !== 'sign-up') throw new Error('expected sign-up');
+    const auth = await service.completeSignUp({ signUpTicket: outcome.signUpTicket, username: 'fresh' }, 'guest-3');
+    expect(created).toHaveLength(0);
+    expect(claimed).toEqual([{ guestId: 'guest-3', input: expect.objectContaining({ email: 'fresh@example.com', username: 'fresh' }) }]);
+    expect(auth.user).toMatchObject({ id: 'guest-3' });
+  });
+
+  it('creates a fresh account when no guest is signed in', async () => {
+    const { service, sender, created, claimed } = makeService();
+    await service.sendEmailCode('fresh@example.com', 'sign-in');
+    const outcome = await service.redeemSignInCode('fresh@example.com', sender.last().code);
+    if (outcome.status !== 'sign-up') throw new Error('expected sign-up');
+    await service.completeSignUp({ signUpTicket: outcome.signUpTicket, username: 'fresh' });
+    expect(claimed).toHaveLength(0);
+    expect(created).toHaveLength(1);
   });
 });
 

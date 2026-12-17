@@ -16,8 +16,10 @@ import { SettingsSection } from "../../components/primitives";
 import { useAuth } from "../../AuthContext";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
+import { LEADING, SIZE } from "../../theme/scale";
 import AccountIdentitySection from "./AccountIdentitySection";
 import SetPasswordSection from "./SetPasswordSection";
+import CreateAccountButton from "../../components/guest/CreateAccountButton";
 import {
     DELETE_ACCOUNT_CONFIRMATION_PHRASE,
     isDeleteAccountConfirmation,
@@ -44,9 +46,29 @@ import {
  *     the Settings pane, not as a new page;
  *   - the `/settings/account` LeafPage (AccountSecurityPage).
  *
+ * A GUEST account (docs/GUEST_MODE.md) has none of these to change: no channel, no password,
+ * and nothing worth a typed-phrase delete (logging out ends a guest). It gets GuestAccountSection
+ * instead, which explains what a guest is and holds the Create account button. The AccountSheet
+ * opens a guest straight onto this view (AccountSheet → `isGuest`), so the learner who taps
+ * their avatar lands on finishing the account.
+ *
  * Depended on by: SettingsBody, AccountSecurityPage, docs/SHELF_REDESIGN.md entry 11b,
- * docs/NAVIGATION.md.
+ * docs/NAVIGATION.md, docs/GUEST_MODE.md.
  */
+
+/** The guest view of Account & security (docs/GUEST_MODE.md). */
+function GuestAccountSection({ onBeforeCreateAccount }: { onBeforeCreateAccount?: () => void }) {
+    return (
+        <SettingsSection className="account-security-page__guest-section" icon="person" title="Guest account">
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, mt: 1.5 }}>
+                <Typography className="account-security-page__guest-explainer" sx={{ fontFamily: FONTS.sans, fontSize: SIZE.body, color: COLORS.textSecondary, lineHeight: LEADING.normal }}>
+                    You're using a guest account. Everything works, but your progress lives only on this device and could suddenly be lost. Create an account to keep it: your cards, streak and minutes all come with you.
+                </Typography>
+                <CreateAccountButton className="account-security-page__guest-create-account" fullWidth onBeforeNavigate={onBeforeCreateAccount} />
+            </Box>
+        </SettingsSection>
+    );
+}
 
 /** A visibility toggle for one password field. The three password-form fields were each
  *  re-declaring this same eight-line adornment. */
@@ -60,7 +82,12 @@ const revealAdornment = (shown: boolean, onToggle: () => void, label: string) =>
     ),
 });
 
-function AccountSecurityBody() {
+interface AccountSecurityBodyProps {
+    /** A guest's Create account is about to navigate away: the AccountSheet closes itself first. */
+    onBeforeCreateAccount?: () => void;
+}
+
+function AccountSecurityBody({ onBeforeCreateAccount }: AccountSecurityBodyProps = {}) {
     const { user, changePassword, deleteAccount } = useAuth();
     // The password is optional (migration 191). Without one: "Set a password" instead of the
     // change form. (Deleting never asks for it: the dialog takes a typed phrase.)
@@ -149,6 +176,9 @@ function AccountSecurityBody() {
             setIsDeleting(false);
         }
     };
+
+    // Hooks above, early return here: a guest has nothing on this page to change.
+    if (user?.isGuest) return <GuestAccountSection onBeforeCreateAccount={onBeforeCreateAccount} />;
 
     return (
         <>

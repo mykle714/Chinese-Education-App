@@ -144,6 +144,9 @@ export class ArenaDAL implements IArenaDAL {
          FROM user_languages ul
          JOIN users u ON u.id = ul."userId"
          WHERE ul."arenaOptInWeek" IS NOT NULL
+           -- Guests cannot race (docs/GUEST_MODE.md). ArenaService.optIn refuses them; this
+           -- is the second line, so no path that sets an opt-in can ever seat a guest.
+           AND u."claimedAt" IS NOT NULL
            AND NOT EXISTS (
              SELECT 1 FROM arena_members m
              WHERE m."userId" = ul."userId"

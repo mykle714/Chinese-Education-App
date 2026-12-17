@@ -1153,14 +1153,18 @@ export class DictionaryDAL implements IDictionaryDAL {
    * Read a user's completed AI-fallback model-call count for a local streak-day (migration 99).
    * Returns 0 when no row exists. Read before each model call to enforce the daily abuse limit.
    */
-  async getAiUsageCount(userId: string, usageDate: string): Promise<number> {
-    const result = await this.dbManager.executeQuery<{ count: number }>(async (client) => {
+  async getAiAllowance(userId: string, usageDate: string): Promise<{ usedToday: number; isGuest: boolean }> {
+    // One round trip for both halves of the limit: the day's count and whether the account is a
+    // guest (migration 220), whose allowance is smaller (services/aiAllowance.ts).
+    const result = await this.dbManager.executeQuery<{ usedToday: number | null; isGuest: boolean | null }>(async (client) => {
       return await client.query(`
-        SELECT count FROM dictionary_ai_usage
-        WHERE "userId" = $1 AND "usageDate" = $2
+        SELECT (SELECT count FROM dictionary_ai_usage
+                 WHERE "userId" = $1 AND "usageDate" = $2) AS "usedToday",
+               (SELECT "claimedAt" IS NULL FROM users WHERE id = $1) AS "isGuest"
       `, [userId, usageDate]);
     });
-    return result.recordset[0]?.count ?? 0;
+    const row = result.recordset[0];
+    return { usedToday: row?.usedToday ?? 0, isGuest: row?.isGuest === true };
   }
 
   /**

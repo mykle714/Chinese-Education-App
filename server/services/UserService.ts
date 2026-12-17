@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { IUserDAL } from '../dal/interfaces/IUserDAL.js';
 import { IRefreshTokenDAL } from '../dal/interfaces/IRefreshTokenDAL.js';
-import { User, AuthResponse, Language } from '../types/index.js';
+import { User, AuthResponse, Language, UserCreateData } from '../types/index.js';
 import { ValidationError, DuplicateError, NotFoundError, DALError } from '../types/dal.js';
 import { resolveTimezone } from '../utils/streakDate.js';
 import { CHINESE_FONT_IDS, ISO_DATE_PATTERN, USER_GENDERS, normalizeUsername, passwordProblem, usernameProblem, USERNAME_MAX_LENGTH, RESERVED_USERNAMES, type UserGender } from '../contracts/wire.js';
@@ -76,6 +76,23 @@ const REFRESH_TOKEN_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 // without a successor, is treated as theft. 20s comfortably covers sub-second
 // rotation races while keeping the theft-replay window tiny.
 const REFRESH_REUSE_GRACE_MS = 20 * 1000;
+
+/**
+ * A guest account's generated username (docs/GUEST_MODE.md): `guest_` + random characters.
+ * Never shown to anyone (guests are left out of search, followers, leaderboards and feeds);
+ * it exists only because `users.username` is NOT NULL UNIQUE. A guest who finishes the
+ * account picks a real one in the sign-up flow's details step.
+ */
+const GUEST_USERNAME_PREFIX = 'guest_';
+const USERNAME_SUFFIX_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+/** `length` random characters from the username alphabet (chk_users_username_shape-safe). */
+function randomUsernameSuffix(length: number): string {
+  const bytes = crypto.randomBytes(length);
+  let out = '';
+  for (const b of bytes) out += USERNAME_SUFFIX_ALPHABET[b % USERNAME_SUFFIX_ALPHABET.length];
+  return out;
+}
 
 /** Result of issuing a refresh token: the RAW token (handed to the client once)
  *  plus its expiry (used to set the cookie maxAge). The raw token is never stored. */
@@ -166,6 +183,21 @@ export class UserService {
    * username is required, unique and validated (Q20–Q21); the name is optional (Q19).
    */
   async createUser(input: NewAccountInput): Promise<User> {
+    const fields = await this.prepareAccountFields(input);
+    const newUser = await this.userDAL.create(fields);
+    return this.toClientUser(newUser);
+  }
+
+  /**
+   * Validate a new account's details and turn them into the columns to write. Shared by
+   * `createUser` (a fresh row) and `claimGuest` (a guest's existing row, docs/GUEST_MODE.md),
+   * so a guest finishing its account passes exactly the checks a direct sign-up does.
+   * `forUserId` is the guest being claimed: its own (generated) username is not "taken".
+   */
+  private async prepareAccountFields(
+    input: NewAccountInput,
+    forUserId?: string,
+  ): Promise<Required<Pick<UserCreateData, 'email' | 'phone' | 'password' | 'username' | 'name' | 'emailVerifiedAt' | 'phoneVerifiedAt' | 'timezone' | 'gender' | 'birthDate'>>> {
     const email = input.email ? input.email.trim().toLowerCase() : null;
     const phone = input.phone ?? null;
     if (!email === !phone) {
@@ -180,7 +212,7 @@ export class UserService {
       throw new DuplicateError('Phone number already in use');
     }
     const name = this.normalizeOptionalName(input.name);
-    const username = await this.assertUsernameAvailable(input.username);
+    const username = await this.assertUsernameAvailable(input.username, forUserId);
 
     const hashedPassword = input.password ? await bcrypt.hash(input.password, SALT_ROUNDS) : null;
 
@@ -203,7 +235,7 @@ export class UserService {
     const demographics = validateDemographics({ gender: input.gender, birthDate: input.birthDate });
     const now = new Date();
     const verifiedAt = input.channelVerified === false ? null : now;
-    const newUser = await this.userDAL.create({
+    return {
       email,
       phone,
       password: hashedPassword,
@@ -214,9 +246,90 @@ export class UserService {
       timezone: resolveTimezone(input.timezone),
       gender: demographics.gender ?? null,
       birthDate: demographics.birthDate ?? null,
-    });
+    };
+  }
 
-    return this.toClientUser(newUser);
+  // ── Guest accounts (docs/GUEST_MODE.md, migration 220) ──────────────────────
+
+  /**
+   * Make a guest account: a real `users` row with no email, phone or password, reachable only
+   * through the refresh cookie the caller is about to set. Its username is generated
+   * (`guest_` + 10 random characters from the username alphabet) because the column is NOT
+   * NULL UNIQUE; it is never shown to anyone, since guests are left out of every social read.
+   *
+   * Depended on by: SignInService.startGuest.
+   */
+  async createGuest(timezone: string | null | undefined): Promise<User> {
+    const tz = resolveTimezone(timezone ?? undefined);
+    // A collision in 36^10 is astronomically unlikely; the bounded retry only turns that
+    // into a retry rather than a 500.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const username = `${GUEST_USERNAME_PREFIX}${randomUsernameSuffix(10)}`;
+      if (await this.userDAL.findByUsername(username)) continue;
+      const id = await this.userDAL.createGuest(username, tz);
+      const user = await this.userDAL.findById(id);
+      if (!user) throw new DALError('Failed to create the guest account', 'ERR_CREATE_FAILED');
+      return user;
+    }
+    throw new DALError('Could not create a guest account', 'ERR_USERNAME_EXHAUSTED');
+  }
+
+  /**
+   * Finish a guest's account (docs/GUEST_MODE.md § Finishing the account): the same checks as
+   * `createUser`, written onto the guest's own row, so every card, mark and minute point the
+   * guest earned stays where it is. Every refresh token the guest held is revoked; the caller
+   * issues the session for the finished account.
+   *
+   * Throws when the row is no longer a guest (a double-submitted sign-up, or a claim racing
+   * the cleanup job): the caller must not fall back to creating a second account silently.
+   *
+   * Depended on by: SignInService.completeSignUp.
+   */
+  async claimGuest(guestId: string, input: NewAccountInput): Promise<User> {
+    const fields = await this.prepareAccountFields(input, guestId);
+    const claimed = await this.userDAL.claimGuest(guestId, fields);
+    if (!claimed) {
+      throw new DALError('This guest account was already finished. Please sign in', 'ERR_GUEST_ALREADY_CLAIMED', 409);
+    }
+    await this.revokeAllRefreshTokens(guestId);
+    const user = await this.userDAL.findById(guestId);
+    if (!user) throw new NotFoundError('User not found');
+    return user;
+  }
+
+  /**
+   * The guest account a raw refresh cookie belongs to, or null: the token must be known,
+   * unrevoked and unexpired, and its account must still be a guest. Read-only — it does NOT
+   * rotate the token, so it is safe to call from any /api/auth handler that merely needs to
+   * know "is a guest signed in on this device?" (the refresh cookie is scoped to /api/auth).
+   *
+   * Depended on by: SignInController (signUp → claim, sendSignedIn → retire a left-behind
+   * guest, guest → resume), docs/GUEST_MODE.md.
+   */
+  async liveGuestIdForRefreshToken(rawToken: unknown): Promise<string | null> {
+    if (typeof rawToken !== 'string' || !rawToken) return null;
+    const stored = await this.refreshTokenDAL.findByHash(this.hashRefreshToken(rawToken));
+    if (!stored || stored.revokedAt || stored.expiresAt.getTime() <= Date.now()) return null;
+    const user = await this.userDAL.findById(stored.userId);
+    return user?.isGuest ? user.id : null;
+  }
+
+  /**
+   * A different account just signed in on a device that held a guest session: end that guest
+   * for good by revoking every refresh token it has, so nobody can reach it again and the
+   * hourly cleanup deletes it (database/cron/delete-dead-guests.sql). The learner was warned
+   * on the login screen that the guest's progress would be left behind (docs/GUEST_MODE.md).
+   * Best-effort: a failure here must never fail the sign-in itself.
+   *
+   * Depended on by: SignInController.sendSignedIn, UserController.login.
+   */
+  async retireGuestLeftBehind(rawRefreshCookie: unknown, signedInUserId: string): Promise<void> {
+    try {
+      const guestId = await this.liveGuestIdForRefreshToken(rawRefreshCookie);
+      if (guestId && guestId !== signedInUserId) await this.revokeAllRefreshTokens(guestId);
+    } catch (error) {
+      console.error('[Guest] could not retire the guest left behind:', error instanceof Error ? error.message : error);
+    }
   }
 
   /**

@@ -34,6 +34,10 @@ export const MINUTE_POINTS_CONFIG = {
 // returns HTTP 429. Cache hits don't count. See docs/DICTIONARY_AI_FALLBACK_SEARCH.md
 // and dictionary_ai_usage (migration 99).
 export const DICTIONARY_AI_DAILY_LIMIT = parseInt(process.env.DICTIONARY_AI_DAILY_LIMIT || '10');
+// The same allowance for a GUEST account (docs/GUEST_MODE.md). Smaller, because a guest costs
+// nothing to make: a new one is a tap away (POST /api/auth/guest, rate-limited per IP by
+// guestLimiter), so each guest's allowance is spendable many times over.
+export const GUEST_DICTIONARY_AI_DAILY_LIMIT = parseInt(process.env.GUEST_DICTIONARY_AI_DAILY_LIMIT || '3');
 
 /**
  * Every game slug the app recognises. Its one job today is typing `GAME_FLAGS`

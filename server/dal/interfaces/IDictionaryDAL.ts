@@ -91,11 +91,13 @@ export interface IDictionaryDAL {
   ): Promise<void>;
 
   /**
-   * Read a user's completed AI-fallback model-call count for a local streak-day
-   * (migration 99). Returns 0 when no row exists yet. Drives the daily abuse limit
-   * (DICTIONARY_AI_DAILY_LIMIT). See docs/DICTIONARY_AI_FALLBACK_SEARCH.md.
+   * Read a user's completed AI model-call count for a local streak-day (migration 99; 0 when no
+   * row exists yet) and whether the account is a guest (migration 220). Drives the daily abuse
+   * limit through services/aiAllowance.ts → assertAiAllowance (DICTIONARY_AI_DAILY_LIMIT, or
+   * GUEST_DICTIONARY_AI_DAILY_LIMIT for a guest). See docs/DICTIONARY_AI_FALLBACK_SEARCH.md,
+   * docs/GUEST_MODE.md.
    */
-  getAiUsageCount(userId: string, usageDate: string): Promise<number>;
+  getAiAllowance(userId: string, usageDate: string): Promise<{ usedToday: number; isGuest: boolean }>;
 
   /**
    * Atomically bump (and return) a user's completed AI-fallback call count for a

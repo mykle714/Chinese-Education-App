@@ -125,6 +125,8 @@ export class FollowDAL implements IFollowDAL {
            FROM follows f
            JOIN users u ON u.id = f."followerId"
           WHERE f."followeeId" = $1
+            -- A guest may follow people, but is never shown to them (docs/GUEST_MODE.md).
+            AND u."claimedAt" IS NOT NULL
           ORDER BY f."createdAt" DESC`,
         [userId]
       )
@@ -147,6 +149,8 @@ export class FollowDAL implements IFollowDAL {
         `SELECT ${SUMMARY_COLUMNS}
            FROM users u
           WHERE u.id <> $1
+            -- Guests are never found (docs/GUEST_MODE.md).
+            AND u."claimedAt" IS NOT NULL
             AND (u.username LIKE $2 ESCAPE '\\' OR lower(u.name) LIKE $2 ESCAPE '\\')
             AND NOT EXISTS (
                   SELECT 1 FROM user_blocks b

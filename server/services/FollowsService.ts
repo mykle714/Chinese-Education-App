@@ -237,7 +237,9 @@ export class FollowsService {
     const targetId = this.requireUuid(targetUserId);
     if (targetId === userId.toLowerCase()) throw new ValidationError(selfMessage);
     const target = await this.userDAL.findById(targetId);
-    if (!target) throw new NotFoundError('User not found');
+    // A guest is invisible to other users (docs/GUEST_MODE.md): it cannot be followed or
+    // blocked, and the answer is the same NotFound an unknown id gets.
+    if (!target || target.isGuest) throw new NotFoundError('User not found');
     return targetId;
   }
 }

@@ -30,6 +30,7 @@ import { FooterSpacer } from "../../components/MobileFooter";
 import { FONTS } from "../../theme/fonts";
 import { WEIGHT } from "../../theme/scale";
 import { errorTextSx, mutedTextSx } from "./arenaStyles";
+import CreateAccountButton from "../../components/guest/CreateAccountButton";
 
 /**
  * Remembers that this learner has met the arena's explainer.
@@ -220,6 +221,26 @@ function ArenaPage() {
         }
     }, [language, load]);
 
+    // The page's one action, in both places it docks (seat-less states, and the results
+    // break). A GUEST cannot race — an arena shows its 25 players to each other, and a guest
+    // is never shown to anyone (docs/GUEST_MODE.md; ArenaService.optIn refuses it) — so it
+    // gets the way to an account instead of a Join that could only fail.
+    const joinControl = user?.isGuest ? (
+        <Box className="arena-page__guest-join" sx={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <Typography className="arena-page__guest-join-note" sx={{ ...mutedTextSx, py: 0 }}>
+                Create an account to join the Arena.
+            </Typography>
+            <CreateAccountButton className="arena-page__guest-create-account" fullWidth />
+        </Box>
+    ) : (
+        <ArenaJoinButton
+            className="arena-page__join"
+            label={busy ? "Joining…" : "Join next arena"}
+            busy={busy}
+            onClick={handleJoin}
+        />
+    );
+
     // `waiting` and `out` are the two seat-less states; see the state note above. They
     // draw a banner, a clock, a fixed 25-cell grid and one action.
     //
@@ -281,12 +302,7 @@ function ArenaPage() {
                             <EnteredCard busy={busy} onWithdraw={handleWithdraw} />
                         ) : (
                             <Box sx={{ px: "18px" }}>
-                                <ArenaJoinButton
-                                    className="arena-page__join"
-                                    label={busy ? "Joining…" : "Join next arena"}
-                                    busy={busy}
-                                    onClick={handleJoin}
-                                />
+                                {joinControl}
                             </Box>
                         )}
                     </>
@@ -297,12 +313,7 @@ function ArenaPage() {
                     sits above last week's outcome rather than below it. */}
                 {board.state === "results" && !board.optedInNextWeek && (
                     <Box sx={{ px: "18px", mt: "16px" }}>
-                        <ArenaJoinButton
-                            className="arena-page__join"
-                            label={busy ? "Joining…" : "Join next arena"}
-                            busy={busy}
-                            onClick={handleJoin}
-                        />
+                        {joinControl}
                     </Box>
                 )}
                 {board.state === "results" && board.optedInNextWeek && (

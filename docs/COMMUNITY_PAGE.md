@@ -1,5 +1,7 @@
 # Community Page — Shareable Advanced Card-Icon Layouts
 
+> **Guest accounts** ([GUEST_MODE.md](./GUEST_MODE.md)): a guest browses, votes and saves designs, but its own designs never appear in a feed (`CommunityLayoutDAL`, the `owner` joins require `"claimedAt" IS NOT NULL`).
+
 > Status: **implemented and switched ON** (again since 2026-12-07; off 2026-10-30 → 12-07), behind a
 > feature flag (2026-09-19). Backed by migration 86 (`community_layout_votes`), migration 210
 > (`design_library` + the vet `usingDesignOwnerId` link — § Design library & use mode), migration

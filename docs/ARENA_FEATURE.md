@@ -1,5 +1,7 @@
 # Arena — the global division leaderboard
 
+> **Guest accounts** ([GUEST_MODE.md](./GUEST_MODE.md)): a guest cannot join. `ArenaService.optIn` refuses it, `ArenaDAL.listUnseatedCandidates` never seats one, and the page shows Create account in place of Join (`ArenaPage` → `joinControl`).
+
 A weekly, division-based leaderboard against **25 strangers** instead of against your
 friends. Each week you are placed into an **arena** — a cluster of 25 players sharing a
 division, a timezone and (where known) a rough geographic neighbourhood — and ranked by

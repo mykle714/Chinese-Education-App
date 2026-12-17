@@ -92,6 +92,8 @@ function completedRounds(
 export interface ChallengeUserLookup {
   findById(id: string): Promise<{
     id: string;
+    /** A guest account (migration 220): can neither challenge nor be challenged (docs/GUEST_MODE.md). */
+    isGuest?: boolean;
     name?: string | null;
     username?: string;
     timezone?: string;
@@ -1623,11 +1625,15 @@ export class StudyChallengeService implements BlockSeveranceHook {
       throw new ValidationError('Invalid user ID');
     }
     if (friendUserId === userId) throw new ValidationError('You cannot challenge yourself');
-    const [other, blocked] = await Promise.all([
+    const [me, other, blocked] = await Promise.all([
+      this.userDAL.findById(userId),
       this.userDAL.findById(friendUserId),
       this.blockDAL.isBlockedEitherWay(userId, friendUserId),
     ]);
-    if (!other || blocked) throw new NotFoundError('User not found');
+    // A guest is never shown to another player (docs/GUEST_MODE.md). As the challenger it is
+    // told why; as the opponent it reads like any unknown id.
+    if (me?.isGuest) throw new ValidationError('Create an account to challenge other players.');
+    if (!other || other.isGuest || blocked) throw new NotFoundError('User not found');
   }
 
   /**

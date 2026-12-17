@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authenticateToken } from '../authMiddleware.js';
-import { authLimiter, refreshLimiter, usernameCheckLimiter } from '../middleware/rateLimits.js';
+import { authLimiter, guestLimiter, refreshLimiter, usernameCheckLimiter } from '../middleware/rateLimits.js';
 import { userController, signInController, signInService } from '../dal/setup.js';
 import { handle } from './asyncHandler.js';
 import { isFeatureEnabled } from '../contracts/featureFlags.js';
@@ -72,6 +72,8 @@ if (codesOn) {
   router.post('/api/auth/email/startSignUp', authLimiter, handle(signInController.startUnverifiedSignUp));
 }
 router.post('/api/auth/signUp', authLimiter, handle(signInController.signUp));
+// "Continue as guest" (docs/GUEST_MODE.md): a new guest account, or this device's live one.
+router.post('/api/auth/guest', guestLimiter, handle(signInController.startGuest));
 router.get('/api/auth/usernameAvailable', usernameCheckLimiter, handle(signInController.usernameAvailable));
 
 // ── Account channels and step-up re-auth (signed in; Q24) ──────────────────────────────

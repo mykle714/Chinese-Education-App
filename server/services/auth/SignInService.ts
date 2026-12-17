@@ -328,8 +328,28 @@ export class SignInService {
 
   // ── Sign-up ─────────────────────────────────────────────────────────────────
 
-  /** Create the account a sign-up ticket was issued for, and sign it in (Q14, Q19–Q21). */
-  async completeSignUp(input: CompleteSignUpInput): Promise<AuthResponse> {
+  // ── Guest accounts (docs/GUEST_MODE.md) ─────────────────────────────────────
+
+  /**
+   * "Continue as guest" on the login screen. When this device already holds a live guest
+   * session (`existingGuestId`, from its refresh cookie), that SAME guest is signed back in:
+   * a learner who opened the sign-up flow from the guest banner and then backed out must not
+   * be handed a second, empty guest. Otherwise a new guest account is made.
+   */
+  async startGuest(existingGuestId: string | null, timezone: string | null | undefined): Promise<AuthResponse> {
+    if (existingGuestId) {
+      return this.userService.issueSession(await this.requireUser(existingGuestId));
+    }
+    const guest = await this.userService.createGuest(timezone);
+    return this.userService.issueSession(guest);
+  }
+
+  /**
+   * Create the account a sign-up ticket was issued for, and sign it in (Q14, Q19–Q21). With
+   * `guestId` (this device's live guest session, docs/GUEST_MODE.md) the guest's own row is
+   * filled in instead, so the guest's progress becomes the new account's.
+   */
+  async completeSignUp(input: CompleteSignUpInput, guestId: string | null = null): Promise<AuthResponse> {
     const ticket = this.verifySignUpTicket(input.signUpTicket);
     if (ticket.unverified) {
       // Minted while verificationCodes was off; refused once it is on (the flag's header).
@@ -337,7 +357,7 @@ export class SignInService {
       // No code can sign this account in, so the password is its only way back.
       if (!input.password) throw new ValidationError('Choose a password');
     }
-    const user = await this.userService.createUser({
+    const account = {
       email: ticket.channel === 'email' ? ticket.value : null,
       phone: ticket.channel === 'phone' ? ticket.value : null,
       channelVerified: !ticket.unverified,
@@ -348,7 +368,10 @@ export class SignInService {
       gender: input.gender ?? null,
       birthDate: input.birthDate ?? null,
       timezone: input.timezone,
-    });
+    };
+    const user = guestId
+      ? await this.userService.claimGuest(guestId, account)
+      : await this.userService.createUser(account);
     return this.userService.issueSession(await this.requireUser(user.id));
   }
 

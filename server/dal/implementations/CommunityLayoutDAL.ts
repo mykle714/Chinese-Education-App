@@ -163,7 +163,7 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
           ${this.dupRank}
         FROM ${vetReadFrom(language)}
         JOIN users u ON u.id = $1       -- viewer row → week boundary timezone
-        JOIN users owner ON owner.id = ve."userId"  -- row owner → display name
+        JOIN users owner ON owner.id = ve."userId" AND owner."claimedAt" IS NOT NULL  -- row owner → display name; a guest's designs are never shown (docs/GUEST_MODE.md)
         ${AUTHOR_JOIN}
         ${DICT_JOIN}
         WHERE ve.language = $2
@@ -247,7 +247,7 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
           ) AS "inLibrary"
         FROM ${vetReadFrom(language)}
         JOIN users u ON u.id = $1                   -- viewer row → week-boundary timezone
-        JOIN users owner ON owner.id = ve."userId"  -- row owner → display name
+        JOIN users owner ON owner.id = ve."userId" AND owner."claimedAt" IS NOT NULL  -- row owner → display name; a guest's designs are never shown (docs/GUEST_MODE.md)
         ${AUTHOR_JOIN}
         ${DICT_JOIN}
         WHERE ve.language = $3
@@ -286,7 +286,7 @@ export class CommunityLayoutDAL implements ICommunityLayoutDAL {
           ${this.dupRank}
         FROM ${vetReadFrom(language)}
         JOIN users u ON u.id = $1
-        JOIN users owner ON owner.id = ve."userId"  -- row owner → display name
+        JOIN users owner ON owner.id = ve."userId" AND owner."claimedAt" IS NOT NULL  -- row owner → display name; a guest's designs are never shown (docs/GUEST_MODE.md)
         ${AUTHOR_JOIN}
         ${DICT_JOIN}
         WHERE ve.language = $2

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Box } from "@mui/material";
 import AppleIcon from "@mui/icons-material/Apple";
 import GoogleIcon from "@mui/icons-material/Google";
-import { Disclosure, Field, FieldNote, PlateButton, StepHeading } from "./loginUi";
+import { Disclosure, Field, FieldNote, OrDivider, PlateButton, StepHeading } from "./loginUi";
 import PhoneDigitsField from "./PhoneDigitsField";
 import { isTestSignUpPhone } from "./testSignUp";
 import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
@@ -29,6 +29,9 @@ import { US_PHONE_DIGITS, parseEmail, parseUsPhoneDigits, type ParsedIdentifier 
  *   SSO_PROVIDERS are placeholders: disabled buttons with no handler, so the layout already has
  *   their room. Wiring one up means a provider, a server endpoint and an account-linking rule —
  *   none decided yet.
+ *
+ * Below the form, an "or" divider and the GUEST way in (docs/GUEST_MODE.md): "Continue as
+ * guest", or "Back to my guest account" when a guest opened this screen from its banner.
  *
  * Nothing here asks the server whether the account exists (Q13): an email always continues to
  * the password-or-code step, a phone to the SMS step.
@@ -66,9 +69,16 @@ interface IdentifierStepProps {
     onContinue: (id: Extract<ParsedIdentifier, { kind: "email" | "phone" }>, draft: IdentifierDraft) => void;
     /** Phone ⇄ email swapped: a new window, so LoginPage slides the card (WindowSlide). */
     onModeChange?: (mode: IdentifierDraft["mode"]) => void;
+    /**
+     * The guest way in (docs/GUEST_MODE.md), under an "or" divider and above "Other ways to sign
+     * in" (the Disclosure must stay the card's last child). LoginPage words it: "Continue as
+     * guest" for a new guest, "Back to my guest account" when a guest opened this screen from
+     * its banner.
+     */
+    guest: { label: string; onContinue: () => void; busy: boolean; error: string | null };
 }
 
-export default function IdentifierStep({ initial, phoneEnabled, onContinue, onModeChange }: IdentifierStepProps) {
+export default function IdentifierStep({ initial, phoneEnabled, onContinue, onModeChange, guest }: IdentifierStepProps) {
     const [mode, setMode] = useState(initial.mode);
     const [email, setEmail] = useState(initial.email);
     const [phoneDigits, setPhoneDigits] = useState(initial.phoneDigits);
@@ -165,6 +175,16 @@ export default function IdentifierStep({ initial, phoneEnabled, onContinue, onMo
                         </PlateButton>
                     </>
                 )}
+            </Box>
+
+            {/* The guest way in (docs/GUEST_MODE.md): everything works without an account; only
+                signing up keeps the progress for good. */}
+            <Box className="login-identifier-step__guest" sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
+                <OrDivider />
+                <PlateButton className="login-identifier-step__continue-as-guest" variant="secondary" onClick={guest.onContinue} busy={guest.busy}>
+                    {guest.label}
+                </PlateButton>
+                {guest.error && <FieldNote error={guest.error} />}
             </Box>
 
             {/* The other ways in, folded: whichever of phone / email is NOT showing, then the SSO slots. */}

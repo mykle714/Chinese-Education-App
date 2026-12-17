@@ -5,9 +5,9 @@ import type { Language, DictionarySearchRanking } from '../types/index.js';
 import type { LongDefinitionValue } from '../utils/definitions.js';
 import { resolveDefaultPronunciation } from '../utils/definitions.js';
 import { resolveMatchedSense } from '../utils/searchSenseMatch.js';
-import { ValidationError, RateLimitError } from '../types/dal.js';
+import { ValidationError } from '../types/dal.js';
 import { getAllSubstrings, buildDictMap, buildExcludeSet, segmentWithDict } from '../dal/shared/segmentString.js';
-import { DICTIONARY_AI_DAILY_LIMIT } from '../constants.js';
+import { assertAiAllowance } from './aiAllowance.js';
 import { getAnthropicClient, getDictAiClient } from './anthropicClient.js';
 
 // The enrichment helpers' client (long definition) is shared app-wide — see
@@ -373,16 +373,11 @@ export class DictionaryService {
     if (!anthropic) return null; // feature disabled (no DICT_AI_API_KEY)
 
     // Daily abuse limit: a cache MISS is about to bill a model call (+ up to 3 web searches).
-    // Reject once the user has spent their DICTIONARY_AI_DAILY_LIMIT completed calls for their
+    // Reject once the user has spent their daily allowance of completed calls (aiAllowance.ts; smaller for a guest) for their
     // local streak-day (migration 99). Thrown BEFORE the try/catch below so it propagates as a
     // 429 rather than being swallowed into a null "no result". Small concurrency race is fine for
     // an abuse limit; the debounced single-user UI won't stack requests.
-    const usedToday = await this.dictionaryDAL.getAiUsageCount(userId, usageDate);
-    if (usedToday >= DICTIONARY_AI_DAILY_LIMIT) {
-      throw new RateLimitError(
-        `You've reached your daily limit of ${DICTIONARY_AI_DAILY_LIMIT} AI lookups. Try again tomorrow.`,
-      );
-    }
+    await assertAiAllowance(this.dictionaryDAL, userId, usageDate);
 
     try {
       // Instructions are static per language → live in a cache_control system block so repeated
@@ -537,12 +532,7 @@ Rules:
     if (!anthropic) return null; // feature disabled (no DICT_AI_API_KEY)
 
     // Shared daily abuse limit with the dictionary AI fallback (docs/DICTIONARY_AI_FALLBACK_SEARCH.md).
-    const usedToday = await this.dictionaryDAL.getAiUsageCount(userId, usageDate);
-    if (usedToday >= DICTIONARY_AI_DAILY_LIMIT) {
-      throw new RateLimitError(
-        `You've reached your daily limit of ${DICTIONARY_AI_DAILY_LIMIT} AI lookups. Try again tomorrow.`,
-      );
-    }
+    await assertAiAllowance(this.dictionaryDAL, userId, usageDate);
 
     // Ground the model in each word's actual det definitions so it explains THESE senses rather
     // than free-associating. A missing det row (e.g. an undiscoverable or synthetic word) degrades

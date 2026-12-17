@@ -1,5 +1,7 @@
 # Study Challenge
 
+> **Guest accounts** ([GUEST_MODE.md](./GUEST_MODE.md)): a guest can neither challenge nor be challenged (`StudyChallengeService.requireChallengeable`), and the Follow tab hides the Challenges tile from it (`FollowBody`).
+
 A weekly head-to-head between two friends: agree on a set of words on Monday, study
 them all week, then play the same three games against that set and compare scores.
 

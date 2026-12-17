@@ -370,6 +370,14 @@ remain; dropping them is a [DEFERRED_WORK.md](./DEFERRED_WORK.md) item.
 Passes 1–3 are naturally idempotent (each filters on the status it is leaving); pass 4 is
 idempotent because a deleted deck simply stops matching.
 
+### Third step — guest cleanup (built on dev 2026-12-16, NOT on PPE)
+
+The unit's **third `ExecStart=` line** runs `database/cron/delete-dead-guests.sql`: it deletes
+every guest account (`users."claimedAt" IS NULL`, migration 220) that has no live refresh token
+left, since nothing can reach such an account again. Independent of steps 1–2 and last for the
+same reason step 2 is. Logs to `logs/guest-cleanup.log`. Design: [GUEST_MODE.md](./GUEST_MODE.md) § 3.
+Guests are otherwise ordinary accounts here: step 1 penalises an inactive guest like anyone else.
+
 ### Why a user timer replaced `/etc/cron.d` (2026-08-07)
 
 The schedule previously lived in an `/etc/cron.d/cow-maintenance` drop-in. That is

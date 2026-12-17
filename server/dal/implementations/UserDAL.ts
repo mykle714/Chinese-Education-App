@@ -181,7 +181,7 @@ export class UserDAL extends BaseDAL<User, UserCreateData, UserUpdateData> imple
     const result = await this.dbManager.executeQuery<User>(async (client) => {
       // `username`, `phone`, the two verified-at stamps and the derived `hasPassword` were added
       // with migration 188 (docs/LOGIN_REWORK.md § 4d); `password` itself never leaves this query.
-      return await client.query('SELECT id, email, name, username, phone, "emailVerifiedAt", "phoneVerifiedAt", (password IS NOT NULL) AS "hasPassword", "isValidator", "isFeatureTester", "isAdmin", "avatarIconId", "selectedLanguage", "readingGoal", "writingGoal", "showSegmentSpaces", "chineseFont", "gender", "birthDate", "arenaMessage", "timezone", "lastMinutePointIncrement", "createdAt" FROM Users WHERE id = $1', [id]);
+      return await client.query('SELECT id, email, name, username, phone, "emailVerifiedAt", "phoneVerifiedAt", (password IS NOT NULL) AS "hasPassword", "isValidator", "isFeatureTester", "isAdmin", "avatarIconId", "selectedLanguage", "readingGoal", "writingGoal", "showSegmentSpaces", "chineseFont", "gender", "birthDate", "arenaMessage", "timezone", "lastMinutePointIncrement", "createdAt", ("claimedAt" IS NULL) AS "isGuest" FROM Users WHERE id = $1', [id]);
     });
 
     // ⚠️ "gender" and "birthDate" (migration 164) are PRIVATE to the account, as are email and
@@ -202,11 +202,12 @@ export class UserDAL extends BaseDAL<User, UserCreateData, UserUpdateData> imple
     // strength, username shape and uniqueness, the optional name) live in
     // UserService.createUser. This used to require email, name AND password, which a phone
     // account or a nameless sign-up cannot satisfy.
+    // A guest row (no channel) is never made through here: UserDAL.createGuest writes it.
+    // The old "a password requires an email" rule went with migration 191 (a phone account
+    // may have a password, UserService.createUser); it lingered here and refused exactly the
+    // phone-with-password sign-up that migration allowed.
     if (!data.email && !data.phone) {
       throw new ValidationError('An email or a phone number is required');
-    }
-    if (data.password && !data.email) {
-      throw new ValidationError('A password requires an email');
     }
     if (!data.username) {
       throw new ValidationError('Username is required');
@@ -356,6 +357,66 @@ export class UserDAL extends BaseDAL<User, UserCreateData, UserUpdateData> imple
   }
 
   /**
+   * Insert a GUEST account (docs/GUEST_MODE.md, migration 220): a generated username, the
+   * device's timezone, and an explicit NULL "claimedAt" — no email, phone or password, which
+   * `chk_users_guest_has_no_credentials` enforces. Bypasses BaseDAL.create on purpose: its
+   * validateCreateData requires a channel, which is exactly what a guest lacks.
+   *
+   * Depended on by: UserService.createGuest.
+   */
+  async createGuest(username: string, timezone: string): Promise<string> {
+    if (!username) throw new ValidationError('Username is required');
+    const result = await this.dbManager.executeQuery<{ id: string }>(async (client) => {
+      return await client.query(
+        `INSERT INTO users (username, timezone, "claimedAt") VALUES ($1, $2, NULL) RETURNING id`,
+        [username, timezone]
+      );
+    });
+    const id = result.recordset[0]?.id;
+    if (!id) throw new ValidationError('Failed to create the guest account');
+    return id;
+  }
+
+  /**
+   * Turn a guest into a real account IN PLACE (docs/GUEST_MODE.md § Finishing the account):
+   * one UPDATE sets the channel, credentials and profile and stamps "claimedAt", so the row
+   * never passes through a half-claimed state (`chk_users_guest_has_no_credentials`).
+   * Guarded by `"claimedAt" IS NULL`: a double-submitted sign-up claims once, and the second
+   * call gets `false` instead of overwriting the account the first one made.
+   *
+   * Depended on by: UserService.claimGuest.
+   */
+  async claimGuest(
+    id: string,
+    data: Required<Pick<UserCreateData, 'email' | 'phone' | 'password' | 'username' | 'name' | 'emailVerifiedAt' | 'phoneVerifiedAt' | 'timezone' | 'gender' | 'birthDate'>>
+  ): Promise<boolean> {
+    if (!id) throw new ValidationError('User ID is required');
+    const result = await this.dbManager.executeQuery(async (client) => {
+      return await client.query(
+        `UPDATE users
+            SET email = $2, phone = $3, password = $4, username = $5, name = $6,
+                "emailVerifiedAt" = $7, "phoneVerifiedAt" = $8, timezone = $9,
+                gender = $10, "birthDate" = $11, "claimedAt" = now()
+          WHERE id = $1 AND "claimedAt" IS NULL`,
+        [
+          id,
+          data.email ? data.email.toLowerCase() : null,
+          data.phone,
+          data.password,
+          data.username,
+          data.name,
+          data.emailVerifiedAt,
+          data.phoneVerifiedAt,
+          data.timezone,
+          data.gender,
+          data.birthDate,
+        ]
+      );
+    });
+    return result.rowsAffected > 0;
+  }
+
+  /**
    * Delete a user and all related data (CASCADE DELETE will handle related records)
    */
   async deleteUser(userId: string): Promise<boolean> {
@@ -396,6 +457,8 @@ export class UserDAL extends BaseDAL<User, UserCreateData, UserUpdateData> imple
           name,
           "avatarIconId" as avatariconid
         FROM Users
+        -- Guests are never shown on a board (docs/GUEST_MODE.md).
+        WHERE "claimedAt" IS NOT NULL
         ORDER BY "createdAt" ASC
       `);
     });

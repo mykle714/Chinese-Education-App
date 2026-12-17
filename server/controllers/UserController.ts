@@ -36,6 +36,8 @@ export class UserController {
       const { email, password } = req.body;
       
       const authResponse = await this.userService.authenticateUser(email, password);
+      // A guest session on this device is left behind by signing in (docs/GUEST_MODE.md).
+      await this.userService.retireGuestLeftBehind(req.cookies?.[REFRESH_COOKIE], authResponse.user.id);
 
       // Issue the matching refresh token (the family root for this login) and set
       // both cookies. The refresh token is cookie-only — never returned in the

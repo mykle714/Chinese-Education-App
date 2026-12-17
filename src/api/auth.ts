@@ -36,6 +36,12 @@ export interface CodeSent {
     validMinutes: number;
 }
 
+/**
+ * "Continue as guest" (docs/GUEST_MODE.md): signs in a guest account — this device's live one
+ * if it already has one (its refresh cookie names it), otherwise a brand-new one.
+ */
+export const startGuestSession = (tz: string) => apiPost<SignedIn>('/api/auth/guest', { tz });
+
 /** Which sign-in methods the server can run (phone needs Firebase configured). */
 export const fetchSignInMethods = () => apiGet<{ email: boolean; phone: boolean }>('/api/auth/methods');
 

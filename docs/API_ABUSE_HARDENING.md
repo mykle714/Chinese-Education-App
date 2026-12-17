@@ -131,7 +131,7 @@ call, and its own API key so spend can be cut off per feature:
 
 | Feature | Key | Budget |
 |---|---|---|
-| Dictionary AI fallback, Compare, sentence Explain | `DICT_AI_API_KEY` | `dictionary_ai_usage`, `DICTIONARY_AI_DAILY_LIMIT` |
+| Dictionary AI fallback, Compare, sentence Explain | `DICT_AI_API_KEY` | `dictionary_ai_usage`, `DICTIONARY_AI_DAILY_LIMIT` (`GUEST_DICTIONARY_AI_DAILY_LIMIT` for a guest; `services/aiAllowance.ts`). Guest creation itself: `guestLimiter`, 10/hour/IP ([GUEST_MODE.md](./GUEST_MODE.md)) |
 | Voice Tutor | `VOICE_AI_API_KEY` | daily voice minutes ([VOICE_ASSISTANT.md](./VOICE_ASSISTANT.md)) |
 | Sentence Tiles judge | `SENTENCE_TILES_AI_API_KEY` | per-player daily cap (conditional upsert on `sentence_tile_judge_usage`), one call in flight per game, rejections per turn, a global 24 h ceiling, and a verdict cache — [SENTENCE_TILES_GAME.md § 6](./SENTENCE_TILES_GAME.md) |
 

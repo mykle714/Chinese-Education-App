@@ -10,7 +10,8 @@ import { LEADING, SIZE, WEIGHT } from '../theme/scale';
 import { useBootScene } from '../hooks/useBootCover';
 import { runCircleExit } from '../hooks/usePageSlide';
 import { postLoginPath } from '../utils/loginRedirect';
-import { fetchSignInMethods, type CodeSent, type SignUpNext } from '../api/auth';
+import { fetchSignInMethods, startGuestSession, type CodeSent, type SignUpNext } from '../api/auth';
+import { getBrowserTimezone } from '../utils/browserTimezone';
 import { phoneAuthConfigured } from '../utils/firebasePhone';
 import { BOOT_COVER_GROUND } from '../components/bootCover/bootCoverGround';
 import { SAFE_TOP } from '../theme/safeArea';
@@ -80,6 +81,11 @@ const COLUMN_GAP_PX = 8;
  * runCircleExit, the app's circle transition). Landing here on a session that was already live
  * (a deep link to /login, a silent refresh under the boot cover) redirects with no circle.
  *
+ * GUEST MODE (docs/GUEST_MODE.md): step 1 also offers "Continue as guest". A guest session is
+ * authenticated but not signed in here (`signedIn`), so a guest who arrives from the Deck
+ * Tower's banner gets the form; finishing an account fills in the guest's own row on the
+ * server, and signing in to another account leaves the guest behind (the server retires it).
+ *
  * Layer: auth page (src/pages/, docs/FRONTEND_LAYERING.md). Steps in src/pages/login/.
  */
 
@@ -93,7 +99,15 @@ type Step =
 
 function LoginPage() {
     usePageTitle('Sign in');
-    const { isAuthenticated, isLoading } = useAuth();
+    const { isAuthenticated, isLoading, user, establishSession } = useAuth();
+    // A GUEST session (docs/GUEST_MODE.md) is authenticated but has no account yet, so it is NOT
+    // "signed in" for this page: a guest who opens /login from the Deck Tower's banner sees the
+    // form, and only finishing an account (or signing in to one) counts as signing in. Every
+    // redirect and exit below keys on `signedIn`, never on bare `isAuthenticated`.
+    const isGuest = !!user?.isGuest;
+    const signedIn = isAuthenticated && !isGuest;
+    const [guestBusy, setGuestBusy] = useState(false);
+    const [guestError, setGuestError] = useState<string | null>(null);
     const location = useLocation();
     const renderScene = useBootScene();
     const [step, setStep] = useState<Step>({ kind: 'identifier' });
@@ -110,7 +124,7 @@ function LoginPage() {
     const [phoneEnabled, setPhoneEnabled] = useState(false);
     // The card slides in from the top once the boot cover is gone (useCardSlideIn). Called before
     // the early returns below (hooks rule); it waits for the form to actually be on screen.
-    const cardSlide = useCardSlideIn(!isLoading && !isAuthenticated);
+    const cardSlide = useCardSlideIn(!isLoading && !signedIn);
 
     // ── Layout (see the header) ──
     // The sky region the scene gives the form (`skyPx`, its height: places the title) and how far
@@ -147,11 +161,10 @@ function LoginPage() {
     // Enter presses the window's Continue even when no field has focus (login/useEnterToContinue.ts).
     useEnterToContinue(pageRef);
     useEffect(() => {
-        if (!isLoading && !isAuthenticated) formShown.current = true;
-    }, [isLoading, isAuthenticated]);
-    // A layout effect so the clone is taken from the frame on screen, before anything repaints.
-    useLayoutEffect(() => {
-        if (!isAuthenticated || !formShown.current) return;
+        if (!isLoading && !signedIn) formShown.current = true;
+    }, [isLoading, signedIn]);
+    /** Leave for the app through the exit circle: a sign-in made here, or the guest way in. */
+    const leaveThroughCircle = () => {
         const go = () => navigate(postLoginPath(location.state), { replace: true });
         const page = pageRef.current;
         const centre = platformCentreRef.current?.getBoundingClientRect();
@@ -161,9 +174,38 @@ function LoginPage() {
             return;
         }
         runCircleExit(page, go, { x: centre.left, y: centre.top });
+    };
+    // A layout effect so the clone is taken from the frame on screen, before anything repaints.
+    useLayoutEffect(() => {
+        if (!signedIn || !formShown.current) return;
+        leaveThroughCircle();
         // Once per sign-in: the navigation unmounts this page.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isAuthenticated]);
+    }, [signedIn]);
+
+    /**
+     * The guest way in (docs/GUEST_MODE.md). A guest already on this device (it came here from
+     * its banner) just goes back to its Deck Tower; the server would hand back the same guest
+     * anyway, so no call is needed. Otherwise a guest account is made and adopted. Either way
+     * the session stays a guest, so `signedIn` never flips and this leaves explicitly.
+     */
+    const continueAsGuest = async () => {
+        if (isGuest) {
+            leaveThroughCircle();
+            return;
+        }
+        setGuestError(null);
+        setGuestBusy(true);
+        try {
+            const session = await startGuestSession(getBrowserTimezone());
+            establishSession(session.user, session.token);
+            leaveThroughCircle();
+        } catch (e) {
+            setGuestError(e instanceof Error && e.message ? e.message : 'Could not start a guest session. Please try again');
+        } finally {
+            setGuestBusy(false);
+        }
+    };
 
     // The interceptor's "your session ended" flag, consumed once (TOKEN_EXPIRATION_IMPLEMENTATION.md).
     useEffect(() => {
@@ -195,7 +237,7 @@ function LoginPage() {
     if (isLoading) {
         return null; // auth still resolving (under the boot cover on a launch) — don't flash the form
     }
-    if (isAuthenticated && !formShown.current) {
+    if (signedIn && !formShown.current) {
         return <Navigate to={postLoginPath(location.state)} replace />;
     }
 
@@ -222,6 +264,12 @@ function LoginPage() {
                         setStep(id.kind === 'email' ? { kind: 'code', email: id.value, purpose: 'sign-in', sent: null } : { kind: 'phone', phone: id.value, purpose: 'sign-in' });
                     }}
                     onModeChange={setIdentifierMode}
+                    guest={{
+                        label: isGuest ? 'Back to my guest account' : 'Continue as guest',
+                        onContinue: () => void continueAsGuest(),
+                        busy: guestBusy,
+                        error: guestError,
+                    }}
                 />
             );
             break;
@@ -353,6 +401,18 @@ function LoginPage() {
                                 {sessionExpired && (
                                     <FormMessage className="login-page__session-expired" tone="notice">
                                         Your session has ended. Please sign in again.
+                                    </FormMessage>
+                                )}
+                                {/* A guest who came here from its banner (docs/GUEST_MODE.md): what
+                                    each way forward does to the guest's progress. */}
+                                {isGuest && step.kind === 'identifier' && (
+                                    <FormMessage className="login-page__guest-notice" tone="notice">
+                                        Create an account to keep this guest account’s progress. Signing in to an account you already have leaves it behind.
+                                    </FormMessage>
+                                )}
+                                {isGuest && step.kind === 'details' && (
+                                    <FormMessage className="login-page__guest-kept" tone="notice">
+                                        Your cards and progress from this guest account move into your new account.
                                     </FormMessage>
                                 )}
                                 {testFinished && (

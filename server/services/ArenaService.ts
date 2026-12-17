@@ -44,6 +44,8 @@ export interface ArenaUserLookup {
     arenaMessage?: string | null;
     /** Feature-tester grant (migration 178) — read only by `canManuallyTick`. */
     isFeatureTester?: boolean;
+    /** A guest account (migration 220) — read only by `optIn`, which refuses it (docs/GUEST_MODE.md). */
+    isGuest?: boolean;
   } | null>;
 }
 
@@ -268,6 +270,10 @@ export class ArenaService {
    * (uq_arena_member_live), and they can enrol again the moment it closes.
    */
   async optIn(userId: string, language: string, tz: string, now = new Date()): Promise<string> {
+    // A guest is never shown to other players, and an arena is 25 of them (docs/GUEST_MODE.md).
+    if ((await this.userLookup.findById(userId))?.isGuest) {
+      throw new ValidationError('Create an account to join the Arena.');
+    }
     const zone = resolveTimezone(tz);
     const live = await this.arenaDAL.findLiveArenaForUser(userId, language);
     if (live) {

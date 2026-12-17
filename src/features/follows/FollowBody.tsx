@@ -306,7 +306,9 @@ function FollowBody() {
                         is deliberately LANGUAGE-BLIND — a challenge in a language the
                         viewer is not currently studying is invisible on the challenges
                         page itself, and this pin is the one thread back to it. */}
-                    {isFeatureEnabled("studyChallenge") && <BentoTile
+                    {/* Not for a GUEST: a challenge shows you to your opponent, and a guest is
+                        never shown to anyone (docs/GUEST_MODE.md; StudyChallengeService refuses it). */}
+                    {isFeatureEnabled("studyChallenge") && !user?.isGuest && <BentoTile
                         className="follow-page__challenges-tile"
                         title="Challenges"
                         // The subtitle says what the feature IS, not what this tile is for.

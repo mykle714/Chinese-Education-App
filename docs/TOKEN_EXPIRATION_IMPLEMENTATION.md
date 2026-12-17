@@ -8,11 +8,14 @@ the refresh itself fails. This replaces the old single 24h JWT that bounced the
 user to login the moment it lapsed.
 
 → Login rework (boot cover before auth, redirect fixes, phone signup, email/phone
-verification): [LOGIN_REWORK.md](./LOGIN_REWORK.md) — **DESIGN/DRAFT**.
+verification): [LOGIN_REWORK.md](./LOGIN_REWORK.md) — **DEPLOYED to PPE 2026-11-14**.
+
+→ Guest mode ("Continue as guest": a real account with no way to sign back in, finished in
+place by signing up; its cleanup is keyed on refresh tokens): [GUEST_MODE.md](./GUEST_MODE.md).
 
 | Token | Lifetime | Form | Transport | Revocable? |
 |---|---|---|---|---|
-| **Access** | 15 min | stateless JWT (`userId`, `email`) | httpOnly cookie `token` (path `/`) + `Authorization: Bearer` header | No (short by design) |
+| **Access** | 15 min | stateless JWT (`userId` only since LOGIN_REWORK.md § 4d) | httpOnly cookie `token` (path `/`) + `Authorization: Bearer` header | No (short by design) |
 | **Refresh** | 180 days, sliding (each rotation re-issues the full lifetime; raised from 30 days 2026-11-13) | opaque 256-bit random string | httpOnly cookie `refreshToken` (path `/api/auth`) | **Yes** — stateful, rotated |
 
 Only the **hash** of each refresh token is stored server-side, and every refresh

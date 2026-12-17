@@ -102,6 +102,11 @@ interface SettingsBodyProps {
      * `/settings` page passes nothing; ProtectedRoute moves it off the route on sign-out.
      */
     onBeforeLogout?: () => void;
+    /**
+     * The view to open on. The AccountSheet passes 'account' for a GUEST (docs/GUEST_MODE.md),
+     * so tapping the avatar lands on finishing the account; everyone else opens on the list.
+     */
+    initialView?: 'main' | 'account';
 }
 
 // ── The in-place drill-ins: Account & security, Blocked accounts ────────────────────────
@@ -180,10 +185,10 @@ function SettingsDrillInRow({ className, icon, label, onClick }: {
     );
 }
 
-function SettingsBody({ onBeforeLogout }: SettingsBodyProps = {}) {
+function SettingsBody({ onBeforeLogout, initialView = 'main' }: SettingsBodyProps = {}) {
     // Which view is showing, and which side the incoming one slides from (null = no slide,
     // the first render).
-    const [view, setView] = useState<SettingsView>('main');
+    const [view, setView] = useState<SettingsView>(initialView);
     const [slideFrom, setSlideFrom] = useState<'left' | 'right' | null>(null);
     const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
     const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -197,7 +202,13 @@ function SettingsBody({ onBeforeLogout }: SettingsBodyProps = {}) {
     const { confirm } = useConfirmation();
 
     const handleLogout = async () => {
-        const confirmed = await confirm("Are you sure you want to log out?");
+        // A guest has no way back in (docs/GUEST_MODE.md): logging out ends it for good, and the
+        // server revokes its session so the hourly cleanup deletes it.
+        const confirmed = await confirm(
+            user?.isGuest
+                ? "Log out of this guest account? It has no way to sign back in, so its cards and progress will be lost for good."
+                : "Are you sure you want to log out?"
+        );
         if (confirmed) {
             onBeforeLogout?.();
             logout();
@@ -266,7 +277,9 @@ function SettingsBody({ onBeforeLogout }: SettingsBodyProps = {}) {
                             Back
                         </Typography>
                     </ButtonBase>
-                    {view === 'account' ? <AccountSecurityBody /> : <BlockedAccountsBody />}
+                    {/* A guest's Create account navigates away, so the host sheet tears down first,
+                        exactly as before a log out (the same "close at once" callback). */}
+                    {view === 'account' ? <AccountSecurityBody onBeforeCreateAccount={onBeforeLogout} /> : <BlockedAccountsBody />}
                 </Box>
             </Box>
         );

@@ -9,7 +9,7 @@
 ; `psql -f` when testing. See docs/STREAK_EXPIRATION_CRON.md.
 
 [Unit]
-Description=Vocabulary app hourly maintenance (inactivity penalty + study-challenge expiry)
+Description=Vocabulary app hourly maintenance (inactivity penalty + study-challenge expiry + guest cleanup)
 Documentation=file://__REPO_DIR__/docs/STREAK_EXPIRATION_CRON.md
 ; Nothing to order against: the jobs talk to Docker containers, not host services,
 ; and both tolerate the container being down (they fail, log, and retry next hour).
@@ -47,6 +47,13 @@ ExecStart=/bin/bash -c '/usr/bin/docker exec -i cow-postgres psql -U cow_user -d
 ; HOURLY IS THE REQUIRED GRANULARITY, not a convenience: every challenge boundary is
 ; 04:00 local, so exactly one timezone crosses one each hour.
 ExecStart=/bin/bash -c '/usr/bin/docker exec -i cow-postgres psql -U cow_user -d cow_db < __REPO_DIR__/database/cron/expire-study-challenges.sql >> __REPO_DIR__/logs/study-challenges.log 2>&1'
+
+; Step 3 — delete guest accounts nobody can reach any more (no live refresh token).
+; Pure SQL, one statement. See docs/GUEST_MODE.md § Cleanup. Independent of steps 1–2 and
+; last for the same reason step 2 is: a failure here must not stop the jobs before it.
+; Hourly is more than it needs (nothing is lost by a guest row living a day longer), but
+; it costs one indexed scan of the guest slice (idx_users_guests) and needs no unit of its own.
+ExecStart=/bin/bash -c '/usr/bin/docker exec -i cow-postgres psql -U cow_user -d cow_db < __REPO_DIR__/database/cron/delete-dead-guests.sql >> __REPO_DIR__/logs/guest-cleanup.log 2>&1'
 
 ; Each step appends to its own log file (unchanged from the cron setup, so the
 ; verification steps in the docs still apply). systemd additionally records each

@@ -174,7 +174,8 @@ modes. Net: a blue results pill, optionally followed by an orange **AI** pill.
    hit is **free** — it returns before the daily-limit check below, so it never consumes a slot.
 2b. **Daily-limit gate** (a cache MISS is about to bill a model call): read the caller's completed-call
    count for their local streak-day from `dictionary_ai_usage` and, if it's already
-   `>= DICTIONARY_AI_DAILY_LIMIT` (`server/constants.ts`, default 10), throw `RateLimitError` — the
+   `>= DICTIONARY_AI_DAILY_LIMIT` (`server/constants.ts`, default 10; `GUEST_DICTIONARY_AI_DAILY_LIMIT`,
+   default 3, for a guest account — [GUEST_MODE.md](./GUEST_MODE.md)), throw `RateLimitError` — the
    controller maps it to **HTTP 429** with a user-facing message. See [Daily limit](#daily-limit).
 3. Call Sonnet (`claude-sonnet-4-6`) with a `cache_control: ephemeral` **static system block** (the
    instructions) and a tiny volatile user message (`Query: <term>`), plus the **`web_search`** tool
@@ -203,7 +204,11 @@ modes. Net: a blue results pill, optionally followed by an orange **AI** pill.
 Each user may make **`DICTIONARY_AI_DAILY_LIMIT` completed model calls per day** (default 10, override
 via env; `server/constants.ts`). "Per day" is the same **4 AM-bounded local streak-day** used by
 streaks/minute points (`streakDateOf` + the client-supplied `tz`), so the allowance resets at 4 AM
-local time. Only **cache misses that reach the model** count — re-viewing a cached answer or any
+local time. A **guest** account ([GUEST_MODE.md](./GUEST_MODE.md)) gets
+`GUEST_DICTIONARY_AI_DAILY_LIMIT` (default 3) instead, because a new guest is one tap away. The
+check is one shared helper for all three billed surfaces (this fallback, Compare, sentence
+explain): `server/services/aiAllowance.ts` → `assertAiAllowance`, reading
+`DictionaryDAL.getAiAllowance` (the day's count and the guest flag in one query). Only **cache misses that reach the model** count — re-viewing a cached answer or any
 auto-rendered AI card is always free.
 
 State lives in `dictionary_ai_usage` (`"userId"`, `"usageDate"`, `count`; migration 99). The service
@@ -339,12 +344,12 @@ All logic lives in the shared **`src/hooks/useDictionarySearch.ts`** so both con
 |---|---|---|
 | Migration | `database/migrations/97-create-ai-dictionary-cache.sql` | the cache table |
 | Migration | `database/migrations/100-create-dictionary-ai-usage.sql` | the per-user daily-usage counter table |
-| Constant | `server/constants.ts` | `DICTIONARY_AI_DAILY_LIMIT` (default 10, env-overridable) |
+| Constant | `server/constants.ts` | `DICTIONARY_AI_DAILY_LIMIT` (default 10, env-overridable), `GUEST_DICTIONARY_AI_DAILY_LIMIT` (default 3) |
 | Error | `server/types/dal.ts` | `RateLimitError` (HTTP 429, `code: 'ERR_RATE_LIMIT'`) |
 | Util | `server/utils/pinyinSegment.ts` (**new**) | `segmentPinyin`, `isAllPinyin` (syllable inventory + max-munch), `stripToneMarks`/`applyTones` (tone-mark input) |
 | Util | `server/utils/streakDate.ts` | `resolveTimezone`, `streakDateOf` — reused to bound the daily limit to the local streak-day |
-| DAL | `server/dal/implementations/DictionaryDAL.ts` | **per-language table/column routing in `searchByWord1`** (`dictTableForLanguage`, `dictionaryColumns`, `isZh`-gated pinyin/pronunciation clauses); `buildSpacelessPinyinPattern` spaceless-pinyin clause in stage 1 (zh-only); `getAiCacheEntry`, `upsertAiCacheEntry`; return `canAskAi`; `getAiUsageCount`, `incrementAiUsage` (daily limit) |
-| DAL iface | `server/dal/interfaces/IDictionaryDAL.ts` | new method signatures (incl. `getAiUsageCount`/`incrementAiUsage`) |
+| DAL | `server/dal/implementations/DictionaryDAL.ts` | **per-language table/column routing in `searchByWord1`** (`dictTableForLanguage`, `dictionaryColumns`, `isZh`-gated pinyin/pronunciation clauses); `buildSpacelessPinyinPattern` spaceless-pinyin clause in stage 1 (zh-only); `getAiCacheEntry`, `upsertAiCacheEntry`; return `canAskAi`; `getAiAllowance`, `incrementAiUsage` (daily limit) |
+| DAL iface | `server/dal/interfaces/IDictionaryDAL.ts` | new method signatures (incl. `getAiAllowance`/`incrementAiUsage`) |
 | Service | `server/services/DictionaryService.ts` | `qualifiesForAiFallback(term, language)` (`/search` button gate — ≥2-char non-CJK zh/es); `buildAiSystemPrompt(language)` (per-language zh/es prompt); `generateAiEntry(term, language, userId, usageDate)` (dedicated Sonnet client + prompt caching + `web_search` tool w/ pause_turn loop + validation; accepts pinyin / Chinese / English for zh, English / Spanish for es; **daily-limit gate + increment**); `resolveAiCache` + `resolveChineseAiFallback` (staleness check) |
 | Controller | `server/controllers/DictionaryController.ts` | `aiEntry` handler (computes `usageDate` from `tz`; maps `RateLimitError` → 429); thread `canAskAi`/`aiEntry` through both `search` (pinyin) and `segmentSearch` (Chinese no-complete-match) |
 | Routes | `server/routes/dictionaryRoutes.ts` | `POST /api/dictionary/aiEntry` |

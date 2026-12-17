@@ -16,7 +16,7 @@ CLAUDE.md § "Nonstandard deploys need a temp runbook"; the deploy procedure its
 > `schema_migrations` and `migrate.sh --dry-run`, and treat any disagreement as this
 > file (or the runbook banner) being stale.
 
-PPE is current through migration **219** (2026-12-14). Latest code deploy: `cdc729f` (2026-12-14, migration 219).
+PPE is current through migration **220** (2026-12-16). Latest code deploy: `a469a74` (2026-12-17, no migrations).
 
 ## Open runbooks
 
@@ -35,6 +35,8 @@ PPE is current through migration **219** (2026-12-14). Latest code deploy: `cdc7
 | [GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md](./GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md) | Gloss phase-2 half B, the runtime guard (**no migration**) | Deployed 2026-08-24; infrastructure checks passed | Someone must open a real game board and confirm it fills rather than coming back short (the one over-blocking symptom the checks cannot see) |
 
 ## Deploy history and lessons
+
+Deployed 2026-12-17 (`a469a74`), **no migrations**, no runbook. Client and docs only. Ships Word Compare as a mode of the eip (docs/WORD_COMPARE_FEATURE.md), the Customize pencil in the flp and card view headers, the card view's gold exit plate, `touchend`-based scroll-safe taps, and the study group circle with fake members for feature testers (docs/STUDY_GROUPS.md). Health passed, all three containers are up, the site answers 200, no backend errors on boot, `install-timers.sh` re-run. No new env vars.
 
 Deployed 2026-12-16 (`7a143de`), migration **220** (`users."claimedAt"` + `chk_users_guest_has_no_credentials` + the rewritten `chk_users_has_channel` + `idx_users_guests`; expand-only, applied by hand before the rebuild and recorded in `schema_migrations`; all 75 existing users backfilled as claimed), no runbook. Ships guest mode (docs/GUEST_MODE.md): Continue as guest, claim-in-place sign-up, the Deck Tower guest banner, and a third `cow-maintenance` step (`delete-dead-guests.sql`). Health passed, all three containers healthy, `install-timers.sh` re-run and the installed unit carries the new step, `POST /api/auth/guest` → 200 (the one probe guest it created was deleted by hand). No new env vars (`GUEST_DICTIONARY_AI_DAILY_LIMIT` optional, default 3).
 

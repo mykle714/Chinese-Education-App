@@ -3,10 +3,9 @@
 > ↑ Part of [TOKEN_EXPIRATION_IMPLEMENTATION.md](./TOKEN_EXPIRATION_IMPLEMENTATION.md) (the
 > auth umbrella), next to [LOGIN_REWORK.md](./LOGIN_REWORK.md).
 
-> **STATUS: BUILT on dev 2026-12-16, NOT deployed.** Migration **220** (expand-only, safe to
-> auto-run before the new code) and a third step in the `cow-maintenance` timer; both ship with
-> a standard `/deploy` (Step 3 re-runs `database/cron/install-timers.sh`). No new env var is
-> required; `GUEST_DICTIONARY_AI_DAILY_LIMIT` is optional (default 3).
+> **STATUS: DEPLOYED to PPE 2026-12-16 (`7a143de`).** Migration **220** (expand-only) applied
+> before the rebuild; the `cow-maintenance` timer's third step (guest cleanup) is installed.
+> No new env var is required; `GUEST_DICTIONARY_AI_DAILY_LIMIT` is optional (default 3).
 
 A learner can use the whole app without making an account. The login screen's **Continue as
 guest** creates a real account that has no way to sign back in, and a permanent banner on the

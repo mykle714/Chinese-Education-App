@@ -22,10 +22,12 @@ import { hueTones, plateButtonSx } from "./gameBreak/interimCardPlate";
  *   lend — "You're out of cards!": the session's lend switch has just come on and
  *          the loop under this card is lent words. "Got it!", a tap or a swipe sends it
  *          off and study carries on.
- *   done — "Done for the day!": nothing more to deal (a focused world, which never lends,
- *          or a dictionary with nothing left to lend). Title only, celebrated with a
- *          confetti burst as it lands (ConfettiBurst). It stays put; the learner leaves
- *          with its Exit plate (`onExit` — the same exit as the header's back arrow).
+ *   done — the loop has nothing more to deal (a focused world, which never lends,
+ *          or a dictionary with nothing left to lend), celebrated with a confetti burst as it
+ *          lands (ConfettiBurst). "Done for the day!", title only: it stays put, and the
+ *          learner leaves with the page's corner exit plate (FloatingCornerPlate). With
+ *          another focus set to offer (`another`, docs/FOCUS_MODE.md § 3a) it says "Set
+ *          complete!" over a "Do another 30" button instead, and flies off onto the new cards.
  */
 export type ReadyOutKind = "pending" | "lend" | "done";
 
@@ -41,6 +43,18 @@ const COPY: Record<Exclude<ReadyOutKind, "pending">, { title: string; body?: str
         title: "Done for the day!",
     },
 };
+
+/** The `done` card's title when a focus set is spent but another can be dealt. */
+const SET_COMPLETE_TITLE = "Set complete!";
+
+/** The `done` card's offer of another focus set (docs/FOCUS_MODE.md § 3a). */
+export interface AnotherSetOffer {
+    /** Cards it would deal; printed on the button. */
+    size: number;
+    onDeal: () => void;
+    /** Tapped: `dealing` while the cards are on their way (the button is off), `dealt` once they lie under this card, which then flies off. */
+    stage: "offered" | "dealing" | "dealt";
+}
 
 /** Clear space between the panel's edge and the card's content (GameBreakCard's PANEL_PAD). */
 const PANEL_PAD = "calc(var(--card-stock-inset, 0px) + 16px)";
@@ -61,9 +75,8 @@ function prefersReducedMotion(): boolean {
  * while it is up). A swipe either way flies it off from where the finger let go; a tap
  * anywhere on it — "Got it!" included — throws it off (cardThrow.ts). `onGone` fires
  * when the flight ends.
- * `done` and `pending`: static — the card itself never moves. `done` carries an Exit
- * plate that calls `onExit` (the page's back-arrow exit); a `pending` card wearing the
- * `done` look shows the same plate, live too, since leaving mid-deal is always safe.
+ * `done` and `pending`: static — the card cannot be swiped or tapped away. A `done` card with
+ * `another` has its one button, and is thrown off once those cards are dealt.
  *
  * `backing`: the same card drawn UNDER the stack instead of over it, behind the loop's
  * last card, so the learner sees what comes after it (FlashcardsLearnPage →
@@ -84,9 +97,9 @@ const ReadyOutCardLayer: React.FC<{
     backing?: boolean;
     /** A `pending` card's face; absent = blank, with the slow-deal spinner. */
     look?: Exclude<ReadyOutKind, "pending">;
-    /** The `done` face's Exit plate: leave the session (the page's back-arrow exit). */
-    onExit?: () => void;
-}> = ({ kind, onGone, backing = false, look, onExit }) => {
+    /** Another focus set to offer on a `done` face (drawn, but dead, on a backing or pending card). */
+    another?: AnotherSetOffer | null;
+}> = ({ kind, onGone, backing = false, look, another = null }) => {
     // Only a real (top) `lend` card can be sent off.
     const sendable = kind === "lend" && !backing;
     const layerRef = useRef<HTMLDivElement | null>(null);
@@ -135,6 +148,12 @@ const ReadyOutCardLayer: React.FC<{
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [leaving]);
 
+    // The new set is dealt and lies under this card: off it goes.
+    const dealt = kind === "done" && !backing && another?.stage === "dealt";
+    useEffect(() => {
+        if (dealt) setLeaving((l) => l ?? "thrown");
+    }, [dealt]);
+
     const throwOff = () => {
         // A drag that sprang back ends in a click too.
         if (!sendable || leaving !== null || wasDrag()) return;
@@ -142,7 +161,8 @@ const ReadyOutCardLayer: React.FC<{
     };
 
     const face = kind === "pending" ? look ?? null : kind;
-    const copy = face === null ? null : COPY[face];
+    const offer = face === "done" ? another : null;
+    const copy = face === null ? null : offer ? { title: SET_COMPLETE_TITLE, body: undefined } : COPY[face];
     return (
         <Box
             ref={layerRef}
@@ -202,21 +222,14 @@ const ReadyOutCardLayer: React.FC<{
                                 Got it!
                             </ButtonBase>
                         )}
-                        {face === "done" && (
-                            // The same plate as "Got it!", so the two interim cards read as
-                            // one family. Drawn on the backing preview too (inert there, the
-                            // layer takes no touches) so the hand-over to the top card
-                            // doesn't pop a button in.
+                        {offer && (
                             <ButtonBase
-                                className="flp-ready-out-card__exit"
-                                onClick={(event) => {
-                                    if (backing) return;
-                                    event.stopPropagation();
-                                    onExit?.();
-                                }}
+                                className="flp-ready-out-card__another"
+                                disabled={kind !== "done" || backing || offer.stage !== "offered"}
+                                onClick={offer.onDeal}
                                 sx={{ ...plateButtonSx(hueTones(RAMP[LEARNING_HUE].mid)), width: "100%" }}
                             >
-                                Exit
+                                Do another {offer.size}
                             </ButtonBase>
                         )}
                     </Box>

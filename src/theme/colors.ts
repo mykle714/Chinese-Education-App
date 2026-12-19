@@ -117,14 +117,14 @@ export const COLORS = {
 
     // ── Sky green, pinks and cornflower: single-tier colours outside the design's ramp ─
     // For the Deck Tower's reading world (green sky, pink platform) and writing world
-    // (cherry-blossom sky, cornflower platform). Main's sky is the ramp's bluMk, turned by
+    // (cherry-blossom sky, cornflower platform). Main's clear sky is skyClear, turned by
     // the weather (deckTower/weatherSky.ts) — src/features/deckTower/towerWorlds.ts,
     // docs/DECK_TOWER.md § Worlds. Not in RAMP:
     // they have no other tiers. Add the rest from the same recipe before using them
     // elsewhere.
     //  - grnSky (2026-10-24) replaced the lime sky `limMk` (#BEF200, oklch 89% 0.24 123),
     //    which read as neon yellow-green. It is the grn hue nudged to 150, between a
-    //    surface and a mark: 83% L is lighter than the main world's clear sky (bluMk, 77%),
+    //    surface and a mark: 83% L is close to the main world's clear sky (skyClear, 80%),
     //    and 0.15 chroma is softer than grnMk (0.21), so it reads as a fresh spring green
     //    rather than a highlighter.
     //  - pnk (2026-10-19, asked for as #FFCFFF) is the reading world's platform, on hue
@@ -146,6 +146,13 @@ export const COLORS = {
     //    6 points below the MASTERED plate (bluM, measured 88% once clipped), so the
     //    plate still reads on it — ⚠️ don't lift it much further, or the plate blurs into it.
     bluCorn: "#A5C5FC",  // oklch(82%   0.085  261) — a very pale CSS cornflowerblue
+    //  - skyClear (owner, 2026-12-18, picked in the Clear sky lab) is the main world's CLEAR
+    //    day sky, the login screen's ground with it. It was the ramp's bluMk (#59BFFF, 77% L)
+    //    until then; it is its own token so tuning the sky never recolours bluMk's marks (the
+    //    globe's sea, card bands, paper rules, selection outlines). The most chroma sRGB holds
+    //    at 80% L on hue 244. Its first value that day (#86D2FF, 83% L, hue 236) leaned cyan
+    //    and read as tropical water; don't turn it back toward 236.
+    skyClear: "#7EC6FF", // oklch(80%   0.110  244)
     grnSky: "#78E292",   // oklch(83%   0.15   150)
     pnk: "#F4D1F4",      // oklch(90%   0.060  326) — soft orchid, in gamut (was #FFD1FF, 2026-11-07)
     pnkSky: "#FFD8EA",   // oklch(92%   0.049  349) clipped
@@ -333,7 +340,7 @@ export const COLORS = {
     fireBlueCore: "#8FE7FD",   // oklch(88% 0.09 215)
     firePurpleCore: "#F674D0", // oklch(74% 0.19 340)
     fireSpark: "#FFD12E",      // oklch(88% 0.17  90)
-    // The golden flame (60+ minutes, user 2026-12-12: "even more elaborate than the purple
+    // The golden flame (40+ minutes, user 2026-12-12: "even more elaborate than the purple
     // flame"). Outside the ramp like the other flames: the ramp's golds are a pale ground
     // (`yel*`) and an ACTION metal (`gld`, the arena's one button), and a flame must not
     // borrow either meaning. Gold at fireActive's 63% L turns brown, so the body sits

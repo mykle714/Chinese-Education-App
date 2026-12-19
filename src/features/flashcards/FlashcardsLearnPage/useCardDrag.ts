@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import {
     CARD_DISMISS_THRESHOLD_VW,
     CARD_DRAG_SENSITIVITY,
@@ -8,6 +8,7 @@ import {
     CARD_TAP_SLOP,
     TOWER_CARD_FLIP_MS,
 } from "../constants";
+import { DRAG_WASH_CLASS, dismissThresholdPx, dragCardOpacity, dragCardTransform, dragWash, type DragOffset } from "./cardDragPose";
 
 /**
  * The flp card's tap / drag / swipe controller.
@@ -21,8 +22,15 @@ import {
  * isDragging=false, and touchend ran a handler from an equally stale render. 13 of 31 real
  * flicks were lost — read as nothing, or as a tap (shake) — and the learner had to swipe
  * again. Now every sample is recorded synchronously into `gestureRef`, the release is
- * classified from the finger's real lift-off point, and React state is only the VISUAL
- * copy (the card's translate + the drag-transition switch).
+ * classified from the finger's real lift-off point.
+ *
+ * ── Why the moves skip React (2026-12-18) ──
+ * A move paints the card's pose straight onto its DOM node (`paintDrag`). Held in state, each
+ * move re-rendered the whole flp page and the card stack, and (the pose being in `sx`) added a
+ * new stylesheet rule per pixel, so the drag dropped frames. `dragPosition` state now changes
+ * only at lift-off: the release point for the fly-out, or home. The commit that carries it
+ * removes the painted styles, so React's own styles take over from the same pose. Nothing is
+ * rendered at finger-down either: that render stood between the press and its first move.
  *
  * ── Release classification (`classifyRelease`) ──
  *   furthest travel < CARD_TAP_SLOP                       → tap
@@ -33,18 +41,21 @@ import {
  *
  * ── Locks ──
  *  • Flip lock (flipMs after a flip): TAPS are swallowed, so a second tap can't remount
- *    the card mid-flip into a shake; SWIPES are allowed (flip-then-flick).
- *  • Fly-out (isAnimating): the new front card can be TAPPED to flip while the previous
- *    card is still flying. A swipe classified during the fly-out is queued and fired the
- *    moment it ends (the working loop refuses a dismiss mid-fly-out).
+ *    the card mid-flip into a shake; DRAGS are allowed, and cut the flip short: the card
+ *    goes straight to its answer face and follows the finger (`settleMotion`).
+ *  • Fly-out (isAnimating): the new front card can be tapped to flip, and then dragged,
+ *    while the previous card is still flying. A swipe classified during the fly-out is
+ *    queued, the card held where it was let go, and fired the moment the fly-out ends (the
+ *    working loop refuses a dismiss mid-fly-out). `dragPosition` must not change until then:
+ *    the flying card's keyframes start from it.
  *
  * Docs: docs/FLP_CARD_GESTURES.md (rules, thresholds, history), docs/DECK_TOWER.md (the flp).
  */
 
 interface UseCardDragReturn {
     cardRef: React.RefObject<HTMLDivElement | null>;
-    dragPosition: { x: number; y: number };
-    isDragging: boolean;
+    /** Where the card was let go (amplified px), or home. NOT live during a drag: see `paintDrag`. */
+    dragPosition: DragOffset;
     isFlipped: boolean;
     setIsFlipped: (value: boolean) => void;
     // Full per-card reset (Side 1, not-yet-flipped, hints/shake/flip-lock cleared) for
@@ -97,6 +108,36 @@ interface Gesture {
     inFlipLock: boolean;
 }
 
+/** What a drag is painting on: resolved once per press, so a move reads no layout. */
+interface DragPaint {
+    gesture: Gesture;
+    card: HTMLElement;
+    wash: HTMLElement | null;
+    threshold: number;
+}
+
+/** The finger's travel as the card's offset. */
+function dragOffsetOf(g: Gesture): DragOffset {
+    return {
+        x: (g.last.x - g.start.x) * CARD_DRAG_SENSITIVITY,
+        y: (g.last.y - g.start.y) * CARD_DRAG_SENSITIVITY,
+    };
+}
+
+/**
+ * Jump every finite animation on the card and inside it to its end: the flip (with its faces'
+ * mid-flip hide), a shake, a snap-back still running. A dragged card shows only the finger's
+ * motion. `finish()` rather than an inline `transition: none`, because a finished CSS animation
+ * stays finished: the shake would restart when the inline style came off. It also fires
+ * `transitionend`, which FlashCardSection reads to end its flip window early.
+ */
+function settleMotion(card: HTMLElement) {
+    for (const animation of card.getAnimations({ subtree: true })) {
+        // An endless one (a loader, a speaking pulse) has no end to jump to, and may run on.
+        if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+    }
+}
+
 type Release =
     | { kind: "tap" }
     | { kind: "dismiss"; direction: "left" | "right" }
@@ -146,8 +187,7 @@ export function useCardDrag(
 ): UseCardDragReturn {
     const cardRef = useRef<HTMLDivElement>(null);
 
-    const [dragPosition, setDragPosition] = useState({ x: 0, y: 0 });
-    const [isDragging, setIsDragging] = useState(false);
+    const [dragPosition, setDragPosition] = useState<DragOffset>({ x: 0, y: 0 });
     const [isFlippedRaw, setIsFlippedRaw] = useState(false);
     // The card (resetKey) the current flip belongs to. A dismiss advances resetKey
     // one render BEFORE the per-card reset effect below clears the flip, so a raw
@@ -196,14 +236,35 @@ export function useCardDrag(
 
     // The press in progress, or null. See `Gesture`.
     const gestureRef = useRef<Gesture | null>(null);
+    // The inline styles the current (or just-ended) drag has put on the card, or null.
+    const dragPaintRef = useRef<DragPaint | null>(null);
     // Detaches the document listeners of the press in progress.
     const detachRef = useRef<(() => void) | null>(null);
-    // A swipe classified during the previous card's fly-out, fired when it ends.
-    const pendingDismissRef = useRef<'left' | 'right' | null>(null);
+    // A swipe classified during the previous card's fly-out, fired when it ends. The card stays
+    // painted at `offset`, its release point, until then.
+    const pendingDismissRef = useRef<{ direction: 'left' | 'right'; offset: DragOffset } | null>(null);
 
     // Latest-render values for the document listeners, which are bound once per press.
     const liveRef = useRef({ isAnimating, onDismiss, resetKey, flipMs });
     liveRef.current = { isAnimating, onDismiss, resetKey, flipMs };
+
+    // Take the drag's inline styles off the card, handing it back to React's own.
+    const clearPaint = useCallback(() => {
+        const paint = dragPaintRef.current;
+        if (!paint) return;
+        dragPaintRef.current = null;
+        for (const prop of ["transform", "transition", "opacity", "will-change"]) paint.card.style.removeProperty(prop);
+        for (const prop of ["background-color", "opacity"]) paint.wash?.style.removeProperty(prop);
+    }, []);
+
+    // Drop the press in progress, and any queued swipe, without a verdict.
+    const abandonGesture = useCallback(() => {
+        detachRef.current?.();
+        detachRef.current = null;
+        gestureRef.current = null;
+        pendingDismissRef.current = null;
+        clearPaint();
+    }, [clearPaint]);
 
     // Perform the one-way Side 1 → Side 2 flip and arm the lockout.
     const beginFlip = useCallback(() => {
@@ -225,6 +286,9 @@ export function useCardDrag(
     // user has seen the answer, so re-hiding it behind Side 1 would be wrong —
     // and hasFlippedCurrentCard must be true or the card couldn't be swiped again.
     const restoreFlipped = useCallback((targetResetKey: number | null) => {
+        // An undo queued during a fly-out can land on a press or a queued swipe made on the
+        // card it replaces; neither may carry over to the restored one.
+        abandonGesture();
         // The restored card is already the one showing (e.g. a one-card loop's
         // incorrect return, undone): resetKey will not change, so no reset effect is
         // coming to consume the marker — clear what it would have cleared, now.
@@ -243,20 +307,21 @@ export function useCardDrag(
         hasFlippedRef.current = true;
         setIsFlippedRaw(true);
         setHasFlippedCurrentCard(true);
-    }, []);
-
-    // Drop the press in progress without classifying it.
-    const abandonGesture = useCallback(() => {
-        detachRef.current?.();
-        detachRef.current = null;
-        gestureRef.current = null;
-        setIsDragging(false);
-    }, []);
-
-    const cancelPress = useCallback(() => {
-        abandonGesture();
-        setDragPosition({ x: 0, y: 0 });
     }, [abandonGesture]);
+
+    // `dragPosition` is already home during a drag (or is the flying card's), so taking the
+    // painted styles off is all it takes to send the card back.
+    const cancelPress = abandonGesture;
+
+    // Hand the card back to React once its drag is over. A layout effect, so the painted
+    // styles go in the same commit that brings the release state: no frame shows the card
+    // home early, and a snap-back's transition starts from the painted pose. The end of the
+    // PREVIOUS card's fly-out resets dragPosition too; a card being dragged, or held for its
+    // queued swipe, keeps its paint through that.
+    useLayoutEffect(() => {
+        if (gestureRef.current || pendingDismissRef.current) return;
+        clearPaint();
+    }, [dragPosition, clearPaint]);
 
     // Clear timers and listeners on unmount.
     useEffect(() => () => {
@@ -283,7 +348,6 @@ export function useCardDrag(
         // (A press begun on the NEW card during its predecessor's fly-out starts after
         // this runs — the reset fires on the render that advanced resetKey.)
         abandonGesture();
-        pendingDismissRef.current = null;
         flipLockRef.current = false;
         if (flipLockTimer.current) clearTimeout(flipLockTimer.current);
     }, [abandonGesture]);
@@ -306,10 +370,12 @@ export function useCardDrag(
     // A swipe made during the fly-out fires the moment the fly-out ends.
     useEffect(() => {
         if (isAnimating || !pendingDismissRef.current) return;
-        const dir = pendingDismissRef.current;
+        const { direction, offset } = pendingDismissRef.current;
         pendingDismissRef.current = null;
         setShowSwipeHint(false);
-        onDismiss(dir);
+        // Same batch as the dismiss: the card flies from where it has been held.
+        setDragPosition(offset);
+        onDismiss(direction);
     }, [isAnimating, onDismiss]);
 
     // Read the card's rendered pixel width at evaluation time (the frame is capped on
@@ -318,12 +384,9 @@ export function useCardDrag(
 
     // ── The press, input-agnostic ──────────────────────────────────────────────────────
     const begin = (x: number, y: number, t: number, touchId: number | null): boolean => {
-        const { isAnimating: animating } = liveRef.current;
         if (gestureRef.current) return false; // a second finger; keep following the first
+        if (pendingDismissRef.current) return false; // already swiped, waiting to fly
         const canDrag = hasFlippedRef.current;
-        // Mid-fly-out only a tap-to-flip on the new card is accepted; a flipped card
-        // can't be pressed yet (its fly-out predecessor still owns the dismiss slot).
-        if (animating && canDrag) return false;
         const s = { t, x, y };
         gestureRef.current = {
             touchId,
@@ -334,8 +397,30 @@ export function useCardDrag(
             canDrag,
             inFlipLock: flipLockRef.current,
         };
-        if (canDrag) setIsDragging(true);
         return true;
+    };
+
+    // Put the card at the finger, with no React render (see the header).
+    const paintDrag = (g: Gesture) => {
+        const card = cardRef.current;
+        if (!card) return;
+        let paint = dragPaintRef.current;
+        if (paint?.gesture !== g || paint.card !== card) {
+            paint = {
+                gesture: g,
+                card,
+                wash: card.querySelector<HTMLElement>(`.${DRAG_WASH_CLASS}`),
+                threshold: dismissThresholdPx(card),
+            };
+            dragPaintRef.current = paint;
+            card.style.transition = "none";
+            // Its own compositor layer for the drag, so a move shifts pixels already painted.
+            card.style.willChange = "transform, opacity";
+        }
+        const offset = dragOffsetOf(g);
+        card.style.transform = dragCardTransform(offset);
+        card.style.opacity = String(dragCardOpacity(offset));
+        if (paint.wash) Object.assign(paint.wash.style, dragWash(offset, paint.threshold));
     };
 
     const move = (x: number, y: number, t: number) => {
@@ -347,13 +432,15 @@ export function useCardDrag(
         // Keep a little more than the flick window; the classifier filters exactly.
         while (g.recent.length > 2 && g.recent[0].t < t - CARD_FLICK_WINDOW_MS * 2) g.recent.shift();
         const dist = Math.hypot(x - g.start.x, y - g.start.y);
+        // The sample that makes the press a drag, not a tap. A tap leaves a flip running.
+        const becomesDrag = g.maxDist < CARD_TAP_SLOP && dist >= CARD_TAP_SLOP;
         if (dist > g.maxDist) g.maxDist = dist;
-        if (g.canDrag) {
-            setDragPosition({
-                x: (x - g.start.x) * CARD_DRAG_SENSITIVITY,
-                y: (y - g.start.y) * CARD_DRAG_SENSITIVITY,
-            });
+        if (!g.canDrag) return;
+        if (becomesDrag && cardRef.current) {
+            settleMotion(cardRef.current);
+            flipLockRef.current = false;
         }
+        paintDrag(g);
     };
 
     const end = (x: number, y: number, t: number) => {
@@ -363,7 +450,6 @@ export function useCardDrag(
         detachRef.current?.();
         detachRef.current = null;
         gestureRef.current = null;
-        setIsDragging(false);
 
         const release = classifyRelease(g, getCardWidth());
 
@@ -379,6 +465,16 @@ export function useCardDrag(
             return;
         }
 
+        // The previous card is still flying (see "Locks"): no new dragPosition, no remount.
+        if (liveRef.current.isAnimating) {
+            if (release.kind === "dismiss") {
+                pendingDismissRef.current = { direction: release.direction, offset: dragOffsetOf(g) };
+            } else {
+                clearPaint();
+            }
+            return;
+        }
+
         if (release.kind === "tap") {
             setDragPosition({ x: 0, y: 0 });
             // Inside the flip lock a tap is swallowed: a shake would remount the card
@@ -389,16 +485,8 @@ export function useCardDrag(
             setShakeNonce((n) => n + 1);
             setShowSwipeHint(true);
         } else if (release.kind === "dismiss") {
-            // Fly out from the real lift-off point (the rendered dragPosition can be a
-            // frame or more behind the finger). The parent resets it after the fly-out.
-            setDragPosition({
-                x: (g.last.x - g.start.x) * CARD_DRAG_SENSITIVITY,
-                y: (g.last.y - g.start.y) * CARD_DRAG_SENSITIVITY,
-            });
-            if (liveRef.current.isAnimating) {
-                pendingDismissRef.current = release.direction;
-                return;
-            }
+            // Fly out from the real lift-off point. The parent resets it after the fly-out.
+            setDragPosition(dragOffsetOf(g));
             setShowSwipeHint(false);
             liveRef.current.onDismiss(release.direction);
         } else {
@@ -478,7 +566,6 @@ export function useCardDrag(
     return {
         cardRef,
         dragPosition,
-        isDragging,
         isFlipped,
         setIsFlipped,
         resetCard,

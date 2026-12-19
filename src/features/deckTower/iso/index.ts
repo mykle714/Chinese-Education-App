@@ -20,7 +20,7 @@ export { default as IsoText, INK_CENTRE_DY } from "./IsoText";
 export { default as IsoPlatform, RIM_WIDTH } from "./IsoPlatform";
 export { default as IsoCard } from "./IsoCard";
 export { default as IsoCardStack } from "./IsoCardStack";
-export { default as IsoCardImprint } from "./IsoCardImprint";
+export { default as IsoCardImprint, type CardImprintPrint } from "./IsoCardImprint";
 export { default as IsoFloorPrint } from "./IsoFloorPrint";
 export { default as IsoPaperStack } from "./IsoPaperStack";
 export {

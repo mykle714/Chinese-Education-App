@@ -7,7 +7,7 @@ import { TOWER_WORLDS, type TowerWorld } from "../towerWorlds";
  * screen").
  *
  * The main world in CLEAR weather, ALWAYS by day, whatever the clock says (owner,
- * 2026-11-11). Day's sky is `COLORS.bluMk`, main's sky, from the colour framework. Its sky must
+ * 2026-11-11). Day's sky is `COLORS.skyClear`, main's sky, from the colour framework. Its sky must
  * equal BOOT_COVER_GROUND (src/components/bootCover/bootCoverGround.ts), the login screen's own
  * background, painted while the scene's chunk loads (guarded by __tests__/launchLook.test.ts).
  * It was also the cold-start cover's look until 2026-12-14; the cover now shows the true time

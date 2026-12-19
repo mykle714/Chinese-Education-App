@@ -4,7 +4,7 @@ import AccountSheet from "../../pages/AccountSheet";
 
 /**
  * DeckTowerAvatar — the learner's profile picture in the Deck Tower header's far-right
- * corner (MobileTabScreen `headerTrailingActions`, right of the minute-points flame;
+ * corner (MobileTabScreen `headerTrailingActions`;
  * docs/DECK_TOWER.md § "Layers"). A tap raises the AccountSheet — the app's only
  * route to Account, Settings and sign-out.
  *

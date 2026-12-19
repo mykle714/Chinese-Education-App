@@ -46,13 +46,20 @@ export interface FlpTowerHost {
      */
     focused?: boolean;
     /**
+     * The focused world can deal another set once this one is spent (docs/FOCUS_MODE.md
+     * § 3a): how many cards, and the deal itself, which stands them on the tower and resolves
+     * to how many are ready (0: none, or it failed and said so). The flp then re-deals its
+     * own loop. Absent when there is nothing to offer, and on a parked host.
+     */
+    anotherSet?: { size: number; deal: () => Promise<number> };
+    /**
      * The world's OFF-COOLDOWN cards per utcm band (useFlpReadyCounts' `counts`, the figure
      * the Learning tower stands at). Read at the start of a dive by the hint pawn's deck-review
      * line (hintPawn/useDeckReviewHint.ts, docs/HINT_PAWN.md § "Deck review"). Absent on a
      * parked host, and before the counts have loaded.
      */
     readyBandCounts?: Readonly<Record<string, number>>;
-    /** The learner left the session (back arrow, or the "Done for the day!" card's Exit plate). */
+    /** The learner left the session (the corner exit plate). */
     onExit: () => void;
     /**
      * A card was swiped: true = correct (right). Fired at the swipe, before the server

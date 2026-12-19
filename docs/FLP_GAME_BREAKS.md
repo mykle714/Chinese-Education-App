@@ -2,10 +2,11 @@
 
 > **Status: PHASE 1 DEPLOYED to PPE (2026-11-01), no migration.** The break mechanism, the
 > break's card, the server `seedIds` seed and the timer-eye move are built. **Match Speed,
-> Word Search, Writing Grid, Superposition and Speed Reading are in the rotation**, so the
+> Word Search, Superposition and Speed Reading are in the rotation**, so the
 > **core** flp offers Match Speed and Word Search (Pinyin), the **reading** flp offers Match
 > Speed (No Pinyin, zh), Word Search (No Pinyin), Speed Reading (zh; on PPE 2026-11-04)
-> and Memory Map (zh; on PPE 2026-11-04), and the **writing** flp offers Writing Grid and Superposition (zh).
+> and Memory Map (zh; on PPE 2026-11-04), and the **writing** flp offers Superposition (zh).
+> **Writing Grid is switched OFF since 2026-12-18** (`GAME_FLAGS['writing-grid']`); its adapter is kept.
 > Every remaining game is in the rotation. (Bubble Match, Hydra Bubbles and Bucket Drop were
 > archived 2026-11-23 — [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md).)
 
@@ -62,7 +63,7 @@ card 1 … card 14 │ card 15 │ BREAK CARD │ (game) │ card 16 … card 30
   interval later rather than never. While due:
   - the page passes `nextEntry: null`, `gameBreak="due"` and `breakCard` to
     `FlashCardSection`, so the break's card sits behind card 15, and the card that flies
-    out keeps its own content (`holdOutgoing` — its back slot is empty, so it would
+    out keeps its own content (`outgoingEntry` — its back slot is empty, so it would
     otherwise vanish on release);
   - the game is **picked**, and its opening board **prefetched** with the loop as the
     seed (§ 4), so Play has no spinner.
@@ -74,7 +75,7 @@ card 1 … card 14 │ card 15 │ BREAK CARD │ (game) │ card 16 … card 30
 Code: `src/features/flashcards/FlashcardsLearnPage/gameBreak/useGameBreak.ts` →
 `useGameBreak`, `BREAK_INTERVAL`, `MID_BREAK_PHASES`, `progressToResume`;
 `gameBreak/breakProgressStore.ts` → `readBreakProgress` / `writeBreakProgress`; `useWorkingLoop.ts` → `onDismissed` / `onUndone`;
-`FlashCardSection.tsx` → `gameBreak` prop, `holdOutgoing`; `FlashcardsLearnPage.tsx`
+`FlashCardSection.tsx` → `gameBreak` prop, `outgoingEntry`; `FlashcardsLearnPage.tsx`
 (the wiring, `breakCountersRef`).
 
 ## 2. Phases & choreography
@@ -141,7 +142,7 @@ are exactly the rflp / wflp games. The full set:
 |---|---|
 | core | Match Speed ✓, Word Search (Pinyin) ✓ |
 | reading | Match Speed (No Pinyin, zh) ✓, Word Search (No Pinyin) ✓, Speed Reading (zh) ✓, Memory Map (zh) ✓ |
-| writing | Writing Grid (zh) ✓, [Superposition](./SUPERPOSITION_GAME.md) (zh) ✓ |
+| writing | Writing Grid (zh) ✓ — switched OFF since 2026-12-18 (`GAME_FLAGS['writing-grid']`), [Superposition](./SUPERPOSITION_GAME.md) (zh) ✓ |
 
 **Pinyin follows the bar**: core shown, reading hidden (`breakShowsPinyin`).
 
@@ -332,7 +333,7 @@ arrow leaves the session from it as from any card. Leaving that way drops the br
 While a flip leaves the front card edge-on, the card's content blanks as a back word card's
 does, so the game isn't given away early.
 
-**A sideways game turns the card.** An adapter with `sideways: true` (Speed Reading, the
+**A sideways game turns the title card** (not the results card, § 5b). An adapter with `sideways: true` (Speed Reading, the
 one landscape game) turns the whole face 90°, Skip and Play included, the same way the
 game's own `useSidewaysStage` does. The learner turns the phone before Play, so they are
 already holding it the game's way when it opens. `SidewaysCardFace` wraps the face and
@@ -347,41 +348,53 @@ Code: `gameBreak/BreakCardLayer.tsx`, `gameBreak/GameBreakCard.tsx`,
 
 ### 5b. The results card
 
-After a run the same layer returns as `GameBreakResultCard`, with "Tap or swipe to continue"
-at its foot. What sits under the heading depends on whether the run finished:
+After a run the same layer returns as `GameBreakResultCard`. From top to bottom:
 
-- **Finished** (`tiers` set): the "Done!" heading (`FINISHED_RUN_TITLE`, shared by every game
-  in `src/games/shared/runTiers.ts`) and the two **run-tier panels**, speed
-  stacked above accuracy, and nothing else. The speed panel holds the tier, the time and the
-  personal best; the accuracy panel holds the tier and "correct/attempts · percent"
-  ([GAMES_FEATURE.md](./GAMES_FEATURE.md) § Run tiers). The game's `score` and `details`
-  strings are not shown.
-- **Unfinished** (`tiers` null — left early, out of cards): the "Run ended" / "Out of cards"
-  heading, then `score`, `details` and the personal best line.
+- **Header**: the game's token (`GameBreakToken`, the title card's slab cut small), its name
+  and the run's heading ("Done!", `FINISHED_RUN_TITLE`), so the two cards read as a pair.
+- **Finished run** (`tiers` set): the time as the headline, the personal best line, the game's
+  optional `note` (Memory Map's whole-map clear) and the rank meters (`RunTierMeters`,
+  [GAMES_FEATURE.md](./GAMES_FEATURE.md) § Run tiers). `score` and `details` are not shown.
+- **Unfinished run** (`tiers` null: left early, out of cards): "Run ended" / "Out of cards",
+  then `score` and `details`. Never a personal best, in any game.
+- **"Worth another look"** (`ReviewWordList`, up to four words then "+N more"), hidden when
+  `reviewWords` is empty. What each game reports:
 
-**Confetti.** A finished run's card bursts confetti (`ConfettiBurst`) once it has landed: the
-host passes `landed` (`gameBreak.phase === "results"`), so the one-shot burst does not play
-unseen while the card is still shrinking back under the closing circle. Memory Map's
-"Map complete!" is a finished run too and gets the same burst. An unfinished run gets none.
-It is the same celebration as the flp's "Done for the day!" card (ReadyOutCardLayer).
-Code: `GameBreakResultCard.tsx` (`landed`), `FlashcardsLearnPage.tsx` → `breakCardLanded`.
+| Game | `reviewWords` |
+|---|---|
+| Match Speed, Speed Reading | words answered wrong |
+| Memory Map | this break's orange and red words |
+| Writing Grid | characters that were ever ✗ |
+| Word Search | words hinted, or not found when left early |
+| Superposition | words hinted, or not built when left early |
 
-**Cards-seen milestone.** When the learner's unique cards seen today crossed a multiple of 25
-while the game had the screen, the results card plays the same overlay as the card stack
-(`CardsSeenMilestoneBurst`: confetti and a centred "50 cards seen today!" that appears over
-the card and fades away), finished run or not. The milestone comes from `useCardsSeenMilestone`, which
-re-reads the count as the card lands, so the line can appear a moment late. A milestone
-reached on the card that OPENED the break celebrates over the stack first instead.
-See [DECK_TOWER.md](./DECK_TOWER.md) § "Cards seen today".
-Code: `GameBreakResultCard.tsx` (`milestone`), `FlashcardsLearnPage.tsx` → `cardsSeen.breakMilestone`.
+- **Cards-seen milestone**: "50 cards seen today!" on its own line above Continue, finished
+  run or not. The row is always reserved, since `useCardsSeenMilestone` re-reads the count as
+  the card lands. It is not the stack's `CardsSeenMilestoneBurst`, whose centred label would
+  cover the results. A milestone reached on the card that OPENED the break celebrates over
+  the stack first instead. See [DECK_TOWER.md](./DECK_TOWER.md) § "Cards seen today".
+- **Continue**: a plate in the game's hue. It has no handler; the tap bubbles to
+  `BreakCardLayer`, so a tap or a swipe anywhere on the card works too.
+
+**The personal best line** never repeats the run's time: "Personal best 0:42", or a "New
+best!" pill with "12s faster than 0:54", or "First finish: the one to beat" (no pill). Its
+row keeps its height until the server's verdict arrives, so nothing moves.
+
+**Confetti** is one burst, once the card has landed (`landed`, `gameBreak.phase ===
+"results"`), and only for a strong run (`isStrongRun`: every graded axis at Great or better),
+a beaten personal best, a game's own `celebrate` (Memory Map's "Map complete!") or a
+cards-seen milestone.
+
+Code: `GameBreakResultCard.tsx`, `GameBreakToken.tsx`, `FlashcardsLearnPage.tsx` →
+`breakCardLanded`, `cardsSeen.breakMilestone`; `src/games/shared/` → `RunTierMeters.tsx`,
+`PersonalBestLine.tsx`, `personalBestVerdict.ts`, `ReviewWordList.tsx`, `useReviewWords.ts`.
 
 There is no game end popup in a break, so no Play Again and no cleanup board.
 
-`FlpBreakResults` is display strings plus the `tiers` value (`RunTiers | null`), so the card
-needs no change per game. A sideways
-game's results card turns as its title card did (`sideways`, read off the plan's adapter in
-`FlashcardsLearnPage` → `breakCard`): the learner is still holding the phone sideways when
-the game closes onto it. Its
+`FlpBreakResults` is display strings, the `tiers` value (`RunTiers | null`) and the review
+words, so the card needs no change per game. The results
+card is always upright, in one column, including after a sideways game (Speed Reading) whose
+title card was turned: the run is over and the cards that follow are upright. Its
 `personalBest` is a promise because the server's verdict can land after the Stage has
 unmounted; the line appears when it settles.
 
@@ -393,7 +406,7 @@ writing flp's "grab and throw" to the right, the same motion through the Web Ani
 A Stage reports from its run-ended path, not from each way a run can end, so a natural end,
 Leave and running out of cards all land here.
 
-Code: `gameBreak/GameBreakResultCard.tsx`, `src/games/shared/RunTierPanels.tsx`, `BreakCardLayer.tsx`, `GameBreakArea.tsx` (the shrink);
+Code: `gameBreak/GameBreakResultCard.tsx`, `src/games/shared/RunTierMeters.tsx`, `BreakCardLayer.tsx`, `GameBreakArea.tsx` (the shrink);
 `cardThrow.ts` → `cardThrowSteps`;
 `useGameBreak.ts` → `finishRun`, `finishShrink`, `results`; `src/games/flpBreak/types.ts` →
 `FlpBreakResults`; `MatchSpeedStage.tsx` → `onRunEnded`, `sortOfferPending`;

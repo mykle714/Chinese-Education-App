@@ -340,7 +340,10 @@ export class OnDeckVocabController {
    * Cooldown-aware ready counts per utcm band of the session bar — the Deck Tower's
    * Learning-deck figures (docs/DECK_TOWER.md), one call per bar.
    * GET /api/onDeck/flpReadyCounts[?world=core|reading|writing][&ignoreFocus=1]
-   * → { counts: {Unfamiliar,Target,Comfortable,Mastered}, upcoming: {readyAt, band}[], focusOn: boolean }
+   * → { counts: {Unfamiliar,Target,Comfortable,Mastered}, upcoming: {readyAt, band}[], focusOn: boolean, anotherSetSize: number }
+   *
+   * `anotherSetSize`: cards "do another" would add to a focused world's set, whether or not
+   * it is spent yet (docs/FOCUS_MODE.md § 3a). 0 when focus is off or no card is left.
    *
    * `upcoming` is the cooling cards' release schedule for the next 24 h
    * (`flpUpcomingReady`), scoped like `counts` (a focused world: today's set only).
@@ -369,11 +372,13 @@ export class OnDeckVocabController {
       // A focused world counts only today's remaining set — the Deck Tower reads this,
       // so it never promises a card focus will not serve. `ignoreFocus` (acp) wants the
       // whole deck instead.
-      const focus = ignoreFocus ? null : await this.applyFocus(res, userId, language, world);
+      const focus = ignoreFocus ? null : await this.focusModeService.resolveWorld(userId, language, world);
+      if (focus && 'ended' in focus && focus.ended) res.setHeader(FOCUS_ENDED_HEADER, world);
       const result = await this.onDeckVocabService.getFlpReadyCounts(
-        userId, language, world, focus?.kind === 'focus' ? focus.ids : undefined
+        userId, language, world, focus?.active ? focus.ids : undefined
       );
-      res.json({ ...result, focusOn: focus?.kind === 'focus' });
+      const anotherSetSize = focus?.active ? await this.focusModeService.anotherSetSize(userId, language, world, focus) : 0;
+      res.json({ ...result, focusOn: focus?.active === true, anotherSetSize });
     } catch (error: any) {
       handleControllerError(error, res, 'OnDeckVocabController.getFlpReadyCounts');
     }

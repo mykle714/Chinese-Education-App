@@ -816,19 +816,19 @@ the old game, and a stored 9 read as milliseconds could never be beaten. Those r
 remain in `game_personal_bests`, unread. The mode key is always `PERSONAL_BEST_MODE`
 (`"mixed"`) — route and flp break alike. The
 `phase === "ended"` effect in `MatchSpeedStage` calls `recordPersonalBest(finishMs)` for a finished run.
-The line renders on the break's results card under the accuracy row. **Not recorded:** a challenge round (dealt from the round's set, ends on
+The line renders on the break's results card under the time. **Not recorded:** a challenge round (dealt from the round's set, ends on
 the scoreboard).
 
-The shared plumbing is `src/games/shared/usePersonalBest.ts` → `usePersonalBest` (load, `record` once per run, `reset` on a new run) and `src/games/shared/PersonalBestLine.tsx` → `PersonalBestLine` (the "Personal best m:ss" row + gold "New best!" pill, hidden until a best exists); the direction/unit lives in `server/contracts/personalBests.ts` → `PERSONAL_BEST_GAMES`. Storage and API: [WRITING_PRACTICE_REWORK.md § 2a](./WRITING_PRACTICE_REWORK.md).
+The shared plumbing is `src/games/shared/usePersonalBest.ts` → `usePersonalBest` (`record` once per run, resolving to a `PersonalBestVerdict`) and `src/games/shared/PersonalBestLine.tsx` → `PersonalBestLine` (the row on the results card, FLP_GAME_BREAKS.md § 5b); the direction/unit lives in `server/contracts/personalBests.ts` → `PERSONAL_BEST_GAMES`. Storage and API: [WRITING_PRACTICE_REWORK.md § 2a](./WRITING_PRACTICE_REWORK.md).
 
 ---
 
 ## Results
 
 An flp game break reports with `onRunEnded`, and the results land on the break's card
-(docs/FLP_GAME_BREAKS.md § 5b): `runResultTitle` (`FINISHED_RUN_TITLE` "Done!" / "Run ended") and, for a finished run, the run-tier panels
-(`runResultTiers`: time + personal best in the speed panel, pairs ÷ attempts in the accuracy
-panel). `runResultScore` and `runResultAccuracy` show only on an unfinished run's card. All
+(docs/FLP_GAME_BREAKS.md § 5b): `runResultTitle` (`FINISHED_RUN_TITLE` "Done!" / "Run ended") and, for a finished run, the time, the
+personal best and the rank meters (`runResultTiers`; pairs ÷ attempts on the accuracy row),
+then the missed words. `runResultScore` and `runResultAccuracy` show only on an unfinished run's card. All
 in `src/games/match-speed/constants.ts`.
 
 **There is no end popup.** `MatchSpeedEndPopup.tsx`, its Play Again, and the cleanup phase
@@ -1134,7 +1134,7 @@ it reads from.
 | Lent words the run reviewed | `src/hooks/useMarkedLentWords.ts` |
 | Run tiers | `src/games/match-speed/constants.ts` (`SPEED_TIERS`, `ACCURACY_TIERS`, `runResultTiers`, `runResultTitle`); `src/games/shared/runTiers.ts` |
 | Timer format | `src/utils/timeUtils.ts` (`formatTimeMs`) — shared with Word Search |
-| Results | `src/features/flashcards/FlashcardsLearnPage/gameBreak/GameBreakResultCard.tsx`; `src/games/shared/RunTierPanels.tsx` |
+| Results | `src/features/flashcards/FlashcardsLearnPage/gameBreak/GameBreakResultCard.tsx`; `src/games/shared/RunTierMeters.tsx` |
 | Page shell, header | `src/components/LeafPage.tsx`; `src/games/word-search/WordSearchHeader.tsx` (the chip-only header pattern this one shares — neither game has a cog or settings sheet any more); `src/hooks/useBlockEdgeSwipe.ts` |
 | Two-finger (multi-touch) taps | `src/games/match-speed/MatchSpeedCard.tsx` (the card `Box`'s `onPointerDown`); `src/games/match-speed/MatchSpeedBoard.tsx` (`selectedIdRef` / `setSelected`, `findCard`, `handleTap`) |
 | Card sizing (2.4:1; 2:1 in a break) | `src/games/match-speed/MatchSpeedBoard.tsx` (`gridElRef` / `cardSize` measurement block); `constants.ts` (`CARD_ASPECT`, `BREAK_CARD_ASPECT`, `BREAK_CARD_SCALE`, `ROW_GAP_PX`, `COL_GAP_PX`) |

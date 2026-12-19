@@ -88,6 +88,20 @@ export interface IFocusModeDAL {
   ): Promise<FocusSnapshot>;
 
   /**
+   * Append `addIds` to the world's set for `streakDate` (docs/FOCUS_MODE.md § 3a), but only
+   * while the stored set is still exactly `expectedIds`. Returns false, changing nothing,
+   * when it is not: a concurrent request already extended it.
+   */
+  extendSnapshot(
+    userId: string,
+    language: string,
+    world: MasteryWorldId,
+    streakDate: string,
+    expectedIds: number[],
+    addIds: number[]
+  ): Promise<boolean>;
+
+  /**
    * Every card the world could deal, with what banding and cooling need: the SORTED cards
    * on core/reading; on writing the writing deck (dal/shared/writingDeck.ts) — single
    * characters of sorted words, which may include VIRTUAL rows (negative ids, no vet row

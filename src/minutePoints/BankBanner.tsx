@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState } from "react";
 import { Box, Typography } from "@mui/material";
 import Icon from "../components/Icon";
-import { useAuth } from "../AuthContext";
-import { fetchLanguageSummary } from "./minutePointsSync";
+import { useBankedMinutes } from "./useBankedMinutes";
 import { COLORS } from "../theme/colors";
 import { DATA_TYPE, FONTS } from "../theme/fonts";
 import { minutesAsDurationParts } from "../utils/formatDuration";
@@ -20,7 +18,7 @@ import BracketFlame from "./BracketFlame";
  *
  * The pill is painted in today's PROGRESS BRACKET (src/minutePoints/progressBracket.ts
  * → `bracketPaintFor`): the bracket's surface as its fill, its flame colour as its ink —
- * grey under 3 minutes, orange from 3, blue from 10, purple from 20, gold from 60.
+ * grey under 3 minutes, orange from 3, blue from 10, purple from 20, gold from 40.
  *
  * The real balance is the sum of the two. The split is presentational — the server has
  * already credited today's minutes to the NET wallet (§ 2) — and it mirrors the hp
@@ -37,40 +35,22 @@ import BracketFlame from "./BracketFlame";
  * pill is a child of the figure's inline box (`position: relative`), anchored at
  * `left: 100%; top: 8px` — its top edge level with the top of the digits.
  *
- * Fetches its own summary on mount, like the sheet's library counts and velocity: the
- * sheet is mounted only while open, so every open is fresh.
+ * Reads its figures through `useBankedMinutes` (shared with the Deck Tower's floor print,
+ * TowerBankPrint), which loads on mount: the sheet is mounted only while open, so every
+ * open is fresh.
  *
  * Not tappable and unboxed, so no outline (CLAUDE.md "Buttons & cards"). Language-scoped
  * to `user.selectedLanguage`.
  *
- * LAYER: client view (minute-points feature). Server call via `minutePointsSync`.
+ * LAYER: client view (minute-points feature). Data via `useBankedMinutes`.
  */
 function BankBanner({ className }: { className?: string }) {
-    const { user, token } = useAuth();
-    const language = user?.selectedLanguage || "zh";
-    const [figures, setFigures] = useState<{ banked: number; today: number } | null>(null);
-
-    // Token via a ref: a silent refresh must not re-run the load (CLAUDE.md).
-    const tokenRef = useRef(token);
-    useEffect(() => { tokenRef.current = token; }, [token]);
-
-    useEffect(() => {
-        if (!user?.id) return;
-        let cancelled = false;
-        fetchLanguageSummary(language, tokenRef.current).then((summary) => {
-            if (cancelled || !summary) return;
-            setFigures({
-                banked: Math.max(0, summary.totalMinutePoints - summary.todayMinutes),
-                today: summary.todayMinutes,
-            });
-        });
-        return () => { cancelled = true; };
-    }, [user?.id, language]);
+    const figures = useBankedMinutes();
 
     const showToday = figures !== null && figures.today > 0;
     // The today pill wears today's progress bracket (src/minutePoints/progressBracket.ts):
     // its surface as the fill, its flame colour as the ink (grey under 3 minutes, orange
-    // from 3, blue from 10, purple from 20, gold from 60).
+    // from 3, blue from 10, purple from 20, gold from 40).
     const todayPaint = bracketPaintFor(figures?.today ?? 0);
 
     return (

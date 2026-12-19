@@ -15,7 +15,7 @@ import type { MasteryWorldId } from "../../../server/contracts/wire";
  * The main (core) world is always there; reading / writing only while the account has
  * that goal on (`users.readingGoal` / `writingGoal`).
  *
- * Colours (the DAY look — at night reading and writing take their own `nightSky`, main's sky is turned by timeOfDay.ts `NIGHT_SKY`, and the rest is lit by the wash, docs/DECK_TOWER.md § "Time of day"): main is the ramp's blue mark (bluMk, its clear-weather sky; weatherSky.ts turns it by the weather) on a gold platform, reading a green sky (grnSky) on
+ * Colours (the DAY look — at night reading and writing take their own `nightSky`, main's sky is turned by timeOfDay.ts `NIGHT_SKY`, and the rest is lit by the wash, docs/DECK_TOWER.md § "Time of day"): main is a light sky blue (skyClear, its clear-weather sky; weatherSky.ts turns it by the weather) on a gold platform, reading a green sky (grnSky) on
  * a pink platform (pnk), writing a cherry-blossom pink sky (pnkSky) on a cornflower platform (bluCorn). Each platform sits clear of its
  * sky and of the yellow LEARNING plate (yelM); writing's cornflower platform is well darker
  * than the MASTERED plate (bluM, every world: 82% vs 88% L), so the plate still reads on it.
@@ -96,7 +96,7 @@ function world(
 }
 
 export const TOWER_WORLDS: Record<TowerWorldId, TowerWorld> = {
-    core: world("core", "Main", "Flashcards", COLORS.bluMk, COLORS.gld),
+    core: world("core", "Main", "Flashcards", COLORS.skyClear, COLORS.gld),
     // Night skies chosen 2026-11-08 in an OKLCH explorer (the "Aurora" and "Velvet violet"
     // presets). Reading's teal is the sky its rare aurora (towerAurora.ts) is drawn on.
     reading: world("reading", "Reading", "Reading", COLORS.grnSky, COLORS.pnk, READING_NIGHT_SKY),

@@ -7,7 +7,6 @@ import EipBandCaret from "./EipBandCaret";
 import EipBandTitle from "./EipBandTitle";
 import { EIP_PANEL_GUTTER as PANEL_GUTTER } from "./styled";
 import {
-    CLUSTER_TRAVEL,
     COMPARE_CENTER,
     HEADER_BOTTOM_PAD,
     HEADER_GAP,
@@ -18,6 +17,7 @@ import {
     TRAIL_ROW_SLACK,
     TRAIL_TOP_PAD,
     squeezeShift,
+    trailRightMargin,
 } from "./eipBandLayout";
 
 /**
@@ -39,33 +39,30 @@ import {
  * short frame shows the header first and growing reveals the rows above it. The TITLE row
  * is `extra`: the part only a maximized sheet shows.
  *
- * CLOSE IS A DOWN CARET (⌄), not a ✕ (2026-10-29). It sits where a page header's back
- * chevron sits and closes the whole panel (SheetPanel's `dismiss` — it does NOT pop a word;
- * tapping an earlier crumb does that). THERE IS ONE CARET at every height, and it belongs
- * to the panel rather than to a row: it is pinned to the frame's top-left, so it rides the
- * top of the panel up the screen and never arrives from anywhere. Below the open height it
- * is LEFT BEHIND (2026-11-14): it lifts by `--sheet-telescope-clip` to stay on the trail
- * row's line and is clipped away with that row as the panel minimizes. Its small offset from
- * the frame's top eases from the trail row's line to the page header's line over the same
- * travel that reveals the title (`--sheet-telescope-t`, written by SheetPanel's
- * writeTelescope). The rows only keep room for it: the trail row its leading cluster
- * (below), the title row a hidden chevron, so the title starts where a page's does.
+ * CLOSE IS THE WHITE PanelDownKey in the TOP-RIGHT corner (2026-12-18; a bare caret top-left
+ * before). It closes the whole panel (SheetPanel's `dismiss` — it does NOT pop a word; tapping
+ * an earlier crumb does that). THERE IS ONE at every height, and it belongs to the panel
+ * rather than to a row: it is pinned to the frame, so it rides the top of the panel up the
+ * screen. Below the open height it is LEFT BEHIND (2026-11-14): it lifts by
+ * `--sheet-telescope-clip` to stay on the trail row's line and is clipped away with that row
+ * as the panel minimizes. Its offset from the frame's top eases from the trail row's line to
+ * the page header's line over the travel that reveals the title (`--sheet-telescope-t`,
+ * written by SheetPanel's writeTelescope). The rows only keep room for it: the trail row a
+ * right margin (`trailRightMargin`), the title row a hidden key, so the flame sits left of it.
  *
  * The TITLE ROW IS A REAL PageHeader (leaf size, `safeAreaTop={false}`), so a maximized
  * panel's title and flame land on exactly the pixels a drill-in page's would, with the
- * pinned caret on the chevron's: SheetPanel's merged top padding supplies the status-bar inset, PageHeader adds the
+ * down key in the right corner: SheetPanel's merged top padding supplies the status-bar inset, PageHeader adds the
  * leaf's own 27px, and its 18px side padding is the panel's own gutter. The flame shows only
  * toward max with it; the page header it stands in for is covered by the sheet.
  *
  * THE SPEAKER CLUSTER (2026-10-31) leads the trail row: the speaker, then the compare button
- * (2026-12-17). Toward max the cluster slides left until the speaker is under the caret, and
- * the trail moves with it. The cluster keeps its width when either button is absent.
+ * (2026-12-17). It stays put at every height and keeps its width when either button is absent.
  *
  * The GLOSS starts at the right edge of a one-character headword keycap and runs off the
  * screen's right edge (EipEntryHeader's `glossToScreenEdge`); a wider keycap pushes it. The
- * TRAIL runs off the same edge but starts one button further right, past the compare button
- * (they shared a left edge until 2026-12-17). The Add key, where there is one, ends the
- * trail at the gutter.
+ * TRAIL starts on the same line. Its right end (the Add key, or the crumbs) stops short of the
+ * down key at the open height and slides right into the freed corner toward max.
  *
  * The whole panel is a resize handle (`bindHeaderDrag`; filterTaps keeps the caret, the
  * speaker, the Add key and the trail words tappable). The trail row's own word list pans sideways
@@ -162,7 +159,7 @@ const EipUpperPanel = forwardRef<SheetTelescopeHandle, EipUpperPanelProps>(funct
                 }}
             >
             {/* THE caret — the only one, pinned to the frame (see the header comment). */}
-            <EipBandCaret icon="keyboard_arrow_down" label="Close" onClick={onClose} />
+            <EipBandCaret kind="down" label="Close" onClick={onClose} />
             <Box
                 ref={contentRef}
                 className="eip-upper__content"
@@ -173,11 +170,12 @@ const EipUpperPanel = forwardRef<SheetTelescopeHandle, EipUpperPanelProps>(funct
                     rootRef={extraRef}
                     title={title}
                     onBack={onClose}
+                    downKey
                     showFlame={!!showMinutePoints}
                     squeezable={squeezable}
                 />
 
-                {/* TRAIL — `.trail`: room for the caret, the speaker, the words, the Add key. */}
+                {/* TRAIL — `.trail`: the speaker, compare, the words, the Add key, room for the down key. */}
                 <Box
                     className="eip-upper__trail-row"
                     sx={{
@@ -187,17 +185,21 @@ const EipUpperPanel = forwardRef<SheetTelescopeHandle, EipUpperPanelProps>(funct
                         display: "flex",
                         alignItems: "center",
                         gap: `${TRAIL_ROW_GAP}px`,
-                        // The crumbs run off the screen edge. The Add key stays on the gutter,
-                        // and when it is present the crumbs stop beside it, with no end inset.
-                        marginRight: `-${PANEL_GUTTER}px`,
-                        "& .eip-add-key": { marginRight: `${PANEL_GUTTER}px` },
-                        "& .eip-entry-tab-list": { paddingRight: addKey ? 0 : `${PANEL_GUTTER}px` },
+                        // Clear of the pinned down key at the open height; toward max the key
+                        // rides up and the row's end slides right: the Add key to the gutter,
+                        // or the crumbs off the screen edge (resting inside the gutter).
+                        marginRight: trailRightMargin(addKey ? 0 : -PANEL_GUTTER),
+                        "& .eip-entry-tab-list": {
+                            paddingRight: addKey ? 0 : `calc(${PANEL_GUTTER}px * var(--sheet-telescope-t, 0))`,
+                        },
                         // Overstretch: its own top gap closes (see squeezeShift).
                         ...squeezeShift(squeezeBelow + squeezeBottom),
+                        // Both slides ride the sheet's snap (restates squeezeShift's `top`).
+                        transition: ["top", "margin-right"].map((prop) => `${prop} var(--sheet-telescope-transition, 0ms) ease-out`).join(", "),
                     }}
                 >
-                    {/* The cluster's width places the trail; its margin slides both left
-                        toward max. The speaker is absolute, centred on the row. */}
+                    {/* The cluster's width places the trail. Its buttons are absolute, centred
+                        on the row. */}
                     <Box
                         className="eip-upper__speaker-cluster"
                         sx={{
@@ -205,8 +207,6 @@ const EipUpperPanel = forwardRef<SheetTelescopeHandle, EipUpperPanelProps>(funct
                             flexShrink: 0,
                             alignSelf: "stretch",
                             width: TRAIL_LEFT - TRAIL_ROW_GAP,
-                            marginLeft: `calc(${-CLUSTER_TRAVEL}px * var(--sheet-telescope-t, 0))`,
-                            transition: "margin-left var(--sheet-telescope-transition, 0ms) ease-out",
                         }}
                     >
                         {speaker && (

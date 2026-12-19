@@ -5,7 +5,6 @@ import { API_BASE_URL } from "../../constants";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
 import { WEIGHT } from "../../theme/scale";
-import { useInvalidShake } from "../../hooks/useInvalidShake";
 
 /**
  * One person row, shared by the friend screens (list, incoming, sent), the
@@ -103,15 +102,6 @@ interface PersonRowProps {
      * disclosure. Leave undefined on rows that do not expand.
      */
     expanded?: boolean;
-    /**
-     * The row has nothing to do on a tap and says so: tapping anywhere on it plays the
-     * app's invalid-operation shake (hooks/useInvalidShake — the acp's "sorted card"
-     * refusal). For the viewer's own Follow-board row, which never expands while every
-     * other row does (user, 2026-12-14). Ignored when the row has a tap of its own
-     * (`onPersonPress` / `onRowPress`). Not a button: no role, focus or cursor, since
-     * there is no action to reach.
-     */
-    refuseTap?: boolean;
     className?: string;
 }
 
@@ -129,7 +119,7 @@ const DETAIL_COLLAPSE_MS = 280;
 const ROW_PAD_Y_PX = 11;
 const AVATAR_PX = 36;
 
-function PersonRow({ name, username, avatarIconId, secondary, actions, leading, leadingFill, onPersonPress, onRowPress, detail, expanded, refuseTap, className }: PersonRowProps) {
+function PersonRow({ name, username, avatarIconId, secondary, actions, leading, leadingFill, onPersonPress, onRowPress, detail, expanded, className }: PersonRowProps) {
     // Name is optional on the account, so the username is the fallback label AND the
     // source of the initial — never render an empty avatar (docs/LOGIN_REWORK.md Q19–Q20).
     const label = displayName({ name, username });
@@ -154,9 +144,6 @@ function PersonRow({ name, username, avatarIconId, secondary, actions, leading, 
     const rowToggles = expanded !== undefined && detail !== undefined && personPress !== undefined;
     const rowClick = onRowPress ?? (rowToggles ? personPress : undefined);
     const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-    // Only a row with no tap of its own can refuse one.
-    const refuses = refuseTap === true && !onRowPress && !onPersonPress;
-    const { ref: shakeRef, shake, shakeSx } = useInvalidShake<HTMLDivElement>();
 
     return (
         <Box
@@ -164,8 +151,7 @@ function PersonRow({ name, username, avatarIconId, secondary, actions, leading, 
             // The row is a real button when `onRowPress` is set: role + tabIndex +
             // Enter/Space, not just an onClick, so it is reachable and operable from a
             // keyboard the way the <button> it replaces would have been.
-            ref={refuses ? shakeRef : undefined}
-            onClick={rowClick ?? (refuses ? shake : undefined)}
+            onClick={rowClick}
             role={onRowPress ? "button" : undefined}
             tabIndex={onRowPress ? 0 : undefined}
             onKeyDown={onRowPress
@@ -205,8 +191,6 @@ function PersonRow({ name, username, avatarIconId, secondary, actions, leading, 
                 // tint from bleeding under the translucent `rowBorder` outline.
                 backgroundColor: hasTintedLeading ? leadingFill : COLORS.white,
                 backgroundClip: "padding-box",
-                // The refusal shake, skipped under reduced motion like the acp's.
-                ...(refuses && !reduceMotion && shakeSx),
             }}
         >
             {/* The left section. It draws no fill of its own: the tint is the ROW's

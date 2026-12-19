@@ -189,7 +189,10 @@ export const SharedCharsSection = styled(Box)(({ theme }) => ({
 export const ContentArea = styled(Box)(() => ({
     flex: 1,
     minHeight: 0, // allow flex to bound height (prevents content from stretching parent)
-    overflow: "hidden",
+    // No overflow clip here: this box starts under the study header, so clipping cut a card
+    // dragged upward off at the header's edge. The study layer clips at the screen's edges
+    // instead (DeckTowerPage → `deck-tower-page__study-layer`; docs/FLP_CARD_GESTURES.md
+    // § "Over the header").
     padding: 0,
     display: "flex",
     flexDirection: "column",

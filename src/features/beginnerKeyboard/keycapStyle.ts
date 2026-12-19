@@ -20,7 +20,8 @@
  *
  * Read by: PinyinToneKeyboard, BeginnerKeyboard (ink keys), ComponentBuffer (parts chips),
  * CandidateRow (candidate chips + scroll arrows), KeyboardSwitchBar (switch + close keys),
- * KeyPreview (the press balloon redraws the key's face, lip and edge as one SVG silhouette).
+ * components/sheet/PanelDownKey (the white close key, also worn by the eip and the account sheet),
+ * KeyPreview (the press balloon redraws the held key's face and edge as one SVG silhouette).
  * Docs: docs/BEGINNER_KEYBOARD.md § 6z-12 (the keycap look).
  */
 import { RAMP, type RampHue } from '../../theme/colors';
@@ -47,6 +48,15 @@ export const keyWidthForShownAspect = (faceHeight: number, aspect: number) => (f
 
 /** The face height that makes a key this wide SHOW `aspect` once its lip is added. */
 export const keyFaceHeightForShownAspect = (width: number, aspect: number) => width / aspect - KEY_LIP;
+
+/**
+ * The switch bar's one key shape, px: a 24px face, 11 : 7 AS SHOWN (owner, 2026-11-15), so
+ * (24 + 3 lip) × 11/7 ≈ 42.43 wide. Shared with every panel's down key.
+ * Read by: KeyboardSwitchBar, components/sheet/PanelDownKey, eipBandLayout (the eip's room for it).
+ */
+export const SWITCH_KEY_HEIGHT = 24;
+const SWITCH_KEY_SHOWN_ASPECT = 11 / 7;
+export const SWITCH_KEY_WIDTH = keyWidthForShownAspect(SWITCH_KEY_HEIGHT, SWITCH_KEY_SHOWN_ASPECT);
 
 /**
  * The face of a key that holds one character, px — square. Shared so the 写 surface's

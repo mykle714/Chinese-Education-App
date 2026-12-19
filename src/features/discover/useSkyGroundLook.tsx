@@ -14,7 +14,8 @@ import { sortLookAt, type SortLook } from "./sortTimeOfDay";
  * day, that sky turned to night after dark, with the tower's stars): its look at the
  * learner's time of day, and the claims that go with that ground.
  *
- * Two pages stand there, both dashed into from td's menu row (DeckTowerPage → `dashTo`): the
+ * Three pages stand there. The Dictionary (a footer tab, dictionary/useDictionaryLook.ts) is
+ * switched to; the other two are dashed into from td's menu row (DeckTowerPage → `dashTo`): the
  * Add Cards page (acp, docs/SORT_CARDS_REQUIREMENTS.md § 4.9 — this was its inline setup
  * until 2026-12-10) and the Community page (docs/COMMUNITY_PAGE.md § Look, since 2026-12-10).
  * Because their ground IS td's sky, the dash (src/hooks/pageDash.ts) cruises through one
@@ -37,7 +38,8 @@ import { sortLookAt, type SortLook } from "./sortTimeOfDay";
  * Call it ONCE per page (the page root), then pass the look down.
  *
  * Layer: feature hook (src/features/discover — beside sortTimeOfDay.ts, whose look it builds).
- * Depended on by: discover/AddCardsPage.tsx, community/CommunityPage.tsx.
+ * Depended on by: discover/AddCardsPage.tsx, community/CommunityPage.tsx,
+ * dictionary/useDictionaryLook.ts.
  */
 export function useSkyGroundLook(): { look: SortLook; backdrop: ReactNode } {
     const testingFeatures = useTestingFeatures();

@@ -76,7 +76,7 @@ export interface BalloonGeometry {
 }
 
 /**
- * Lays out the balloon for `key`. Pure geometry from the key's resting rect + the frame's
+ * Lays out the balloon for `key`. Pure geometry from the key's rect (the caller picks resting or held) + the frame's
  * rect; see the module header for the shape. `length` widens the head for a multi-character
  * word; `keyRadius` is the corner radius of the key's own footprint (the balloon's bottom).
  */

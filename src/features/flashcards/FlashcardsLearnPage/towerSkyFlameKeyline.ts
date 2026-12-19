@@ -12,8 +12,7 @@ import { createContext, useContext } from "react";
  *
  * Provided by DeckTowerPage around its study sessions. Read by the two flame hosts that
  * live inside a session, where the tower's light is not otherwise in reach:
- * TowerStudyHeader and GameBreakChrome. The tower's own header takes the same value as
- * a prop (`MobileTabScreen` → `headerFlameKeyline`).
+ * TowerStudyHeader and GameBreakChrome. The tower's own header has no flame.
  *
  * A context, not a field on FlpTowerHost: the host object is memoised per session, and
  * this flips twice a day; the context re-renders only the two readers when it does.

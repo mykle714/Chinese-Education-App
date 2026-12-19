@@ -786,7 +786,7 @@ card like any other; the next break reshuffles (§ 4a).
 ### Run tiers
 
 A finished break is graded, like every break game ([GAMES_FEATURE.md § Run
-tiers](./GAMES_FEATURE.md)): two chips, 1 = best … 7, from
+tiers](./GAMES_FEATURE.md)): speed and accuracy, 1 = best … 7, from
 `src/games/memory-map/constants.ts` → `runResultTiers`. A break ended by Leave is
 "Run ended" with no tiers.
 

@@ -33,7 +33,8 @@ it up when the first real unlock arrives — § The platform). The pawn was remo
 
 | Layer | File | Role |
 |---|---|---|
-| Page logic | `src/features/deckTower/home/homeLaunch.ts` → `homeDueOnLaunch`, `markHomeTaken` | Whether this td mount opens on the home stage (§ When it shows) |
+| Page logic | `src/features/deckTower/home/homeLaunch.ts` → `homeDueOnLaunch`, `homeShowsFor`, `markHomeTaken`, `markHomeShown` | Whether this td mount opens on the home stage (§ When it shows) |
+| Shared utility | `src/utils/homeShownAt.ts` → `HOME_COOLDOWN_MS`, `homeCoolingDown`, `saveHomeShownAt` | When a launch last showed the home, on this device (§ The launch cooldown) |
 | Shared utility | `src/utils/savedMasteredCount.ts` → `readSavedHomeMasteredCount`, `saveHomeMasteredCount` | The device's saved all-languages core Mastered count the home stands on (§ The saved count); written by `useHomeMasteredCount` |
 | Page logic | `src/features/deckTower/home/useHomeMasteredCount.ts` → `useHomeMasteredCount` | The live all-languages core Mastered count (§ The Mastered tower), over `src/api/masteredCounts.ts` → `fetchCoreMasteredAllLanguages` |
 | Server (Controller → Service → DAL) | `GET /api/onDeck/masteredCounts/allLanguages` → `OnDeckVocabController.getCoreMasteredAllLanguages` → `OnDeckVocabService.getCoreMasteredAllLanguages` → `OnDeckVocabDAL.countCoreMasteredAllLanguages` | `{ core }`: core-bar Mastered cards summed over every vet table in `LANGUAGES` (§ The Mastered tower) |
@@ -72,7 +73,8 @@ learner's Mastered tower, and on the launch it reads the count **saved on the de
 the server's (§ The saved count). So the launch decides at td's mount, with nothing to wait for
 (`DeckTowerPage` → `launchDue`, `homeLaunchCount`, `homeOnLaunch`):
 
-- **Saved and above 0**: the home shows, its tower at the saved height.
+- **Saved and above 0**: the home shows, its tower at the saved height, unless it is cooling
+  down (§ The launch cooldown).
 - **Saved as 0, or nothing saved on this device yet** (first launch, a new account or language
   on this device, storage cleared): **no home**, the launch lands straight on td (owner:
   "just don't show the home page until we have it"). The next launch has a saved count.
@@ -87,6 +89,22 @@ empty: reading a failure as none locked the home away until a reload (seen 2026-
 backend restarting mid-load). The `homeSkip` → `useHomeEntrance` `skip` path remains for a
 home whose count turns out to be 0 while it is up; on the launch's home it cannot fire, since
 the saved count (> 0) holds until the learner leaves.
+
+### The launch cooldown
+
+`src/utils/homeShownAt.ts` → `HOME_COOLDOWN_MS`, `homeCoolingDown`, `saveHomeShownAt`; read by
+`homeLaunch.ts` → `homeShowsFor`; written by `DeckTowerPage` → `markHomeShown`. Owner,
+2026-12-19: the home came up too often, because a phone drops a backgrounded web app from memory
+and the next open is then a cold start.
+
+- A launch that opened on the home starts a **6-hour** cooldown. A cold start inside it lands
+  straight on the tower, under the time-of-day cover (LAUNCH_SCREEN.md § The time-of-day sky).
+- Counted from the last launch that **showed** the home. A launch that skipped it, and a pull
+  home, do not restart the clock. The pull home works during the cooldown.
+- Stored per user in `localStorage` (`deckTower.homeShownAt.<userId>`, epoch ms). A missing,
+  corrupt or future stamp means no cooldown.
+- `index.html` → `#boot-sky-script` repeats the rule for the pre-paint; `bootSkyPrepaint.test.ts`
+  keeps the two in step.
 
 ### The saved count
 
@@ -114,8 +132,8 @@ home's sky). While the cover is up the stage is inert (`HomeStage` `busy` includ
 `launchUp`), so a swipe under the fading cover cannot start Enter. A signed-out launch on `/` goes to `/login` under the cover; the first td mount
 after the sign-in still finds the home due, so the learner lands on it.
 
-The app **opens** on it once per launch (one JS session: a cold start or a reload), and only
-when the launch itself landed on `/`. A launch that deep-links elsewhere (`/dictionary`, a cdp) never shows
+The app **opens** on it at most once per launch (one JS session: a cold start or a reload),
+outside the cooldown (§ The launch cooldown), and only when the launch itself landed on `/`. A launch that deep-links elsewhere (`/dictionary`, a cdp) never shows
 it, not even when the learner later taps the Deck tab: that tap is navigation, not an app
 open. Every later td mount (back from Dictionary, a Deck-tab tap) opens straight on the tower.
 From td, the learner can always go back up to it with the pull (§ Back to home).

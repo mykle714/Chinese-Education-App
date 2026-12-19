@@ -25,7 +25,7 @@ import { ROUND_CORNERS } from "../theme/corners";
  *   - src/features/flashcards/FlashcardsLearnPage/ReadyOutCardLayer.tsx ("Done for the day!")
  *   - src/games/match-speed/MatchSpeedBoard.tsx ("Board Cleared!")
  *   - src/features/flashcards/FlashcardsLearnPage/gameBreak/GameBreakResultCard.tsx
- *     (every game's finished run, "Done!", and a cards-seen milestone reached in a game)
+ *     (a strong run, a beaten personal best, or a cards-seen milestone reached in a game)
  *   - src/features/flashcards/FlashcardsLearnPage/CardsSeenMilestoneBurst.tsx
  *     (the flp's every-25 cards-seen celebration)
  * Docs: docs/DECK_TOWER.md § "Running out of ready cards", § "Cards seen today";

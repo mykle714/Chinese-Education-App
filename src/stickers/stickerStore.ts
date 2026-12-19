@@ -11,8 +11,8 @@ import { fetchMonthStickers, type PlacedSticker, type StickerKind } from "../api
  *
  *   • MONTHS — placements per (language, YYYY-MM), shared by every calendar render, so a
  *     sticker placed in the scene shows on the AccountSheet's calendar without a refetch.
- *   • OWED SIGNAL — a counter bumped when a sticker MAY be owed (the minute clock crossed a
- *     bracket floor, after the server has the minute). The scene host asks the server what
+ *   • OWED SIGNAL — a counter bumped when a sticker MAY be owed (the server banked a
+ *     minute). The scene host asks the server what
  *     is actually owed; the client never decides it.
  *
  * Depended on by: src/components/MonthlyCalendar.tsx (useMonthStickers),

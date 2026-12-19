@@ -22,17 +22,20 @@ import type { DictionaryHistoryEntry } from './dictionarySearchHistory';
 
 interface Props {
     entries: DictionaryHistoryEntry[];
+    /** The slab and its rows (useDictionaryLook → `paper`). */
     look: Tier2Look;
+    /** The label, Clear all and empty line, which sit on the page's sky (→ `sky`). */
+    groundLook: Tier2Look;
     onSelect: (query: string) => void;
     onRemove: (query: string) => void;
     onClearAll: () => void;
 }
 
-export default function DictionarySearchHistoryPanel({ entries, look, onSelect, onRemove, onClearAll }: Props) {
+export default function DictionarySearchHistoryPanel({ entries, look, groundLook, onSelect, onRemove, onClearAll }: Props) {
     return (
         <Box className="dictionary-history" role="region" aria-label="Recent searches">
             <Box className="dictionary-history__header" sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <DictionarySlabLabel className="dictionary-history__label" look={look} first>
+                <DictionarySlabLabel className="dictionary-history__label" look={groundLook} first>
                     recent searches
                 </DictionarySlabLabel>
                 {entries.length > 0 && (
@@ -44,10 +47,10 @@ export default function DictionarySearchHistoryPanel({ entries, look, onSelect, 
                             px: 1,
                             py: 0.25,
                             borderRadius: '8px',
-                            color: look.muted,
+                            color: groundLook.muted,
                             fontSize: SIZE.body,
                             fontWeight: WEIGHT.medium,
-                            '&:active': { backgroundColor: look.pressed },
+                            '&:active': { backgroundColor: groundLook.pressed },
                         }}
                     >
                         Clear all
@@ -59,7 +62,7 @@ export default function DictionarySearchHistoryPanel({ entries, look, onSelect, 
                 <Typography
                     className="dictionary-history__empty"
                     variant="body2"
-                    sx={{ color: look.muted, textAlign: 'center', py: 6 }}
+                    sx={{ color: groundLook.muted, textAlign: 'center', py: 6 }}
                 >
                     No recent searches yet.
                 </Typography>

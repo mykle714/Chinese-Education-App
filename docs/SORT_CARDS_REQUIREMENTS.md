@@ -352,8 +352,8 @@ A **sort pack** is a small group of vocabulary cards shown together:
       CARD_LIBRARY.md § "Long words in the definition"). Both faces set every glyph (word, pinyin, dd) in 975 Maru SC
       (`FONTS.cjk`), which `MiniCard` owns. No other surface uses the compact face (the
       other exception to "every mini card is 92×132" is the `large` big preview).
-    - A **held card is never flat**, so the face size does not reach it: a drag goes
-      straight into iso (§ 5.3, the carried card), drawn at the decks' card size.
+    - A **held card** is always the regular 92×132 face, whatever its pack's size: it eases
+      there as it is picked up, then turns iso (§ 5.3, the carried card).
     - The **tier tag and action row do not shrink** — the tier label, dot meter and
       action glyphs keep their sizes; the gap between slots tightens (24 → 14px,
       `CARDS_ROW_GAP`) and so does the gap between the two action glyphs (12 → 6px,
@@ -658,7 +658,7 @@ project "Tower Tier 2 - Time of Day", the three "Sort ·" artboards, built on th
 
   | Phase | Ground | Platforms | Ink on ground | Keycaps |
   |---|---|---|---|---|
-  | Day | main world's weather day sky (`bluMk` `#59BFFF` when clear) | band colours, unwashed | white / white (`SKY_INK`) | cream (`cardFace` / `cardWall`) |
+  | Day | main world's weather day sky (`skyClear` `#7EC6FF` when clear) | band colours, unwashed | white / white (`SKY_INK`) | cream (`cardFace` / `cardWall`) |
   | Night | main world's night sky under the weather | band colours through `phaseWash` (7% toward `bluMk`, dimmed 4%) | `#EEF0F6` / `#C3C8D6` | `#2A3446` on `#121822` |
 
   `groundShadow` is the iso shadow rule on the ground (`shadowTone`, one `shadeHex` step).
@@ -887,7 +887,7 @@ platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2
   start, below). **Nothing changes colour** (user request 2026-10-29): the other bins no
   longer desaturate, and the held card no longer takes a `COLORS.scrim` wash.
   The flat held card itself shows nothing of the drag: it hides from the first move,
-  because the scene draws the card in iso instead (the carried card, below). It still
+  because the scene draws the card instead (the carried card, below). It still
   tracks the pointer, hidden, on its spring (never React state, because the card must not
   re-render mid-drag) as the fallback if the scene cannot draw it. **The active bin is SortBins' own state**, not the page's: the drag handler
   calls `onHighlight` → the page's `highlightBucket` → `SortBinsHitTester.highlight`, so
@@ -911,25 +911,42 @@ platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2
   *Code:* `SortBins.tsx` → `HOVER_GHOST_FADE_MS`, `.sort-bins__ghost`, `.sort-bins__ghost-lift`,
   `SortBin` (`ghost`, `prevHoverCard`), `bubbleTipFor`; `AddCardsPage.tsx` → `DraggableCard`,
   `highlightBucket`.
-- **A drag goes straight into iso (the carried card).** From a drag's first move the
-  held card is drawn **in iso**, a one-layer `TopCard` (the decks' card stock and face)
-  centred on the pointer, and the flat card hides at once; there is no flat step and no
-  held lift or scale (user requests 2026-12-14: first iso inside the platform area only,
-  then one-way, then from the start). It stays iso wherever it is dragged, the dock
-  included. Over a bin the carried card fades out and the bin's hover ghost (above) fades
-  in, so a move between platforms stays iso throughout. Letting go ends it: a drop on a
-  bin falls from the ghost; a miss makes the flat card **snap** back into its on-deck slot
-  and pop in there (scale 0.9 → 1, fading in — the Undo re-show's `settleIn` motion).
-  Both drags use it: a dock card (`DraggableCard` → `onCarry`) and a card picked up off a
-  bin (`useBinCardMove`, which has no flat card at all). `SortBinsHitTester.carry(x, y,
-  card)` writes the card's position straight to its element (the screen → scene transform
-  is read once, by `snapshot`), so a move renders nothing; only the drag's start and end
-  render. The carried card has its own portalled layer (`CARRIED_LAYER_Z`, 1001, beside
-  the bubble layer), so it paints over the toolbar, the bin's caption and the on-deck
-  cards (z 1000).
-  *Code:* `SortBins.tsx` → `SortBinsHitTester.carry`, `CARRIED_CENTER`,
-  `carriedTransform`, `.sort-bins__carried`, `CARRIED_LAYER_Z`; `AddCardsPage.tsx` →
-  `carryCard`, `DraggableCard` (`onCarry`); `useBinCardMove.ts`.
+- **A held card turns from flat to iso on its way up (the carried card).** From a drag's
+  first move the bins' scene draws the held card, and the flat HTML card hides at once. Its
+  **tilt** is a function of the pointer's height alone (user request 2026-12-18; from
+  2026-12-14 it was iso from the first move): 0 where it was pressed on the dock, 1 at
+  `FULL_ISO_Y`, where a pointer coming up first counts as over a bottom-row platform
+  (Target / Mastered). It **reverses**: dragging back down flattens it. Sideways movement
+  does nothing. The turn takes at least `MIN_TILT_TRAVEL` (40 scene px), so a card grabbed
+  by its top edge does not snap.
+  - **The turn is a camera move**, not a matrix blend (`carriedProjector`, on
+    `iso/camera.ts`): yaw 0 → 45° and pitch 0 → `VIEW_PITCH`, while the scale goes from the
+    regular face's size to the decks'. Tilt 1 is exactly the bins' fixed view.
+  - **In the hand it is the regular face** (92×132, the 2–3 card pack's; user request
+    2026-12-18): a compact card grows to it and a large one shrinks to it over
+    `PICKUP_RESIZE_MS` (140 ms, instant under reduced motion), about the grabbed point.
+  - **It is held above the pointer** (user request 2026-12-18), so the finger does not cover
+    it: its bottom edge stays `HELD_CLEARANCE_PX` (24 client px) above the press, flat or
+    iso (`carriedRaise`). It rises there from where it lay within the same 140 ms, off the
+    dock or off a bin. Only the drawing is raised: the tilt, the highlight and the drop
+    all still follow the pointer itself.
+  - **It starts as the dock card.** At pickup it sits exactly over the flat card, wearing the
+    dock's card stock (beige panel, diagonal wall, cast shadow). The wall and shadow fade out
+    by tilt 0.5 and the panel by tilt 1, leaving a deck's plain top card. Sideways it hangs
+    from the grabbed point and eases to being centred on the pointer.
+  - **A card picked up off a bin** (`useBinCardMove`) has no dock slot (`snapshot()` with no
+    `DockPickup`), so it stays iso everywhere.
+  - Over a bin the carried card fades out and the bin's hover ghost (above) fades in. A drop
+    on a bin falls from the ghost; a miss makes the flat card **snap** back into its on-deck
+    slot and pop in there (scale 0.9 → 1, fading in — the Undo re-show's `settleIn` motion).
+  - A move writes the position straight to the element and re-renders only `CarriedCard`,
+    and only when the tilt changed. The screen → scene transform is read once, by `snapshot`.
+  - It has its own portalled layer (`CARRIED_LAYER_Z`, 1001, beside the bubble layer), so it
+    paints over the toolbar, the bin's caption and the on-deck cards (z 1000).
+  *Code:* `carriedTilt.ts` → `carriedTiltAt`, `carriedRaise`, `HELD_CLEARANCE_PX`, `carriedProjector`, `MIN_TILT_TRAVEL`;
+  `CarriedCard.tsx`; `SortBins.tsx` → `SortBinsHitTester`, `DockPickup`, `FULL_ISO_Y`,
+  `PICKUP_RESIZE_MS`,   `CARRIED_LAYER_Z`; `AddCardsPage.tsx` → `carryCard`, `DraggableCard` (`onFirstDrag`,
+  `onCarry`); `useBinCardMove.ts`; `src/components/miniCardStock.ts` → `STOCK_DEPTH`.
 - **Hit test.** On the diagonal the bins' screen boxes overlap heavily, so the drop test
   is done on the **iso floor**: SortBins hands the page a `SortBinsHitTester` through
   `hitTesterRef`; at drag start it snapshots the scene's screen transform (`snapshot`),

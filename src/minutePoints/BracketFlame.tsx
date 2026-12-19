@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { Box } from "@mui/material";
 import { bracketPaintFor } from "./progressBracket";
+import { FILLED_FLAME_GLYPH } from "./flameGlyph";
 import { COLORS } from "../theme/colors";
 
 /**
@@ -21,7 +22,7 @@ import { COLORS } from "../theme/colors";
  *                          sway, flicker and swell as purple at about half the
  *                          amplitude, without the pop ("a lighter version of the purple
  *                          flame liveliness")
- *   purple (20–59)         three tone in the flame itself: silhouette, hot-pink core and
+ *   purple (20–39)         three tone in the flame itself: silhouette, hot-pink core and
  *                          a yellow heart inside the core (user, 2026-12-10: "make the
  *                          purple flame itself 3 toned"), plus yellow sparks, and it
  *                          BURNS — the body sways and keeps swelling and popping as if
@@ -29,7 +30,7 @@ import { COLORS } from "../theme/colors";
  *                          sparks shoot off the flame's upper edge on arcs, twinkle and
  *                          die (user, 2026-12-10: "sparky and active and about to
  *                          explode"; they replaced streaks that rose INSIDE the flame)
- *   gold   (60+)           everything purple has and more (user, 2026-12-12: "even more
+ *   gold   (40+)           everything purple has and more (user, 2026-12-12: "even more
  *                          elaborate than the purple flame"): FOUR tones — a bronze RIM
  *                          stroked round a gold body, a butter core and a WHITE-hot heart
  *                          (the one flame hot enough to burn white); a glowing AURA behind
@@ -49,7 +50,7 @@ import { COLORS } from "../theme/colors";
  * their native `0 -960 960 960` box, which is the font glyph's em square, so the SVG sits
  * exactly where the ligature did and FireCount's ink-band clip (INK_BOTTOM_PCT /
  * INK_TOP_PCT) still lines up:
- *   FILLED_GLYPH  the font's filled flame: a body with a bite out of its base, and a
+ *   FILLED_FLAME_GLYPH (flameGlyph.ts)  the font's filled flame: a body with a bite out of its base, and a
  *                 separate teardrop core inside the bite
  *   SILHOUETTE    the outer contour alone (from the OUTLINED glyph), with no bite. The
  *                 multi-tone flames fill this, so their core sits on body colour rather
@@ -84,7 +85,7 @@ import { COLORS } from "../theme/colors";
  * KEYLINE. A flame standing on a coloured SCENE ground (the Deck Tower's sky, which fades to
  * navy at height) passes `keyline`: a paper-white ring drawn round the silhouette, behind
  * the body, like a sticker's die-cut edge (user, 2026-12-12: the blue flame "has poor
- * contrast against our blue sky background" — fireBlue is 1.39:1 on bluMk, and orange
+ * contrast against our blue sky background" — fireBlue was 1.39:1 on that day's bluMk sky, and orange
  * and purple are under 2.2:1 too). It is a stroke of the SILHOUETTE with no fill, so the
  * flame's own interior (orange's bite included) is untouched and only its outer edge gains
  * the ring; it sits inside the body's sway/swell groups, so it moves with the flame. On
@@ -97,8 +98,6 @@ import { COLORS } from "../theme/colors";
  * § "Bracketed progress".
  */
 
-const FILLED_GLYPH =
-    "M160-400q0-116 71.5-225T428-811q17-11 34.5-.5T480-780v72q0 34 23.5 57t57.5 23q18 0 33.5-7.5T622-658q8-9 18-12.5t19 2.5q66 45 103.5 116T800-400q0 95-49 171.5T622-113q23-26 35.5-58t12.5-67q0-38-14-71.5T615-370L480-502 346-370q-28 27-42 60.5T290-238q0 35 12.5 67t35.5 58q-80-39-129-115.5T160-400Zm320-18 92 90q18 18 28 41t10 49q0 53-38 90.5T480-110q-54 0-92-37.5T350-238q0-26 9.5-49t28.5-41l92-90Z";
 const SILHOUETTE =
     "M253-173q-93-93-93-227 0-116 71.5-225T428-811q17-11 34.5-.5T480-780v72q0 34 23.5 57t57.5 23q18 0 33.5-7.5T622-658q8-9 18-12.5t19 2.5q66 45 103.5 116T800-400q0 134-93 227T480-80q-134 0-227-93Z";
 const CORE =
@@ -178,8 +177,11 @@ const ROARING_SPARKS = [...SPARKS, ...EXTRA_SPARKS];
 
 /** The bronze rim round a sparks' twinkle, in the spark's own (unscaled) units. */
 const SPARK_RIM_STROKE = 16;
-/** The gold body's bronze rim, in em units: ~1.3px at the header badge's 26px. */
-const RIM_STROKE = 48;
+/**
+ * The gold body's bronze rim, in em units: ~0.75px at the header badge's 26px. Thinned from
+ * 48 (~1.3px) on 2026-12-18 (user). It scales with the flame, so stickers thin in proportion.
+ */
+const RIM_STROKE = 28;
 
 /**
  * The gold flame's AURA: one soft glow (the halo) centred a little above the body's middle.
@@ -391,7 +393,7 @@ const BracketFlame: React.FC<BracketFlameProps> = ({
             {(drawsFlame || keylineOnly) && (isOneTone ? (
                 <>
                     {keylinePath}
-                    {drawsFlame && <path className="bracket-flame__glyph" d={FILLED_GLYPH} fill={color ?? paint.flame} />}
+                    {drawsFlame && <path className="bracket-flame__glyph" d={FILLED_FLAME_GLYPH} fill={color ?? paint.flame} />}
                 </>
             ) : keylineOnly ? (
                 // The ring alone, in the same moving groups, so it sways in step with the

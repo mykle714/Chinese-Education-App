@@ -116,7 +116,7 @@ const PAGE_ROUTES: RouteMeta[] = [
     shell: "frame",
     chrome: "tab",
     footerTab: "lessons",
-    note: "Took Arena's footer slot on 2026-11-10. NO ENTRY POINT since 2026-12-10: the Lessons tab shows a \"Coming soon!\" bubble instead (MobileFooter → `comingSoon`). A \"coming soon\" placeholder (src/features/lessons/LessonsPage.tsx) until the lessons feature is designed. Styled as a td Tier-2 page (useTier2Look ground), like the Dictionary.",
+    note: "Took Arena's footer slot on 2026-11-10. NO ENTRY POINT since 2026-12-10: the Lessons tab shows a \"Coming soon!\" bubble instead (MobileFooter → `comingSoon`). A \"coming soon\" placeholder (src/features/lessons/LessonsPage.tsx) until the lessons feature is designed. Styled as a td Tier-2 page (useTier2Look ground).",
   },
   {
     path: "/dictionary",
@@ -124,7 +124,7 @@ const PAGE_ROUTES: RouteMeta[] = [
     shell: "frame",
     chrome: "tab",
     footerTab: "dictionary",
-    note: "A td Tier-2 page since the 2026-10-29 redesign (docs/SHELF_REDESIGN.md § 7b).",
+    note: "Stands on td's sky, with Tier-2 surfaces (docs/SHELF_REDESIGN.md § 7b).",
   },
 
   // ── Node pages (slide from the right) ──

@@ -26,7 +26,7 @@
  * keycapStyle.ts → hueKeySx), the same object as the keys below it. The keyboard on
  * screen is the key LATCHED DOWN — sitting where a pressed key sits, lip gone, ink
  * label — the way a hardware mode key stays down; the others stand on their lips. The
- * close chevron is a raised white key, so everything tappable reads as a key.
+ * close chevron is the raised white PanelDownKey, so everything tappable reads as a key.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * ⚠️ THE SLOT CLIPS, AND THAT IS THE WHOLE ANIMATION
@@ -48,11 +48,11 @@
  * different implementations of the same effect.
  */
 import { Box } from '@mui/material';
-import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
+import PanelDownKey from '../../components/sheet/PanelDownKey';
 import { FONTS, SIZE, WEIGHT } from '../../theme';
 import { switchBarTransition } from './transition';
 import { KEYBOARD_COLORS } from './keyboardColors';
-import { KEY_LIP, hueKeySx, keyWidthForShownAspect, latchedKeySx, whiteKeySx } from './keycapStyle';
+import { KEY_LIP, SWITCH_KEY_HEIGHT, SWITCH_KEY_WIDTH, hueKeySx, latchedKeySx } from './keycapStyle';
 import { RAMP, type RampHue } from '../../theme/colors';
 
 /**
@@ -71,27 +71,11 @@ const SWITCH_BAR_RULE = 1;
 
 /**
  * The air above a key's face and below its LIP, px. Equal on purpose: the lip is part of
- * the key's visual mass, so a key centred on its box alone would look low. 8px — the
- * original 6 plus 2 a side, the 4px of padding the owner asked for.
+ * the key's visual mass, so a key centred on its box alone would look low. Whatever the
+ * slot leaves after the rule, the face and the lip, halved: (44 − 1 − 24 − 3) / 2 = 8.
+ * The key's own shape is shared: keycapStyle.ts → SWITCH_KEY_HEIGHT / SWITCH_KEY_WIDTH.
  */
-const SWITCH_BAR_PAD = 8;
-
-/**
- * The key face's height: whatever the slot leaves after the rule, both airs and the
- * lip — 44 − 1 − 8 − 3 − 8 = 24.
- */
-const SWITCH_KEY_HEIGHT = KEYBOARD_SWITCH_BAR_HEIGHT - SWITCH_BAR_RULE - SWITCH_BAR_PAD - KEY_LIP - SWITCH_BAR_PAD;
-
-/**
- * EVERY key in the bar is one shape, locked (owner, 2026-11-15): 11 : 7 AS SHOWN — face
- * plus lip, keycapStyle.ts → keyWidthForShownAspect — with the width solved from the
- * face height: (24 + 3 lip) × 11/7 ≈ 42.43 wide, so a raised key shows ≈42.43×27.
- * (Earlier that day, on a 28px face: 40×28, then 56×28 at 2 : 1 and 42×28 at 3 : 2
- * measured on the face alone, then 3 : 2, 2 : 1, 5 : 4, 5 : 3, 10 : 7 and 11 : 7 shown;
- * the flat bar's segments were 44×28.)
- */
-const SWITCH_KEY_SHOWN_ASPECT = 11 / 7;
-const SWITCH_KEY_WIDTH = keyWidthForShownAspect(SWITCH_KEY_HEIGHT, SWITCH_KEY_SHOWN_ASPECT);
+const SWITCH_BAR_PAD = (KEYBOARD_SWITCH_BAR_HEIGHT - SWITCH_BAR_RULE - SWITCH_KEY_HEIGHT - KEY_LIP) / 2;
 
 /**
  * Which keyboard is currently on screen.
@@ -203,30 +187,15 @@ export default function KeyboardSwitchBar({ source, showToggle = true, up, onSel
             one changes how you type, the other stops you typing. */}
         <Box sx={{ flex: 1 }} />
 
-        <Box
-          component="button"
-          type="button"
+        {/* The app's panel down key. It guards focus like every control
+            here: the caret is where insertion happens, and a pointer that steals it
+            silently breaks the next commit. */}
+        <PanelDownKey
           className="keyboard-switch-bar__close"
-          aria-label="Hide the keyboard"
-          // Every control here guards focus: the caret is where insertion
-          // happens, and a pointer that steals it silently breaks the next commit.
-          onMouseDown={(event: React.MouseEvent) => event.preventDefault()}
+          ariaLabel="Hide the keyboard"
+          keepFieldFocus
           onClick={onDismiss}
-          sx={{
-            // A plain white key (owner, 2026-11-15): it is not a keyboard, so it
-            // takes none of the three destination hues. Briefly org "gold" that day.
-            ...whiteKeySx(),
-            width: SWITCH_KEY_WIDTH,
-            height: SWITCH_KEY_HEIGHT,
-            p: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: KEYBOARD_COLORS.ink2,
-          }}
-        >
-          <KeyboardArrowDownIcon sx={{ fontSize: 20 }} />
-        </Box>
+        />
       </Box>
     </Box>
   );

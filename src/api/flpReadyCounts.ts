@@ -29,6 +29,11 @@ export interface FlpReadyCounts {
      */
     focusOn?: boolean;
     /**
+     * Cards "do another" would add to this focused world's set once it is spent
+     * (docs/FOCUS_MODE.md § 3a); 0 for no offer. Optional: an older server omits it.
+     */
+    anotherSetSize?: number;
+    /**
      * The cards still cooling that come off cooldown in the next 24 h, soonest first
      * (`flpUpcomingReady`), scoped like `counts`. useFlpReadyCounts counts each one in when
      * its `readyAt` passes. Optional: an older server omits it.

@@ -18,8 +18,7 @@
 
 /**
  * The results card's heading for a FINISHED run (one with tiers), shared by every game so
- * the moment reads the same everywhere. The break's results card celebrates it with a
- * confetti burst (GameBreakResultCard). An unfinished run keeps its own heading
+ * the moment reads the same everywhere. An unfinished run keeps its own heading
  * ("Run ended", "Out of cards"); Memory Map's whole-map clear keeps "Map complete!".
  *
  * Referenced by: docs/FLP_GAME_BREAKS.md § 5b, every game Stage's `onRunEnded` title.
@@ -28,6 +27,13 @@ export const FINISHED_RUN_TITLE = "Done!";
 
 /** A tier on one axis: 1 is the best, 7 the lowest. */
 export type RunTier = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/** Each tier's name, best first. The results card shows these, never the number. */
+const RUN_TIER_NAMES = ["Superb", "Excellent", "Great", "Good", "Fair", "Steady", "Warming up"] as const;
+
+export function runTierName(tier: RunTier): string {
+    return RUN_TIER_NAMES[tier - 1];
+}
 
 /** Tiers per axis. */
 export const RUN_TIER_COUNT = 7;
@@ -104,7 +110,15 @@ export function gradeAccuracy(correct: number, attempts: number, ladder: Accurac
     return { tier: accuracyTierFor(correct, attempts, ladder), correct, attempts };
 }
 
-/** "28/30 · 93%" — the accuracy panel's figure. Zero attempts reads as 100%. */
+/** The lowest tier that still counts as a strong run ("Great"). */
+const STRONG_RUN_TIER: RunTier = 3;
+
+/** Worth confetti: strong on EVERY axis graded, so a fast run of blind taps does not count. */
+export function isStrongRun({ speed, accuracy }: RunTiers): boolean {
+    return speed.tier <= STRONG_RUN_TIER && (!accuracy || accuracy.tier <= STRONG_RUN_TIER);
+}
+
+/** "28/30 · 93%" — the accuracy meter's figure. Zero attempts reads as 100%. */
 export function formatAccuracy(correct: number, attempts: number): string {
     const percent = attempts > 0 ? Math.round((correct / attempts) * 100) : 100;
     return `${correct}/${attempts} · ${percent}%`;

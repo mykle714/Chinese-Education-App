@@ -118,6 +118,12 @@ class FakeFocusDAL implements IFocusModeDAL {
     this.snapshots.set(world, snap);
     return snap;
   }
+  async extendSnapshot(_u: string, _l: string, world: MasteryWorldId, streakDate: string, expectedIds: number[], addIds: number[]) {
+    const stored = this.snapshots.get(world);
+    if (!stored || stored.streakDate !== streakDate || stored.vetIds.join() !== expectedIds.join()) return false;
+    this.snapshots.set(world, { streakDate, vetIds: [...stored.vetIds, ...addIds] });
+    return true;
+  }
   async listWorldCards() { return [...this.cards.values()]; }
   async listCardsByIds(_u: string, _l: string, _w: MasteryWorldId, ids: number[]) {
     return ids.map((id) => this.cards.get(id)).filter((c): c is FocusCardRow => !!c);
@@ -241,6 +247,73 @@ describe('FocusModeService.getStatus / setFocus', () => {
   it('a switch that changes nothing moves no cards', async () => {
     const { service } = setup(many('Target', 60), []);
     expect((await service.setFocus('u', 'zh', 'core', false)).setAside).toEqual([]);
+  });
+});
+
+describe('FocusModeService "do another" (docs/FOCUS_MODE.md § 3a)', () => {
+  const CAP = FOCUS_DAILY_CARDS.core;
+  type Setup = ReturnType<typeof setup>;
+
+  /** Mark these cards correct a minute ago: done today, and cooling. */
+  const markDone = ({ dal }: Setup, ids: number[]) => {
+    for (const id of ids) {
+      const h = dal.cards.get(id)!.typedMarkHistory!;
+      h.recognition = [{ isCorrect: true, timestamp: new Date(NOW - MINUTE).toISOString() } as ReviewMark, ...h.recognition!];
+    }
+  };
+  const resolve = async ({ service }: Setup) => {
+    const focus = await service.resolveWorld('u', 'zh', 'core');
+    if (!focus.active) throw new Error('expected active');
+    return focus;
+  };
+  const offered = async (s: Setup) => s.service.anotherSetSize('u', 'zh', 'core', await resolve(s));
+
+  it('adds nothing while the set still has ready cards, but already knows the next set\'s size', async () => {
+    const s = setup(many('Target', 100));
+    markDone(s, (await resolve(s)).ids.slice(1));
+    expect(await offered(s)).toBe(CAP);
+    expect((await s.service.dealAnotherSet('u', 'zh', 'core')).dealt).toHaveLength(1);
+    expect((await resolve(s)).setIds).toHaveLength(CAP);
+  });
+
+  it('adds a full set of new cards once the set is spent, and a retry adds no more', async () => {
+    const s = setup(many('Target', 100));
+    const first = (await resolve(s)).ids;
+    markDone(s, first);
+    expect(await offered(s)).toBe(CAP);
+    expect((await s.service.dealAnotherSet('u', 'zh', 'core')).dealt).toHaveLength(CAP);
+    const after = await resolve(s);
+    expect(after.ids).toHaveLength(CAP);
+    expect(after.ids.some((id) => first.includes(id))).toBe(false);
+    expect(after.setIds).toHaveLength(2 * CAP);
+    expect((await s.service.dealAnotherSet('u', 'zh', 'core')).dealt).toHaveLength(CAP);
+    expect((await resolve(s)).setIds).toHaveLength(2 * CAP);
+  });
+
+  it('offers what is left when that is under the cap, then nothing; focus stays on', async () => {
+    const s = setup(many('Target', CAP + 5));
+    markDone(s, (await resolve(s)).ids);
+    expect(await offered(s)).toBe(5);
+    expect((await s.service.dealAnotherSet('u', 'zh', 'core')).dealt).toHaveLength(5);
+    markDone(s, (await resolve(s)).ids);
+    expect(await offered(s)).toBe(0);
+    expect((await s.service.dealAnotherSet('u', 'zh', 'core')).dealt).toEqual([]);
+    expect(s.dal.state.focusWorlds).toEqual(['core']);
+  });
+
+  it('never offers a card already marked correct today outside the set, even off cooldown', async () => {
+    const s = setup(many('Target', CAP + 5));
+    const { ids } = await resolve(s);
+    markDone(s, ids);
+    // Unfamiliar rests only 5 minutes, so an hour on it is ready again, but done for today.
+    const done = card('Unfamiliar', 60 * MINUTE);
+    s.dal.cards.set(done.id, done);
+    expect(await offered(s)).toBe(5);
+  });
+
+  it('does nothing in a world that is not focused', async () => {
+    const s = setup(many('Target', 100), []);
+    expect(await s.service.dealAnotherSet('u', 'zh', 'core')).toEqual({ dealt: [], ended: false });
   });
 });
 

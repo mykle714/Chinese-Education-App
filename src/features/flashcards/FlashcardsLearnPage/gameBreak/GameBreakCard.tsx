@@ -1,26 +1,15 @@
 import React from "react";
 import { Box, ButtonBase, Typography } from "@mui/material";
-import Icon from "../../../../components/Icon";
 import { flpBreakGameFor, type FlpBreakCandidate } from "../../../../games/flpBreak";
 import { COLORS, RAMP } from "../../../../theme/colors";
 import { LEADING, SIZE, WEIGHT } from "../../../../theme/scale";
-import { SHADOW } from "../../../../theme/shadows";
-import { roundedEdgeFilletDown, roundedEdgeRimLightTop } from "../../../../theme/roundedEdge";
 import { CREAM_PLATE_TONES } from "../../../../theme/towerSlab";
-import { hueTones, plateButtonSx } from "./interimCardPlate";
+import GameBreakToken from "./GameBreakToken";
+import { SIDEWAYS_ACTIONS_MAX_PX, hueTones, plateButtonSx } from "./interimCardPlate";
 import SidewaysCardFace from "./SidewaysCardFace";
 
-/** The glyph token: a slab like the tower's plates, cut thicker so it is the card's one object. */
-const TOKEN = { size: 104, wall: 9, radius: 26, glyph: 58 } as const;
 /** Clear space between the panel's edge and the card's content. */
 const PANEL_PAD = "calc(var(--card-stock-inset, 0px) + 16px)";
-/**
- * The Skip / Play row's widest, on a sideways face. Turned, the card's long side becomes
- * the row's, and full-width plates that long read as a bar rather than two buttons; this
- * keeps them near their upright size.
- */
-const SIDEWAYS_ACTIONS_MAX_PX = 340;
-
 
 /**
  * GameBreakCard — the face of the break's card (docs/FLP_GAME_BREAKS.md § 5): one side, in
@@ -62,23 +51,8 @@ const GameBreakCard: React.FC<{
                 className="game-break-card__info"
                 sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 1 }}
             >
-                <Box
-                    className="game-break-card__token"
-                    sx={{
-                        width: TOKEN.size,
-                        height: TOKEN.size,
-                        flexShrink: 0,
-                        marginBottom: `${TOKEN.wall + 10}px`,
-                        borderRadius: `${TOKEN.radius}px`,
-                        backgroundColor: tones.top,
-                        // The plate's wall + contact shadow, with the hairline rounded edge (theme/roundedEdge.ts).
-                        boxShadow: `${roundedEdgeRimLightTop(tones.top)}, ${roundedEdgeFilletDown(tones.top, tones.right)}, 0 ${TOKEN.wall}px 0 ${tones.right}, ${SHADOW.chip}`,
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                    }}
-                >
-                    <Icon name={game.glyph} size={TOKEN.glyph} color={COLORS.onSurface} className="game-break-card__glyph" />
+                <Box className="game-break-card__token" sx={{ marginBottom: "10px" }}>
+                    <GameBreakToken game={game} variant="title" />
                 </Box>
                 <Typography className="game-break-card__title" sx={{ fontSize: SIZE.heading, fontWeight: WEIGHT.bold, lineHeight: LEADING.tight, color: COLORS.onSurface }}>
                     {game.title}

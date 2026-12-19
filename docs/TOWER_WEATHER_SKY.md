@@ -13,8 +13,8 @@ The Deck Tower's **main** world sky is driven by two inputs, one per OKLCH axis:
 
 | Axis | Driven by | Range |
 |---|---|---|
-| **L** (lightness) | the sun's elevation at the learner's location (not built: today the phase recipes set L) | 0.34 (night) → 0.72 (sunrise) → 0.77 (solar noon — the original `bluMk` lightness) |
-| **h** (hue) | the current weather (WMO code) | 239° (clear — the original) → 274° (fog) |
+| **L** (lightness) | the sun's elevation at the learner's location (not built: today the phase recipes set L) | 0.34 (night) → 0.72 (sunrise) → 0.77 (solar noon, the weather family; clear is 0.83) |
+| **h** (hue) | the current weather (WMO code) | 236° (clear) → 274° (fog) |
 | **C** (chroma) | derived: the sRGB gamut maximum at (L, h) by day, easing to night's 0.08 | — |
 
 Reading and writing worlds are **out of scope** for now; they keep their fixed day sky and
@@ -34,16 +34,17 @@ a plain day ↔ night blend. Their weather is a later design.
   sun event. The planned night ↔ day transition along L (with chroma rising) is meant to
   become the visible "blue hour" (not built).
 - **Full chroma by day.** Softer, lower-chroma skies were tried on 2026-11-04 and rejected
-  as dingy/dead; the original `bluMk` (`#59BFFF`, ≈ oklch 77% 0.132 239) sits at the gamut
+  as dingy/dead; clear's `skyClear` (`#7EC6FF`, ≈ oklch 80% 0.110 244) sits at the gamut
   edge, and every weather hue does too.
 - **Night is tinted by the weather, damped.** Night keeps its existing recipe — L 0.34,
   C 0.08, hue turned 35% of the shortest arc toward 270° — starting from the weather hue.
 - **Windy is ignored.** Open-Meteo has no wind weather code (wind is only numeric:
   `wind_speed_10m`, `wind_gusts_10m`), and wind co-occurs with every other kind. It may
   return later as a modifier with its own visual (the tower already has gusts), never a hue.
-- **Clear weather is the original blue.** Clear sits at 239°, so a clear noon (and no
-  weather at all — loading, offline, the Settings switch off, no location) is the original
-  `bluMk` (`#59BFFF`; `SKY_BY_KIND.clear` is the token itself). Every other kind turns toward violet from there.
+- **Clear weather is a light sky blue** (owner, 2026-12-18, picked in the Clear sky lab; it was
+  `bluMk` `#59BFFF` before). Clear sits at 244°, L 0.80 (its first value that day, `#86D2FF` at 236° / L 0.83, leaned cyan and read as tropical), so a clear noon (and no
+  weather at all — loading, offline, the Settings switch off, no location) is
+  `skyClear` (`#7EC6FF`; `SKY_BY_KIND.clear` is the token itself, kept apart from `bluMk` so the sky can be tuned alone). Every other kind turns toward violet from there.
 - **Weather provider:** the app is headed commercial, so Open-Meteo's free tier
   (non-commercial only) is out. Candidates: MET Norway `api.met.no` (free incl. commercial,
   CC BY 4.0, attribution + User-Agent + caching required), Open-Meteo paid or self-hosted,
@@ -53,14 +54,14 @@ a plain day ↔ night blend. Their weather is a later design.
 
 Code: `weatherSky.ts` → `SKY_BY_KIND`, `skyKindOf`. Keyed on `WeatherNow.wmoCode` (WMO), which
 is finer than `WeatherNow.kind` (no partly cloudy or freezing kinds); an unknown code falls
-back to `kind`. Noon hex = max chroma at L 0.77 (the original `bluMk`'s lightness), except
-overcast at L 0.82 and hail (below); night = the §1 recipe, its chroma scaled by the day sky's (`timeOfDay.ts` →
-`SATURATED_DAY_CHROMA`: every sky at 0.11+ gets night's full 0.08; overcast, at 0.092, gets
-~84% of it).
+back to `kind`. Noon hex = max chroma at L 0.77 except
+clear at L 0.80, overcast at L 0.82 and hail (below); night = the §1 recipe, its chroma scaled by the day sky's (`timeOfDay.ts` →
+`SATURATED_DAY_CHROMA`: every sky at 0.11+ gets night's full 0.08; clear, at 0.1095, gets
+~99.5% and overcast, at 0.092, ~84%).
 
 | Sky kind | WMO codes | Hue | Noon | Night | Tester pin |
 |---|---|---|---|---|---|
-| Clear | 0, 1 | 239° | `#59BFFF` (`bluMk`) | `#113A5F` | Clear |
+| Clear | 0, 1 | 244°, L **0.80** | `#7EC6FF` (`skyClear`) | `#16395F` | Clear |
 | Snow | 71, 73, 75, 77, 85, 86 | 252° | `#79B9FF` | `#1C3861` | Snow → any |
 | Partly cloudy | 2 | 254° | `#7DB8FF` (`PARTLY_CLOUDY_SKY`) | `#1D3761` | Cloudy → Partly |
 | Rain (incl. drizzle) | 51, 53, 55, 61, 63, 65, 80, 81, 82 | 260° | `#88B5FF` | `#223661` | Drizzle → any · Rain → any |
@@ -78,7 +79,7 @@ about 12–13 ΔE from every neighbour, against the 0.4–1.8 between the rest o
 History: the freezing codes were a "sleet" kind at `#8DB4FF` (263°), 3° from rain and
 indistinguishable from it; 96/99 had storm's sky.
 
-**Overcast is the one lifted lightness.** It keeps the cloudy family's hue (254°) and is
+**Overcast is the cloudy hue, lifted.** It keeps the cloudy family's hue (254°) and is
 lifted to L 0.82 (a real overcast sky is a bright pale sheet), at the most chroma sRGB holds
 there (0.0919, `OVERCAST_CHROMA`), derived in code from `PARTLY_CLOUDY_SKY` (`weatherSky.ts` →
 `OVERCAST_SKY`) rather than picked. History: a pale blue-grey from 2026-11-13 (chroma 0.03,
@@ -116,10 +117,10 @@ Notes on the data:
 
 Built: `src/features/deckTower/weatherSky.ts` (`weatherDaySky`, `worldsUnderWeather`), read by
 `DeckTowerPage.tsx` (the `skyWorlds` map feeding `light.skyOf`, `useWorldPan` and `litWorld`).
-The Add Cards page honours the same sky without the particles: `AddCardsPage.tsx` passes
+The Add Cards, Community and Dictionary pages honour the same sky without the particles: `useSkyGroundLook.tsx` passes
 `weatherDaySky(...)` to `sortTimeOfDay.ts` → `sortLookAt`, whose day ground IS the weather sky and whose night ground is the weather sky turned to night
 (docs/SORT_CARDS_REQUIREMENTS.md § 4.9). Main's static day sky (`TOWER_WORLDS.core.sky`)
-is `COLORS.bluMk`, the clear colour; `bluSky` was deleted 2026-11-04.
+is `COLORS.skyClear`, the clear colour; `bluSky` was deleted 2026-11-04.
 
 Planned, not yet existing: a sun-elevation function beside `sunDay`
 (`src/timeOfDay/sunTimes.ts`); lightness from it in place of `NIGHT_SKY` / the day token for main

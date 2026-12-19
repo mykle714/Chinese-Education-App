@@ -14,8 +14,8 @@ describe('progressBracketFor', () => {
     expect(progressBracketFor(10)).toBe('bright');
     expect(progressBracketFor(19)).toBe('bright');
     expect(progressBracketFor(20)).toBe('blazing');
-    expect(progressBracketFor(59)).toBe('blazing');
-    expect(progressBracketFor(60)).toBe('radiant');
+    expect(progressBracketFor(39)).toBe('blazing');
+    expect(progressBracketFor(40)).toBe('radiant');
     expect(progressBracketFor(500)).toBe('radiant');
   });
 
@@ -38,9 +38,9 @@ describe('flameToneFor', () => {
     expect(tones.filter((t) => t === COLORS.firePurple)).toHaveLength(1);
   });
 
-  it('turns gold at the 60th minute', () => {
-    const tones = Array.from({ length: 60 }, (_, i) => flameToneFor(i + 1));
-    expect(tones.filter((t) => t === COLORS.firePurple)).toHaveLength(40);
+  it('turns gold at the 40th minute', () => {
+    const tones = Array.from({ length: 40 }, (_, i) => flameToneFor(i + 1));
+    expect(tones.filter((t) => t === COLORS.firePurple)).toHaveLength(20);
     expect(tones.filter((t) => t === COLORS.fireGold)).toHaveLength(1);
   });
 });
@@ -48,6 +48,6 @@ describe('flameToneFor', () => {
 describe('figureInkFor', () => {
   it('is the flame colour, except gold figures take the bronze rim', () => {
     expect(figureInkFor(20)).toBe(COLORS.firePurple);
-    expect(figureInkFor(60)).toBe(COLORS.fireGoldRim);
+    expect(figureInkFor(40)).toBe(COLORS.fireGoldRim);
   });
 });

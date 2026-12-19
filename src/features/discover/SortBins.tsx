@@ -23,12 +23,14 @@ import type { SortLook } from "./sortTimeOfDay";
 import { SORT_BIN_DECK as DECK, SORT_BIN_DECK_W as DECK_W, SORT_BIN_NUMBER_AT, SORT_BIN_PRINT_INK as PRINT_INK, SortBinPrint } from "./SortBinPrint";
 import { KEYCAP_POP_TRANSITION } from "../../theme/keycapPress";
 import MiniCardSvg from "../../components/MiniCardSvg";
-import { MINI_CARD_WIDTH } from "../../components/miniCardFace";
+import { MINI_CARD_DIMENSIONS, MINI_CARD_WIDTH, type MiniCardSize } from "../../components/miniCardFace";
 import { useFontLoadEpoch } from "../../hooks/useFontLoadEpoch";
 import { baselineInLineBox, fontLineMetrics, measureAdvance } from "../../utils/canvasText";
 import type { DiscoverCard } from "../../types";
 import { stripParentheses } from "../../utils/definitionUtils";
 import ToyPlatformDrag from "./ToyPlatformDrag";
+import CarriedCard, { type CarriedCardHandle, type CarriedPose } from "./CarriedCard";
+import { HELD_CLEARANCE_PX, carriedRaise, carriedTiltAt } from "./carriedTilt";
 
 /**
  * SortBins — acp's four drop targets, one per utcm band, drawn as iso decks on floating
@@ -57,8 +59,9 @@ import ToyPlatformDrag from "./ToyPlatformDrag";
  * the flat held card out (user request 2026-11-22). Let go there, and the flat card
  * despawns and the ghost falls onto the deck from where it hovered
  * (`.sort-bins__placed--from-hover`). Everywhere else during a drag the held card is drawn
- * in iso at the pointer (the carried card, SortBinsHitTester `carry`): a drag goes straight
- * into iso and stays iso, between bins and back over the dock alike.
+ * at the pointer (the carried card, CarriedCard.tsx, SortBinsHitTester `carry`): off the dock
+ * it turns from flat to iso with the pointer's height, fully iso by the lower platforms, and
+ * flattens again on the way back down; off a bin it is iso throughout.
  *
  * The page hit-tests drops through `hitTesterRef` (SortBinsHitTester): the pointer is
  * mapped back onto the world floor and matched to the nearest platform, so the test
@@ -74,13 +77,14 @@ import ToyPlatformDrag from "./ToyPlatformDrag";
  * platform a little and springs it back (§ 5.3 "Toy drag"); `--sort-bins-units-per-px` (useUnitsPerScreenPx) lets that
  * animation cover a true screen distance inside the scaled SVG.
  *
- * Depends on: deckTower/iso, sortTimeOfDay.ts, ToyPlatformDrag.tsx. Depended on by: AddCardsPage.tsx, useBinCardMove.ts.
+ * Depends on: deckTower/iso, sortTimeOfDay.ts, ToyPlatformDrag.tsx, CarriedCard.tsx, carriedTilt.ts. Depended on by: AddCardsPage.tsx, useBinCardMove.ts.
  */
 
 /**
  * The scene's drop hit test, handed to the page through `hitTesterRef`.
  *   - `snapshot()` freezes the scene's screen transform — called at drag START, so the
- *     highlight and the drop test share one geometry and a drag-move reads no layout.
+ *     highlight and the drop test share one geometry and a drag-move reads no layout. A
+ *     card picked up off the dock passes its `DockPickup`, which its tilt is measured from.
  *   - `binAt(clientX, clientY)` maps the pointer onto the world floor (z 0) and returns the
  *     bin whose platform is nearest, if within HIT_MARGIN; null otherwise.
  *   - `highlight(binId)` marks the bin a held card is over (null = none): it grows
@@ -93,7 +97,7 @@ import ToyPlatformDrag from "./ToyPlatformDrag";
  * The bob and the active-bin growth are ignored (a few px, well inside the margin).
  */
 export interface SortBinsHitTester {
-    snapshot: () => void;
+    snapshot: (dock?: DockPickup) => void;
     binAt: (clientX: number, clientY: number) => string | null;
     /**
      * `card` is the held card: the active bin draws it as an iso ghost hovering over its
@@ -102,14 +106,27 @@ export interface SortBinsHitTester {
     highlight: (binId: string | null, card?: DiscoverCard | null) => void;
     /**
      * The held card's pointer, every drag move (null `card` = let go): the scene draws
-     * `card` in iso, centred on the pointer (the carried card), for the WHOLE drag (user
-     * request 2026-12-14: a drag goes straight into iso, with no flat step). Returns true
-     * while it is drawn — always, once `snapshot` has run — so the caller hides its flat
-     * card. Over a bin the carried card fades out and the bin's hover ghost takes over, so
-     * `highlight` must be called too. Writes the position straight to the element: a move
-     * re-renders nothing.
+     * `card` just above it (the carried card; carriedRaise, so the finger does not cover
+     * it) for the WHOLE drag. `binAt` still tests the pointer itself. Its tilt follows the pointer's
+     * height (carriedTiltAt): flat where it left the dock, iso by the lower platforms, and
+     * back (user request 2026-12-18). Without a `DockPickup` it is iso throughout. Returns
+     * true while it is drawn — always, once `snapshot` has run — so the caller hides its
+     * flat card. Over a bin the carried card fades out and the bin's hover ghost takes over,
+     * so `highlight` must be called too. Re-renders at most the CarriedCard.
      */
     carry: (clientX: number, clientY: number, card: DiscoverCard | null) => boolean;
+}
+
+/** A card's place on the dock as a drag picks it up, in client px. */
+export interface DockPickup {
+    /** Where the press landed. */
+    pointerX: number;
+    pointerY: number;
+    /** The flat card's centre and drawn width. */
+    centerX: number;
+    centerY: number;
+    width: number;
+    size: MiniCardSize;
 }
 
 export interface SortBinSpec {
@@ -385,6 +402,8 @@ const PLACE_MS = 320;
 const PLACE_DELAY_MS = 120;
 /** A press's lift of the top card (`.sort-bins__press`), and its settle back. */
 const PRESS_LIFT_MS = 180;
+/** A held card's rise above the pointer, and a dock card's change to the regular face, as it is picked up (`.sort-bins__carried-pickup`). */
+const PICKUP_RESIZE_MS = 140;
 
 /**
  * The hover ghost's crossfade (user request 2026-11-22): it fades in over the deck as the
@@ -434,6 +453,10 @@ const BIN_CSS = `
 .sort-bins__carried { transition: opacity ${HOVER_GHOST_FADE_MS}ms ease-out; }
 .sort-bins__carried--over-bin { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .sort-bins__carried { transition: none; } }
+/* Picked up, the carried card rises from where it lay to above the pointer, easing from its dock size to the regular face. */
+@keyframes sort-bins-carried-pickup { from { transform: translateY(var(--carried-pickup-rise)) scale(var(--carried-pickup-scale)); } to { transform: translateY(0px) scale(1); } }
+.sort-bins__carried-pickup { animation: sort-bins-carried-pickup ${PICKUP_RESIZE_MS}ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .sort-bins__carried-pickup { animation: none; } }
 /* A press on a bin's top card: it rises to the hover-ghost height on the place curve, and
    settles back when the press ends without a drag (useBinCardMove → pressedBinId). */
 .sort-bins__press { transition: transform ${PRESS_LIFT_MS}ms cubic-bezier(0.3, 0.6, 0.4, 1); }
@@ -890,15 +913,25 @@ function useUnitsPerScreenPx(ref: React.RefObject<SVGGElement | null>) {
 }
 
 /**
- * The CARRIED card (SortBinsHitTester → `carry`): the held card drawn in iso — a top card
- * of one layer, the same slab and face a deck shows — centred on the pointer, so the
- * learner holds the very card a bin will show. `CARRIED_CENTER` is that card's face centre
- * in its own drawing (a one-layer deck at the scene origin); `carriedTransform` moves it
- * onto the pointer's scene point.
+ * The scene y by which a carried card is fully iso: where a pointer coming up from the dock
+ * first counts as over a platform of the bottom row — HIT_MARGIN past the lowest front
+ * corner — so the bin's iso hover ghost never takes over from a half-turned card.
  */
-const CARRIED_CENTER = proj.project(DECK.x + DECK.w / 2, DECK.y + DECK.d / 2, faceZ(1));
-const carriedTransform = (x: number, y: number) =>
-    `translate(${(x - CARRIED_CENTER.x).toFixed(2)} ${(y - CARRIED_CENTER.y).toFixed(2)})`;
+const FULL_ISO_Y = Math.max(
+    ...LAYOUT.origins.map((o) => o.y + proj.project(PLATFORM.x + PLATFORM.w, PLATFORM.y + PLATFORM.d, 0).y),
+) + proj.project(HIT_MARGIN / Math.SQRT2, HIT_MARGIN / Math.SQRT2, 0).y;
+/** px per world unit of an iso card's true (unforeshortened) size: the flat scale when there is no dock. */
+const ISO_FLAT_SCALE = UNIT * Math.SQRT2;
+/** An iso card's drawn height, scene px (carriedRaise). */
+const ISO_CARD_HEIGHT = proj.project(DECK.w, DECK.d, 0).y;
+
+/** What a drag's carried card is drawn from, fixed at pickup. */
+interface CarriedDrag {
+    card: DiscoverCard;
+    pickup: React.ComponentProps<typeof CarriedCard>["pickup"];
+    flatScale: number;
+    initialPose: CarriedPose;
+}
 
 /** Distance (world units) from a floor point to a world rect; 0 inside it. */
 function distanceToRect(x: number, y: number, r: WorldRect): number {
@@ -909,17 +942,10 @@ function distanceToRect(x: number, y: number, r: WorldRect): number {
 
 const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, onTopCardGrab, heldFromBinId = null, pressedBinId = null, className }) => {
     const sceneRef = useRef<SVGGElement>(null);
-    // The CARRIED card (SortBinsHitTester → `carry`): the held card in iso at the pointer,
-    // for the whole drag. The card is state (set once per drag); its position
-    // is written straight to `carriedElRef` (`carriedPos` holds it for the mount frame).
-    const [carried, setCarried] = useState<DiscoverCard | null>(null);
-    const carriedElRef = useRef<SVGGElement | null>(null);
-    const carriedPos = useRef<{ x: number; y: number } | null>(null);
-    const placeCarried = (el: SVGGElement | null) => {
-        carriedElRef.current = el;
-        const pos = carriedPos.current;
-        if (el && pos) el.setAttribute("transform", carriedTransform(pos.x, pos.y));
-    };
+    // The CARRIED card (SortBinsHitTester → `carry`, CarriedCard.tsx). State set once per
+    // drag; every later move goes straight to the component through `carriedRef`.
+    const [carried, setCarried] = useState<CarriedDrag | null>(null);
+    const carriedRef = useRef<CarriedCardHandle>(null);
     // The bin a held card is over (SortBinsHitTester → `highlight`). Local state, not a
     // prop, so a crossing re-renders this scene only.
     // `card` is the held card, drawn as the active bin's hover ghost.
@@ -978,9 +1004,14 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, on
     binsRef.current = bins;
     useLayoutEffect(() => {
         let screenToScene: DOMMatrix | null = null;
+        // The dock pickup in scene px: the press's height, the card centre's offset from the
+        // press (both at the regular face's size, which the card takes in the hand), and
+        // `resize` = its dock size over that. Null for a card picked up off a bin.
+        let dock: { startY: number; offsetX: number; offsetY: number; flatScale: number; resize: number } | null = null;
+        const toScene = (m: DOMMatrix, x: number, y: number) => new DOMPoint(x, y).matrixTransform(m);
         const binAt = (clientX: number, clientY: number): string | null => {
             if (!screenToScene) return null;
-            const p = new DOMPoint(clientX, clientY).matrixTransform(screenToScene);
+            const p = toScene(screenToScene, clientX, clientY);
             let best: string | null = null;
             let bestDist = HIT_MARGIN;
             binsRef.current.forEach((spec, i) => {
@@ -998,20 +1029,45 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, on
             return best;
         };
         hitTesterRef.current = {
-            snapshot: () => {
+            snapshot: (pickup) => {
                 screenToScene = sceneRef.current?.getScreenCTM()?.inverse() ?? null;
+                dock = null;
+                if (!screenToScene || !pickup) return;
+                const press = toScene(screenToScene, pickup.pointerX, pickup.pointerY);
+                const center = toScene(screenToScene, pickup.centerX, pickup.centerY);
+                const resize = MINI_CARD_DIMENSIONS[pickup.size].width / MINI_CARD_WIDTH;
+                dock = {
+                    startY: press.y,
+                    offsetX: (center.x - press.x) / resize,
+                    offsetY: (center.y - press.y) / resize,
+                    // `a` = scene units per client px (the scene is never rotated or skewed).
+                    flatScale: (pickup.width * screenToScene.a) / resize / DECK.w,
+                    resize,
+                };
             },
             binAt,
             carry: (clientX, clientY, card) => {
                 if (card == null || !screenToScene) {
-                    carriedPos.current = null;
                     setCarried((prev) => (prev === null ? prev : null));
                     return false;
                 }
-                const p = new DOMPoint(clientX, clientY).matrixTransform(screenToScene);
-                carriedPos.current = { x: p.x, y: p.y };
-                carriedElRef.current?.setAttribute("transform", carriedTransform(p.x, p.y));
-                setCarried((prev) => (prev === card ? prev : card));
+                const p = toScene(screenToScene, clientX, clientY);
+                const tilt = dock ? carriedTiltAt(p.y, dock.startY, FULL_ISO_Y) : 1;
+                const flatScale = dock?.flatScale ?? ISO_FLAT_SCALE;
+                // Above the pointer, so the finger does not cover it. Sideways, the flat card
+                // hangs from where it was grabbed and eases to centred as it turns.
+                const raise = carriedRaise(tilt, DECK.d * flatScale, ISO_CARD_HEIGHT, HELD_CLEARANCE_PX * screenToScene.a);
+                const pose: CarriedPose = {
+                    x: p.x + (dock ? dock.offsetX * (1 - tilt) : 0),
+                    y: p.y - raise,
+                    tilt,
+                };
+                carriedRef.current?.moveTo(pose);
+                // Read on the first move only: the card starts where it lay and rises from there.
+                const pickup = dock
+                    ? { scale: dock.resize, grabX: -dock.offsetX, grabY: -dock.offsetY, rise: raise + dock.offsetY }
+                    : { scale: 1, grabX: 0, grabY: 0, rise: raise };
+                setCarried((prev) => (prev?.card === card ? prev : { card, pickup, flatScale, initialPose: pose }));
                 return true;
             },
             // Stable; returns the previous state when nothing changed, so React bails out
@@ -1090,7 +1146,7 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, on
                         )}
                     </svg>
                     {/* The carried card's own layer, over the on-deck cards (CARRIED_LAYER_Z):
-                        it is iso over the dock too. The same
+                        it leaves from among them. The same
                         box as the bubble layer, so `sceneToLayer` maps into it too. Over a bin
                         the card fades out as the bin's hover ghost fades in (the ghost marks
                         where it will land). React context crosses the portal, so the iso pieces
@@ -1102,12 +1158,18 @@ const SortBins: React.FC<SortBinsProps> = ({ bins, decks, look, hitTesterRef, on
                     >
                         {carried && sceneToLayer && (
                             <g transform={sceneToLayer}>
-                                <g
-                                    ref={placeCarried}
-                                    className={activeBinId ? "sort-bins__carried sort-bins__carried--over-bin" : "sort-bins__carried"}
-                                >
-                                    <TopCard card={carried} layersShown={1} />
-                                </g>
+                                <CarriedCard
+                                    key={carried.card.id}
+                                    ref={carriedRef}
+                                    card={carried.card}
+                                    pickup={carried.pickup}
+                                    initialPose={carried.initialPose}
+                                    unit={UNIT}
+                                    flatScale={carried.flatScale}
+                                    thickness={LAYER_SOLID}
+                                    groundShadow={look.groundShadow}
+                                    overBin={activeBinId !== null}
+                                />
                             </g>
                         )}
                     </svg>

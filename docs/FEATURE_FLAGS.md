@@ -19,9 +19,9 @@ One registry file switches whole features, and individual games, on and off:
 | `sentenceTiles` | Sentence Tiles — the two-player correspondence word-tile game judged by AI ([SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md)). Needs migration 204 + `SENTENCE_TILES_AI_API_KEY`; feature testers only while testing | ON (testers only) |
 | `imposter` | Imposter — the real-time social deduction word game ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md)). Built (phase 1); feature testers only, like `sentenceTiles` | **ON** (testers only; since 2026-12-12) |
 | `verificationCodes` | Every one-time code the app sends: emailed (Resend) and texted (Firebase) sign-in, sign-up, reset, step-up and channel-change codes ([LOGIN_REWORK.md](./LOGIN_REWORK.md) § "Verification codes flag"). A **swap**, not a hide: off, sign-in and sign-up run on passwords alone | ON (since 2026-12-10; OFF 2026-12-07 → 2026-12-10 while the sender accounts did not exist) |
-| `GAME_FLAGS['<gameId>']` | One switch per game, eight of them ([GAMES_FEATURE.md](./GAMES_FEATURE.md)); `writing-grid` also gates the server's `/api/writingGrid/*` router (`server/server.ts`) | all ON |
+| `GAME_FLAGS['<gameId>']` | One switch per game, six of them ([GAMES_FEATURE.md](./GAMES_FEATURE.md)); `writing-grid` also gates the server's `/api/writingGrid/*` router (`server/server.ts`) | all ON except `writing-grid` (**OFF** since 2026-12-18) |
 
-**`studyChallenge`, `standaloneGames` and `voiceAssistant` are the only things currently switched off.** Every other
+**`studyChallenge`, `standaloneGames`, `voiceAssistant` and the `writing-grid` game are the only things currently switched off.** Every other
 flag exists so it *can* be switched off, and documents what would go away if it were.
 
 Before this, the app had no flag mechanism at all — CLAUDE.md records the previous house

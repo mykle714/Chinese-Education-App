@@ -6,7 +6,7 @@ import { useFlameBracketPin, type FlameBracketPin } from "../../minutePoints/fla
  * FlameBracketToggle — the FEATURE-TESTER cycle chip (TesterCycleChip) under the Deck Tower's
  * header that pins the header badge's minute-points flame to one progress bracket:
  * "Flame: Live" (today's real minutes) → Empty (the unlit grey flame, gauge drained) →
- * Orange (3–9m) → Blue (10–19m, two tone) → Purple (20–59m, three tone, sparking) → Gold (60m+, four tone, rayed, glinting). See docs/MINUTE_POINTS_SYSTEM.md § "Bracketed progress" → "Tester override".
+ * Orange (3–9m) → Blue (10–19m, two tone) → Purple (20–39m, three tone, sparking) → Gold (40m+, four tone, rayed, glinting). See docs/MINUTE_POINTS_SYSTEM.md § "Bracketed progress" → "Tester override".
  *
  * The pin is a look only: the count, the fill and minute points stay real. It holds on every
  * page's header (the badge is app-wide) until set back to Live, and is per device.

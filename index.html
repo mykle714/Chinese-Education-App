@@ -58,7 +58,8 @@
          decision as launchOpensOnHome (src/features/deckTower/home/homeLaunch.ts), duplicated
          because this runs before the bundle: the page loaded on `/`, the device has a cached
          user (src/utils/cachedUser.ts, entry version 1) and that user's saved all-languages
-         Mastered count is above 0 (src/utils/savedMasteredCount.ts). The colour is
+         Mastered count is above 0 (src/utils/savedMasteredCount.ts), and no launch showed the
+         home in the last 6 hours (src/utils/homeShownAt.ts, HOME_COOLDOWN_MS). The colour is
          HOME_COVER_GROUND and the attribute is BOOT_SKY_ATTR
          (src/components/bootCover/bootCoverGround.ts); BootCoverProvider removes it once the
          boot cover has gone. Kept in step by
@@ -69,7 +70,7 @@
       @media (max-width: 899.95px) {
         html[data-boot-sky="home"],
         html[data-boot-sky="home"] body {
-          background-color: #113a5f;
+          background-color: #16395f;
         }
       }
       /* Desktop: only the phone card turns sky, never the window around it. A fixed box in
@@ -88,7 +89,7 @@
           height: clamp(500px, calc(100vh - 48px), 874px);
           height: clamp(500px, calc(100dvh - 48px), 874px);
           border-radius: 44px;
-          background-color: #113a5f;
+          background-color: #16395f;
         }
       }
     </style>
@@ -101,7 +102,10 @@
           if (typeof id !== "string") return;
           var raw = localStorage.getItem("deckTower.savedMasteredCountAllLanguages." + id);
           var n = raw === null ? NaN : Number(raw);
-          if (Number.isInteger(n) && n > 0) document.documentElement.setAttribute("data-boot-sky", "home");
+          var shownAt = localStorage.getItem("deckTower.homeShownAt." + id);
+          var age = shownAt === null ? NaN : Date.now() - Number(shownAt);
+          var cooling = age >= 0 && age < 21600000; // HOME_COOLDOWN_MS, 6 h
+          if (Number.isInteger(n) && n > 0 && !cooling) document.documentElement.setAttribute("data-boot-sky", "home");
         } catch (e) {
           // Storage unavailable or a corrupt entry: no pre-paint, the page loads as before.
         }

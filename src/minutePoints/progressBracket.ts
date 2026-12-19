@@ -12,9 +12,9 @@ import { COLORS } from "../theme/colors";
  *   lit      3–9       orange, one tone                        orgTint   (pill: org)
  *   bright   10–19     light blue + pale core (two tone),      bluTint   (pill: blu)
  *                      yellow welding arcs off the core
- *   blazing  20–59     purple + pink core + yellow heart       purTint   (pill: pur)
+ *   blazing  20–39     purple + pink core + yellow heart       purTint   (pill: pur)
  *                      (three tone), yellow sparks, burns
- *   radiant  60+       gold + bronze rim + butter core +       yelTint   (pill: yel)
+ *   radiant  40+       gold + bronze rim + butter core +       yelTint   (pill: yel)
  *                      white heart (four tone), a glowing
  *                      aura behind, a metal glint across,
  *                      rimmed gold sparks (more than purple's)
@@ -128,7 +128,7 @@ export function bracketPaintFor(minutes: number): BracketPaint {
 /**
  * The flame colour for a day of `minutes`, or — read per ember during the banking run —
  * for the `minutes`-th minute of a day (minutes 1–2 are grey, minute 3 the first orange
- * one, minute 10 the first blue one, minute 20 the first purple one, minute 60 the first
+ * one, minute 10 the first blue one, minute 20 the first purple one, minute 40 the first
  * gold one). A glow or a flame; for TEXT use `figureInkFor`.
  */
 export function flameToneFor(minutes: number): string {

@@ -5,15 +5,16 @@
  *
  * Covers: index.html (#boot-sky-script, #boot-sky-style), src/components/bootCover/bootCoverGround.ts
  * (HOME_COVER_GROUND, BOOT_SKY_ATTR), src/features/deckTower/home/homeLaunch.ts (homeShowsFor),
- * src/utils/cachedUser.ts, src/utils/savedMasteredCount.ts.
+ * src/utils/cachedUser.ts, src/utils/savedMasteredCount.ts, src/utils/homeShownAt.ts.
  * Docs: docs/LAUNCH_SCREEN.md § "The quiet cover (a launch onto the home)".
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOOT_SKY_ATTR, HOME_COVER_GROUND } from "../bootCoverGround";
 import { readCachedUser, writeCachedUser } from "../../../utils/cachedUser";
 import { saveHomeMasteredCount } from "../../../utils/savedMasteredCount";
+import { HOME_COOLDOWN_MS, saveHomeShownAt } from "../../../utils/homeShownAt";
 import { homeShowsFor } from "../../../features/deckTower/home/homeLaunch";
 import type { User } from "../../../types";
 
@@ -93,6 +94,32 @@ describe("index.html sky pre-paint", () => {
         it(`agrees with launchOpensOnHome: ${name}`, () => {
             seed();
             expect(runPrepaint("/") === "home").toBe(moduleSaysHome());
+        });
+    }
+
+    // The launch cooldown (docs/HOME_SCREEN.md § "The launch cooldown"). The clock is frozen so
+    // the script and the module judge the exact boundary at the same instant.
+    const NOW = 1_800_000_000_000;
+    const cooldownCases: Array<[string, () => void, boolean]> = [
+        ["shown just now", () => saveHomeShownAt(USER.id, NOW), false],
+        ["shown 1 ms inside the cooldown", () => saveHomeShownAt(USER.id, NOW - HOME_COOLDOWN_MS + 1), false],
+        ["shown exactly the cooldown ago", () => saveHomeShownAt(USER.id, NOW - HOME_COOLDOWN_MS), true],
+        ["stamp from the future (clock set back)", () => saveHomeShownAt(USER.id, NOW + 1000), true],
+        ["corrupt stamp", () => storage.setItem(`deckTower.homeShownAt.${USER.id}`, "soon"), true],
+        ["another user's stamp", () => saveHomeShownAt("u-2", NOW), true],
+    ];
+    for (const [name, seed, shows] of cooldownCases) {
+        it(`cooldown: ${name}`, () => {
+            vi.useFakeTimers({ now: NOW });
+            try {
+                writeCachedUser(USER);
+                saveHomeMasteredCount(USER.id, 12);
+                seed();
+                expect(moduleSaysHome()).toBe(shows);
+                expect(runPrepaint("/") === "home").toBe(shows);
+            } finally {
+                vi.useRealTimers();
+            }
         });
     }
 

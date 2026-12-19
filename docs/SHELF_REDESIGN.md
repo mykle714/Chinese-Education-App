@@ -2220,12 +2220,24 @@ results*. It **supersedes several decisions above** — the full-bleed rows, the
 - **Slab footer** — the artboard draws the Deck Tower's floating slab (`.ft`), not the
   flat bar, so `/dictionary` carries `footerStyle: "slab"` in
   `routeMeta`. No cast shadow and no wash: the page sets neither footer channel, so the
-  slab shows only its own lip, as in the artboard. Its colours follow the Settings
+  slab shows only its own lip, as in the artboard (since 2026-12-19 it does cast a shadow, the
+  sky's — see Time of day). Its colours follow the Settings
   theme only (`src/theme/footerChrome.ts`) — cream on Light, slate on Dark, never the clock. The bottom clearance and
   edge fade follow the route's style (`MobileTabScreen`, `FooterSpacer`).
-- **Time of day** (added 2026-10-29). The page follows the Deck Tower's clock
-  (`src/timeOfDay/useDayClock.ts`, the tester pin included) via `useTier2Look`, called once
-  at the page root and passed down as `look`:
+- **The ground is td's sky** (owner, 2026-12-19), as on acp and Community: main's weather hue
+  by day, that sky turned to night with the stars and shooting stars after dark, blended through
+  twilight. No weather is drawn (no rain, snow, clouds, fog). `useDictionaryLook`
+  (`src/features/dictionary/useDictionaryLook.ts`), called once at the page root, returns two
+  looks: **`sky`** for what sits straight on the ground (title, group labels, welcome, notes,
+  the load-more spinner, the recessed well, the history panel's label and Clear all), in the
+  sky's light ink; and **`paper`** (the Tier 2 surfaces below) for the search field, slabs and
+  keycaps. The shared result pieces take the first as `groundLook`
+  (`DictionarySearchResults`, default `look`, so the mini search is unaffected).
+  `useSkyGroundLook` claims the status-bar strip and the footer's cast shadow, so the page calls
+  `useTier2Look({ claimStatusBar: false })`.
+- **Time of day** (added 2026-10-29). The Tier 2 look, from the Deck Tower's clock
+  (`src/timeOfDay/useDayClock.ts`, the tester pin included) via `useTier2Look`. Its ground and
+  well now show on the other Tier 2 pages only; the Dictionary takes its surfaces and their ink:
   - **Day** tints only the GROUND and its sunken WELL (the no-results panel) — the
     design's `--g` / `--well` / `--wellSh`, the same `--g` family as the eip's upper
     panel (acp's ground is the tower's sky instead, `sortTimeOfDay.ts`). Surfaces, ink
@@ -2242,7 +2254,7 @@ results*. It **supersedes several decisions above** — the full-bleed rows, the
     reads the `tier2Var` surface / ink / outline, so it turns #2A3446 at night too.
   - **No twilight** (since 2026-11-15; grounds used to blend across the hour-long
     twilights). Only the Deck Tower (and acp, whose ground is the tower's sky) shows the
-    gradual day ↔ night blend. `useTier2Look` snaps the clock to its majority phase
+    gradual day ↔ night blend (and the Dictionary's ground, since 2026-12-19). `useTier2Look` snaps the clock to its majority phase
     (`src/timeOfDay/dayPhase.ts` → `snappedPhase`), so ground, surfaces and ink all cut
     from day to night together at the sunrise / sunset itself, the moment the tower's sky
     is half-way. (The eip no longer follows the clock — it
@@ -2278,10 +2290,10 @@ results*. It **supersedes several decisions above** — the full-bleed rows, the
     `src/components/primitives/Segmented.tsx` → `SegmentedTones`;
     `src/components/SheetPill.tsx` → `SheetPillTones`.
   - **Not themed:** the slab footer + Menu popover (Settings theme only since 2026-11-15), the beginner keyboard (always grey since 2026-11-15), the es `PinyinKeypad`, the AI suggestion card (its own AI surface) and
-    the `DelayedCircularProgress` spinner. (The read-only card page `/dictionary/card/:word`
+    (on other Tier 2 pages) the `DelayedCircularProgress` spinner. (The read-only card page `/dictionary/card/:word`
     that also wore the ground was deleted 2026-11-10.)
 
-**Code:** `src/features/dictionary/DictionaryPage.tsx` → `useTier2Look`;
+**Code:** `src/features/dictionary/DictionaryPage.tsx`; `src/features/dictionary/useDictionaryLook.ts` → `useDictionaryLook`;
 `src/components/dictionarySearch/dictionarySearchField.ts` → `dictionarySearchFieldSx`,
 `dictionarySearchPlaceholderFor`, `showsInlineKeypad`;
 `src/components/dictionarySearch/DictionarySearchResults.tsx` (segment + match-section slabs,
@@ -3136,7 +3148,7 @@ Hydra's pinyin display genuinely is a live toggle.
 
 **Tower look (2026-11-04).** The vet cdp wears td's chrome: the **slab** footer
 (`footerStyle: "slab"` on `/flashcards/card/:id` in `src/routes/routeMeta.ts`, lighting the
-Flashcards tab), the **Tier 2** time-of-day ground (`useTier2Look`, as on the Dictionary page),
+Flashcards tab), the **Tier 2** time-of-day ground (`useTier2Look`),
 and a hero card printed on the tower's **card stock** (`card/cardStock.ts` →
 `cardStockVars`, `VocabCardDetailPage` → `HERO_CARD_STOCK_VARS`) —
 [TOWER_STYLE_SHIFT.md](./TOWER_STYLE_SHIFT.md) § "Card stock". (The hero card's `•••`

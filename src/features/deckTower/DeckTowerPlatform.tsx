@@ -1,11 +1,13 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { KEPT_DECK_CLASS } from "./keptDeck";
+import TowerBankPrint from "./TowerBankPrint";
 import { usePawnOuch } from "./pawnOuch/usePawnOuch";
 import PawnOuchOverlay from "./pawnOuch/PawnOuchOverlay";
 import type { SnowComponent } from "./towerSnow";
 import {
     CARD_THICKNESS,
     IsoCardImprint,
+    type CardImprintPrint,
     IsoCardRuns,
     IsoCardSweep,
     type IsoCardWord,
@@ -184,6 +186,13 @@ export interface TowerPawn {
     key: number;
 }
 
+/** What a tap on the tower (or its empty footprint) does, for assistive tech. */
+function stackTapLabel(print: CardImprintPrint | undefined): string {
+    if (print?.variant === "retry") return "Couldn't load your cards. Retry";
+    if (print?.variant === "another") return `Do another ${print.cards} ${print.cards === 1 ? "card" : "cards"}`;
+    return "Start studying";
+}
+
 interface DeckTowerPlatformProps {
     /** The world it stands in: its platform, floor and ground colours. */
     world: TowerWorld;
@@ -239,11 +248,12 @@ interface DeckTowerPlatformProps {
      */
     showImprint: boolean;
     /**
-     * Which imprint: "count" ("0 cards") or "retry" ("↻ retry", the deck's count failed to
-     * load; the caller makes `stack.onTap` a re-fetch and draws the stack at 0, so the
-     * empty-stack hit path below takes the tap). Default "count".
+     * What the imprint prints: "0 cards" (the default), "↻ retry" (the deck's count failed to
+     * load) or "do another N" (a focused world's set is spent — docs/FOCUS_MODE.md § 3a). For
+     * the last two the caller makes `stack.onTap` that action and draws the stack at 0, so the
+     * empty-stack hit path below takes the tap.
      */
-    imprintVariant?: "count" | "retry";
+    imprintPrint?: CardImprintPrint;
     /** Every pawn to draw. */
     pawns: TowerPawn[];
     /**
@@ -269,6 +279,11 @@ interface DeckTowerPlatformProps {
         face: PlateFace;
         ariaLabel: string;
     };
+    /**
+     * Minutes banked through the end of yesterday, printed flat on the floor right of the
+     * tower (TowerBankPrint). Undefined: none (still loading, or the home screen's platform).
+     */
+    bankedMinutes?: number;
     /**
      * The focus lever in the floor's left corner (IsoLever, docs/FOCUS_MODE.md § 5): its
      * animated numbers (useLeverMotion) and its tap. Fully sunk with its hatch shut, it
@@ -369,12 +384,13 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
     world,
     stack,
     showImprint,
-    imprintVariant = "count",
+    imprintPrint,
     pawns,
     ghostPawns = false,
     cardsOnTower,
     towerCountKnown,
     plate,
+    bankedMinutes,
     lever,
     notebook,
     behind,
@@ -463,6 +479,21 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
                 opacity={Math.min(1, Math.max(0, fixturePrint.progress))}
             />
         );
+    // The minute bank's floor print, lit or shaded, by the same rules as the fixture print
+    // above: buried under the floor's snow, and no shaded copy there. It makes room for the
+    // notebook's si label while that is on the floor.
+    // By world, not by `notebook`, so it does not jump when the notebook's count loads.
+    const bankSpot = fixturePrint ? layout.bankPrintBesideLabel : world.id === "writing" ? layout.bankPrintByNotebook : layout.bankPrint;
+    const renderBankPrint = (shaded: boolean) =>
+        (!shaded || !floorSnow) &&
+        bankedMinutes !== undefined && (
+            <TowerBankPrint
+                minutes={bankedMinutes}
+                spot={bankSpot}
+                surface={floor}
+                shaded={shaded}
+            />
+        );
     const pawnKey = (p: TowerPawn) => String(p.key);
 
     // Each pawn's depth slot among the obstacles, by pawn key.
@@ -480,7 +511,9 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
         });
 
     // The cards' imprint ("0 cards"). Over the snow (si intro) it is printed on the sheet.
-    const imprint = showImprint ? <IsoCardImprint rect={layout.card} surface={textOverSnow ? snowTop : floor} variant={imprintVariant} /> : null;
+    // The "do another" offer always is: buried, a snowy platform would hide the way on.
+    const imprintOverSnow = textOverSnow || (floorSnow !== undefined && imprintPrint?.variant === "another");
+    const imprint = showImprint ? <IsoCardImprint rect={layout.card} surface={imprintOverSnow ? snowTop : floor} print={imprintPrint} /> : null;
     // The walkers the snow's trail follows (snowChannel.ts): each pawn's ground point on the
     // floor. Recorded only while that snow lies.
     // Each pawn's airborne flag (IsoPawn `airborne`), by key: the trails skip a pawn in the air.
@@ -558,6 +591,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
         <>
             {renderBurns(true)}
             {renderFixturePrint(true)}
+            {renderBankPrint(true)}
             {/* Not while it is buried: the shadow then falls on the snow over it. */}
             {plate && !plateBuried && (
                 <IsoFloorLabel
@@ -634,7 +668,7 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
                 key="stack"
                 className="deck-tower-page__standing"
                 role={stack.onTap ? "button" : undefined}
-                aria-label={stack.onTap ? (imprintVariant === "retry" ? "Couldn't load your cards. Retry" : "Start studying") : undefined}
+                aria-label={stack.onTap ? stackTapLabel(imprintPrint) : undefined}
                 tabIndex={stack.onTap ? 0 : undefined}
                 onClick={stack.onTap}
                 onKeyDown={(e) => {
@@ -1023,16 +1057,17 @@ const DeckTowerPlatform: React.FC<DeckTowerPlatformProps> = ({
                 floating
                 decals={
                     <>
-                        {!textOverSnow && imprint}
+                        {!imprintOverSnow && imprint}
                         {/* Lightning's scorches: floor decals, under everything standing on it. */}
                         {renderBurns(false)}
                         {renderFixturePrint(false)}
+                        {renderBankPrint(false)}
                         {/* The plate, under the floor's snow when there is any. */}
                         {plateLabel}
                         {/* The floor's snow and the channel ploughed through it, with the plate's
                             drift; then (si intro) the text printed over it. */}
                         {floorSnow && <IsoFloorSnow rect={layout.platform} z={floor.z} trail={snow?.trail} drift={plateDrift} />}
-                        {textOverSnow && imprint}
+                        {imprintOverSnow && imprint}
                         {/* Passing cloud shade, over the print and the plate (a glaze, so both
                             still read) and under everything standing on the floor. */}
                         {cloudShadows?.({ receiver: shadowGround, clip: layout.platform })}

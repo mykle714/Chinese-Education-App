@@ -24,7 +24,7 @@ import EipSheet from '../flashcards/FlashcardsLearnPage/EipSheet';
 import { useEipTabs } from '../flashcards/FlashcardsLearnPage/useEipTabs';
 import { registerDictionarySearchFocus } from './dictionarySearchFocus';
 import { DEFAULT_SOURCE_ATTRIBUTE } from '../beginnerKeyboard';
-import { useTier2Look } from '../../timeOfDay/useTier2Look';
+import { useDictionaryLook } from './useDictionaryLook';
 import { DictionaryAskAiRow, DictionaryNoResults } from './DictionaryPageParts';
 import DictionarySearchResults from '../../components/dictionarySearch/DictionarySearchResults';
 import {
@@ -142,10 +142,10 @@ function DictionaryPage() {
     const userLanguage = (user?.selectedLanguage || 'zh') as Language;
     const welcome = welcomeCopyFor(userLanguage);
 
-    // Tier 2 time-of-day theming (docs/SHELF_REDESIGN.md § 7b "Time of day"): the ground
-    // tints with the tower's hour and the page goes slate at night. The hook also lends
-    // the look to the slab footer and the beginner keyboard while this page is up.
-    const look = useTier2Look();
+    // The page stands on td's sky (its weather hue at this hour, no weather drawn):
+    // `look` colours the raised surfaces, `sky` whatever sits straight on the ground
+    // (docs/SHELF_REDESIGN.md § 7b "Time of day").
+    const { paper: look, sky, backdrop } = useDictionaryLook();
 
     // Ref for the search input — the es PinyinKeypad inserts accents at its caret.
     const searchInputRef = useRef<HTMLInputElement>(null);
@@ -277,8 +277,9 @@ function DictionaryPage() {
             onBack={homeBack ? backToTower : undefined}
             arrowDirection="left"
             contentClassName="dictionary-page__content"
-            surfaceColor={look.ground}
-            headerTitleColor={look.ink}
+            surfaceColor={sky.ground}
+            backdrop={backdrop}
+            headerTitleColor={sky.ink}
             // Result glosses swipe sideways (DictionaryEntryRow `swipeGloss`); a touch pan
             // on them is dead unless the page's scroll area allows pan-x too.
             horizontalPan
@@ -386,21 +387,22 @@ function DictionaryPage() {
                     )}
                     {!askingAi && aiNoMatch && (
                         <Box className="dictionary-page__ai-no-match" sx={{ mb: 3 }}>
-                            <Typography variant="body2" sx={{ color: look.muted }}>
+                            <Typography variant="body2" sx={{ color: sky.muted }}>
                                 AI couldn't find a likely match for "{debouncedSearchTerm}".
                             </Typography>
                         </Box>
                     )}
                     {!askingAi && aiError && (
                         <Box className="dictionary-page__ai-error" sx={{ mb: 3 }}>
-                            <Typography variant="body2" color="error">
+                            {/* The sky's ink, not error red: red is unreadable on the blue. */}
+                            <Typography variant="body2" sx={{ color: sky.ink }}>
                                 The AI request didn't go through. Tap AI to try again.
                             </Typography>
                         </Box>
                     )}
                     {!askingAi && aiLimitReached && (
                         <Box className="dictionary-page__ai-limit" sx={{ mb: 3 }}>
-                            <Typography variant="body2" sx={{ color: look.muted }}>
+                            <Typography variant="body2" sx={{ color: sky.muted }}>
                                 {aiLimitMessage || "You've reached your daily limit of AI lookups. Try again tomorrow."}
                             </Typography>
                         </Box>
@@ -416,7 +418,7 @@ function DictionaryPage() {
                     {/* Loading State (first page only — later pages load under the results) */}
                     {loading && (
                         <Box className="dictionary-page__loading-spinner" sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-                            <DelayedCircularProgress />
+                            <DelayedCircularProgress sx={{ color: sky.ink }} />
                         </Box>
                     )}
 
@@ -435,6 +437,7 @@ function DictionaryPage() {
                                 loadMore={loadMore}
                                 language={userLanguage}
                                 look={look}
+                                groundLook={sky}
                                 onEntryClick={handleEntryClick}
                                 headwordTapToCopy
                                 swipeGloss
@@ -444,7 +447,7 @@ function DictionaryPage() {
 
                     {/* No Results — suppressed while an AI card / no-match / error note stands in for it. */}
                     {showNoResults && (
-                        <DictionaryNoResults term={debouncedSearchTerm} showAskAi={canAskAi} onAskAi={askAi} look={look} />
+                        <DictionaryNoResults term={debouncedSearchTerm} showAskAi={canAskAi} onAskAi={askAi} look={look} groundLook={sky} />
                     )}
 
                     {/* Empty State */}
@@ -453,11 +456,11 @@ function DictionaryPage() {
                         // centred text-only block of three columns (example – name), each column
                         // flush left so the examples and dashes line up.
                         <Box className="dictionary-page__empty-state" sx={{ textAlign: 'center', py: 8 }}>
-                            <Typography className="dictionary-page__welcome-title" variant="h6" sx={{ color: look.ink, mb: 0.5 }}>
+                            <Typography className="dictionary-page__welcome-title" variant="h6" sx={{ color: sky.ink, mb: 0.5 }}>
                                 {welcome.title}
                             </Typography>
                             {welcome.intro && (
-                                <Typography className="dictionary-page__welcome-intro" variant="body2" sx={{ color: look.muted, textWrap: 'pretty' }}>
+                                <Typography className="dictionary-page__welcome-intro" variant="body2" sx={{ color: sky.muted, textWrap: 'pretty' }}>
                                     {welcome.intro}
                                 </Typography>
                             )}
@@ -468,13 +471,13 @@ function DictionaryPage() {
                                 >
                                     {welcome.examples.map(({ query, kind }) => (
                                         <Box key={query} className="dictionary-page__welcome-example" sx={{ display: 'contents' }}>
-                                            <Typography className="dictionary-page__welcome-example-query" variant="body2" sx={{ color: look.ink2 }}>
+                                            <Typography className="dictionary-page__welcome-example-query" variant="body2" sx={{ color: sky.ink2 }}>
                                                 {query}
                                             </Typography>
-                                            <Typography className="dictionary-page__welcome-example-dash" variant="body2" sx={{ color: look.muted }}>
+                                            <Typography className="dictionary-page__welcome-example-dash" variant="body2" sx={{ color: sky.muted }}>
                                                 –
                                             </Typography>
-                                            <Typography className="dictionary-page__welcome-example-kind" variant="body2" sx={{ color: look.muted }}>
+                                            <Typography className="dictionary-page__welcome-example-kind" variant="body2" sx={{ color: sky.muted }}>
                                                 {kind}
                                             </Typography>
                                         </Box>
@@ -492,8 +495,9 @@ function DictionaryPage() {
                         gridArea: '1 / 1',
                         minWidth: 0,
                         zIndex: 1,
-                        // Opaque ground so the results don't show through mid-slide.
-                        backgroundColor: look.ground,
+                        // Opaque ground so the results don't show through mid-slide; clear once
+                        // open (the results are hidden), so the night stars aren't cut off.
+                        backgroundColor: historyPhase === 'open' ? 'transparent' : sky.ground,
                         animation: historyPhase === 'opening'
                             ? `${historySlideIn} ${HISTORY_SLIDE_MS}ms ${HISTORY_SLIDE_IN_EASING} both`
                             : historyPhase === 'closing'
@@ -504,6 +508,7 @@ function DictionaryPage() {
                     <DictionarySearchHistoryPanel
                         entries={historyEntries}
                         look={look}
+                        groundLook={sky}
                         onSelect={handleHistorySelect}
                         onRemove={removeHistoryEntry}
                         onClearAll={clearAllHistory}

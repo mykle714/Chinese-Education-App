@@ -13,9 +13,8 @@ import { INVALID_SHAKE_ANIMATION, INVALID_SHAKE_KEYFRAMES } from "../theme/inval
  *
  * Use: put `ref` on the element and spread `shakeSx` into its `sx`.
  *
- * Callers: features/discover/AddCardsPage.tsx → `DraggableCard` (drag on a sorted card),
- * features/follows/PersonRow.tsx (`refuseTap`: the viewer's own Follow-board row).
- * Docs: docs/SORT_CARDS_REQUIREMENTS.md § 4.5, docs/FOLLOW_FEATURE.md § "Expand in place".
+ * Caller: features/discover/AddCardsPage.tsx → `DraggableCard` (drag on a sorted card).
+ * Docs: docs/SORT_CARDS_REQUIREMENTS.md § 4.5.
  */
 export function useInvalidShake<T extends HTMLElement = HTMLDivElement>() {
     const ref = useRef<T | null>(null);

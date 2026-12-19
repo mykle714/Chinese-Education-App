@@ -69,7 +69,9 @@ export default function PawnOuchOverlay({
                     const r = headBox.width / 2;
                     const x = headBox.left + r + r * TIP_FROM_CENTRE - hostBox.left;
                     const y = headBox.top + r - r * TIP_FROM_CENTRE - hostBox.top;
-                    anchor.style.visibility = "";
+                    // "visible", not "": clearing the inline value would fall back to the
+                    // `visibility: hidden` the anchor's sx starts it with.
+                    anchor.style.visibility = "visible";
                     anchor.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
                 }
             }

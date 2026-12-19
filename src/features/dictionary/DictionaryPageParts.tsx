@@ -11,8 +11,8 @@
  * infinite-scroll tail moved to src/components/dictionarySearch/DictionaryResultParts.tsx
  * on 2026-11-21, when the mini dictionary search (DictionaryWordSearch) adopted them.
  *
- * Every piece takes the page's time-of-day `look` (src/timeOfDay/tier2Look.ts → useTier2Look,
- * called once in DictionaryPage): white surfaces on a tinted ground by day, slate at night.
+ * Keycaps take the page's `look` (useDictionaryLook → `paper`: white by day, slate at night);
+ * the recessed well takes `groundLook` (→ `sky`), being cut into the sky the page stands on.
  *
  * Depended on by: docs/SHELF_REDESIGN.md § Part B entry 7 (Dictionary).
  */
@@ -135,16 +135,19 @@ export function DictionaryNoResults({
     showAskAi,
     onAskAi,
     look,
+    groundLook,
 }: {
     term: string;
     showAskAi: boolean;
     onAskAi: () => void;
     look: Tier2Look;
+    /** The well is cut into the page's ground, so it takes the sky look. */
+    groundLook: Tier2Look;
 }) {
     return (
         <Box className="dictionary-page__no-results">
             {/* The recessed well is shared with the mini search (DictionaryResultParts). */}
-            <DictionaryNoResultsWell className="dictionary-page__no-results-well" term={term} look={look} />
+            <DictionaryNoResultsWell className="dictionary-page__no-results-well" term={term} look={groundLook} />
             {showAskAi && (
                 <Keycap
                     className="dictionary-page__ask-ai-wide"

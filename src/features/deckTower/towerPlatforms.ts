@@ -125,11 +125,38 @@ function roamWithCornerFixture(fixture: WorldRect): PawnRoam {
     return { area: insetRect(PLATFORM, RIM_WIDTH), obstacles: [CARD, leverFootprint(LEVER_AT), fixture] };
 }
 
+/**
+ * The minute bank's print on the floor (TowerBankPrint.tsx), facing up in the strip right of
+ * the tower: it reads along world −y (up-right on screen). x is midway between the tower's
+ * shadow (0.28 past its right face) and the rim. At scale 1 the digits take about
+ * half of that strip's ~2.7 units (3.2-unit type, filling it, read as too big, 2026-12-18).
+ * `maxWidth` is nearly the platform's whole depth; only a long figure shrinks to it.
+ */
+const BANK_PRINT: BankPrintSpot = { at: { x: 9.5, y: PLATFORM.y + PLATFORM.d / 2 }, maxWidth: 10, scale: 1 };
+/** The same on the writing world: the run stops at y 2.5, short of the notebook stack. */
+const BANK_PRINT_BY_NOTEBOOK: BankPrintSpot = { at: { x: 9.5, y: 6.5 }, maxWidth: 8, scale: 1 };
+/**
+ * The same print while the notebook's si label is on the floor: that label takes the strip's
+ * right part (x ≥ ~9.1), so the figure shrinks into the 0.9-unit lane beside the tower.
+ */
+const BANK_PRINT_BESIDE_LABEL: BankPrintSpot = { at: { x: 8.65, y: CARD.y + CARD.d / 2 }, maxWidth: 5.8, scale: 0.45 };
+
+/** Where the minute bank's floor print is centred, its widest run, and its size (1 = full). */
+export interface BankPrintSpot {
+    at: { x: number; y: number };
+    maxWidth: number;
+    scale: number;
+}
+
 export interface TowerPlatformLayout {
     platform: WorldRect;
     /** The tower's footprint. */
     card: WorldRect;
     labelPlate: WorldRect;
+    /** The minute bank's floor print, right of the tower; `bankPrintByNotebook` on the writing world, `bankPrintBesideLabel` while the notebook's si label is up. */
+    bankPrint: BankPrintSpot;
+    bankPrintByNotebook: BankPrintSpot;
+    bankPrintBesideLabel: BankPrintSpot;
     /** The focus lever's hatch centre. Its hatch is an obstacle in `roam`. */
     leverAt: { x: number; y: number };
     pawnAt: { x: number; y: number };
@@ -154,6 +181,9 @@ export const TOWER_LAYOUT: TowerPlatformLayout = {
     platform: PLATFORM,
     card: CARD,
     labelPlate: LABEL_PLATE,
+    bankPrint: BANK_PRINT,
+    bankPrintByNotebook: BANK_PRINT_BY_NOTEBOOK,
+    bankPrintBesideLabel: BANK_PRINT_BESIDE_LABEL,
     leverAt: LEVER_AT,
     pawnAt: PAWN_AT,
     // Back to front: the tower, then the lever's hatch (wholly in front of the tower's

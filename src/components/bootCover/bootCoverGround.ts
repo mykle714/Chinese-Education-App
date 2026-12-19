@@ -10,12 +10,12 @@ import { COLORS } from "../../theme/colors";
  *
  * Layer: shared UI constant. Docs: docs/LOGIN_REWORK.md § 1, docs/LAUNCH_SCREEN.md.
  */
-export const BOOT_COVER_GROUND = COLORS.bluMk;
+export const BOOT_COVER_GROUND = COLORS.skyClear;
 
 /**
  * The boot cover's ground on a launch onto the HOME (SkyBootCover.tsx, App.tsx → `BOOT_SKY`): the home stage's space at launch — main's
  * night sky under clear weather, `phaseSky(worldsUnderWeather(weatherDaySky(null)).core,
- * "night")` (src/features/deckTower/timeOfDay.ts), i.e. the colour framework's `bluMk` turned
+ * "night")` (src/features/deckTower/timeOfDay.ts), i.e. the colour framework's `skyClear` turned
  * by td's NIGHT_SKY. A literal because computing it needs the iso kit, which must stay out of
  * the main chunk. The home's landing pan opens on empty space of exactly this colour, so the
  * quiet cover leaves without a visible change. Guarded by
@@ -23,7 +23,7 @@ export const BOOT_COVER_GROUND = COLORS.bluMk;
  *
  * Docs: docs/LAUNCH_SCREEN.md § "The sky cover".
  */
-export const HOME_COVER_GROUND = "#113a5f";
+export const HOME_COVER_GROUND = "#16395f";
 
 /**
  * THE PRE-PAINT. index.html's inline script makes the same call as `launchOpensOnHome`

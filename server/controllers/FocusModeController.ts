@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { FocusModeService } from '../services/FocusModeService.js';
 import { requireUserId, getUserLanguage, handleControllerError } from '../utils/controllerUtils.js';
+import { FOCUS_ENDED_HEADER } from '../contracts/focusMode.js';
 import { parseMasteryWorld, type MasteryWorldId } from '../contracts/wire.js';
 import { ValidationError } from '../types/dal.js';
 
@@ -44,6 +45,25 @@ export class FocusModeController {
       res.json(await this.focusModeService.setFocus(userId, language, world, req.body.on));
     } catch (error: any) {
       handleControllerError(error, res, 'FocusModeController.setFocus');
+    }
+  };
+
+  /**
+   * POST /api/focus/another  { world } → FocusAnotherSetResponse
+   * "Do another": a tap on the spent set's empty tower (docs/FOCUS_MODE.md § 3a).
+   */
+  dealAnotherSet = async (req: Request, res: Response): Promise<void> => {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      const world = parseMasteryWorld(typeof req.body?.world === 'string' ? req.body.world : undefined);
+      if (!world) throw new ValidationError('world must be core, reading or writing');
+      const language = await getUserLanguage(userId);
+      const { dealt, ended } = await this.focusModeService.dealAnotherSet(userId, language, world);
+      if (ended) res.setHeader(FOCUS_ENDED_HEADER, world);
+      res.json({ dealt });
+    } catch (error: any) {
+      handleControllerError(error, res, 'FocusModeController.dealAnotherSet');
     }
   };
 

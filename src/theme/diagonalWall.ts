@@ -19,7 +19,7 @@
  *
  * Layer: theme style helper (src/theme). Pure; no React.
  * Used by: components/MobileFooter.tsx (the slab's side insets),
- *          and the other
+ *          components/MonthlyCalendar.tsx (the board's side insets), and the other
  *          centred two-sided objects listed in docs/designGuidelines.md § "Centring a two-sided object".
  * Docs: docs/designGuidelines.md § "Centring a two-sided object".
  */

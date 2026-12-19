@@ -1,61 +1,47 @@
 import { Box } from "@mui/material";
-import { COLORS, WEIGHT, DATA_TYPE } from "../../theme";
-import { formatTimeMs } from "../../utils/timeUtils";
-import { PERSONAL_BEST_GAMES, type PersonalBestGame } from "../../../server/contracts/personalBests";
+import { COLORS, LEADING, SIZE, WEIGHT } from "../../theme";
+import { beatEarlierBest, personalBestText, type PersonalBestVerdict } from "./personalBestVerdict";
 
 /**
- * PersonalBestLine — the end-screen row "Personal best 1:23", with a gold "New best!"
- * pill when this run set it (docs/WRITING_PRACTICE_REWORK.md § 2a). Formats by the game's
- * unit (ms → m:ss, count → number). Renders nothing until a best exists.
+ * PersonalBestLine — the row under a finished run's time: "Personal best 0:42", or a gold
+ * "New best!" pill with what it beat ("12s faster than 0:54").
  *
- * Presentation only; pair with `usePersonalBest`.
+ * The verdict is the server's and can land after the card does, so the row keeps its height
+ * while `verdict` is null and nothing on the card moves when it arrives.
+ *
+ * Presentation only; the verdict comes from `usePersonalBest`. Rendered by
+ * GameBreakResultCard (docs/FLP_GAME_BREAKS.md § 5b).
  */
-export default function PersonalBestLine({
-    game,
-    best,
-    isNewBest,
-    unitLabel,
-    align = "center",
-    className,
-}: {
-    game: PersonalBestGame;
-    best: number | null;
-    isNewBest: boolean;
-    /** Count games: the unit after the number ("matches"), so it reads like the popup above it. */
-    unitLabel?: string;
-    /** Row alignment: centred on an end card, flush left inside a run-tier panel. */
-    align?: "center" | "start";
+export default function PersonalBestLine({ verdict, className }: {
+    verdict: PersonalBestVerdict | null;
     className?: string;
 }) {
-    if (best === null) return null;
-    const unit = PERSONAL_BEST_GAMES[game].unit;
-    const shown = unit === "ms" ? formatTimeMs(best) : unitLabel ? `${best} ${unitLabel}` : String(best);
     return (
         <Box
             className={`personal-best-line${className ? ` ${className}` : ""}`}
-            sx={{ display: "flex", alignItems: "center", justifyContent: align === "start" ? "flex-start" : "center", flexWrap: "wrap", gap: 1, color: COLORS.textSecondary, fontSize: "0.9rem" }}
+            aria-live="polite"
+            sx={{ minHeight: 22, display: "flex", alignItems: "center", justifyContent: "center", gap: 1, color: COLORS.textSecondary, fontSize: SIZE.body, lineHeight: LEADING.tight }}
         >
-            <span className="personal-best-line__label">Personal best</span>
-            <Box component="span" className="personal-best-line__value" sx={{ ...DATA_TYPE, color: COLORS.onSurface, fontWeight: WEIGHT.semibold }}>
-                {shown}
-            </Box>
-            {isNewBest && (
+            {beatEarlierBest(verdict) && (
                 <Box
                     component="span"
                     className="personal-best-line__new"
                     sx={{
+                        flexShrink: 0,
                         bgcolor: COLORS.gld,
                         color: COLORS.onSurface,
                         border: `1px solid ${COLORS.border}`,
                         borderRadius: 999,
                         px: 1,
-                        fontSize: "0.72rem",
-                        fontWeight: 700,
+                        py: "2px",
+                        fontSize: SIZE.caption,
+                        fontWeight: WEIGHT.bold,
                     }}
                 >
                     New best!
                 </Box>
             )}
+            {verdict && <span className="personal-best-line__text">{personalBestText(verdict)}</span>}
         </Box>
     );
 }

@@ -43,7 +43,13 @@ export interface DictionarySearchResultsProps {
     loadingMore: boolean;
     loadMore: () => void;
     language: Language;
+    /** The slabs and their rows. */
     look: Tier2Look;
+    /**
+     * What sits straight on the host's ground: the group labels and the load-more spinner.
+     * Default: `look`. The Dictionary page passes its sky look (useDictionaryLook).
+     */
+    groundLook?: Tier2Look;
     onEntryClick: (entry: DictionaryEntry) => void;
     /** Which results may be shown; the others are dropped (a slab left empty is not drawn). */
     filter?: (entry: DictionaryEntry) => boolean;
@@ -60,7 +66,7 @@ export interface DictionarySearchResultsProps {
 export default function DictionarySearchResults({
     entries, segmentGroups, isSegmentMode, debouncedSearchTerm, hasMore, loadingMore, loadMore,
     language, look, onEntryClick, filter, classPrefix, headwordTapToCopy = false, swipeGloss = false,
-    scrollRootSelector,
+    scrollRootSelector, groundLook = look,
 }: DictionarySearchResultsProps) {
     const keep = (list: DictionaryEntry[]) => (filter ? list.filter(filter) : list);
 
@@ -88,7 +94,7 @@ export default function DictionarySearchResults({
                 {exactGroups.map((group, idx) => (
                     <Box key={`exact-${group.segment}`} className={`${classPrefix}__segment-exact-group`}>
                         {idx > 0 && (
-                            <DictionarySlabLabel className={`${classPrefix}__segment-label`} look={look}>{group.segment}</DictionarySlabLabel>
+                            <DictionarySlabLabel className={`${classPrefix}__segment-label`} look={groundLook}>{group.segment}</DictionarySlabLabel>
                         )}
                         <DictionaryResultSlab className={`${classPrefix}__segment-exact-list`} look={look}>
                             {group.exact.map(renderRow)}
@@ -97,7 +103,7 @@ export default function DictionarySearchResults({
                 ))}
                 {prefixGroups.map((group) => (
                     <Box key={`prefix-${group.segment}`} className={`${classPrefix}__segment-prefix-section`}>
-                        <DictionarySlabLabel className={`${classPrefix}__starts-with-label`} look={look}>
+                        <DictionarySlabLabel className={`${classPrefix}__starts-with-label`} look={groundLook}>
                             Starts with “{group.segment}”
                         </DictionarySlabLabel>
                         <DictionaryResultSlab className={`${classPrefix}__segment-prefix-list`} look={look}>
@@ -120,7 +126,7 @@ export default function DictionarySearchResults({
                     key={`${section.key}-${index}`}
                     className={`${classPrefix}__match-section ${classPrefix}__match-section--${section.key}`}
                 >
-                    <DictionarySlabLabel className={`${classPrefix}__match-section-label`} look={look} first={index === 0}>
+                    <DictionarySlabLabel className={`${classPrefix}__match-section-label`} look={groundLook} first={index === 0}>
                         {matchSectionLabel(section.key, debouncedSearchTerm, language)}
                     </DictionarySlabLabel>
                     <DictionaryResultSlab className={`${classPrefix}__results-list`} look={look}>
@@ -129,7 +135,7 @@ export default function DictionarySearchResults({
                 </Box>
             ))}
             {hasMore && (
-                <DictionaryLoadMore onReach={loadMore} loading={loadingMore} look={look} scrollRootSelector={scrollRootSelector} />
+                <DictionaryLoadMore onReach={loadMore} loading={loadingMore} look={groundLook} scrollRootSelector={scrollRootSelector} />
             )}
         </Box>
     );

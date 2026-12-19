@@ -4,7 +4,7 @@ import BracketFlame from "../BracketFlame";
 import { useBankingAnchors, useBankingFrame } from "./DailyBankingContext";
 
 /**
- * BankingEmbers — the small flames that fly from the header flame into the profile
+ * BankingEmbers — the small flames that fly from the platform floor's flame (TowerBankPrint) into the profile
  * picture during the td daily banking run (docs/DAILY_MINUTE_BANKING.md § 3 phase 1).
  *
  * A `position: fixed` layer PORTALED to <body>: the header row clips, and the path
@@ -40,7 +40,7 @@ const HOMING_SHARE = 0.55;
 const EMBER_Z_INDEX = 1400;
 
 /** Centre of an element's box in viewport coords, or null if it is not mounted. */
-function centerOf(el: HTMLElement | null): { x: number; y: number } | null {
+function centerOf(el: Element | null): { x: number; y: number } | null {
     if (!el) return null;
     const r = el.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -83,9 +83,10 @@ function BankingEmbers() {
     const anchors = useBankingAnchors();
     if (!frame || !anchors || frame.embers.length === 0) return null;
 
-    // Launch from the GLYPH, not the whole badge (which includes the count to its right).
+    // Launch from the GLYPH. The floor print registers its glyph itself; a header badge
+    // registers the whole readout, count included, so its glyph is looked up inside it.
     const flameEl = anchors.flame.current;
-    const from = centerOf(flameEl?.querySelector<HTMLElement>(".fire-count__flame") ?? flameEl);
+    const from = centerOf(flameEl?.querySelector(".fire-count__flame") ?? flameEl);
     const to = centerOf(anchors.avatar.current);
     if (!from || !to) return null;
 

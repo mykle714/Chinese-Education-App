@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accuracyTierFor, formatAccuracy, gradeSpeed, speedTierFor } from "../runTiers";
+import { accuracyTierFor, formatAccuracy, gradeSpeed, isStrongRun, speedTierFor, type RunTier, type RunTiers } from "../runTiers";
 
 // The engine half of docs/GAMES_FEATURE.md § Run tiers: seven tiers, 1 is the best,
 // and every value lands on one.
@@ -43,5 +43,18 @@ describe("formatAccuracy", () => {
     it("shows the fraction and the rounded percentage", () => {
         expect(formatAccuracy(28, 30)).toBe("28/30 · 93%");
         expect(formatAccuracy(0, 0)).toBe("0/0 · 100%");
+    });
+});
+
+describe("isStrongRun", () => {
+    const run = (speed: RunTier, accuracy?: RunTier): RunTiers => ({
+        speed: { tier: speed, elapsedMs: 1 },
+        ...(accuracy && { accuracy: { tier: accuracy, correct: 1, attempts: 1 } }),
+    });
+    it("needs every graded axis at Great or better", () => {
+        expect(isStrongRun(run(3))).toBe(true);
+        expect(isStrongRun(run(4))).toBe(false);
+        expect(isStrongRun(run(3, 3))).toBe(true);
+        expect(isStrongRun(run(1, 7))).toBe(false);
     });
 });

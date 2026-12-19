@@ -367,7 +367,7 @@ switch left desktop rendering unchanged to within 0.004 em and moved only WebKit
   baseline (`canvasText.ts` → `fontLineMetrics`, `baselineInLineBox`; SortBins →
   `layoutBubble`). `central` is unreliable on WebKit for Latin faces too.
 
-**Users of `IsoText`:** `IsoCard` (figure + caption), `IsoCardImprint` ("0" / "cards", or "↻" / "retry" for a failed count),
+**Users of `IsoText`:** `IsoCard` (figure + caption), `IsoCardImprint` ("0" / "cards", "↻" / "retry" for a failed count, or "do another" / N for a spent focus set),
 `IsoPawn` (the emote "!"), `PawnIdleProps` (sing notes, doze Z's), acp's `SortBins` →
 `NumberPrint`.
 
@@ -528,9 +528,10 @@ the Deck Tower's notebook stack (DECK_TOWER.md
 
 ### IsoCardImprint
 
-`{ rect, surface, variant? }`. The imprint a card stack leaves on its floor, printed "0" / "cards"
-(`variant` "count", the default) or "↻" / "retry" (`variant` "retry": the Deck Tower's count failed
-to load and the footprint is the re-fetch tap target, DECK_TOWER.md § "Loading feedback" →
+`{ rect, surface, print? }`. The imprint a card stack leaves on its floor, printed "0" / "cards"
+(`print` `count`, the default), "do another" / N (`another`: a spent focus set's offer,
+[FOCUS_MODE.md](./FOCUS_MODE.md) § 3a; caption above the figure, at 0.8 units to fit the card) or
+"↻" / "retry" (`retry`: the Deck Tower's count failed to load and the footprint is the re-fetch tap target, DECK_TOWER.md § "Loading feedback" →
 "Counts that fail"; one short word, to fit the card's width). A
 floor decal (like `IsoFloorLabel`): the card rect flat at the floor's height (`flatPath`),
 in the floor's tone one shadow step down, its print one step darker again (`shadowTone`
@@ -1532,7 +1533,7 @@ The base colours are all `COLORS` tokens:
 
 | Role | `ISO` key | Token |
 |---|---|---|
-| Sky | `sky` | `bluMk` |
+| Sky | `sky` | `skyClear` |
 | Platform | `platform` | `gld` (any other hue through `platformTone(base)`, which applies the same wall / rim shading) |
 | Card top | `card.top` | `cardFace` |
 | Card walls and face panel | `card.left`, `cardPanel` | `cardBeige` |

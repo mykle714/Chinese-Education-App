@@ -280,7 +280,9 @@ export const GAME_FLAGS: Record<GameFlagId, boolean> = {
   'match-speed': true,
   'speed-reading': true,
   'memory-map': true,
-  'writing-grid': true,
+  // ⚠️ CURRENTLY OFF (owner, 2026-12-18). The writing flp's breaks are then Superposition
+  // only, and `/api/writingGrid/*` is not mounted (docs/WRITING_PRACTICE_REWORK.md § 2).
+  'writing-grid': false,
   superposition: true,
 };
 

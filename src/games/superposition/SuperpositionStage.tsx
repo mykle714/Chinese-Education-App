@@ -6,6 +6,8 @@ import { useGameCountdown } from "../shared/useGameCountdown";
 import { GAME_FRAME_EXIT_CLEARANCE_PX } from "../shared/gameFrameExit";
 import { useBackgroundPause } from "../runtime/useBackgroundPause";
 import { usePersonalBest } from "../shared/usePersonalBest";
+import type { PersonalBestVerdict } from "../shared/personalBestVerdict";
+import { useReviewWords } from "../shared/useReviewWords";
 import DelayedCircularProgress from "../../components/DelayedCircularProgress";
 import { loadGlyph } from "../../components/handwriting/GlyphSvg";
 import { useAuth } from "../../AuthContext";
@@ -105,6 +107,8 @@ const SuperpositionStage: React.FC<SuperpositionStageProps> = ({
     // The tile held in a drag. Stacks are judged without it, so finishing happens on the drop.
     const [liftedId, setLiftedId] = useState<number | null>(null);
     const [hintedTileIds, setHintedTileIds] = useState<number[]>([]);
+    // The results card's "Worth another look" words.
+    const { note: noteReviewWord, list: listReviewWords, reset: resetReviewWords } = useReviewWords();
     const [hintSecondsLeft, setHintSecondsLeft] = useState(0);
     const [finalMs, setFinalMs] = useState(0);
     // Set when the run ended through Leave: how many characters stood finished by then.
@@ -133,6 +137,7 @@ const SuperpositionStage: React.FC<SuperpositionStageProps> = ({
                 // Every tile starts in the tray, in shuffled slots; the grid starts empty.
                 setTiles(playable ? dealToTray(buildTiles(loaded, LOOKALIKE_TOLERANCE_UNITS)) : []);
                 markedRef.current = new Set();
+                resetReviewWords();
                 measuredRef.current = false;
                 setMeasured(false);
                 setLiftedId(null);
@@ -219,10 +224,7 @@ const SuperpositionStage: React.FC<SuperpositionStageProps> = ({
         [tiles, characters]
     );
     const markedRef = useRef(new Set<string>());
-    const newBestRef = useRef<Promise<boolean>>(Promise.resolve(false));
-    // The personal best as it stood when the run was won. Inspection delays the break's report,
-    // and by then `personalBest.best` may already hold this run's own time.
-    const bestBeforeRunRef = useRef<number | null>(null);
+    const bestVerdictRef = useRef<Promise<PersonalBestVerdict | null>>(Promise.resolve(null));
 
     // ── Hint ─────────────────────────────────────────────────────────────────────
     // The cooldown counts down one second per commit and holds while the app is backgrounded.
@@ -249,6 +251,11 @@ const SuperpositionStage: React.FC<SuperpositionStageProps> = ({
     const showHint = () => {
         if (!hintPair) return;
         setHintedTileIds(hintPair);
+        tiles.filter((tile) => hintPair.includes(tile.id)).forEach((tile) => {
+            const char = characters[tile.source.charIndex]?.char;
+            const word = words.find((w) => w.characters.some((character) => character.char === char));
+            if (word) noteReviewWord(word.entryKey, word.pinyin);
+        });
         setHintSecondsLeft(HINT_COOLDOWN_SECONDS);
     };
 
@@ -297,8 +304,7 @@ const SuperpositionStage: React.FC<SuperpositionStageProps> = ({
             setLeftWith(null);
             setLiftedId(null);
             setHintedTileIds([]);
-            bestBeforeRunRef.current = personalBest.best;
-            newBestRef.current = personalBest.record(accumulatedRef.current);
+            bestVerdictRef.current = personalBest.record(accumulatedRef.current);
             setPhase("inspecting");
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -316,12 +322,14 @@ const SuperpositionStage: React.FC<SuperpositionStageProps> = ({
         else if (phase !== "ended") onDone();
     };
 
-    // The run reports to the flp (there is no end popup). A won run's best-before
-    // was captured at the win (`bestBeforeRunRef`); a left run reports no best.
+    // The run reports to the flp (there is no end popup). A won run was recorded at
+    // the win; a left run has no best.
     useEffect(() => {
         if (phase !== "ended") return;
-        const bestBefore = bestBeforeRunRef.current;
         const left = leftWith !== null;
+        // A left board's unbuilt words join the ones that took a hint.
+        words.filter((word) => word.characters.some(({ char }) => !finishedChars.has(char)))
+            .forEach((word) => noteReviewWord(word.entryKey, word.pinyin));
         onRunEnded?.({
             title: left ? "Run ended" : FINISHED_RUN_TITLE,
             tiers: left ? null : { speed: gradeSpeed(finalMs, SPEED_TIERS) },
@@ -329,12 +337,8 @@ const SuperpositionStage: React.FC<SuperpositionStageProps> = ({
                 ? `${leftWith} of ${characters.length} built`
                 : `All ${characters.length} built in ${formatTimeMs(finalMs)}`,
             details: [],
-            personalBest: left
-                ? Promise.resolve(null)
-                : newBestRef.current.then((isNew) => {
-                    const best = isNew ? finalMs : bestBefore;
-                    return best === null ? null : { game: GAME_ID, best, isNewBest: isNew };
-                }),
+            reviewWords: listReviewWords(),
+            personalBest: bestVerdictRef.current,
         });
         // Once per run.
         // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -20,8 +20,8 @@ it with no host wiring: the flp, td's card view, acp, the Dictionary page, the R
 other `EipSheet` host. It acts on the word the panel is **showing**, so a drilled-into word can
 be compared too. Slot A is seeded with that word.
 
-The way out is the left arrow in the band's top-left corner, where the word face has its close
-caret. Escape does the same. Dragging the sheet down or tapping the scrim still closes the whole
+The way out is the left arrow in the band's top-left corner (the word face's down key is top-right,
+and Compare does not show it). Escape does the same. Dragging the sheet down or tapping the scrim still closes the whole
 eip, Compare included.
 
 ### State resets on every open

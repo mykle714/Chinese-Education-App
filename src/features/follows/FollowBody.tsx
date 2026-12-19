@@ -149,9 +149,9 @@ function VelocityStat({ velocity }: { velocity: number }) {
  * (the outgoing one is simply replaced), and reduced-motion skips the slide.
  *
  * ── A ROW EXPANDS IN PLACE ────────────────────────────────────────────────────
- * Tapping a followed person's row opens FollowExpandedDetail inside it (one row at a time; your own
- * row stays inert), animating open and closed. This replaced the `/users/:userId` profile
- * page, deleted 2026-11-13. Every followed person's profile is PREFETCHED the moment the board
+ * Tapping any row, your own included (user, 2026-12-19), opens FollowExpandedDetail inside it
+ * (one row at a time), animating open and closed. This replaced the `/users/:userId` profile
+ * page, deleted 2026-11-13. Every listed person's profile is PREFETCHED the moment the board
  * loads (`useFollowProfiles`), so a row opens with its panel already filled.
  *
  * The viewer's own @username (migration 188) is shown here with a copy icon: it is the
@@ -224,21 +224,17 @@ function FollowBody() {
         return () => { cancelled = true; };
     }, [isAuthenticated, reloadTick]);
 
-    // Every followed person's profile, read as soon as the board lands (not on first expand), so
-    // opening a row never waits on the network. Your own row never expands, so it is
-    // never read.
-    const followedIds = useMemo(
-        () => entries.filter((entry) => !entry.isCurrentUser).map((entry) => entry.userId),
-        [entries],
-    );
-    const { profiles: followedProfiles, retry: retryFollowedProfile } = useFollowProfiles(followedIds);
+    // The profile behind every row, your own included, read as soon as the board lands (not
+    // on first expand), so opening a row never waits on the network.
+    const boardIds = useMemo(() => entries.map((entry) => entry.userId), [entries]);
+    const { profiles: boardProfiles, retry: retryBoardProfile } = useFollowProfiles(boardIds);
 
-    /** Open a followed person's row (closing any other), or close it if it is the open one. A row
+    /** Open a person's row (closing any other), or close it if it is the open one. A row
      *  whose prefetch failed re-reads on open, so the error is not permanent. */
     const togglePersonRow = useCallback((userId: string) => {
         setExpandedId((open) => (open === userId ? null : userId));
-        retryFollowedProfile(userId);
-    }, [retryFollowedProfile]);
+        retryBoardProfile(userId);
+    }, [retryBoardProfile]);
 
     /** Select a tile (or deselect the selected one), choosing the slide direction from the move. */
     const toggleView = useCallback((next: Exclude<FollowView, "board">) => {
@@ -441,22 +437,14 @@ function FollowBody() {
                                             secondary={`@${entry.username}`}
                                             leading={<RankNumeral rank={entry.rank} />}
                                             leadingFill={rankFill(entry.rank)}
-                                            // A followed person's row expands in place (one at a time); tapping the
-                                            // open row closes it. The viewer's own row does not expand — PersonRow
-                                            // drops the cursor/press affordance when `onPersonPress` is
-                                            // omitted, and `refuseTap` below shakes it instead (docs/FOLLOW_FEATURE.md § "Expand in place").
-                                            onPersonPress={entry.isCurrentUser
-                                                ? undefined
-                                                : () => togglePersonRow(entry.userId)}
-                                            expanded={entry.isCurrentUser ? undefined : expandedId === entry.userId}
-                                            // Your own row has nothing to open, so a tap on it
-                                            // shakes "no" instead of doing nothing (user, 2026-12-14).
-                                            refuseTap={entry.isCurrentUser}
+                                            // Every row, the viewer's own included, expands in place (one at a
+                                            // time); tapping the open row closes it
+                                            // (docs/FOLLOW_FEATURE.md § "Expand in place").
+                                            onPersonPress={() => togglePersonRow(entry.userId)}
+                                            expanded={expandedId === entry.userId}
                                             // Passed open or closed: the row animates it in and
                                             // out, and mounts it only while open or animating.
-                                            detail={entry.isCurrentUser
-                                                ? undefined
-                                                : <FollowExpandedDetail language={entry.language} profileState={followedProfiles[entry.userId]} />}
+                                            detail={<FollowExpandedDetail language={entry.language} profileState={boardProfiles[entry.userId]} />}
                                             // The board is read-only: the row's only right-hand
                                             // element is the score it is ranked on. Unfollowing
                                             // lives behind the Following tile.

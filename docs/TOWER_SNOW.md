@@ -128,6 +128,7 @@ notebook), the plate and the top card are always fully covered (owner's rules, 2
 | | Intro (`textOverSnow`) | Graduated (`coverText`) |
 |---|---|---|
 | "0 cards" imprint | drawn on the snow's top (`snowTop`) | under the sheet: hidden |
+| "do another N" imprint (FOCUS_MODE.md § 3a) | on the snow's top | on the snow's top (`imprintOverSnow`) |
 | fixtures' si prints | under the sheet: hidden | under the sheet: hidden |
 
 A buried si print is still drawn under the sheet, so it shows again once the floor's snow

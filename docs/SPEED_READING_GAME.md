@@ -31,7 +31,7 @@ There are **no difficulty levels**. One mode.
 (`src/games/registry.ts`, `GameDef` in `src/games/types.ts`), so there is no hub tile and
 no standalone page. It is played only as an flp game break on the reading flp (zh) inside
 the Deck Tower's study session: `SpeedReadingStage` runs under the break host, and the
-break's card and results card turn sideways with it. See
+break's title card turns sideways with it (the results card is upright). See
 [§ As an flp game break](#as-an-flp-game-break).
 
 > **History.** This game shipped as *Mandela*, with three levels: level 1 (a real
@@ -364,6 +364,7 @@ mounts a fresh Stage.
 | ~~`FLOAT_INDICATOR_MS`~~, ~~`PENALTY_INDICATOR_MS`~~, ~~`indicatorLifetime()`~~ | — | **Removed** with the float indicator |
 | `INITIAL_BATCH` | 20 | cards fetched on load |
 | `TOPUP_THRESHOLD` | 5 | queue length that triggers a top-up |
+| `ROUNDS_AHEAD` | 4 | rounds prebuilt so their font slices load before they are shown |
 | `TOPUP_BATCH` | 5 | cards per top-up request |
 | ~~`ENTRY_GATE_CARDS`~~ | — | **Removed.** The baseline lives in `CARD_BASELINES['speed-reading']` (`server/contracts/wire.ts`) and is topped up, not enforced. |
 | `OPTION_GLYPH_SIZE` | `"xl"` | cpcd size the option word renders at; wraps rather than shrinking |
@@ -418,16 +419,24 @@ fixed; **check them before shortening `FEEDBACK_MS` again**, because they were
 each larger than the constant itself.
 
 **1. The next round's assets loaded on mount.** `SpeedReadingStage` keeps a
-`pendingRoundRef`: the moment a round goes on screen, the round AFTER it is
-built and its **audio** prefetched, so advancing is a single synchronous
-`setState`. It consumes one extra card off the queue (the top-up already covers
-it) and drops the last prepared round when the run ends.
+`pendingRoundsRef`: the next `ROUNDS_AHEAD` (4) rounds, built while the current one is on
+screen, so advancing is a single synchronous `setState`. Two things are warmed:
 
-> This mattered far more when the options were `GlyphSvg`: stroke data was
-> fetched per character (a dynamic import in dev, a **CDN round trip in
-> production**), so a round of unseen characters rendered as *empty buttons* —
-> up to 8 characters' worth — and the prefetch also warmed `loadGlyph`. The
-> words are plain font text now, so only the audio is warmed.
+- **Font slices, for every round in the lookahead.** The Chinese face is ~600
+  unicode-range slices with no `font-display`, so a character whose slice has not arrived is
+  **invisible** for up to ~3s. The late one is usually the wrong option's (an unstudied
+  character), which gives the answer away. `preloadCjkGlyphs` fetches both options' slices
+  as each round is built; `SPEED_READING_BREAK.prefetch` warms the pool's headwords earlier
+  still, while the card before the break is up. Round 1's wrong character has only the
+  countdown to load in.
+- **Audio, one round ahead** (`prefetchRoundAudio`).
+
+The lookahead holds cards dealt but not yet answered, which the server would happily serve
+again, so `useSpeedReadingQueue` keeps `dealtIdsRef` and excludes them from a top-up.
+
+Code: `SpeedReadingStage.tsx` → `nextRound`, `pendingRoundsRef`; `constants.ts` →
+`ROUNDS_AHEAD`; `src/utils/preloadCjkGlyphs.ts`; `useSpeedReadingQueue.ts` → `dealtIdsRef`,
+`topUp`; `src/games/flpBreak/speedReadingBreak.ts`.
 
 **2. The option colour fade ran backwards too.** The 140ms `background-color`
 transition applied in both directions, so the previous round's green/red was
@@ -461,11 +470,10 @@ reading drill, and the reading includes the pronunciation.
 - **No explicit cancel** on advance — `useTTS.speakText` cancels the in-flight
   utterance before starting the next one, so a fast answer simply cuts the
   previous word off.
-- **Prefetch.** `prefetchRound(r)` (formerly `prefetchGlyphs`) warms BOTH the
-  stroke corpus and `tts.prefetch(r.entry)` one round ahead, for the same reason
-  glyphs are prefetched: an un-cached word costs a synthesis round-trip, and
-  silence at the top of a round is time added to the score. Reached via a `ttsRef`
-  so `tts`'s per-render identity doesn't churn `nextRound` → `advance` → `onPick`.
+- **Prefetch.** `prefetchRoundAudio(r)` warms the next round's audio: an un-cached word
+  costs a synthesis round-trip, and silence at the top of a round is time added to the
+  score. Reached via a `ttsRef` so `tts`'s per-render identity doesn't churn `nextRound` →
+  `advance` → `onPick`.
 - **`tts.unlockAudio()`** runs in the run-start effect. The tap that opened the
   page happened on the previous screen, so no gesture is in flight when the
   queue resolves; without the unlock, mobile autoplay policy can leave the shared
@@ -604,7 +612,7 @@ shown. That works because every round shown is answered exactly once (there is n
 Skip).
 
 > ⚠️ **Do not re-derive the ordinal from a count of rounds CONSTRUCTED.** It looks
-> equivalent and isn't: the page prebuilds one round ahead, so a build counter
+> equivalent and isn't: the Stage prebuilds rounds ahead, so a build counter
 > runs ahead of the player and drifts further on every build that never reaches
 > the screen — and React **StrictMode double-invokes the run-start effect in
 > dev**, so such a counter starts ahead before the first tap. The first cut of
@@ -613,7 +621,7 @@ Skip).
 > thrown away, round 20 is still the one shown after 19 answers.
 
 The prebuilt round is **tagged with the ordinal it was built for**
-(`pendingRoundRef = { ordinal, round }`) and discarded if the run has moved under
+(`pendingRoundsRef`, entries of `{ ordinal, round }`) and discarded if the run has moved under
 it, so a round built as a word round can never be shown in a sentence slot (or
 vice versa). Nothing is prebuilt past `TARGET_ROUNDS` — a 21st round would only
 burn a card.
@@ -751,7 +759,7 @@ model) would buy nothing.
 | Event | Action |
 |---|---|
 | Game load | `GET /api/onDeck/gamePool?markType=reading&Unfamiliar=2&Target=10&Comfortable=6&Mastered=2` (20 cards) |
-| Queue length < `TOPUP_THRESHOLD` (5) | `GET …&markType=reading&need=5&exclude=<every id in queue>` |
+| Queue length < `TOPUP_THRESHOLD` (5) | `GET …&markType=reading&need=5&exclude=<every id queued or already dealt>` |
 
 Top-ups are **fire-and-forget with a `.catch()`**, triggered on dequeue, never
 awaited in the tap handler. A failed top-up degrades to a shorter run, never a
@@ -892,7 +900,7 @@ cards" / "Run ended" branches show no time and no best).
 > wall clock + 3s per miss, so each is slower than or equal to the raw-time run it came
 > from; raw-time runs beat them more easily. No reset was done.
 
-The shared plumbing is `src/games/shared/usePersonalBest.ts` → `usePersonalBest` (load, `record` once per run, `reset` on a new run) and `src/games/shared/PersonalBestLine.tsx` → `PersonalBestLine` (the "Personal best m:ss" row + gold "New best!" pill, hidden until a best exists); the direction/unit lives in `server/contracts/personalBests.ts` → `PERSONAL_BEST_GAMES`. Storage and API: [WRITING_PRACTICE_REWORK.md § 2a](./WRITING_PRACTICE_REWORK.md).
+The shared plumbing is `src/games/shared/usePersonalBest.ts` → `usePersonalBest` (`record` once per run, resolving to a `PersonalBestVerdict`) and `src/games/shared/PersonalBestLine.tsx` → `PersonalBestLine` (the row on the results card, FLP_GAME_BREAKS.md § 5b); the direction/unit lives in `server/contracts/personalBests.ts` → `PERSONAL_BEST_GAMES`. Storage and API: [WRITING_PRACTICE_REWORK.md § 2a](./WRITING_PRACTICE_REWORK.md).
 
 ### There is no Skip
 
@@ -960,8 +968,8 @@ is [FLP_GAME_BREAKS.md](./FLP_GAME_BREAKS.md); what is specific to this game:
 | Marks | Reading marks. A correct, recorded mark on an owned card fires `onCardCleared`, skipping lent cards and `outsideFocus` cards. |
 | Chrome | No header and no panel. Leave + the title come from `GameFrame`, inside the rotated stage. No HUD; the board starts below Leave's row (see § Screen layout). |
 | Leave | During a live round: the run ends as **Run ended**, with no time, tiers, win or personal best. In the 20th answer's feedback window the run just ends finished. After the run: dismisses the lent-card offer. Before a deal: closes the break. |
-| Results | `onRunEnded`. A finished run: the "Done!" heading (`FINISHED_RUN_TITLE`, with the results card's confetti) and the run-tier panels (`FlpBreakResults.tiers`) — time + personal best in the speed panel, `n/20 · %` in the accuracy panel. An unfinished one: "Out of cards" / "Run ended", `n of 20 rounds` and `n/answered correct · no time recorded`. A lent-card sort offer holds the report until it is answered. |
-| Sideways cards | `sideways: true` on the adapter turns the break's card (buttons included) and its results card 90° the game's way (`SidewaysCardFace`, FLP_GAME_BREAKS.md § 5). |
+| Results | `onRunEnded`. A finished run: the "Done!" heading (`FINISHED_RUN_TITLE`), the time, the personal best and the rank meters (`FlpBreakResults.tiers`), `n/20 · %` on the accuracy row, then the words answered wrong. An unfinished one: "Out of cards" / "Run ended", `n of 20 rounds` and `n/answered correct · no time recorded`. A lent-card sort offer holds the report until it is answered. |
+| Sideways title card | `sideways: true` on the adapter turns the break's title card (buttons included) 90° the game's way (`SidewaysCardFace`, FLP_GAME_BREAKS.md § 5). The results card stays upright (§ 5b). |
 
 ---
 
@@ -1038,14 +1046,14 @@ one-character invariant, the ladder, and the sentence-round builder).
 | Round state machine | `SpeedReadingStage.tsx` (`Phase`, `advance`, `answeredRef`), `useSpeedReadingQueue.ts` |
 | Answer feedback: half tint | `SpeedReadingStage.tsx` (`onPick`, `feedbackFor`), `SpeedReadingTapZone.tsx`, `constants.ts` (`FEEDBACK_MS`, `ZONE_TINT_CORRECT`, `ZONE_TINT_WRONG`) |
 | One-character invariant, ladder | `buildRound.ts`, `src/__tests__/speedReadingBuildRound.test.ts` |
-| The last round is a sentence | `buildRound.ts` (`buildSentenceRound`, `usableSentences`, `hasSentenceRound`, `findWordStart`), `roundPrompt.ts`, `useSpeedReadingQueue.ts` (`reserveFinaleCards`, `finaleRef`, `dequeueSentenceCard`), `SpeedReadingStage.tsx` (`nextRound` ordinals, `pendingRoundRef`, `armedRunRef`, `takeRound`), `constants.ts` (`SENTENCE_ROUNDS`, `OPTION_SENTENCE_GLYPH_SIZE`), `types.ts` (`SentenceRound`), `src/utils/sentencePronunciation.ts`; [EXAMPLE_SENTENCES.md](./EXAMPLE_SENTENCES.md) |
+| The last round is a sentence | `buildRound.ts` (`buildSentenceRound`, `usableSentences`, `hasSentenceRound`, `findWordStart`), `roundPrompt.ts`, `useSpeedReadingQueue.ts` (`reserveFinaleCards`, `finaleRef`, `dequeueSentenceCard`), `SpeedReadingStage.tsx` (`nextRound` ordinals, `pendingRoundsRef`, `armedRef`, `takeRound`), `constants.ts` (`SENTENCE_ROUNDS`, `OPTION_SENTENCE_GLYPH_SIZE`), `types.ts` (`SentenceRound`), `src/utils/sentencePronunciation.ts`; [EXAMPLE_SENTENCES.md](./EXAMPLE_SENTENCES.md) |
 | Selection query, Endpoint | `SpeedReadingDAL.ts`, `SpeedReadingService.ts`, `SpeedReadingController.ts`, `speedReadingRoutes.ts` |
 | Rendering a glyph (historical) | `src/components/handwriting/GlyphSvg.tsx` — no call site left; see also [HANDWRITING_RECOGNITION.md](./HANDWRITING_RECOGNITION.md) |
 | Queue + top-up | `useSpeedReadingQueue.ts`, `OnDeckVocabController.getGamePool` |
 | `markType` | `server/controllers/OnDeckVocabController.ts`; [MASTERY_REWORK.md](./MASTERY_REWORK.md) |
 | Marks | `src/api/flashcards.ts`, [MASTERY_REWORK.md](./MASTERY_REWORK.md) |
 | As an flp game break | `src/games/flpBreak/speedReadingBreak.ts` (`SPEED_READING_BREAK`), `SpeedReadingBreakStage.tsx`, `SpeedReadingStage.tsx` (`leaveBreak`, `hud`, the `onRunEnded` effect, `mark`), `poolRequest.ts`, `useSpeedReadingQueue.ts` (`SpeedReadingOpening`, `prefetched`), `src/features/flashcards/FlashcardsLearnPage/gameBreak/SidewaysCardFace.tsx` |
-| Scoring and tiers | `constants.ts` (`TARGET_ROUNDS`, `SPEED_TIERS`, `ACCURACY_TIERS`, `runResultTiers`, `formatClock`), `SpeedReadingStage.tsx` (`totalMs`, `finished`, `endRun`), `src/games/shared/runTiers.ts`, `src/hooks/useGameWins.ts` |
+| Scoring and tiers | `constants.ts` (`TARGET_ROUNDS`, `SPEED_TIERS`, `ACCURACY_TIERS`, `runResultTiers`), `SpeedReadingStage.tsx` (`totalMs`, `finished`, `endRun`), `src/games/shared/runTiers.ts`, `src/hooks/useGameWins.ts` |
 
 Referenced by: [GAMES_FEATURE.md](./GAMES_FEATURE.md),
 [FLP_GAME_BREAKS.md](./FLP_GAME_BREAKS.md),

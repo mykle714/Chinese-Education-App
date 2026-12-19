@@ -3,23 +3,21 @@ import { Box } from "@mui/material";
 import { useSidewaysStage } from "../../../../games/runtime/useSidewaysStage";
 
 /**
- * Turns a break card's face 90° for a game played LANDSCAPE (`FlpBreakGame.sideways`,
- * docs/FLP_GAME_BREAKS.md § 5): the title card and the results card read upright only once
- * the learner has turned the phone, which is how the card says "this game is sideways"
- * before Play, and lets the results be read before turning back.
+ * Turns the break's title card 90° for a game played LANDSCAPE (`FlpBreakGame.sideways`,
+ * docs/FLP_GAME_BREAKS.md § 5): it reads upright only once the learner has turned the phone,
+ * which is how the card says "this game is sideways" before Play. The results card is never
+ * turned (§ 5b).
  *
  * It reuses the game's own `useSidewaysStage`, so the card and the game turn the SAME way
  * (`ROTATION_DEG`) and obey the same rule: rotate while the box is taller than wide. A card
  * that is already landscape (rotation lock off, phone turned) renders straight, as the
  * game does.
  *
- * With `sideways` false it renders its children untouched, so the faces need no branch.
- * Nothing inside reads pointer coordinates (Skip / Play are plain buttons; the results
- * card's swipe is taken by `BreakCardLayer`, outside this box), so `toStageCoords` is
- * not needed.
+ * With `sideways` false it renders its children untouched, so the card needs no branch.
+ * Nothing inside reads pointer coordinates (Skip / Play are plain buttons), so
+ * `toStageCoords` is not needed.
  *
- * Layer: feature component (features/flashcards). Used by GameBreakCard and
- * GameBreakResultCard.
+ * Layer: feature component (features/flashcards). Used by GameBreakCard.
  */
 const SidewaysCardFace: React.FC<{ sideways: boolean; children: React.ReactNode }> = ({ sideways, children }) => {
     const stage = useSidewaysStage();

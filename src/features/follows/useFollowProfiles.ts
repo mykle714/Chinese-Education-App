@@ -5,7 +5,7 @@ import { useAuth } from "../../AuthContext";
 import { followErrorMessage } from "./followLabels";
 
 /**
- * useFollowProfiles — PREFETCHES the profile behind every friend's leaderboard row, so a
+ * useFollowProfiles — PREFETCHES the profile behind every leaderboard row (the viewer's own included), so a
  * row's expand-in-place detail (FollowExpandedDetail) opens with its data already there
  * instead of opening on "Loading…" and jumping when the read lands
  * (docs/FOLLOW_FEATURE.md § "Expand in place").
@@ -68,7 +68,7 @@ export function useFollowProfiles(userIds: readonly string[]) {
                 if (mountedRef.current) {
                     setStates((prev) => ({
                         ...prev,
-                        [userId]: { status: "error", message: followErrorMessage(err, "Could not load this friend's progress") },
+                        [userId]: { status: "error", message: followErrorMessage(err, "Could not load this person's progress") },
                     }));
                 }
             });

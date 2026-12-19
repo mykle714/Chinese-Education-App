@@ -2,8 +2,7 @@
 //
 // One definition so every refusal reads identically:
 //   - dragging an already-sorted card on the sort cards page
-//     (features/discover/AddCardsPage.tsx → `DraggableCard`);
-//   - tapping your own row on the Follow leaderboard (features/follows/PersonRow.tsx → `refuseTap`).
+//     (features/discover/AddCardsPage.tsx → `DraggableCard`).
 // Replay it with hooks/useInvalidShake, which owns the restart-on-each-refusal trick.
 // It lives in theme/ (not games/) so features/ can use it: features/ must not import games/.
 //

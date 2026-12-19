@@ -44,13 +44,13 @@ import { COLORS } from "./colors";
  *          src/components/MobileFooter.tsx (`slabLipShadow`, the footer slab),
  *          src/components/shelf/Spine.tsx (`spineShadow`, the Account band spines),
  *          src/features/beginnerKeyboard/KeyPreview.tsx (the key-press balloon — an SVG keyhole
- *          painted with `rimLightColor` / `filletColor`, mirroring keycapStyle's straight lip),
+ *          painted with `rimLightColor`, mirroring keycapStyle's HELD key: no lip, no fillet),
  *          src/features/deckTower/iso/IsoSolid.tsx (`roundedEdge` — the SVG form of the same edge
  *          on the iso solids: cards, raised plates, the notebook, the lever base, the acp bins'
  *          top layers; it reuses these constants).
  *   Inset: no current users (the footer's active tab dropped its keycap lip 2026-11-10).
  *   Straight lip: theme/towerPlate.ts (`restShadow` — flp plate buttons, game-break plates),
- *          gameBreak/GameBreakCard.tsx (the game token), FlashcardsLearnPage/EipAddKey.tsx
+ *          gameBreak/GameBreakToken.tsx (the game token), FlashcardsLearnPage/EipAddKey.tsx
  *          (full thickness; rim light only — outlined keys skip the fillet). NOT the half
  *          keycap (theme/halfKeycap.ts — every Reader key, incl. reading/ReaderMoreInfoKey.tsx),
  *          which draws no rounded edge: its rim light read as a side on a 2px lip (2026-11-27),
@@ -90,8 +90,8 @@ export const roundedEdgeRimLight = (face: string, insideRingPx = 0) =>
  * forms that paint the edge themselves (beginnerKeyboard/KeyPreview.tsx, the key-press balloon).
  */
 export const rimLightColor = (face: string) => `color-mix(in srgb, ${face} ${100 - RIM_LIGHT_WHITE_PCT}%, ${COLORS.white})`;
-/** The fillet's colour: half-way from face to wall. Exported for the same SVG forms. */
-export const filletColor = (face: string, wall: string) => `color-mix(in srgb, ${face}, ${wall})`;
+/** The fillet's colour: half-way from face to wall. */
+const filletColor = (face: string, wall: string) => `color-mix(in srgb, ${face}, ${wall})`;
 
 /**
  * The fillet for a DIAGONAL wall drawn INSIDE the key's box (inset steps `inset -k px -k px`,

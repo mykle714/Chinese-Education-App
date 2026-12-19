@@ -2496,14 +2496,15 @@ in that page's left-to-right order (owner's pick): **写 blu · ā grn · abc re
 positional, not a meaning — ramp MID face on MARK lip
 (`keycapStyle.ts` → `hueKeySx`). The keyboard on screen is the key **latched down**
 (`latchedKeySx`: sunk 3px, lip gone, ink label) while the offers stand on their lips
-with `ink2` labels. The close chevron is a plain raised **white** key — it is not a
-keyboard, so it takes no destination hue (briefly org "gold" on 2026-11-15). Until
+with `ink2` labels. The close chevron is the app's shared **panel down key**, plain
+raised **white** (`src/components/sheet/PanelDownKey.tsx`; gold was tried and dropped 2026-12-18) — it is not a
+keyboard, so it takes no destination hue. Until
 2026-11-15 the bar was a segmented control: a sunken `well` track with the active
 segment filled white, and a bare chevron.
 
 **Height (2026-11-15):** `KEYBOARD_SWITCH_BAR_HEIGHT` is **fixed at 44px** and the key
-face is what gives: 44 − 1px top rule − 8px air − 3px lip − 8px air = **24px face**
-(`SWITCH_KEY_HEIGHT`, derived). The owner wanted the keys smaller but the bar's height
+face is **24px** (`keycapStyle.ts` → `SWITCH_KEY_HEIGHT`), which leaves
+(44 − 1px top rule − 24 − 3px lip) / 2 = 8px air above and below (`SWITCH_BAR_PAD`, derived). The owner wanted the keys smaller but the bar's height
 kept, so the 4px taken off the keys went into the air around them (6px → 8px a side).
 The bar was a flat 40 before the keys were raised. The keys hang from the top padding
 (`alignItems: flex-start`) rather than centring, so the air below is measured from the
@@ -2515,8 +2516,7 @@ reads a little flatter (≈42.43×24). Earlier on 2026-11-15, on a 28px face: 40
 56×28 (2 : 1) and 42×28 (3 : 2) measured on the face alone, then 3 : 2, 2 : 1, 5 : 4,
 5 : 3, 10 : 7 and 11 : 7 shown; the flat bar's segments were 44×28. Code:
 `KeyboardSwitchBar.tsx` → `KEYBOARD_SWITCH_BAR_HEIGHT`, `SEGMENTS`, `SwitchSegment`,
-`SWITCH_KEY_SHOWN_ASPECT`, `SWITCH_KEY_WIDTH`, `SWITCH_KEY_HEIGHT`, `SWITCH_BAR_PAD`,
-`SWITCH_BAR_RULE`.
+`SWITCH_BAR_PAD`, `SWITCH_BAR_RULE`; `keycapStyle.ts` → `SWITCH_KEY_WIDTH`, `SWITCH_KEY_HEIGHT`.
 
 `写` is drawn in `FONTS.cjk`, not through `ForeignText`. It is a key **cap**, not a
 word the learner is being taught, and must not carry pinyin above it.
@@ -3292,7 +3292,7 @@ Code: `src/features/beginnerKeyboard/keycapStyle.ts` → `KEY_LIP`, `KEY_RADIUS`
 | Candidate chips (38×38 face = `keycapStyle.ts` → `CHAR_KEY_FACE`, 22px glyph; an invisible `::before` keeps a 44px tap target — `CHIP_FACE`, `CHIP_HIT_SLOP`) | white | grey | 1px `COLORS.border` | `CandidateRow.tsx` → `renderChip` |
 | Candidate scroll arrows (28×39 face; 3 : 2 portrait shown — the switch key on end; mouse devices only) | white | grey | 1px | `CandidateRow.tsx` → `arrowKeySx`, via `src/components/ScrollArrow.tsx`'s `sx` prop |
 | Switch keys (≈42.43×24 face; 11 : 7 shown) | ramp MID: 写 blu · ā grn · abc red | ramp MARK (latched: none) | 1px | `KeyboardSwitchBar.tsx` → `SEGMENTS` |
-| Close key (≈42.43×24 face; 11 : 7 shown) | white | grey | 1px | `KeyboardSwitchBar.tsx` (`whiteKeySx`) |
+| Close key (≈42.43×24 face; 11 : 7 shown) | white | grey | 1px | `src/components/sheet/PanelDownKey.tsx` (`whiteKeySx`) |
 
 Not raised: the canvas (white paper, flat on purpose — it is a writing surface, not a
 key; a sunk-key recess — the lip turned inside out — was tried 2026-11-15 and rejected
@@ -3641,10 +3641,13 @@ The 写 chips do **not** slide: a swipe on the candidate row (pan-x) or the part
 **The shape.** One silhouette: a head (the glyph at `SIZE.display`, or `SIZE.heading` for a
 multi-character word chip, which also widens the head), an S-curve neck with vertical
 tangents and zero curvature at both ends (a smootherstep, `6τ⁵ − 15τ⁴ + 10τ³`, so the neck
-joins the head and the key with G2 continuity), and a bottom that lies **exactly over the key's resting face**. The
-key itself snaps down under it, so the balloon reads as the key growing upward. The
-resting box is the key's rect minus its own current `translateY`, so it is right whether or
-not the press class landed before the measurement. Head flare = 0.3 × key width, clamped
+joins the head and the key with G2 continuity), and a bottom that lies **exactly over the key's held face**.
+**The balloon exists only pressed down** (owner, 2026-12-18): it sits `KEY_LIP` below the
+key's resting box and has no lip, so the key visibly goes down as the balloon grows out of
+it. The held box is the key's rect minus its own current `translateY`, plus `KEY_LIP`
+(`useKeyPreview.tsx` → `show`), so it is right whether or not the press class landed before
+the measurement. Its foot ends where a raised key's lip ends, so a vowel slid onto, which
+the press delegate does not sink, is covered and looks pressed too. Head flare = 0.3 × key width, clamped
 9–14px a side; head height = 1.15 × key height, floor 52px; head radius 12; neck gap 10.
 Every corner is G2 (docs/designGuidelines.md § "G2 corners"): the head's always, the foot's
 only where the engine draws the key itself G2 (`HTML_CORNER_EXPONENT`), so the foot always
@@ -3653,9 +3656,9 @@ An edge key's head is clamped 4px inside the frame and never cut into the key, s
 like iOS's.
 
 **The look = the key's own** (owner: colour matches the key): the ā vowels' ramp SURFACE
-face on its MARK lip, the white chips on the `COLORS.grey` lip. It is drawn as SVG because
-a box-shadow cannot follow a keyhole outline, layer for layer mirroring `keycapShadow`:
-lip (silhouette shifted `KEY_LIP` down) → 0.5px fillet (`filletColor`) → face → rim light
+face, the white chips' white face. It is drawn as SVG because
+a box-shadow cannot follow a keyhole outline, layer for layer mirroring the
+held key (`keycapStyle.ts` → `pressedShadow`): face → rim light
 (`rimLightColor`, top-facing edges only: a face copy shifted 2px down over a rim-coloured
 fill) → 1px inset outline ring (a 2px stroke clipped to the silhouette).
 

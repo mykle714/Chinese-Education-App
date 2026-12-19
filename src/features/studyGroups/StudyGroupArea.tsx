@@ -25,8 +25,8 @@ import { useFakeMemberGestures } from "./useFakeMemberGestures";
  * Layer: feature view. Its members are the tester's FAKE ones until the room server exists.
  *
  * ── Where it is mounted ──
- * A sibling of the flp's ContentArea, not a child: ContentArea clips at the header's bottom
- * edge, and this area may run up behind the header. `zIndex: -1` puts it under the header and
+ * A sibling of the flp's ContentArea, not a child: ContentArea paints over the header, and this
+ * area may run up behind the header. `zIndex: -1` puts it under the header and
  * the card, inside the stacking context of the Deck Tower's study layer. It takes no presses:
  * the space above the card belongs to the card's gesture surface (useCardGestureSurface).
  *

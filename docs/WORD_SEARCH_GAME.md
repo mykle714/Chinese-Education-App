@@ -921,7 +921,7 @@ break's results card (`GameBreakResultCard`); the route's win `GameEndPopup` was
 2026-11-10. **A challenge round is not recorded** — its board is the round's shared word
 set and it ends on the scoreboard.
 
-The shared plumbing is `src/games/shared/usePersonalBest.ts` → `usePersonalBest` (load, `record` once per run, `reset` on a new run) and `src/games/shared/PersonalBestLine.tsx` → `PersonalBestLine` (the "Personal best m:ss" row + gold "New best!" pill, hidden until a best exists); the direction/unit lives in `server/contracts/personalBests.ts` → `PERSONAL_BEST_GAMES`. Storage and API: [WRITING_PRACTICE_REWORK.md § 2a](./WRITING_PRACTICE_REWORK.md).
+The shared plumbing is `src/games/shared/usePersonalBest.ts` → `usePersonalBest` (`record` once per run, resolving to a `PersonalBestVerdict`) and `src/games/shared/PersonalBestLine.tsx` → `PersonalBestLine` (the row on the results card, FLP_GAME_BREAKS.md § 5b); the direction/unit lives in `server/contracts/personalBests.ts` → `PERSONAL_BEST_GAMES`. Storage and API: [WRITING_PRACTICE_REWORK.md § 2a](./WRITING_PRACTICE_REWORK.md).
 
 ### 5a. Hints
 

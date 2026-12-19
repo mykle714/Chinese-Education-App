@@ -35,6 +35,8 @@ export interface FlpReadyCountsState extends Omit<FlpReadyCounts, "upcoming"> {
      */
     failed: boolean;
     focusOn: boolean;
+    /** Cards "do another" would deal once this focus set is spent; 0 for no offer. */
+    anotherSetSize: number;
     reload: () => void;
     version: number;
     /** Cards whose cooldown has ended since the fetch, not yet counted into `counts`. */
@@ -58,6 +60,7 @@ export function useFlpReadyCounts(world: FlpWorld = "core"): FlpReadyCountsState
     // The figures as fetched: ready at the moment the server read them.
     const [fetchedCounts, setFetchedCounts] = useState<Record<string, number>>({});
     const [focusOn, setFocusOn] = useState(false);
+    const [anotherSetSize, setAnotherSetSize] = useState(0);
     const [loaded, setLoaded] = useState(false);
     // The latest attempt threw (only reported while nothing has loaded: see the return).
     const [lastAttemptFailed, setLastAttemptFailed] = useState(false);
@@ -89,6 +92,7 @@ export function useFlpReadyCounts(world: FlpWorld = "core"): FlpReadyCountsState
                 if (cancelled) return;
                 setFetchedCounts(result.counts ?? {});
                 setFocusOn(result.focusOn === true);
+                setAnotherSetSize(result.anotherSetSize ?? 0);
                 // A new schedule replaces the old one: anything the old one had released is in
                 // the fresh `counts` already, so nothing carries over.
                 const next = Array.isArray(result.upcoming) ? result.upcoming : [];
@@ -138,6 +142,7 @@ export function useFlpReadyCounts(world: FlpWorld = "core"): FlpReadyCountsState
     return {
         counts,
         focusOn,
+        anotherSetSize,
         loaded,
         // After a success the last good figures stand, so a failed re-read is not a failure here.
         failed: lastAttemptFailed && !loaded,

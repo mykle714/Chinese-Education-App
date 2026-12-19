@@ -117,6 +117,7 @@ like this a lot"). The aim is to show as few errors as possible, the way most ap
 | `FlashcardsLearnPage.tsx` | `flp-eip-learning-error` | error, 2.5 s | eip Add key failed |
 | `FlashcardsLearnPage.tsx`, `features/deckTower/cardView/TowerCardView.tsx` | `card-icon-save-error` | error, 4 s | fie layout save/reset failed |
 | `src/components/notifications/ConnectionNoticeHost.tsx` (app-wide, `src/App.tsx`) | `connection-lost` | warning (`wifi_off`), `persistent` — until the connection is back | offline, or a request unreachable after its quiet retries (§ 3a) |
+| `src/features/deckTower/useFocusLever.tsx` → `onAnotherTap` | `focus-another-set-error` | error, 4 s | "do another" failed to deal (FOCUS_MODE.md § 3a) |
 | `src/features/deckTower/useFocusLever.tsx` | `focus-mode-save-error` | error, 4 s | focus lever switch failed to save (§ 3a) |
 | `src/pages/settings/SettingsBody.tsx` | `settings-language-result` | success 3 s / error 5 s | language preference saved / failed |
 | `src/features/reader/ReaderDocumentPage.tsx` | `reader-edit-save-error` | error, 4 s | inline edit failed to save |

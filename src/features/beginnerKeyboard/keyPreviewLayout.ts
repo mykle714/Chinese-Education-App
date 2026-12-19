@@ -23,13 +23,11 @@ export interface KeyPreviewSpec {
   fontFamily: string;
   /** The key's face colour. */
   face: string;
-  /** The key's lip colour. */
-  lip: string;
   /** The key's 1px outline colour. Default KEYBOARD_COLORS.outline. */
   outline?: string;
 }
 
-/** A key's resting box and everything else needed to draw its balloon, in host coordinates. */
+/** A key's held box and everything else needed to draw its balloon, in host coordinates. */
 export interface PreviewLayout {
   host: HTMLElement;
   /** Balloon box, relative to the host's padding box. */

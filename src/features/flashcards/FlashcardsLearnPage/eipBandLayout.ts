@@ -1,5 +1,6 @@
 import { HEADWORD_TILE_MIN } from "./EipEntryHeader";
 import { SPEAKER_BUTTON_SIZE } from "../../../components/SpeakerButton";
+import { KEY_LIP, SWITCH_KEY_HEIGHT, SWITCH_KEY_WIDTH } from "../../beginnerKeyboard/keycapStyle";
 
 /**
  * eipBandLayout — the geometry of the eip's tinted upper band, shared by its two FACES: the
@@ -57,9 +58,9 @@ export const squeezeShift = (px: number) => ({
     transition: "top var(--sheet-telescope-transition, 0ms) ease-out",
 });
 
-// The pinned corner control (EipBandCaret). Its glyph's top sits this far below the frame's
-// top: centred on the trail row at the open height, and on PageHeader's leaf `padTop` (27)
-// at max.
+// The compare face's pinned back arrow (EipBandCaret `kind="back"`), top-left. Its top sits
+// this far below the frame's top: centred on the trail row at the open height, and on
+// PageHeader's leaf `padTop` (27) at max.
 export const CARET_GLYPH_PX = 22;
 export const CARET_OPEN_TOP = TRAIL_TOP_PAD + TRAIL_ROW_HEIGHT / 2 - CARET_GLYPH_PX / 2;
 export const CARET_TRAVEL = 27 - CARET_OPEN_TOP;
@@ -67,15 +68,25 @@ export const CARET_TRAVEL = 27 - CARET_OPEN_TOP;
 export const CARET_HIT_PX = 40;
 export const CARET_HIT_OVERHANG = (CARET_HIT_PX - CARET_GLYPH_PX) / 2;
 
-// The trail row's leading cluster, in px from the panel gutter: caret · speaker · compare,
-// evenly spaced at the open height. "Evenly" is the gap between the glyphs' INK, because the
-// three glyphs differ in width. The trail starts one button right of a one-character headword
-// keycap's edge, to clear the compare button.
+// The word face's down key (PanelDownKey), pinned TOP-RIGHT on the same two lines, centred
+// with its lip counted as part of it.
+export const DOWN_KEY_OPEN_TOP = Math.round(TRAIL_TOP_PAD + (TRAIL_ROW_HEIGHT - SWITCH_KEY_HEIGHT - KEY_LIP) / 2);
+export const DOWN_KEY_TRAVEL = 27 - DOWN_KEY_OPEN_TOP;
+
+// The trail row's leading cluster, in px from the panel gutter: speaker · compare · trail.
+// The speaker's ink starts on the gutter, the trail on a one-character headword keycap's right
+// edge (the gloss's line), and compare sits midway between what the eye sees on each side.
 export const TRAIL_ROW_GAP = 6;
-export const TRAIL_LEFT = HEADWORD_TILE_MIN + SPEAKER_BUTTON_SIZE;
-export const COMPARE_CENTER = TRAIL_LEFT - SPEAKER_BUTTON_SIZE;
-const CARET_INK_RIGHT = CARET_GLYPH_PX - 5;             // keyboard_arrow_down's side bearing.
-const COMPARE_INK_LEFT = COMPARE_CENTER - 8;            // half of compare_arrows' ink at 20px.
-export const SPEAKER_CENTER = (CARET_INK_RIGHT + COMPARE_INK_LEFT) / 2;
-// How far the cluster and the trail travel toward max: speaker centre → caret centre.
-export const CLUSTER_TRAVEL = SPEAKER_CENTER - CARET_GLYPH_PX / 2;
+export const TRAIL_LEFT = HEADWORD_TILE_MIN;
+const SPEAKER_INK_HALF = 8;                             // half of the 20px volume glyph's ink.
+export const SPEAKER_CENTER = SPEAKER_INK_HALF;
+export const COMPARE_CENTER = (SPEAKER_CENTER + SPEAKER_INK_HALF + TRAIL_LEFT) / 2;
+
+// The trail row's RIGHT end keeps clear of the down key at the open height. Toward max the key
+// rides up to the title row and the row's right end slides out to `endPx`. The slide waits for
+// the first half of the travel: until then the two still share a line, and the Add key would
+// slide in behind the down key.
+const DOWN_KEY_RESERVE = SWITCH_KEY_WIDTH + TRAIL_ROW_GAP;
+/** The trail row's right margin: the down key's reserve at the open height → `endPx` at max. */
+export const trailRightMargin = (endPx: number) =>
+    `calc(${DOWN_KEY_RESERVE}px + ${endPx - DOWN_KEY_RESERVE}px * max(0, 2 * var(--sheet-telescope-t, 0) - 1))`;

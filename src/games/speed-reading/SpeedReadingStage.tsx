@@ -11,10 +11,14 @@ import { GameCountdown } from "../shared/GameCountdown";
 import { useGameCountdown } from "../shared/useGameCountdown";
 import { GAME_FRAME_EXIT_CLEARANCE_PX } from "../shared/gameFrameExit";
 import { usePersonalBest } from "../shared/usePersonalBest";
+import { formatTimeMs } from "../../utils/timeUtils";
+import type { PersonalBestVerdict } from "../shared/personalBestVerdict";
+import { useReviewWords } from "../shared/useReviewWords";
 import { useAuth } from "../../AuthContext";
 import { markFlashcard } from "../../api/flashcards";
 import { useTTS } from "../../hooks/useTTS";
 import { useGameWins } from "../../hooks/useGameWins";
+import { preloadCjkGlyphs } from "../../utils/preloadCjkGlyphs";
 import { isProvisional } from "../../utils/provisionalCards";
 import { SIZE, LEADING } from "../../theme/scale";
 import SpeedReadingOptionText from "./SpeedReadingOptionText";
@@ -31,10 +35,10 @@ import {
     MARK_TYPE,
     OPTION_GLYPH_SIZE,
     OPTION_SENTENCE_GLYPH_SIZE,
+    ROUNDS_AHEAD,
     SENTENCE_ROUNDS,
     TARGET_ROUNDS,
     WIN_LEVEL,
-    formatClock,
     runResultTiers,
 } from "./constants";
 import type { GameStageFrameProps } from "../types";
@@ -169,6 +173,8 @@ const SpeedReadingStage: React.FC<SpeedReadingStageProps> = ({
     const [picked, setPicked] = useState<number | null>(null);
     /** Correct picks so far — reported at the end, but NOT the score. */
     const [score, setScore] = useState(0);
+    // The results card's "Worth another look" words.
+    const { note: noteReviewWord, list: listReviewWords } = useReviewWords();
     /** Rounds answered so far, out of TARGET_ROUNDS. */
     const [answered, setAnswered] = useState(0);
     /**
@@ -245,7 +251,7 @@ const SpeedReadingStage: React.FC<SpeedReadingStageProps> = ({
     /**
      * Live `tts` handle for callbacks that must NOT take it as a dependency.
      * `useTTS()` returns a fresh object every render, so depending on it would
-     * churn `prefetchRound` → `nextRound` → `advance` → `onPick` on every render.
+     * churn `prefetchRoundAudio` → `nextRound` → `advance` → `onPick` on every render.
      */
     const ttsRef = useRef(tts);
     ttsRef.current = tts;
@@ -256,7 +262,7 @@ const SpeedReadingStage: React.FC<SpeedReadingStageProps> = ({
      * time. A sentence round narrates the SENTENCE, a different cache key than the
      * headword (the cloud cache is keyed on text+pinyin+voice).
      */
-    const prefetchRound = useCallback((r: Round) => {
+    const prefetchRoundAudio = useCallback((r: Round) => {
         if (r.kind === "sentence") {
             const { speechText, speechPinyin } = roundPrompt(r);
             ttsRef.current.prefetchSentence(speechText, speechPinyin);
@@ -266,20 +272,21 @@ const SpeedReadingStage: React.FC<SpeedReadingStageProps> = ({
     }, []);
 
     /**
-     * The round AFTER the one on screen, built and audio-prefetched while the
-     * player is still reading the current one. Advancing then costs a single
-     * synchronous setState instead of a build plus an audio fetch.
+     * The next ROUNDS_AHEAD rounds, in order, built while the player is still reading the
+     * current one. Advancing then costs a single synchronous setState, and both options'
+     * font slices have had several rounds to download (`preloadCjkGlyphs`). One round
+     * ahead was too short for that: a slice still loading leaves its character invisible,
+     * and it is usually the WRONG option's (an unstudied character), giving the answer away.
      *
-     * TAGGED with the ordinal it was built for. A round's KIND depends on its
-     * ordinal (the last SENTENCE_ROUNDS of a run are sentence rounds), so a
-     * prebuilt round is only valid at the position it was made for; if the run is
-     * re-armed under it, it must be discarded rather than shown out of turn.
+     * Each is TAGGED with the ordinal it was built for. A round's KIND depends on its
+     * ordinal (the last SENTENCE_ROUNDS of a run are sentence rounds), so a prebuilt
+     * round is only valid at the position it was made for.
      */
-    const pendingRoundRef = useRef<{ ordinal: number; round: Round } | null>(null);
+    const pendingRoundsRef = useRef<{ ordinal: number; round: Round }[]>([]);
 
     /**
      * Show the next round. Consumes the prebuilt one when it is the right one,
-     * then immediately prepares the one after it.
+     * then immediately tops the lookahead back up.
      *
      * ── The ordinal comes from `answeredRef`, never from a build counter ─────
      * `answeredRef.current + 1` IS the round about to be shown, because every
@@ -291,24 +298,29 @@ const SpeedReadingStage: React.FC<SpeedReadingStageProps> = ({
      */
     const nextRound = useCallback((): boolean => {
         const ordinal = answeredRef.current + 1;
-        const pending = pendingRoundRef.current;
-        pendingRoundRef.current = null;
-        // Reuse the prebuilt round only if it was built for THIS position.
-        let upcoming = pending && pending.ordinal === ordinal ? pending.round : null;
-        if (!upcoming) upcoming = takeRound(ordinal);
+        // Reuse the prebuilt rounds only if the first was built for THIS position (they
+        // are contiguous, so the rest are then right too).
+        if (pendingRoundsRef.current[0]?.ordinal !== ordinal) pendingRoundsRef.current = [];
+        const pending = pendingRoundsRef.current;
+        const upcoming = pending.shift()?.round ?? takeRound(ordinal);
         if (!upcoming) return false; // queue drained
         setRound(upcoming);
         setPicked(null);
 
-        // Prepare one round ahead. Not past the target: a 21st round would never be
-        // shown, and building one would burn a card.
-        const ahead = ordinal < TARGET_ROUNDS ? takeRound(ordinal + 1) : null;
-        if (ahead) {
-            pendingRoundRef.current = { ordinal: ordinal + 1, round: ahead };
-            prefetchRound(ahead);
+        // Refill the lookahead. Not past the target: a 21st round would never be shown, and
+        // building one would burn a card. A dry queue (top-up in flight) just leaves it
+        // short; the next round tries again.
+        const last = Math.min(ordinal + ROUNDS_AHEAD, TARGET_ROUNDS);
+        for (let next = ordinal + pending.length + 1; next <= last; next++) {
+            const ahead = takeRound(next);
+            if (!ahead) break;
+            pending.push({ ordinal: next, round: ahead });
+            preloadCjkGlyphs(ahead.options.flatMap((option) => option.chars).join(""));
         }
+        // Audio stays ONE ahead: each is a synthesis request, and needs no longer than that.
+        if (pending[0]) prefetchRoundAudio(pending[0].round);
         return true;
-    }, [takeRound, prefetchRound]);
+    }, [takeRound, prefetchRoundAudio]);
 
     // ── Run start ────────────────────────────────────────────────────────────
     /**
@@ -458,9 +470,10 @@ const SpeedReadingStage: React.FC<SpeedReadingStageProps> = ({
         answeredRef.current += 1;
         setAnswered(answeredRef.current);
         if (option.isCorrect) setScore((s) => s + 1);
+        else noteReviewWord(round.entry.entryKey, round.entry.pronunciation);
         mark(round.entry, option.isCorrect);
         advanceTimerRef.current = setTimeout(advance, FEEDBACK_MS);
-    }, [phase, round, counting, mark, advance]);
+    }, [phase, round, counting, mark, advance, noteReviewWord]);
 
     /**
      * Narrate the round's clue: the headword on a word round, the whole example
@@ -522,15 +535,15 @@ const SpeedReadingStage: React.FC<SpeedReadingStageProps> = ({
     // Fastest finished run (docs/SPEED_READING_GAME.md § Personal best). The game has a
     // single difficulty, so every run competes under one "default" mode key. Only a run that completed all TARGET_ROUNDS is recorded.
     // `record` guards a second submit itself, so this effect re-running is harmless.
-    // `newBestRef` holds the verdict for the break's results card, which can settle after
+    // `bestVerdictRef` holds the verdict for the break's results card, which can settle after
     // the Stage unmounts. Declared BEFORE the `onRunEnded` effect below, which reads it in
     // the same commit.
-    const { best: personalBestMs, record: recordPersonalBest } =
+    const { record: recordPersonalBest } =
         usePersonalBest("speed-reading", "default");
-    const newBestRef = useRef<Promise<boolean>>(Promise.resolve(false));
+    const bestVerdictRef = useRef<Promise<PersonalBestVerdict | null>>(Promise.resolve(null));
     useEffect(() => {
         if (phase !== "ended" || !finished) return;
-        newBestRef.current = recordPersonalBest(totalMs);
+        bestVerdictRef.current = recordPersonalBest(totalMs);
     }, [phase, finished, totalMs, recordPersonalBest]);
 
     // End-of-run offer to keep the lent cards; opens a beat after the run ends.
@@ -572,19 +585,14 @@ const SpeedReadingStage: React.FC<SpeedReadingStageProps> = ({
     const sortOfferPending = queue.provisional.length > 0 && !sortOffer.dismissed;
     useEffect(() => {
         if (phase !== "ended" || sortOfferPending) return;
-        const bestBefore = personalBestMs;
         const finalMs = totalMs;
         onRunEnded?.({
             title: resultTitle,
             tiers: finished ? runResultTiers(finalMs, score) : null,
-            score: finished ? formatClock(finalMs) : `${answered} of ${TARGET_ROUNDS} rounds`,
+            score: finished ? formatTimeMs(finalMs) : `${answered} of ${TARGET_ROUNDS} rounds`,
             details: finished ? [accuracyLine] : [`${score}/${answered} correct · no time recorded`],
-            personalBest: finished
-                ? newBestRef.current.then((isNew) => {
-                    const best = isNew ? finalMs : bestBefore;
-                    return best === null ? null : { game: "speed-reading", best, isNewBest: isNew };
-                })
-                : Promise.resolve(null),
+            reviewWords: listReviewWords(),
+            personalBest: bestVerdictRef.current,
         });
         // Once per run: nothing on the board can move after the run ends.
         // eslint-disable-next-line react-hooks/exhaustive-deps

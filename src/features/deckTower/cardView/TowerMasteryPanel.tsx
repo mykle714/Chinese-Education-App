@@ -106,7 +106,7 @@ const BAR_GROW_MS = 320;
  * The track keycap's face per track: blue, green, pink. NOT the world's own sky — the keycap
  * stood on the sky of the world it was opened from and, faced in that same sky, vanished
  * into it (owner, 2026-11-23). Each is a framework token chosen to stand off its own world's
- * sky: Know's pale blue (bluM, 90.5% L) over main's saturated bluMk; Read's pale green (grnM,
+ * sky: Know's pale blue (bluM, 90.5% L) over main's skyClear (80% L; a faint 1.29:1 since the sky was lightened 2026-12-18); Read's pale green (grnM,
  * 90.5% L, chroma 0.115) over reading's deeper grnSky (83% L, 0.15); Write's salmon pink (redM, chroma 0.14) over writing's pale, near-grey
  * pnkSky (chroma 0.05) — `pnk` (orchid) was too close to that sky to use.
  */

@@ -17,6 +17,7 @@ import { MINI_CARD_DIMENSIONS, type MiniCardSize } from "./miniCardFace";
  *
  * Drawn by:
  *   - discover/AddCardsPage → DraggableCard (the on-deck pack; adds drag lift + hover raise)
+ *   - discover/CarriedCard (its SVG twin in the hand; reads `STOCK_DEPTH`)
  *   - discover/SkippedCardsSheet → RecyclableSkippedCard (the hidden skipped-cards grid)
  *   - deckTower/TowerCardsPage + cardView/TowerCardView (`TOWER_CARD_STOCKS`, through
  *     MiniVocabCard `stock`; no levitation; pushed back on press)
@@ -100,7 +101,7 @@ const REGULAR_DEPTH: StockDepth = {
     blur: PANEL_SHADOW_BLUR_PX,
     sink: 2,
 };
-const STOCK_DEPTH: Record<MiniCardSize, StockDepth> = {
+export const STOCK_DEPTH: Record<MiniCardSize, StockDepth> = {
     regular: REGULAR_DEPTH,
     compact: REGULAR_DEPTH,
     large: { wall: 6, reach: 6, blur: 3, sink: 3 },

@@ -5,12 +5,19 @@ import { PLATE_WALL_PX, towerPlateSx, type PlateTones } from "../../../../theme/
 /**
  * interimCardPlate — the plate buttons on the flp's INTERIM cards: the cards that sit in
  * the word stack without being words. Shared by the game break's title card
- * (GameBreakCard.tsx: Skip / Play) and the out-of-ready-cards card
- * (../ReadyOutCardLayer.tsx: "Got it!", and the `done` card's Exit). They are the tower's floor-plate push button
+ * (GameBreakCard.tsx: Skip / Play) and results card (GameBreakResultCard.tsx: Continue), and the out-of-ready-cards card
+ * (../ReadyOutCardLayer.tsx: "Got it!", "Do another N"). They are the tower's floor-plate push button
  * (src/theme/towerPlate.ts), cut full-size for a card panel.
  *
  * Docs: docs/FLP_GAME_BREAKS.md § 5, docs/DECK_TOWER.md § "Running out of ready cards".
  */
+
+/**
+ * A button row's widest on a sideways face (the break's title card). Turned,
+ * the card's long side becomes the row's, and full-width plates that long read as a bar;
+ * this keeps them near their upright size.
+ */
+export const SIDEWAYS_ACTIONS_MAX_PX = 340;
 
 /** A ramp hue as slab tones: the face is its mid tier, the wall a shade down. */
 export function hueTones(mid: string): PlateTones {

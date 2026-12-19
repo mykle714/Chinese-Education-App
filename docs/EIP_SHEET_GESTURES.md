@@ -393,33 +393,42 @@ are off for the eip (`showClose={false}`, no `title`); the caret calls SheetPane
 `dismiss` (handed out by the `children` render function), which closes the whole panel —
 it does NOT run `onCloseX`, so it never pops a word.
 
-There is **one caret at every height (2026-10-31)**, pinned to the upper frame's top-left
+<a id="the-panel-down-key"></a>
+**The panel down key (2026-12-18).** The caret is drawn as `src/components/sheet/PanelDownKey.tsx`:
+the beginner keyboard's close key (≈42.43×24 face on a 3px lip, `keycapStyle.ts` → `whiteKeySx`),
+white on a grey lip. The exit plate's gold was tried and dropped the same day (too loud). Every panel
+lowered by a down arrow wears it: the eip, the account sheet (`SheetPageHeader`)
+and the keyboard itself, always in the panel's **top-right corner**. Leaf pages keep the bare chevron, sheets with a ✕ keep `SheetCloseX`,
+and Compare's back arrow stays bare. The white does not follow the eip's palette.
+
+There is **one caret at every height (2026-10-31)**, pinned to the upper frame's top-right
 (`.eip-upper__caret`), so it rides the top of the panel and no second caret ever comes on
 screen. It replaced a handover in which the trail row's caret faded out as the title row
 brought in its own.
 
-- **At the open height** it sits on the TRAIL row's line, and the row's speaker
-  cluster keeps clear of it.
+- **At the open height** it sits on the TRAIL row's line, and the row's right
+  end (the Add key or the crumbs) keeps clear of it.
 - **Below the open height it is left behind (2026-11-14).** The shrinking frame clips its
   bottom-anchored rows off the top; the caret lifts by `--sheet-telescope-clip` (rest −
   frame height, written by `writeTelescope`) so it stays on the trail row's line and is
   clipped away with that row, instead of riding the descending top edge down over the
   entry header.
-- **Toward max** it eases 10px down onto the page header's line while the TITLE row is
-  revealed under it. That row's own chevron is `visibility: hidden`, which keeps the title
-  on the page's column. The speaker cluster and the crumbs slide left over the same travel. Both read `--sheet-telescope-t` (0 at the open height → 1 at max) and
+- **Toward max** it eases 12px down onto the page header's line while the TITLE row is
+  revealed under it. That row holds a `visibility: hidden` key, which keeps the
+  flame left of the pinned one. Over the second half of the travel the trail row's right end (the
+  Add key or the crumbs) slides right into the corner the key left. Both read `--sheet-telescope-t` (0 at the open height → 1 at max) and
   `--sheet-telescope-transition` (the snap's duration, or `0ms` while dragging), which
   `writeTelescope` sets on the frame alongside its height.
 
 **The speaker cluster leads the trail row (2026-10-31)** (`.eip-upper__speaker-cluster`; the
-`SpeakerButton` comes from `InfoCardSection` as `speaker`). The caret, the speaker and the
-**compare button** (2026-12-17, `EipCompareButton`, `.eip-upper__compare`) are evenly spaced at
-the open height, measured between their glyphs' ink (`eipBandLayout.ts` → `SPEAKER_CENTER`). Toward max the cluster slides left by
-`CLUSTER_TRAVEL` until the speaker is directly under the caret, and the trail moves with it.
+`SpeakerButton` comes from `InfoCardSection` as `speaker`). The
+**compare button** (2026-12-17, `EipCompareButton`, `.eip-upper__compare`) follows it, midway to
+the trail (`eipBandLayout.ts` → `SPEAKER_CENTER`, `COMPARE_CENTER`). The cluster does not move with
+the sheet's height.
 
-- The cluster's width places the trail's left boundary one button right of a one-character
-  headword keycap's right edge (`eipBandLayout.ts` → `TRAIL_LEFT`), to clear the compare button.
-  The crumb list then runs off the screen's right edge, unless the Add key ends it at the gutter.
+- The trail starts on a one-character headword keycap's right edge (`TRAIL_LEFT`), the gloss's line.
+- Its right end stops short of the down key at the open height and slides out toward max: the Add
+  key to the gutter, or the crumbs to the screen's edge (`trailRightMargin`).
 - The gloss (`EipEntryHeader` → `glossToScreenEdge`) starts at the keycap itself: its box runs
   from the keycap's right edge to the screen edge. The text stays inside it: its left inset
   (`GLOSS_KEYCAP_CLEARANCE`) keeps it off the keycap, and its right inset is
@@ -430,10 +439,10 @@ the open height, measured between their glyphs' ink (`eipBandLayout.ts` → `SPE
 - The speaker speaks the showing word. It is the eip's only speaker: `EipEntryHeader` has
   no speaker/Learning action stack (and always draws an md cpcd).
 
-**The title row is a real `PageHeader`** (leaf size, `arrowDirection="down"`,
+**The title row is a real `PageHeader`** (leaf size, `showBack={false}`,
 `safeAreaTop={false}`, `titleColor` = the palette ink, flame only with
-`showMinutePoints`), so a maximized eip puts its caret, title and flame on exactly the
-pixels a drill-in page's header would: the merged sheet's top padding is the status-bar
+`showMinutePoints`), so a maximized eip puts its down key, title and flame on the line
+a drill-in page's header would (the title starts on the gutter, with no back control before it): the merged sheet's top padding is the status-bar
 inset (`writeMergeChrome`, with `edgePadding` off below), PageHeader adds the leaf's 27px,
 and its 18px side padding is the panel's own gutter. The flame rides the title row, so it
 shows only toward max.
@@ -458,7 +467,7 @@ telescope never appears mid-session, so there is nothing to grow for.
 ### Page-style sheet header — the account sheet (2026-10-31)
 
 `SheetPageHeader` is the eip's close control and page-like max without its two panels: a
-leaf `PageHeader` (⌄ + title, no flame) shown at every height, for a sheet that should be
+leaf `PageHeader` (the white down key + title, no flame) shown at every height, for a sheet that should be
 indistinguishable from a drill-in page once maximized. `AccountSheet` is its one host.
 
 - **The host turns most of SheetPanel's own chrome off:** no `title`, `showClose={false}`,

@@ -24,7 +24,6 @@ import {
 } from './pendingMinutes';
 import { getMinutePointsPaused } from './minutePointsPause';
 import { isMinutePointsActivitySuppressed } from './activitySuppression';
-import { progressBracketFor } from '../../server/contracts/wire';
 import { noteStickersMaybeOwed } from '../stickers/stickerStore';
 
 /**
@@ -161,7 +160,7 @@ function initialMinutePointsState(userId: string | undefined, language: string):
  * activity listeners and its own increment requests (the server's 59 s cooldown rejected
  * the duplicates), so surfaces went out of their way never to mount a second badge.
  * Since 2026-12-12 the clock runs once in the provider and every reader shares it; the
- * sticker scene's bracket-crossing signal depends on that (one crossing, one signal).
+ * sticker scene's signal depends on that (one banked minute, one signal).
  */
 function useMinutePointsClock(): UseMinutePointsReturn {
   const { user, token } = useAuth();
@@ -443,10 +442,6 @@ function useMinutePointsClock(): UseMinutePointsReturn {
 
         // Tell the server. If we just crossed the threshold, refetch the streak.
         const wasAtThreshold = oldPoints < STREAK_CONFIG.RETENTION_MINUTES && newPoints >= STREAK_CONFIG.RETENTION_MINUTES;
-        // Crossed into a new progress bracket (3 / 10 / 20 m): a flame sticker may now be
-        // owed (docs/CALENDAR_STICKERS.md § 3c). Signalled only AFTER the server has the
-        // minute, since that same request is what queues the flame (owed_stickers, § 3b).
-        const crossedBracket = progressBracketFor(newPoints) !== progressBracketFor(oldPoints);
 
         // A failed send is QUEUED, not dropped (./pendingMinutes.ts): the minute is already
         // on screen, so losing it would leave the badge ahead of the server all day.
@@ -458,7 +453,11 @@ function useMinutePointsClock(): UseMinutePointsReturn {
             enqueuePendingMinute(currentUserId, earnedLanguage, earnedAt);
             return;
           }
-          if (crossedBracket) noteStickersMaybeOwed();
+          // Any banked minute may have queued a flame sticker (docs/CALENDAR_STICKERS.md § 3c).
+          // Signalled on EVERY one, not only when the count on screen crosses a bracket: after
+          // a failed send the server runs behind the screen, so it crosses the bracket on a
+          // later minute that looks ordinary from here.
+          noteStickersMaybeOwed();
           if (wasAtThreshold) {
             // The streak is per-language (migration 130); the summary returns this
             // language's streak, which is the one the badge shows.

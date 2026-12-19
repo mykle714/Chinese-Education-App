@@ -152,17 +152,19 @@ chunk, so the sky is painted from its first frame.
 ### The home's sky (a launch onto the home)
 
 When `homeLaunch.ts` → `launchOpensOnHome` says so (the document loaded on `/`, the device holds
-a cached user, § Auth on a cold start, and that user's saved Mastered count is above 0:
+a cached user, § Auth on a cold start, that user's saved Mastered count is above 0, and no launch
+showed the home in the last 6 hours, HOME_SCREEN.md § The launch cooldown:
 `homeShowsFor`, the same rule td applies at mount for `homeOnLaunch`):
 
-- **Ground:** `HOME_COVER_GROUND` (`#113a5f`), main's night sky under clear weather, the colour
-  the home's landing pan opens on. It is derived from `bluMk` by td's `NIGHT_SKY` turn rather
+- **Ground:** `HOME_COVER_GROUND` (`#16395f`), main's night sky under clear weather, the colour
+  the home's landing pan opens on. It is derived from `skyClear` by td's `NIGHT_SKY` turn rather
   than a `COLORS` token, and kept as a literal because computing it in `index.html` is not
   possible. `launchLook.test.ts` keeps it equal to `phaseSky(…core, "night")`.
 - **Stars:** full (`1`). The home's space draws the same star tiles from the same top-left, so
   only the scene arrives at the hand-off.
 - **The pre-paint**, before any JS: `index.html`'s inline `#boot-sky-script` makes the same call
-  (path `/`, a version-1 `auth.cachedUser` entry, a saved all-languages count above 0) and sets
+  (path `/`, a version-1 `auth.cachedUser` entry, a saved all-languages count above 0, no home
+  shown in the last 6 hours) and sets
   `data-boot-sky="home"` on `<html>`; `#boot-sky-style` then paints `HOME_COVER_GROUND`. **Only
   the phone's screen turns sky** (owner, 2026-12-14): under MUI's `md` breakpoint (below 900 px,
   where `MobileDemoFrame` is full-bleed) it paints `html` and `body`; at 900 px and up it paints
@@ -175,7 +177,7 @@ a cached user, § Auth on a cold start, and that user's saved Mastered count is 
   (`bootCoverGround.ts` → `BOOT_SKY_ATTR`, `clearBootSky`). The script cannot import, so
   `src/components/bootCover/__tests__/bootSkyPrepaint.test.ts` runs it against the storage the
   modules read and fails if it disagrees with `homeShowsFor`/`readCachedUser`, or if its colour
-  drifts. A change to either storage key or the cached-user version must be made in
+  drifts. A change to any of the three storage keys, the cooldown or the cached-user version must be made in
   `index.html` too.
 - Net: a signed-in launch onto the home is **API-free and animation-free**.
 

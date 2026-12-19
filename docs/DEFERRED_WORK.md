@@ -519,7 +519,7 @@ study time**, not with open tabs.
 
 | | |
 |---|---|
-| **What** | The standalone end popups of Match Speed (`MatchSpeedEndPopup`), Word Search (its inline win card) and Bucket Drop (`BucketDropEndPopup`; the game itself was archived 2026-11-23) were deleted, with Play Again and Match Speed's cleanup mode. Their routed pages (`/games/match-speed`, `/games/word-search`) still exist and now end on a frozen board with no results and no replay. Before `standaloneGames` is switched back on, give those pages an end card (reuse `RunTierPanels` and the break's `FlpBreakResults`) or archive standalone games entirely |
+| **What** | The standalone end popups of Match Speed (`MatchSpeedEndPopup`), Word Search (its inline win card) and Bucket Drop (`BucketDropEndPopup`; the game itself was archived 2026-11-23) were deleted, with Play Again and Match Speed's cleanup mode. Their routed pages (`/games/match-speed`, `/games/word-search`) still exist and now end on a frozen board with no results and no replay. Before `standaloneGames` is switched back on, give those pages an end card (reuse `RunTierMeters` and the break's `FlpBreakResults`) or archive standalone games entirely |
 | **Why deferred** | Every game runs as an flp break; the routed pages are unreachable while `standaloneGames` is OFF |
 | **Cost of leaving it** | None while the flag is off. Flipping it on ships a dead end |
 | **Trigger** | Any plan to turn `standaloneGames` back on |

@@ -3,7 +3,8 @@ import type { PreloadableComponent } from "../runtime/lazyWithPreload";
 import type { Language, MarkType } from "../../types";
 import type { GameDef, GameStageFrameProps } from "../types";
 import type { FlpWorld } from "../../../server/contracts/studyMode";
-import type { PersonalBestGame } from "../../../server/contracts/personalBests";
+import type { PersonalBestVerdict } from "../shared/personalBestVerdict";
+import type { ReviewWord } from "../shared/useReviewWords";
 import type { RunTiers } from "../shared/runTiers";
 
 /**
@@ -43,13 +44,6 @@ export interface FlpBreakCandidate {
     key: string;
 }
 
-/** A run's personal best, as the results card shows it (`PersonalBestLine`). */
-export interface FlpBreakPersonalBest {
-    game: PersonalBestGame;
-    best: number;
-    isNewBest: boolean;
-}
-
 /**
  * What a finished run hands the flp for the break's results card
  * (docs/FLP_GAME_BREAKS.md § 5b). Display strings, so the card stays one component
@@ -59,21 +53,27 @@ export interface FlpBreakResults {
     /** The card's heading: `FINISHED_RUN_TITLE` ("Done!") for a finished run, else "Run ended" etc. */
     title: string;
     /**
-     * The run's speed and accuracy grades with their figures, shown as two large panels
-     * under the heading, speed on top (src/games/shared/RunTierPanels.tsx). When set, the
-     * panels are ALL the card shows: `score` and `details` are not rendered, and the
-     * personal best moves into the speed panel. Null when the run did not finish.
+     * The run's speed and accuracy grades: the time is the card's headline and the grades
+     * its meters (src/games/shared/RunTierMeters.tsx). Null when the run did not finish; the
+     * card then shows `score` and `details` instead.
      */
     tiers: RunTiers | null;
     /** An UNFINISHED run's headline figure: "7 of 30 pairs matched". Hidden when `tiers` is set. */
     score: string;
     /** An UNFINISHED run's secondary lines. Hidden when `tiers` is set. */
     details: string[];
+    /** A FINISHED run's one extra line, for news the time and grades don't carry (Memory Map's whole-map clear). */
+    note?: string;
+    /** A FINISHED run worth confetti whatever its grades (Memory Map's whole-map clear). */
+    celebrate?: boolean;
+    /** Words missed, hinted or left unfinished, shown under "Worth another look". Empty for a clean run. */
+    reviewWords: ReviewWord[];
     /**
      * Settles once the server has judged the run. A promise because that answer can land
-     * after the Stage has unmounted; null when there is no best to show. Must not reject.
+     * after the Stage has unmounted; null when there is no best to show (an unfinished run
+     * never has one). Must not reject.
      */
-    personalBest: Promise<FlpBreakPersonalBest | null>;
+    personalBest: Promise<PersonalBestVerdict | null>;
 }
 
 /** What the flp host hands a break's Stage. */
@@ -112,9 +112,9 @@ export interface FlpBreakGame<P = unknown> {
     /** The break card's one-line rule (§ 5). */
     rulesLine: string;
     /**
-     * The game is played LANDSCAPE (Speed Reading, `useSidewaysStage`). The break's card
-     * and its results card then turn 90° the same way as the game, so the learner turns
-     * the phone before Play and reads the results before turning it back (§ 5, § 5b).
+     * The game is played LANDSCAPE (Speed Reading, `useSidewaysStage`). The break's
+     * title card then turns 90° the same way as the game, so the learner turns the phone
+     * before Play (§ 5). The results card stays upright (§ 5b).
      * Omit for an upright game.
      */
     sideways?: boolean;

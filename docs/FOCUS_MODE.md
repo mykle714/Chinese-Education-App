@@ -18,7 +18,8 @@ world's Deck Tower platform. Pulling it turns on **focus mode** for that world:
 * each streak day (04:00 local) the world serves **at most 30 cards** (Writing: **15**), a set pinned the first
   time the day's cards are needed;
 * a card leaves the set for the rest of the day once it is **marked correct**. A wrong mark
-  leaves it in play, so a missed card can be retried.
+  leaves it in play, so a missed card can be retried;
+* a learner who finishes the set can ask for **another** one from the empty tower (§ 3a).
 
 | Rule | Value | Code |
 |---|---|---|
@@ -104,6 +105,50 @@ itself off (§ 1) instead.
 the Deck Tower's counts, the flp, a game, `GET /api/focus`. There is no cron. Two concurrent
 first-of-day requests agree on one set: `claimSnapshot` only replaces an older day's row.
 
+## 3a. Do another
+
+When a focused world's tower is down to **0 cards** and more cards are off cooldown outside the
+day's set, the tower's footprint prints **"do another 30"** instead of "0 cards", and a tap on
+it deals that many more cards into today's set. The study session offers the same on its last
+card: **"Set complete!"** with a **Do another 30** button, which carries on without leaving.
+
+| Rule | Value |
+|---|---|
+| Offered when | focus is on, no card of today's set is off cooldown, and at least one card outside it is |
+| Size (the number printed) | the world's cap (30; Writing 15), or however many are left when that is fewer |
+| Picked | as the day's first set (`selectFocusSet`, § 3), from the cards outside the set, minus any already marked correct today (in a flp break) |
+| How often | no limit: the offer returns each time the tower reaches 0, until no card is left |
+| Nothing left | the footprint prints "0 cards" and its tap starts a visit, as outside focus |
+| Focus mode | stays on. Auto-off still happens only at a new day's snapshot (§ 1) |
+
+The new cards are **appended** to the day's snapshot, so `setIds` is everything dealt today and
+a break (§ 4a) still avoids all of it. `extendSnapshot` only writes while the stored set is the
+one the request read, so a double tap adds one set. The reply is always the cards now ready in
+the set, so a retried request adds nothing and gets the same answer.
+
+The size travels with the counts (`flpReadyCounts` → `anotherSetSize`) whether or not the set is
+spent, because the session shows the offer behind the set's last card.
+
+**On the tower.** On the tap the tower is held and re-read exactly as for a focus-off flip
+(`onRecount`), so the cards launch back out of the lever, then land as a sky drop. The world's
+parked session, whose deal was empty, is re-dealt on the next tap (DECK_TOWER.md § Studying the
+tower → `emptyButCounted`). The offer prints on top of the floor's snow, which would otherwise
+bury it.
+
+**In a session.** The `done` card (DECK_TOWER.md § Running out of ready cards) reads the offer
+from its host (`FlpTowerHost.anotherSet`). The button deals the set, stands the new cards on the
+tower under the session (`useTowerStudy` → `dealAnother`: the count, and the camera raised to the
+new top) and re-deals the working loop; the card then flies off onto the first new card. With
+nothing left to offer the card is "Done for the day!" as before. A failed deal raises the
+`focus-another-set-error` notice and leaves the button up.
+
+*Code: `FocusModeService` → `anotherSetSize`, `dealAnotherSet`, `readyInSet`, `pickAnotherSet`;
+`FocusModeDAL` → `extendSnapshot`; `OnDeckVocabController.getFlpReadyCounts`;
+`src/features/deckTower/useFocusLever.tsx` → `another`, `dealAnother`; `DeckTowerPage` →
+`anotherSet`, `dealAnotherInStudy`; `FlashcardsLearnPage` → `onDealAnother`, `readyOutAnother`;
+`ReadyOutCardLayer` → `AnotherSetOffer`;
+`DeckTowerPlatform` → `imprintPrint`; `iso/IsoCardImprint.tsx` (`another`).*
+
 ## 4. Where focus narrows a round
 
 *Code: `OnDeckVocabController.applyFocus`; `routes/flashcardRoutes.ts` (mark refill);
@@ -117,11 +162,11 @@ set everywhere at once: every candidate query narrows to the ids, and every lend
 
 | Request | World | Notes |
 |---|---|---|
-| `GET /api/onDeck/distributedWorkingLoop` | `?world=` | baseline top-up skipped, and no lending even with the flp's `?lend=1` switch on — when the set is spent the flp shows its "done for the day" card (DECK_TOWER.md § Running out of ready cards) |
+| `GET /api/onDeck/distributedWorkingLoop` | `?world=` | baseline top-up skipped, and no lending even with the flp's `?lend=1` switch on — when the set is spent the flp shows its "Set complete!" (§ 3a) or "Done for the day!" card (DECK_TOWER.md § Running out of ready cards) |
 | `POST /api/flashcards/mark` (refill) | body `world` | resolved after the mark commits, so the card just marked correct is already out |
 | `GET /api/onDeck/gamePool` | `worldForMarkType(markType)` | baseline top-up skipped; a short pool is a smaller board. With `?flpBreak=1` the round is inverted instead (§ 4a) |
 | `GET /api/onDeck/wordSearchGrid` | its mark type's world | no lending escalation. With `?flpBreak=1` the round is inverted instead (§ 4a) |
-| `GET /api/onDeck/flpReadyCounts` | `?world=` | counts only the remaining set; response adds `focusOn`. `&ignoreFocus=1` skips focus entirely (whole deck, `focusOn: false`, no focus-ended header) — acp's due-today prompt ([SORT_CARDS_REQUIREMENTS.md](./SORT_CARDS_REQUIREMENTS.md) § 5.4) |
+| `GET /api/onDeck/flpReadyCounts` | `?world=` | counts only the remaining set; response adds `focusOn` and `anotherSetSize` (§ 3a). `&ignoreFocus=1` skips focus entirely (whole deck, `focusOn: false`, no focus-ended header) — acp's due-today prompt ([SORT_CARDS_REQUIREMENTS.md](./SORT_CARDS_REQUIREMENTS.md) § 5.4) |
 
 **Not narrowed:** Study Challenge boards, Memory Map (its own `MemoryMapService` pool) and a Writing Grid deal
 without `?flpBreak=1` (its own DAL). Writing Grid is break-only, so in practice its deals do apply § 4a: `WritingGridController.deal`
@@ -251,6 +296,7 @@ The lever's accessible label is "Turn on focus mode" / "Focus mode is on. Turn i
 |---|---|---|
 | `GET /api/focus` | — | `FocusStatusResponse`: per world `{ on, remaining }` + `endedNotices` |
 | `POST /api/focus` | `{ world, on }` | `FocusSetResponse`: the new `FocusStatusResponse` + `setAside` (below) |
+| `POST /api/focus/another` | `{ world }` | `FocusAnotherSetResponse`: `dealt`, the faces of the cards now ready in the set (§ 3a); `[]` when none was left |
 | `POST /api/focus/notices/ack` | `{ worlds }` | 204 |
 | `PUT /api/users/goals` (not a focus route) | `{ readingGoal?, writingGoal? }` | the updated user + `focusAutoEnabled: MasteryWorldId[]` (§ 1a) |
 

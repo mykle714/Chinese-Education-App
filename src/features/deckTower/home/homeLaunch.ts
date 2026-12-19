@@ -2,8 +2,9 @@
  * homeLaunch — whether this td mount should open on the HOME stage (docs/HOME_SCREEN.md
  * § "When it shows").
  *
- * The home screen shows ONCE PER APP LAUNCH (one JS session — a cold start or a reload), and
- * only when the launch itself landed on td (`/`). A launch that deep-links somewhere else
+ * The home screen shows at most ONCE PER APP LAUNCH (one JS session — a cold start or a reload),
+ * not again within `HOME_COOLDOWN_MS` of the last launch that showed it (utils/homeShownAt.ts),
+ * and only when the launch itself landed on td (`/`). A launch that deep-links somewhere else
  * (`/dictionary`, a cdp, `/arena`) never shows it later, when the learner taps the Deck tab:
  * that is navigation, not an app open.
  *
@@ -12,12 +13,14 @@
  * runs may already be a later route.
  *
  * Layer: feature page logic (src/features/deckTower/home). Pure module state, no React.
- * Depended on by: DeckTowerPage.tsx (`homeDueOnLaunch` read once per mount, `markHomeTaken` on mount),
+ * Depended on by: DeckTowerPage.tsx (`homeDueOnLaunch` read once per mount, `markHomeTaken`
+ * and `markHomeShown` on mount),
  * src/App.tsx (`launchedOnTd`: the launch prefetches, docs/LAUNCH_SCREEN.md § "Mastered count
  * prefetch" and § "td chunk preload"; `launchOpensOnHome`: the quiet boot cover).
  */
 
 import { readCachedUser } from "../../../utils/cachedUser";
+import { homeCoolingDown, saveHomeShownAt } from "../../../utils/homeShownAt";
 import { readSavedHomeMasteredCount } from "../../../utils/savedMasteredCount";
 
 /** Set once the launch's home screen has been taken (td mounted with it due). */
@@ -57,13 +60,22 @@ export function markHomeTaken(): void {
 }
 
 /**
+ * A launch has opened on the home: start its cooldown. Only for a launch that really showed it,
+ * so a launch that skipped the home never pushes the next one further away.
+ */
+export function markHomeShown(userId: string): void {
+    saveHomeShownAt(userId);
+}
+
+/**
  * Whether the launch's home shows for this user: a saved all-languages Mastered count above 0
- * on this device (docs/HOME_SCREEN.md § "When it shows"). The ONE rule, read both by td at
+ * on this device, and no launch home in the last `HOME_COOLDOWN_MS` (docs/HOME_SCREEN.md
+ * § "When it shows"). The ONE rule, read both by td at
  * mount (`DeckTowerPage` → `homeOnLaunch`) and at boot (`launchOpensOnHome`).
  */
 export function homeShowsFor(userId: string): boolean {
     const saved = readSavedHomeMasteredCount(userId);
-    return saved !== null && saved > 0;
+    return saved !== null && saved > 0 && !homeCoolingDown(userId);
 }
 
 /**

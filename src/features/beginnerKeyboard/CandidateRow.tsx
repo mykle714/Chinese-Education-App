@@ -330,14 +330,13 @@ export default function CandidateRow({
       ref={ref}
       className={`beginner-keyboard__candidate beginner-keyboard__candidate--${candidate.action}${extraClass}`}
       onClick={() => onSelect(candidate)}
-      // § 6z-17: the press balloon, in the chip's own white face / grey lip / border ring.
+      // § 6z-17: the press balloon, in the chip's own white face / border ring.
       // An append chip's part draws through ComponentGlyph, the same as on the chip.
       {...preview.pressProps({
         content: candidate.action === 'append' ? <ComponentGlyph glyph={candidate.text} /> : candidate.text,
         length: candidate.action === 'append' ? 1 : [...candidate.text].length,
         fontFamily: FONTS.hanziComponents,
         face: style.chip,
-        lip: KEYBOARD_COLORS.keyEdge,
         outline: COLORS.border,
       })}
       sx={{

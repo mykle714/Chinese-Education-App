@@ -247,7 +247,9 @@ interface PageHeaderProps {
     // Suppress the minute-points flame. Default true, and PAGES MUST NOT PASS IT — the
     // flame is ambient and every page gets it (see the right slot).
     //
-    // The one caller is SheetPanel's MERGE HEADER. A sheet now carries the flame in its
+    // Two callers. The Deck Tower's own header (MobileTabScreen `headerShowFlame`): its
+    // platform's floor shows the minute bank instead (TowerBankPrint).
+    // And SheetPanel's MERGE HEADER. A sheet now carries the flame in its
     // own chrome row, beside the ✕, at every height (see SheetPanel's `showMinutePoints`),
     // which is strictly better than the merged header's copy: it answers "am I earning?"
     // while the sheet is half-open too, not only once the sheet has covered the page.
@@ -255,7 +257,8 @@ interface PageHeaderProps {
     showFlame?: boolean;
     // Rendered to the RIGHT of the flame — the one thing allowed past it. Exists for the
     // Deck Tower's profile picture (DeckTowerAvatar → HeaderAvatarButton), which the user
-    // asked to sit in the far corner. Every other page leaves this unset, so the flame
+    // asked to sit in the far corner, and for a PANEL's down key (PanelDownKey: SheetPageHeader,
+    // EipBandTitle), which owns a panel's corner. Every other page leaves this unset, so the flame
     // keeps its fixed corner everywhere else; see the right slot.
     trailingContent?: React.ReactNode;
     // Title ink — and the back arrow's, when set. Defaults to `COLORS.onSurface` (the
@@ -266,9 +269,8 @@ interface PageHeaderProps {
     titleColor?: string;
     // Allow the minute-points flame (and its count) a faint white glow (FireCount's SCENE GLOW),
     // for a header over the Deck Tower's DAY sky, where the blue bracket flame is 1.39:1
-    // (user, 2026-12-12). The badge applies it to the blue flame only. Callers: DeckTowerPage
-    // (through MobileTabScreen's `headerFlameKeyline`) and TowerStudyHeader, both passing
-    // false at night (towerSkyFlameKeyline.ts).
+    // (user, 2026-12-12). The badge applies it to the blue flame only. Caller:
+    // TowerStudyHeader, which passes false at night (towerSkyFlameKeyline.ts).
     flameKeyline?: boolean;
     // Always draw the minute-points flame as the study GAUGE (partial fill), even before the
     // page counts as a study surface (MinutePointsFireBadge → `gauge`). Caller:
@@ -426,10 +428,11 @@ const PageHeader: React.FC<PageHeaderProps> = ({
                 (GameBreakChrome), so the flp hides its study header, flame included
                 (TowerStudyHeader `hidden`), for exactly the phases the break's area is up.
 
-                EXCEPTION (2026-10-09): `trailingContent` renders AFTER the flame. Only
-                the Deck Tower passes it (the profile picture that raises the
-                AccountSheet), so on td alone the flame sits one control in from the
-                corner. */}
+                EXCEPTION (2026-10-09): `trailingContent` renders AFTER the flame. A panel's
+                header passes its down key; the only PAGE that uses it is
+                the Deck Tower (the profile picture that raises the
+                AccountSheet), and td draws no flame (`showFlame`), so the two never share
+                a row today. */}
             <Box
                 className="page-header__right-content"
                 sx={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: `${spec.rightGap}px` }}

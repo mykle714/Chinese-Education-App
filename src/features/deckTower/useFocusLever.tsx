@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { setFocusMode } from "../../api/focusMode";
+import { dealAnotherFocusSet, setFocusMode } from "../../api/focusMode";
 import { useAuth } from "../../AuthContext";
 import { forgiveAutoFocusNotice, isAutoFocusNoticeOwed } from "../focusMode/autoFocusNotice";
 import { FOCUS_LEVER_THRESHOLD, type FocusCardFace } from "../../../server/contracts/focusMode";
@@ -30,6 +30,9 @@ import { useLeverMotion, type LeverMotion } from "./useLeverMotion";
  *              (docs/FOCUS_MODE.md § 1a). On the first settled visit with focus on, the
  *              "auto-on" popup explains it; dismissing it forgives the owed notice
  *              (src/features/focusMode/autoFocusNotice.ts).
+ *   Do another a spent set with more cards ready offers a further one in the empty tower's
+ *              footprint (docs/FOCUS_MODE.md § 3a; IsoCardImprint `another`). Its tap deals
+ *              the set (`another.onTap`), and the cards launch back out of the lever.
  *
  * After a flip the world's ready counts are re-read, so the tower stands the new figure.
  * `onRecount` fires just before that re-read: the page holds the tower at its height and,
@@ -42,12 +45,21 @@ interface ReadyCountsLike {
     counts: Record<string, number>;
     loaded: boolean;
     focusOn: boolean;
+    anotherSetSize: number;
     reload: () => void;
 }
 
 export interface FocusLever {
     /** `focusOn`: focus mode is on (a just-confirmed flip included) — the ball turns green. */
     lever: LeverMotion & { ariaLabel: string; onTap: () => void; busy: boolean; focusOn: boolean };
+    /** The spent set's "do another" offer: how many cards, and its tap. Null for no offer. */
+    another: { size: number; onTap: () => void } | null;
+    /**
+     * Deal another set without touching the tower: the study session's "Do another" button
+     * (DeckTowerPage → `dealAnotherInStudy`), where `another.onTap` is refused as busy.
+     * Resolves to the cards now ready, or null when it failed (the notice is already up).
+     */
+    dealAnother: () => Promise<FocusCardFace[] | null>;
     dialog: React.ReactElement;
 }
 
@@ -77,6 +89,8 @@ export function useFocusLever({
 }): FocusLever {
     const [dialog, setDialog] = useState<"turn-on" | "turn-off" | "auto-on" | null>(null);
     const [saving, setSaving] = useState(false);
+    // A "do another" tap is saving.
+    const [dealing, setDealing] = useState(false);
     // The state just confirmed, held until the re-read counts agree, so the lever does not
     // flick back for the round trip.
     const [confirmedOn, setConfirmedOn] = useState<boolean | null>(null);
@@ -135,7 +149,7 @@ export function useFocusLever({
     };
 
     const onTap = () => {
-        if (busy || saving || dialog) return;
+        if (busy || saving || dealing || dialog) return;
         setDialog(focusOn ? "turn-off" : "turn-on");
     };
 
@@ -172,6 +186,32 @@ export function useFocusLever({
         }
     };
 
+    const dealAnother = async (): Promise<FocusCardFace[] | null> => {
+        setDealing(true);
+        try {
+            const { dealt } = await dealAnotherFocusSet(world);
+            return dealt ?? [];
+        } catch (err) {
+            console.error("Dealing another focus set failed:", err);
+            // A network-level failure (TypeError) already has the "No connection" notice.
+            if (!(err instanceof TypeError)) {
+                notify({ id: "focus-another-set-error", tone: "error", message: "Couldn't get more cards. Try again." });
+            }
+            return null;
+        } finally {
+            setDealing(false);
+        }
+    };
+    const onAnotherTap = async () => {
+        if (busy || saving || dealing || dialog) return;
+        const dealt = await dealAnother();
+        if (dealt === null) return;
+        // The same hand-off as a focus-off flip: the tower is held, and the grow it
+        // resolves to launches these cards out of the lever first.
+        onRecount?.(dealt);
+        ready.reload();
+    };
+
     const content: FocusDialogContent | null =
         dialog === "turn-on"
             ? { kind: "turn-on", world }
@@ -188,11 +228,13 @@ export function useFocusLever({
                 ? "Focus mode is on. Turn it off"
                 : "Turn on focus mode",
             onTap,
-            busy: busy || saving || dialog !== null,
+            busy: busy || saving || dealing || dialog !== null,
             // Focus actually on, not merely held pulled by its own popup: the ball turns green
             // only once the learner has said Yes (and back to red once they turn it off).
             focusOn,
         },
+        another: focusOn && ready.anotherSetSize > 0 ? { size: ready.anotherSetSize, onTap: onAnotherTap } : null,
+        dealAnother,
         dialog: (
             <React.Fragment key={`focus-dialog-${world}`}>
             <FocusDialog
@@ -211,6 +253,7 @@ export function useFocusLever({
                 tower's held recount takes over — DeckTowerPage → `loadingLabel`.) A FAILED save
                 closes the dialog and raises the `focus-mode-save-error` notice (onConfirm). */}
             {saving && <PawnLoader label="Saving focus mode" zIndex={1301} />}
+            {dealing && <PawnLoader label="Getting more cards" />}
             </React.Fragment>
         ),
     };

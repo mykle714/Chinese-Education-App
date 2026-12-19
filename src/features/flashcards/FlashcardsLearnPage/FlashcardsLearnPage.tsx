@@ -6,7 +6,7 @@ import { useAuth } from "../../../AuthContext";
 import type { Language } from "../../../types";
 import ProvisionalSortOffer from "../../../components/ProvisionalSortOffer";
 import { ContentArea, MoreInfoPill } from "./styled";
-import type { ReadyOutKind } from "./ReadyOutCardLayer";
+import type { AnotherSetOffer, ReadyOutKind } from "./ReadyOutCardLayer";
 import { afterNextPaint } from "../../../utils/afterNextPaint";
 import { useEventCallback } from "../../../hooks/useEventCallback";
 import { TOWER_CARD_FLIP_MS } from "../constants";
@@ -46,7 +46,6 @@ import GameBreakCard from "./gameBreak/GameBreakCard";
 import GameBreakResultCard from "./gameBreak/GameBreakResultCard";
 import { useCardsSeenMilestone } from "./useCardsSeenMilestone";
 import type { CardsSeenToday } from "../../../../server/contracts/wire";
-import { flpBreakGameFor } from "../../../games/flpBreak";
 import { useWritingFlashcard } from "./useWritingFlashcard";
 import HintPawn, { HINT_PAWN_FOOTPRINT_PX, type HintPawnPresence } from "./hintPawn/HintPawn";
 import type { GameBreakPhase } from "./gameBreak/useGameBreak";
@@ -224,7 +223,6 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     const {
         cardRef,
         dragPosition,
-        isDragging,
         isFlipped,
         setIsFlipped,
         resetCard,
@@ -410,7 +408,8 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     //   - the re-deal lands with cards → `lend`: "You're out of cards!", over the
     //     first lent word; swiped or tapped off, study carries on;
     //   - nothing to deal even with the switch on (a focused world or the writing world never lends; or the
-    //     dictionary has nothing left) → `done`: "Done for the day!" (+ confetti), which stays.
+    //     dictionary has nothing left) → `done`: "Done for the day!" (+ confetti), which stays,
+    //     or "Set complete!" with a "Do another N" button (`readyOutAnother` below).
     // A visit that starts dry (a tap on the empty tower) goes straight down this path.
     // The tower is not told any of it: its count is its own and simply stands at 0.
     const loopDry = !parked && !loading && !hasCard && gameBreak.phase === "cards";
@@ -427,8 +426,45 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         if (readyOut !== "pending" || loading) return;
         setReadyOut(hasCard ? "lend" : "done");
     }, [readyOut, loading, hasCard]);
-    // The `lend` card has flown off: the lent word under it is the top card now.
-    const onReadyOutCardGone = useCallback(() => setReadyOut(null), []);
+    // ── "Do another" (docs/FOCUS_MODE.md § 3a) ──
+    // A spent focus set with more to deal offers it on the `done` card. The tap asks the host
+    // for the cards (`asking`), then re-deals this loop (`dealing`): the lend switch is always
+    // on under a `done` card, so switching it off (`resetLend`) is that re-deal, and the new
+    // set runs out the same way the first one did. The card stays up meanwhile and flies off
+    // once a card lies under it. `size` is kept from the tap: the host's figure moves on to
+    // the set after this one while the card is still showing.
+    const [anotherDeal, setAnotherDeal] = useState<{ stage: "asking" | "dealing"; size: number } | null>(null);
+    const anotherSet = tower.anotherSet;
+    const onDealAnother = useCallback(async () => {
+        if (!anotherSet) return;
+        setAnotherDeal({ stage: "asking", size: anotherSet.size });
+        const ready = await anotherSet.deal();
+        // Nothing came (the host has said why, or will withdraw the offer): the button is back.
+        if (ready === 0) {
+            setAnotherDeal(null);
+            return;
+        }
+        // Both are no-ops if the visit ended meanwhile (the parking effect cleared them).
+        setAnotherDeal((deal) => deal && { ...deal, stage: "dealing" });
+        resetLend();
+    }, [anotherSet, resetLend]);
+    // The re-deal came back with nothing after all (it failed): drop out of the deal, and
+    // `loopDry` above brings the `done` card round again.
+    useEffect(() => {
+        if (anotherDeal?.stage === "dealing" && !loading && !hasCard) setAnotherDeal(null);
+    }, [anotherDeal, loading, hasCard]);
+    const readyOutAnother = useMemo<AnotherSetOffer | null>(() => {
+        const size = anotherDeal?.size ?? anotherSet?.size;
+        if (size === undefined) return null;
+        const stage = anotherDeal === null ? "offered" : anotherDeal.stage === "dealing" && !loading && hasCard ? "dealt" : "dealing";
+        return { size, onDeal: () => void onDealAnother(), stage };
+    }, [anotherDeal, anotherSet, loading, hasCard, onDealAnother]);
+    // The top card has flown off (`lend`, or `done` onto a new focus set): the word under it
+    // is the top card now.
+    const onReadyOutCardGone = useCallback(() => {
+        setReadyOut(null);
+        setAnotherDeal(null);
+    }, []);
     // A session that never lends: a focused world, and the writing world, whose deck is
     // the characters of the learner's own words (the server refuses to lend into it —
     // OnDeckVocabService.canLendProvisional; docs/WRITING_PRACTICE_REWORK.md § 3d).
@@ -722,6 +758,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
             // own ready cards again (re-dealt now, while parked, if the switch was on).
             resetLend();
             setReadyOut(null);
+            setAnotherDeal(null);
         }
         wasParked.current = parked;
     // `gameBreak.reset` changes with the break's phase; only the edge matters here.
@@ -888,12 +925,12 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // The results card has settled (no longer shrinking under the circle): its confetti cue.
     const breakCardLanded = gameBreak.phase === "results";
     const breakCard = useMemo(
-        () => (breakResults ? (
-            // The plan outlives the run (it clears on leave), so the results card can turn
-            // with a sideways game as its title card did (FLP_GAME_BREAKS.md § 5b).
+        () => (breakResults && plannedBreak ? (
+            // The plan outlives the run (it clears on leave), so the results card can still
+            // name its game (FLP_GAME_BREAKS.md § 5b).
             <GameBreakResultCard
+                game={plannedBreak.candidate.game}
                 results={breakResults}
-                sideways={plannedBreak ? flpBreakGameFor(plannedBreak.candidate.game.gameId)?.sideways === true : false}
                 landed={breakCardLanded}
                 milestone={cardsSeen.breakMilestone}
             />
@@ -1122,7 +1159,6 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     frontVacated={frontVacated}
                     cardRef={cardRef}
                     dragPosition={dragPosition}
-                    isDragging={isDragging}
                     isFlipped={isFlipped}
                     isAnimating={isAnimating}
                     // The out-of-ready-cards card on top (`pending` wears `readyOutLook`), and
@@ -1130,10 +1166,8 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     readyOutCard={readyOut}
                     readyOutLook={readyOutLook}
                     readyOutBacking={readyOutBacking}
+                    readyOutAnother={readyOutAnother}
                     onReadyOutCardGone={onReadyOutCardGone}
-                    // "Done for the day!"'s Exit plate — the back arrow's exit, so a
-                    // session that borrowed cards still gets the sort offer first.
-                    onReadyOutCardExit={handleBack}
                     milestoneBurst={cardsSeen.stackMilestone}
                     showPinyinColor={showPinyinColor}
                     readingMode={readingMode}

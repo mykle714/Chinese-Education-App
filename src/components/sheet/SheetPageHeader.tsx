@@ -2,16 +2,17 @@ import { forwardRef, useImperativeHandle, useRef } from "react";
 import { Box } from "@mui/material";
 import type { useDrag } from "@use-gesture/react";
 import PageHeader from "../PageHeader";
+import PanelDownKey from "./PanelDownKey";
 import type { SheetTelescopeHandle } from "./SheetPanel";
 
 /**
  * SheetPageHeader — a sheet header that BECOMES a page header at max: a real leaf
- * PageHeader (⌄ + title) with no ✕. For a sheet whose maximized state
+ * PageHeader (title, then the white PanelDownKey in the right corner) with no ✕. For a sheet whose maximized state
  * should be indistinguishable from a drill-in page. Today: AccountSheet.
  *
  * It matches the eip's caret at both ends of its travel (EipUpperPanel):
  *   - open height: the caret sits on the same line as the eip's trail-row caret;
- *   - max: caret and title land on exactly a leaf page's pixels.
+ *   - max: the header lands on a leaf page's line (the title starts on the gutter: there is no back control).
  *
  * Those two positions are 10px apart, and SheetPanel's TELESCOPE supplies the difference:
  * `extra` here is a plain spacer rather than a title row, so the frame reveals it only as
@@ -28,7 +29,7 @@ import type { SheetTelescopeHandle } from "./SheetPanel";
  */
 
 // The eip's trail-row caret centre is 28px below the sheet's top (10px pad + half its 36px
-// row); PageHeader's leaf chevron is 22px tall, so its row starts at 28 − 11 = 17px.
+// row); half the header row's height (~22px) above that puts its top at 17px.
 const OPEN_HEADER_TOP_PX = 17;
 // PageHeader's leaf `padTop` (SIZE_SPEC.leaf) minus the above: the max-only extra.
 const MAX_EXTRA_TOP_PX = 27 - OPEN_HEADER_TOP_PX;
@@ -92,8 +93,10 @@ const SheetPageHeader = forwardRef<SheetTelescopeHandle, SheetPageHeaderProps>(f
                         and a second PageHeader flame would add a second accrual tick. */}
                     <PageHeader
                         title={title}
-                        arrowDirection="down"
-                        onBack={onClose}
+                        showBack={false}
+                        // Stated, because a header without a back control defaults to the hub size.
+                        size="leaf"
+                        trailingContent={<PanelDownKey className="sheet-page-header__down-key" onClick={onClose} />}
                         safeAreaTop={false}
                         showFlame={false}
                     />

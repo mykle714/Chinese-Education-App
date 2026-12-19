@@ -70,6 +70,8 @@ const FLY_OFF_MS = 320;
 const SECOND_FINGER_GRACE_MS = 90;
 /** The zoomed day cell's width as a share of the scene's width. */
 const ZOOM_CELL_SHARE = 0.46;
+/** The furthest the board is ever magnified, however small its cells. */
+const MAX_ZOOM_SCALE = 6;
 /** The faded border: clear out to this many zoomed cell-widths from the cell's centre… */
 const FADE_CLEAR_CELLS = 0.95;
 /** …and fully faded to the paper ground by this many. */
@@ -109,6 +111,10 @@ const POP = keyframes`
     100% { transform: translate(-50%, -150%) scale(1); opacity: 1; }
 `;
 
+/** How far the board is magnified so a cell `cellWidth` px wide fills its share of the scene. */
+const zoomScaleFor = (sceneWidth: number, cellWidth: number): number =>
+    Math.min(MAX_ZOOM_SCALE, (sceneWidth * ZOOM_CELL_SHARE) / cellWidth);
+
 const pick = <T,>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];
 
 /** Normalise a line's angle to (−90°, 90°], so two fingers never turn a sticker upside down. */
@@ -147,6 +153,15 @@ export default function StickerScene({ language, pending, onDone, rehearsal = fa
     const day = Number(current.streakDate.slice(8, 10));
 
     const [zoom, setZoom] = useState<Zoom | null>(null);
+    /**
+     * DRAWN AT THE ZOOMED SIZE FROM THE START (docs/CALENDAR_STICKERS.md § 4). A browser
+     * draws a layer once and stretches that picture while its transform animates, so a board
+     * drawn at 1× was blurry through the zoom and snapped sharp on landing. Instead the board
+     * is painted `rasterScale`× large (a static scale on `.sticker-scene__raster`) and the
+     * animated parent shrinks it back by the same factor, reaching scale 1 when zoomed in.
+     * Layout stays at 1×, so every measurement here is unaffected.
+     */
+    const [rasterScale, setRasterScale] = useState(1);
     /** The day tapped at rest, zoomed into while `inspect`. */
     const [inspectDay, setInspectDay] = useState<number | null>(null);
     /** Which prompt shows — latched, so the text holds while the prompt fades out. */
@@ -234,6 +249,13 @@ export default function StickerScene({ language, pending, onDone, rehearsal = fa
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [stage]);
 
+    // ── Raster scale: the zoom's own scale, measured before the first paint ───────────
+    useLayoutEffect(() => {
+        const rootWidth = rootRef.current?.getBoundingClientRect().width ?? 0;
+        const cellWidth = zoomRef.current?.querySelector<HTMLElement>("[data-day]")?.getBoundingClientRect().width ?? 0;
+        if (rootWidth > 0 && cellWidth > 0) setRasterScale(Math.max(1, zoomScaleFor(rootWidth, cellWidth)));
+    }, []);
+
     // ── Zoom geometry: measured on entering zoomIn, with the board untransformed ──────
     useLayoutEffect(() => {
         if (stage === "zoomOut" || stage === "rest" || stage === "enter" || stage === "offstage") {
@@ -249,7 +271,7 @@ export default function StickerScene({ language, pending, onDone, rehearsal = fa
         const rootRect = root.getBoundingClientRect();
         const wrapRect = wrap.getBoundingClientRect();
         const cellRect = cell.getBoundingClientRect();
-        const scale = Math.min(6, (rootRect.width * ZOOM_CELL_SHARE) / cellRect.width);
+        const scale = zoomScaleFor(rootRect.width, cellRect.width);
         // Cell centre in the wrapper's own (untransformed) coordinates…
         const cx = cellRect.left - wrapRect.left + cellRect.width / 2;
         const cy = cellRect.top - wrapRect.top + cellRect.height / 2;
@@ -484,18 +506,32 @@ export default function StickerScene({ language, pending, onDone, rehearsal = fa
                         ref={zoomRef}
                         className="sticker-scene__zoom"
                         style={{
-                            transform: zoom ? `translate(${zoom.tx}px, ${zoom.ty}px) scale(${zoom.scale})` : "none",
+                            // Divided by rasterScale: the child below is painted that much larger.
+                            transform: `translate(${zoom?.tx ?? 0}px, ${zoom?.ty ?? 0}px) scale(${(zoom?.scale ?? 1) / rasterScale})`,
                         }}
-                        sx={{ transformOrigin: "0 0", transition: `transform ${ms(ZOOM_MS)}ms cubic-bezier(0.3, 0.7, 0.2, 1)` }}
+                        sx={{
+                            transformOrigin: "0 0",
+                            // Keeps the one full-size drawing: without it Chromium redraws the
+                            // layer at its on-screen (shrunk) size, undoing rasterScale.
+                            willChange: "transform",
+                            // None while offstage, so setting rasterScale on mount does not animate.
+                            transition: stage === "offstage" ? "none" : `transform ${ms(ZOOM_MS)}ms cubic-bezier(0.3, 0.7, 0.2, 1)`,
+                        }}
                     >
-                        <MonthlyCalendar
-                            className="sticker-scene__calendar"
-                            yearMonth={yearMonth}
-                            stickers={stickers}
-                            stickerAnimations={animations}
-                            sideInsetPx={16}
-                            sx={{ mt: 0 }}
-                        />
+                        <Box
+                            className="sticker-scene__raster"
+                            style={{ transform: `scale(${rasterScale})` }}
+                            sx={{ transformOrigin: "0 0" }}
+                        >
+                            <MonthlyCalendar
+                                className="sticker-scene__calendar"
+                                yearMonth={yearMonth}
+                                stickers={stickers}
+                                stickerAnimations={animations}
+                                sideInsetPx={16}
+                                sx={{ mt: 0 }}
+                            />
+                        </Box>
                     </Box>
                     {/* The hint under the board, at rest only. */}
                     <Typography

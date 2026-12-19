@@ -142,6 +142,29 @@ export class FocusModeDAL implements IFocusModeDAL {
     return stored ?? { streakDate, vetIds };
   }
 
+  async extendSnapshot(
+    userId: string,
+    language: string,
+    world: MasteryWorldId,
+    streakDate: string,
+    expectedIds: number[],
+    addIds: number[]
+  ): Promise<boolean> {
+    if (!userId) throw new ValidationError('userId is required');
+    // Comparing "vetIds" with what the caller read is the race guard: of two concurrent
+    // "do another" taps, the second matches no row, so only one set is added.
+    const result = await this.dbManager.executeQuery<{ world: string }>((client) => client.query(
+      `UPDATE focus_daily_snapshots
+          SET "vetIds" = "vetIds" || $6::int[]
+        WHERE "userId" = $1 AND language = $2 AND world = $3
+          AND "streakDate" = $4::date
+          AND "vetIds" = $5::int[]
+        RETURNING world`,
+      [userId, language, world, streakDate, expectedIds, addIds]
+    ));
+    return result.recordset.length > 0;
+  }
+
   async listWorldCards(userId: string, language: string, world: MasteryWorldId): Promise<FocusCardRow[]> {
     if (!userId) throw new ValidationError('userId is required');
     // Same population as OnDeckVocabService.getFlpReadyCounts (the tower's own figure),

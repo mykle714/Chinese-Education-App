@@ -1,10 +1,7 @@
 # Calendar Stickers
 
-> **Status: migration 215 DEPLOYED to PPE 2026-12-12. The owed queue (migration 218,
-> 2026-12-13) is BUILT on dev, not yet deployed.** Both migrations are expand-only (new
-> tables), so a standard `/deploy` ships them, no runbook. The queue starts EMPTY at deploy
-> (owner, 2026-12-13: no backfill), so a flame owed under the old derived model at deploy
-> time is not carried over.
+> **Status: migration 215 DEPLOYED to PPE 2026-12-12. The owed queue (migration 218)
+> DEPLOYED 2026-12-13.** The queue started EMPTY (owner, 2026-12-13: no backfill).
 > The faded border and every timing in § 4 are first-pass values for the owner to tune.
 > Decisions marked "(owner, 2026-12-12)" are the owner's.
 
@@ -39,7 +36,7 @@ day's minutes) and the **trophy** (§ 2a, an arena promotion).
 | `lit` | 3 (the streak goal) | orange flame |
 | `bright` | 10 | blue flame (simmering) |
 | `blazing` | 20 | purple flame (burning) |
-| `radiant` | 60 | gold flame (roaring, with its glowing aura) |
+| `radiant` | 40 | gold flame (roaring, with its glowing aura) |
 
 The tiers ARE the progress brackets (`server/contracts/wire.ts` → `PROGRESS_BRACKETS`).
 
@@ -145,9 +142,11 @@ scene zooms into that cell (and onto an earlier month's board, if that is where 
 
 ### 3c. The trigger
 
-1. **The minute clock signals.** `src/minutePoints/useMinutePoints.ts`: when a minute moves
-   the day into a new bracket, it calls `noteStickersMaybeOwed()`
-   (`src/stickers/stickerStore.ts`) once the server has acknowledged that minute.
+1. **The minute clock signals.** `src/minutePoints/useMinutePoints.ts`: every time the
+   server acknowledges a minute (live or retried), it calls `noteStickersMaybeOwed()`
+   (`src/stickers/stickerStore.ts`). It does not wait for the on-screen count to cross a
+   bracket: after a failed send the server runs behind the screen and crosses on a later
+   minute. A check that fails is also repeated a minute later this way.
 2. **The host checks.** `src/stickers/StickerSceneHost.tsx` (mounted once in
    `MobileDemoFrame`) marks a check due on the signal, on sign-in, on a language switch, on
    a return to the foreground (`visibilitychange` → visible) and after each scene. A due check waits for the lock to clear. It then waits `SETTLE_MS`
@@ -158,7 +157,7 @@ scene zooms into that cell (and onto an earlier month's board, if that is where 
 
 **The minute clock runs once.** Before 2026-12-12, every `useMinutePoints()` caller ran its own
 1-second clock. Since then `MinutePointsProvider` (mounted in `src/App.tsx`) owns the clock
-and the hook only reads it, so one crossing raises one signal.
+and the hook only reads it, so one banked minute raises one signal.
 
 ### 3d. Rehearsal (the test chip)
 
@@ -187,6 +186,15 @@ td's feature-tester actions row has a **🔥 Sticker** chip (and a **🏆 Trophy
 | `rest` | the board waits, with "Tap anywhere outside to close" under it. A tap **off the board** closes the scene; a tap **on a day cell** zooms into that day (owner, 2026-12-12). A tap on the board's title strip or a blank cell does nothing | until tapped |
 | `inspect` | zoomed into the tapped day (the same zoom and faded border as `zoomIn`), with "Tap anywhere to zoom out" at the top. A tap anywhere goes back through `zoomOut` to `rest` | until tapped |
 | `leaving` | the board slides off to the left, and the scrim clears | `FLY_OFF_MS` 320 |
+
+**The board is drawn at the zoomed size throughout** (`rasterScale` in `StickerScene`). A
+browser stretches a layer's existing picture while its transform animates and redraws it
+afterwards, so a board drawn at 1× looks blurry through the zoom and snaps sharp on landing.
+`.sticker-scene__raster` therefore carries a static `scale(rasterScale)` (the zoom's own
+scale, measured on mount by `zoomScaleFor`), and the animated `.sticker-scene__zoom` divides
+by it, reaching scale 1 when zoomed in. Its `will-change: transform` is required: without it
+Chromium redraws at the shrunk on-screen size. Layout stays at 1×. The cost is a layer about
+`rasterScale`² times larger in memory for as long as the scene is open.
 
 **Placement (owner, 2026-12-12).** A sticker is placed on touch-DOWN, without waiting for
 the release (a quick tap is the one that ends first; see "One finger waits a beat").

@@ -401,10 +401,17 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
                 score: `${found} word${found === 1 ? "" : "s"} found`,
                 details: [
                     `${breakTally.green} knew it · ${breakTally.orange} recovered · ${breakTally.red} missed`,
-                    mapDone
-                        ? "Your whole map is coloured. The next break starts it again."
-                        : `${run.words.length - uncoloured}/${run.words.length} of your map coloured`,
+                    `${run.words.length - uncoloured}/${run.words.length} of your map coloured`,
                 ],
+                note: mapDone ? "Your whole map is coloured. The next break starts it again." : undefined,
+                celebrate: mapDone,
+                // This break's words that took a wrong tap: recovered or missed.
+                reviewWords: run.words
+                    .filter((word) => {
+                        const outcome = run.outcomes[word.vocabEntryId];
+                        return outcome && outcome !== "green" && !openingOutcomesRef.current?.has(String(word.vocabEntryId));
+                    })
+                    .map((word) => ({ entryKey: word.entryKey, pronunciation: word.pronunciation })),
                 personalBest: Promise.resolve(null),
             });
         };

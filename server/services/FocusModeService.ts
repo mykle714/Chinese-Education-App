@@ -8,6 +8,7 @@ import {
   FOCUS_DAILY_CARDS,
   FOCUS_LEVER_THRESHOLD,
   FOCUS_QUOTAS,
+  type FocusAnotherSetResponse,
   type FocusCardFace,
   type FocusSetResponse,
   type FocusStatusResponse,
@@ -194,7 +195,11 @@ export class FocusModeService {
   private async cardFacesOutside(userId: string, language: string, world: MasteryWorldId, keptIds: number[]): Promise<FocusCardFace[]> {
     const kept = new Set(keptIds);
     const offCooldown = rankCardQueue(await this.focusModeDAL.listWorldCards(userId, language, world), this.now(), { world });
-    const ids = offCooldown.map(({ card }) => card.id).filter((id) => !kept.has(id));
+    return this.cardFaces(userId, language, world, offCooldown.map(({ card }) => card.id).filter((id) => !kept.has(id)));
+  }
+
+  /** The faces of exactly these cards, in the order given (a card gone since is skipped). */
+  private async cardFaces(userId: string, language: string, world: MasteryWorldId, ids: number[]): Promise<FocusCardFace[]> {
     const rows = new Map((await this.focusModeDAL.listCardFaceRows(userId, language, world, ids)).map((row) => [row.id, row]));
     const faces: FocusCardFace[] = [];
     for (const id of ids) {
@@ -208,6 +213,80 @@ export class FocusModeService {
       });
     }
     return faces;
+  }
+
+  /**
+   * How many cards "do another" would add to the world's set right now (docs/FOCUS_MODE.md
+   * § 3a): up to the world's cap, 0 when there is nothing to offer. Told whether or not the
+   * set is spent yet, because the flp shows the offer behind the set's last card; showing it
+   * only for a spent set is the client's part. `focus` is the resolution the caller holds.
+   */
+  async anotherSetSize(userId: string, language: string, world: MasteryWorldId, focus: FocusResolution): Promise<number> {
+    const { timezone } = await this.focusModeDAL.getState(userId, language);
+    return (await this.pickAnotherSet(userId, language, world, focus, resolveTimezone(timezone))).length;
+  }
+
+  /**
+   * "Do another": the day's set is spent and the learner wants a further one (§ 3a). The new
+   * cards are APPENDED to today's snapshot rather than replacing it, so the whole day's cards
+   * stay "the set" for a flp break (§ 4a) and no card is dealt twice. Safe to retry: a set
+   * that holds ready cards is left alone, and the answer is always what is ready in it.
+   *
+   * `ended`: resolving the world switched focus off (a new day began under the open tower and
+   * found too few cards); the caller signals it with FOCUS_ENDED_HEADER.
+   */
+  async dealAnotherSet(
+    userId: string,
+    language: string,
+    world: MasteryWorldId
+  ): Promise<FocusAnotherSetResponse & { ended: boolean }> {
+    if (!MASTERY_WORLDS.includes(world)) throw new ValidationError('Unknown world');
+    const state = await this.focusModeDAL.getState(userId, language);
+    const tz = resolveTimezone(state.timezone);
+    const today = streakDateOf(new Date(this.now()), tz);
+    const focus = await this.resolveWorld(userId, language, world, state);
+    if (!focus.active) return { dealt: [], ended: 'ended' in focus && focus.ended };
+
+    let ready = await this.readyInSet(userId, language, world, focus);
+    if (ready.length === 0) {
+      const picked = await this.pickAnotherSet(userId, language, world, focus, tz);
+      if (picked.length === 0) return { dealt: [], ended: false };
+      // Virtual writing characters get their real rows first, as in resolveWorld.
+      const ids = world === 'writing' ? await this.focusModeDAL.materializeWritingIds(userId, picked) : picked;
+      await this.focusModeDAL.extendSnapshot(userId, language, world, today, focus.setIds, ids);
+      // Read back rather than trusting `ids`: a concurrent tap may have extended it first.
+      ready = await this.readyInSet(userId, language, world, await this.resolveWorld(userId, language, world, state));
+    }
+    return { dealt: await this.cardFaces(userId, language, world, ready), ended: false };
+  }
+
+  /** The day's remaining cards that are off cooldown now, in working-loop order. */
+  private async readyInSet(userId: string, language: string, world: MasteryWorldId, focus: FocusResolution): Promise<number[]> {
+    if (!focus.active) return [];
+    const rows = await this.focusModeDAL.listCardsByIds(userId, language, world, focus.ids);
+    return rankCardQueue(rows, this.now(), { world }).map(({ card }) => card.id);
+  }
+
+  /**
+   * The next set's card ids, picked like the day's first (`selectFocusSet`) from the cards
+   * outside it. A card marked
+   * correct today outside the set (in a game) is left out: resolveWorld would drop it at
+   * once, and the tower would stand fewer cards than it offered.
+   */
+  private async pickAnotherSet(
+    userId: string,
+    language: string,
+    world: MasteryWorldId,
+    focus: FocusResolution,
+    tz: string
+  ): Promise<number[]> {
+    if (!focus.active) return [];
+    const now = this.now();
+    const today = streakDateOf(new Date(now), tz);
+    const cards = await this.focusModeDAL.listWorldCards(userId, language, world);
+    const inSet = new Set(focus.setIds);
+    const outside = cards.filter((card) => !inSet.has(card.id) && !markedCorrectToday(card, world, today, tz));
+    return selectFocusSet(outside, now, world).ids;
   }
 
   /**

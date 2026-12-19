@@ -31,18 +31,19 @@
  *        ╰─╮      ╭─╯   ← neck: an S-curve with vertical tangents at both ends
  *          │      │     ← the key's own footprint (blank, like iOS)
  *          ╰──────╯
- *          ▔▔▔▔▔▔▔▔     ← the key's lip, redrawn under the whole silhouette
  *
- * The bottom of the silhouette lies EXACTLY over the key's RESTING face (the key itself
- * snaps down KEY_LIP px on press — keycapPress.ts — but it is hidden under the balloon, so
- * the balloon reads as the key growing upward, not as a second object). The resting box is
+ * ALWAYS PRESSED DOWN (owner, 2026-12-18). The balloon's bottom is the key's HELD face: the
+ * key's resting box sunk KEY_LIP px, with no lip under it (useKeyPreview.tsx → `show`), so
+ * the key visibly goes down as the balloon rises, and the balloon reads as the key growing
+ * upward, not as a second object. The resting box is
  * read off the key's bounding rect minus its own current translateY, so it is right whether
- * or not the press class landed before we measured.
+ * or not the press class landed before we measured. The foot also reaches exactly to the
+ * bottom of a RAISED key's lip, so a vowel slid onto (which the press delegate does not
+ * sink) is fully covered and looks pressed too.
  *
- * It is painted with the key's own look (keycapStyle.ts → keycapShadow), in SVG because a
+ * It is painted with the key's own look (keycapStyle.ts → pressedShadow), in SVG because a
  * box-shadow cannot follow a keyhole outline:
- *   lip (silhouette shifted KEY_LIP down) → fillet (shifted 0.5px, face/lip mix) → face →
- *   rim light (the inset top highlight: face over a rim-coloured copy shifted down) →
+ *   face → rim light (the inset top highlight: face over a rim-coloured copy shifted down) →
  *   1px inset outline ring (a 2px stroke clipped to the silhouette).
  * Colour = the key's colour (owner, 2026-11-29): the ā pad's pale ramp surfaces, white chips.
  *
@@ -58,15 +59,13 @@
  * (PinyinToneKeyboard's slide tracking uses `elementFromPoint` straight through it).
  *
  * Rendered by: useKeyPreview.tsx (the hook PinyinToneKeyboard, CandidateRow and ComponentBuffer use).
- * Depends on: keycapStyle.ts (KEY_LIP), theme/roundedEdge.ts (rim light + fillet colours and
- * widths), keyPreviewLayout.ts.
+ * Depends on: theme/roundedEdge.ts (rim light colour and width), keyPreviewLayout.ts.
  */
 import { useId } from 'react';
 import { createPortal } from 'react-dom';
 import { Box } from '@mui/material';
 import { COLORS, SIZE } from '../../theme';
-import { RIM_LIGHT_PX, ROUNDED_EDGE_FILLET_PX, filletColor, rimLightColor } from '../../theme/roundedEdge';
-import { KEY_LIP } from './keycapStyle';
+import { RIM_LIGHT_PX, rimLightColor } from '../../theme/roundedEdge';
 import { KEYBOARD_COLORS } from './keyboardColors';
 import type { PreviewLayout } from './keyPreviewLayout';
 
@@ -92,8 +91,7 @@ export default function KeyPreviewBalloon({ layout }: { layout: PreviewLayout })
         left,
         top,
         width,
-        // The lip paints KEY_LIP below the silhouette.
-        height: height + KEY_LIP,
+        height,
         zIndex: PREVIEW_Z_INDEX,
         pointerEvents: 'none',
       }}
@@ -101,8 +99,8 @@ export default function KeyPreviewBalloon({ layout }: { layout: PreviewLayout })
       <svg
         className="key-preview__silhouette"
         width={width}
-        height={height + KEY_LIP}
-        viewBox={`0 0 ${width} ${height + KEY_LIP}`}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
         style={{ position: 'absolute', inset: 0, overflow: 'visible' }}
       >
         <defs>
@@ -110,9 +108,6 @@ export default function KeyPreviewBalloon({ layout }: { layout: PreviewLayout })
             <path d={path} />
           </clipPath>
         </defs>
-        {/* Lip, then the 0.5px fillet over its top — keycapShadow's `0 Npx 0 lip` + filletDown. */}
-        <path d={path} transform={`translate(0 ${KEY_LIP})`} style={{ fill: spec.lip }} />
-        <path d={path} transform={`translate(0 ${ROUNDED_EDGE_FILLET_PX})`} style={{ fill: filletColor(spec.face, spec.lip) }} />
         <g clipPath={`url(#${clipId})`}>
           {/* Rim light: the inset `0 (ring + 1)px` highlight — the face over a rim-coloured
               copy, shifted down, leaves the light only along upward-facing edges. */}

@@ -11,7 +11,7 @@ import { MEMORY_MAP_BREAK } from "./memoryMapBreak";
 import type { FlpBreakCandidate, FlpBreakGame } from "./types";
 
 export { pickBreakCandidate, breakShowsPinyin } from "./candidates";
-export type { FlpBreakCandidate, FlpBreakContext, FlpBreakGame, FlpBreakPersonalBest, FlpBreakResults, FlpBreakStageProps } from "./types";
+export type { FlpBreakCandidate, FlpBreakContext, FlpBreakGame, FlpBreakResults, FlpBreakStageProps } from "./types";
 
 /**
  * Every game that can run as an flp break, by gameId (docs/FLP_GAME_BREAKS.md § 6).

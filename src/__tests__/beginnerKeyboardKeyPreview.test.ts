@@ -18,7 +18,7 @@ describe('layoutPreview', () => {
     expect(out.left + out.width).toBeGreaterThan(k.left + k.width);
   });
 
-  it('ends the silhouette exactly at the key’s resting bottom edge', () => {
+  it('ends the silhouette exactly at the given key box’s bottom edge', () => {
     const k = key(180);
     const out = layoutPreview(k, FRAME, 1);
     expect(out.top + out.height).toBeCloseTo(k.top + k.height, 5);

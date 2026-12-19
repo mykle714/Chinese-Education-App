@@ -9,11 +9,12 @@ import { acquireStickerSceneLock } from "../../stickers/stickerSceneLock";
 /**
  * DailyBankingContext — owns the ONE running instance of the td daily banking animation
  * (docs/DAILY_MINUTE_BANKING.md § 5) and hands its frames to the three views that draw
- * it: the header flame (`MinutePointsFireBadge`), the profile picture
+ * it: a header flame (`MinutePointsFireBadge`, when the host's header has one), the profile picture
  * (`BankingAvatarButton`) and the ember overlay (`BankingEmbers`).
  *
  * ── WHY A CONTEXT ────────────────────────────────────────────────────────────────────
- * The flame lives in PageHeader's right slot, the avatar in the `trailingContent` that
+ * The embers leave the minute bank on td's platform floor (TowerBankPrint, the `flame`
+ * anchor; td's header has had no flame since 2026-12-18), the avatar lives in the `trailingContent` that
  * DeckTowerPage passes (DeckTowerAvatar), and the embers in a portal — siblings with no
  * shared parent below PageHeader. DeckTowerPage mounts `DailyBankingProvider` around its
  * screen; anywhere else there is no provider, `useBankingFrame()` returns null, and the
@@ -69,7 +70,7 @@ export type BankingAnchor = "flame" | "avatar";
 
 interface DailyBankingContextValue {
     store: FrameStore;
-    anchors: Record<BankingAnchor, { current: HTMLElement | null }>;
+    anchors: Record<BankingAnchor, { current: Element | null }>;
 }
 
 const DailyBankingContext = createContext<DailyBankingContextValue | null>(null);
@@ -238,10 +239,10 @@ export function useBankingFrame(): BankingFrame | null {
  * A callback ref that registers an element as one end of the ember path. Returns a
  * harmless no-op ref outside a provider so callers need no branch.
  */
-export function useBankingAnchorRef(anchor: BankingAnchor): (node: HTMLElement | null) => void {
+export function useBankingAnchorRef(anchor: BankingAnchor): (node: Element | null) => void {
     const ctx = useContext(DailyBankingContext);
     return useCallback(
-        (node: HTMLElement | null) => {
+        (node: Element | null) => {
             if (ctx) ctx.anchors[anchor].current = node;
         },
         [ctx, anchor]

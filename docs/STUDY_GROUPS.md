@@ -58,8 +58,9 @@ Code it depends on: `FlashcardsLearnPage.tsx` → `CARD_SLOT_TOP_STRIP_PX`, `Con
   Anchoring to the header instead would push it into the card on a short screen.
 - **The card does not change size or position.** The Deck Tower's camera lands on it.
 - **Layering:** above the tower scene, below the study header, below the front card (a dragged
-  or flying card passes over the room). `StudyGroupArea` is a sibling of `ContentArea`, which
-  would clip it at the header's edge, at `z-index: -1` inside the td study layer.
+  or flying card passes over the room). `StudyGroupArea` is a sibling of `ContentArea`, at
+  `z-index: -1` inside the td study layer, so it stays under the header; the card, in
+  `ContentArea`, passes over the header.
 - **`pointer-events: none`.** The empty space above the card is part of the card's gesture
   surface (`useCardGestureSurface`), so presses must pass through.
 - **Hidden** while the session is parked, the stack is covered, the icon editor is open or a

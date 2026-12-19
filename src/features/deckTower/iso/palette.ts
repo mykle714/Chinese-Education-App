@@ -120,7 +120,7 @@ const GOLD_PLATFORM = platformTone(COLORS.gld);
 
 export const ISO = {
     /** The sky the platform floats in — the main world's day sky (towerWorlds.ts uses each world's own). */
-    sky: COLORS.bluMk,
+    sky: COLORS.skyClear,
     /** The stars scattered over the Deck Tower's space (SpaceBackdrop). */
     star: COLORS.white,
 
@@ -175,7 +175,7 @@ export const ISO = {
      * for every country: the borders read by the HEIGHT steps between neighbours, not by hue.
      */
     land: material(COLORS.grnSky, 0.07, 0.15),
-    /** The globe's sea: flat, the palette's sky blue (`bluMk`, the main world's day sky). */
+    /** The globe's sea: flat, the palette's sky blue (`bluMk`; the main world's day sky was this same blue until 2026-12-18). */
     ocean: COLORS.bluMk,
     /**
      * The light glowing off the globe's horizon (HomeGlobe → GLOW_PX, GLOW_OPACITY): the blue

@@ -54,9 +54,15 @@ happened. Consequences for the build:
 
 ## 3. The sequence
 
-Plays in td's header, where the flame sits right beside the corner avatar:
-`[flame] [avatar]` (PageHeader `trailingContent` → `DeckTowerAvatar`). td has no Settings
-gear, so the embers fly a short way into the 48px avatar plate.
+The embers fly from the minute bank printed on td's platform floor (`TowerBankPrint`, which
+registers the `flame` anchor) up into the header's 48px avatar plate (PageHeader
+`trailingContent` → `DeckTowerAvatar`).
+
+> **td's header has no flame (2026-12-18)**, so on td only the embers and the avatar's glow
+> are seen. The bank's figure holds still, because yesterday is already in it (§ 2). The
+> "Flame badge" column below, and every mention of the header flame's count and fill in this
+> doc, describes `MinutePointsFireBadge`'s run display, which still works but has no host:
+> td is the only page that mounts the provider.
 
 **Ember path — burst then home.** Each ember shoots out of the flame along its own launch
 angle (any of 360°, picked per ember id by a deterministic hash so it holds one path for
@@ -197,12 +203,14 @@ One centered figure printed **straight on the sheet's ground**, with today's min
   figure off centre**. `top: 8px` puts the pill's top edge level with the top of the
   digits (Instrument Sans's cap line sits ~0.17em below the 48px / 1.05 line box's top) —
   retune it if the figure's size or line-height changes. The pill sits on the bracket's
-  **surface** (`iconBg` under 3m, `org` 3m+, `blu` 10m+, `pur` 20m+, `yel` 60m+) and reads
+  **surface** (`iconBg` under 3m, `org` 3m+, `blu` 10m+, `pur` 20m+, `yel` 40m+) and reads
   `+🔥 26m` — a `+` sign tucked directly against a 19px `BracketFlame`, then the today
   figure, all in the bracket's flame ink (`src/minutePoints/progressBracket.ts` →
   `bracketPaintFor`) — `todayMinutes` from the same summary. **Not rendered** while
   `todayMinutes` is 0 (Q11b); it appears with the first minute of the day.
-- Both figures come from one `fetchLanguageSummary` call made when the banner mounts. The
+- Both figures come from `src/minutePoints/useBankedMinutes.ts` → `useBankedMinutes` (one
+  `fetchLanguageSummary` call when the banner mounts, again on return to the foreground),
+  shared with the Deck Tower's floor print ([DECK_TOWER.md](./DECK_TOWER.md) § "The minute bank on the floor"). The
   sheet is mounted only while open, so every open is fresh, like its library counts and
   velocity. It does not read `useMinutePoints`: the banner shows a snapshot, not the live clock.
   The figures are a snapshot. The sheet opens only from td's avatar, which does not accrue, so
@@ -226,7 +234,7 @@ Constraints:
   `src/minutePoints/progressBracket.ts` → `flameToneFor`). Each ember is one of yesterday's
   minutes (`EmberSample.minute`, counting down from `fromCount`) and takes that minute's
   bracket: minutes 1–2 `textSecondary` grey (under the streak goal), 3–9 `fireActive`
-  orange, 10–19 `fireBlue`, 20–59 `firePurple`, 60+ `fireGold`. A 20-minute day therefore
+  orange, 10–19 `fireBlue`, 20–39 `firePurple`, 40+ `fireGold`. A 20-minute day therefore
   sends 1 purple, 10 blue, 7 orange and 2 grey embers. Embers are `BracketFlame`s drawn
   `still`: blue ones two-tone, purple ones three-tone, gold ones four-tone with their aura,
   but none sway (an ember is already moving). The header flame does

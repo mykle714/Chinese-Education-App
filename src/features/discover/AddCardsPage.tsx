@@ -16,7 +16,7 @@ import SkippedCardsSheet from "./SkippedCardsSheet";
 import { type SortLook } from "./sortTimeOfDay";
 import { useSkyGroundLook } from "./useSkyGroundLook";
 import { SKY_LABEL_LINE_HEIGHT, SKY_LABEL_TYPE_SX } from "./skyLabelType";
-import SortBins, { SORT_BINS_ASPECT_RATIO, SORT_BINS_CLUSTER_WIDTH_FRACTION, SORT_BINS_HEADROOM_WIDTH_FRACTION, type SortBinSpec, type SortBinsHitTester } from "./SortBins";
+import SortBins, { SORT_BINS_ASPECT_RATIO, SORT_BINS_CLUSTER_WIDTH_FRACTION, SORT_BINS_HEADROOM_WIDTH_FRACTION, type DockPickup, type SortBinSpec, type SortBinsHitTester } from "./SortBins";
 import { TOWER_TYPE_SX } from "../deckTower/towerType";
 import { MIN_DIFFICULTY_LEVEL, MAX_DIFFICULTY_LEVEL } from "./difficultyLevels";
 import Icon from "../../components/Icon";
@@ -831,9 +831,9 @@ const sortedBandSx = (size: MiniCardSize) => {
     } as const;
 };
 
-// A held card is never drawn flat: the bins' scene draws it in iso at the pointer from
-// the drag's first move (SortBinsHitTester → `carry`, user request 2026-12-14), so the
-// flat card hides at once and has no held lift, scale or tilt of its own.
+// A held card is drawn by the bins' scene from the drag's first move (SortBinsHitTester →
+// `carry`): it starts flat, exactly over this card, and turns iso on its way up to the
+// platforms. So this card hides at once and has no held lift, scale or tilt of its own.
 
 // The card stock (wall, cast shadow, panel, sorted greys) and the resting levitation
 // live in ./sortCardStock — shared with the skipped-cards sheet.
@@ -887,7 +887,7 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
     onHighlight: (bucketId: string | null, card?: DiscoverCard | null) => void;
     /**
      * The pointer, every held move (null `card` = let go): true while the bins' scene draws
-     * the card in iso at the pointer (SortBinsHitTester `carry`) — the whole drag — so this
+     * the card at the pointer (SortBinsHitTester `carry`) — the whole drag — so this
      * flat card hides.
      */
     onCarry: (clientX: number, clientY: number, card: DiscoverCard | null) => boolean;
@@ -895,7 +895,8 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
      * Dropped on a bucket: the page sorts the card (`handleSortCard`), which unmounts it.
      */
     onDrop: (cardId: number, bucketId: string) => void;
-    onFirstDrag: () => void;
+    /** The drag's first move, with where the card sat (the carried card's tilt starts there). */
+    onFirstDrag: (pickup: DockPickup) => void;
 }) {
     // Pack arrivals are animated by the enclosing EnteringCardSlot (the whole slot
     // slides in), so this spring normally only moves for drag / drop. The one entrance
@@ -940,7 +941,7 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
     const { ref: cardElRef, shake: shakeCard, hasShaken } = useInvalidShake<HTMLDivElement>();
 
     const bind = useDrag(
-        ({ first, tap, down, movement: [mx, my], xy: [px, py] }) => {
+        ({ first, tap, down, movement: [mx, my], xy: [px, py], initial: [ix, iy] }) => {
             if (locked) {
                 // A sorted card refuses both a drag (`first`, once past filterTaps'
                 // threshold) and a tap on the card itself (`tap`, on release) — user
@@ -949,10 +950,22 @@ const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, 
                 if (sorted && (first || tap)) shakeCard();
                 return;
             }
-            if (first) onFirstDrag();
+            if (first) {
+                // Measured once, before the card hides. The rect includes the levitation bob
+                // and the hover raise, so the carried card starts where the card was seen.
+                const rect = cardElRef.current?.getBoundingClientRect();
+                onFirstDrag({
+                    pointerX: ix,
+                    pointerY: iy,
+                    centerX: rect ? rect.left + rect.width / 2 : ix,
+                    centerY: rect ? rect.top + rect.height / 2 : iy,
+                    width: rect?.width ?? MINI_CARD_DIMENSIONS[size].width,
+                    size,
+                });
+            }
             if (down) {
-                // Held: the card goes STRAIGHT into iso (user request 2026-12-14) — the bins'
-                // scene draws it at the pointer (onCarry → SortBins' `carry`) and this flat
+                // Held: the bins' scene draws the card at the pointer, turning from flat to iso
+                // with its height (onCarry → SortBins' `carry`, 2026-12-18), and this flat
                 // card hides at once. Over a bucket the target bin grows and draws it as its
                 // hover ghost, where a drop sets it down from (onHighlight → `highlight`),
                 // while the carried card fades out. Re-issuing the same target every move is
@@ -1337,8 +1350,8 @@ const AddCardsPage: React.FC = () => {
 
     // Freeze the bins' geometry at drag start. Both the highlight and the drop test read
     // this snapshot, so the two thresholds can never differ.
-    const snapshotBucketRects = useCallback(() => {
-        binHitTesterRef.current?.snapshot();
+    const snapshotBucketRects = useCallback((pickup: DockPickup) => {
+        binHitTesterRef.current?.snapshot(pickup);
     }, []);
 
     // Collision test: which bin is the pointer over? Delegated to SortBins' iso hit test
@@ -1357,8 +1370,8 @@ const AddCardsPage: React.FC = () => {
         binHitTesterRef.current?.highlight(bucketId, card);
     }, []);
 
-    // A held card is drawn in iso by the bins' scene, at the pointer, for the whole drag
-    // (SortBinsHitTester → `carry`, user request 2026-12-14); the flat card hides.
+    // A held card is drawn by the bins' scene, at the pointer, for the whole drag, turning
+    // flat → iso on the way up (SortBinsHitTester → `carry`); the flat card hides.
     const carryCard = useCallback(
         (clientX: number, clientY: number, card: DiscoverCard | null): boolean =>
             binHitTesterRef.current?.carry(clientX, clientY, card) ?? false,
@@ -1379,9 +1392,9 @@ const AddCardsPage: React.FC = () => {
     // a user gesture) and freezes the current bucket geometry so the highlight and drop
     // hit-tests share one threshold. Narration itself is handled by the pack-level
     // autoplay effect below, not per-pickup.
-    const handleCardPickup = useCallback(() => {
+    const handleCardPickup = useCallback((pickup: DockPickup) => {
         unlockAudio();
-        snapshotBucketRects();
+        snapshotBucketRects(pickup);
     }, [unlockAudio, snapshotBucketRects]);
 
     // The live pack-autoplay run (see the autoplay effect below), or null when none is
@@ -1646,7 +1659,7 @@ const AddCardsPage: React.FC = () => {
     const [setModeDone, setSetModeDone] = useState(false);
     // Where the offer was accepted from, recorded by ProvisionalSortOffer as `?from=`.
     const originPath = searchParams.get("from");
-    // Total cards resolved in this pass (sorted or skipped) — also the popup's summary.
+    // Total cards resolved in this pass (sorted or skipped) — decides whether the popup shows.
     const resolvedCount = useMemo(
         () => Object.values(done).reduce((total, ids) => total + ids.size, 0),
         [done]
@@ -2100,10 +2113,14 @@ const AddCardsPage: React.FC = () => {
             <NodePage title="Add Cards" onBack={exitToOrigin} {...groundChrome}>
                 <ContentArea className="add-cards__content add-cards__content--set-complete">
                     <ProvisionalSortDonePopup
-                        sortedCount={resolvedCount}
                         originLabel={originLabelFor(originPath)}
                         onBack={exitToOrigin}
-                        onDeckTower={() => navigate("/", { state: { towerWorld: "core" } })}
+                        // Opened from the tower, the back button already goes there.
+                        onDeckTower={
+                            originPath === "/"
+                                ? undefined
+                                : () => navigate("/", { state: { towerWorld: "core" } })
+                        }
                     />
                 </ContentArea>
             </NodePage>

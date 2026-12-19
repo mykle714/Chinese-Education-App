@@ -116,6 +116,16 @@ export interface FocusSetResponse extends FocusStatusResponse {
   setAside: FocusCardFace[];
 }
 
+/**
+ * `POST /api/focus/another` → the faces of the cards now ready in today's set (docs/
+ * FOCUS_MODE.md § 3a), in serving order, printed on the cards the tower launches out of the
+ * lever. The set was spent, so these are the cards just added; a retried request, whose
+ * first try went through, reads the same ones back. Empty when no card was left to add.
+ */
+export interface FocusAnotherSetResponse {
+  dealt: FocusCardFace[];
+}
+
 /** `GET /api/focus` → the learner's focus state in their selected language. */
 export interface FocusStatusResponse {
   worlds: Record<MasteryWorldId, FocusWorldStatus>;

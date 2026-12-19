@@ -98,17 +98,15 @@ down can go stale — the friend code never could. Accepted with the switch.
 
 ### Expand in place
 
-Tapping a followed person's leaderboard row opens `src/features/follows/FollowExpandedDetail.tsx`
+Tapping any leaderboard row, the viewer's own included, opens `src/features/follows/FollowExpandedDetail.tsx`
 inside that row (`PersonRow`'s `detail` slot; `expanded` drives `aria-expanded`).
 **One row at a time** (`FollowBody` → `expandedId` / `togglePersonRow`). The **whole box** is
 the toggle, open or closed — the person half, the rank section, the padding, the
 `VelocityStat`, and (while open) the expanded panel itself (`PersonRow` → `rowToggles` /
 `rowClick`; closing widened 2026-11-22, opening 2026-12-14). A real button inside `actions`
 (Search's Follow pill) stops the toggle from bubbling; presentational content does not.
-The viewer's own row never expands: a tap anywhere on it plays the app's **invalid-operation
-shake** instead (`PersonRow` → `refuseTap`, via `src/hooks/useInvalidShake.ts` →
-`useInvalidShake`, the acp's sorted-card refusal; skipped under reduced motion; user
-2026-12-14). This replaced the `/users/:userId` profile page.
+The viewer's own row opens the same panel, from the same profile read (the server allows
+reading your own; user 2026-12-19). This replaced the `/users/:userId` profile page.
 
 **Search results expand the same way** (user, 2026-12-14): `SearchUsersBody` →
 `expandedId` / `toggleResultRow`, one open at a time, same `FollowExpandedDetail`. The
@@ -239,8 +237,7 @@ heading: it starts directly under the username card (`src/features/follows/Follo
 * **Subtitle — the @handle** (`users.username`, 2026-11-22), so a collapsed row says
   who someone is without opening it. It replaced the net-minutes balance + flag/region
   badge ("20h 40m · 🇪🇸 ES"), which now lives only in the expanded detail (the panel's
-  `FireCount` and flag-over-name title). Consequence: the viewer's own row, which never
-  expands, no longer shows its balance here. `netMinutes` still ships on
+  `FireCount` and flag-over-name title). `netMinutes` still ships on
   `FriendLeaderboardEntry` but the board no longer reads it.
 * **Each person is scored in THEIR OWN selected language**, not the viewer's, and
   both numbers on a row share that language. Scoring everyone in the viewer's
@@ -256,10 +253,7 @@ heading: it starts directly under the username card (`src/features/follows/Follo
   (the org-pastel fill it used to wear, and `PersonRow`'s `highlighted` prop, were
   removed 2026-11-13). ⚠️ The arena board (`BoardRow.highlighted`) still fills the
   viewer's row, so the two leaderboards answer "which row is me" differently again.
-* **The viewer's own row is not tappable.** `FollowBody` omits `onPersonPress` when
-  `isCurrentUser`, so `PersonRow` renders the avatar/name half inert (no pointer
-  cursor, no expand) and passes `refuseTap`, so a tap on it shakes "no". Every other
-  row expands in place (§ 1 "Expand in place").
+* **Every row expands in place**, the viewer's own included (§ 1 "Expand in place").
 * **The rank is the row's whole left section**, not a chip: `PersonRow`'s `leading`
   slot renders a full-height column (min 32px wide, 6px side padding). The tint (`leadingFill`) is painted on
   the ROW and the body sits over it as a white panel rounded on all four corners (15px),

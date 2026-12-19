@@ -42,7 +42,7 @@ banking run wait. On a cold start that lands on td with a saved count, it fades 
 
 Sub-document: [HOME_SCREEN.md](./HOME_SCREEN.md): the **home screen**, a stage of td standing
 ABOVE the tower (td's own platform and pawn on td's sky, a title, a Dictionary key, "Swipe down
-to enter"). The launch's cover (the home's space and stars) fades onto it once per cold start on `/`; a swipe down takes the
+to enter"). The launch's cover (the home's space and stars) fades onto it on a cold start on `/`, at most once every 6 hours (HOME_SCREEN.md § The launch cooldown); a swipe down takes the
 camera to the tower, and a fresh pull past the deck's top goes back up to it. Archived
 2026-11-11, revived 2026-12-07 behind the launch screen (launch → home → td).
 
@@ -204,8 +204,8 @@ far taller than the screen. The page never zooms out to fit it:
   sees" uses the view above the spacer (`startResize` → `viewH`). This works because the stage is
   deliberately *unpositioned*: the scroller's containing block is `MobileTabScreen`'s
   full-screen `ScreenRoot`, which also lets it escape the clipping of the
-  overflow-hidden (but unpositioned) `ScrollArea`. The cost: the header's controls (the
-  minute-points flame) are covered and not tappable on this page. Its scrollbar is hidden (`scrollbarWidth: none` +
+  overflow-hidden (but unpositioned) `ScrollArea`. The cost: the header's controls
+  are covered and not tappable on this page. Its scrollbar is hidden (`scrollbarWidth: none` +
   `::-webkit-scrollbar`), the same pattern as `GamesBelt`. The scene is pinned to the bottom with
   `marginTop: auto`, so a short tower sits on the footer with sky above it. (Not
   `justify-content: flex-end`, which would push overflow past the top, where a scroll
@@ -223,8 +223,8 @@ far taller than the screen. The page never zooms out to fit it:
   (28px since the 2026-11-05 header scale-up) in white (`ISO.white`, through `MobileTabScreen` `headerTitleColor` →
   `PageHeader` `titleColor`) so it reads on the sky and on space. Until 2026-10-24 it was
   a separate 40px title block under a dark "Deck" header. The header is lifted above the
-  scroller (`wrapHeader`, `z-index: 2` over the scroller's 1), so the flame and the
-  profile picture (`DeckTowerAvatar`) are tappable; the trade-off is that a drag starting
+  scroller (`wrapHeader`, `z-index: 2` over the scroller's 1), so the
+  profile picture (`DeckTowerAvatar`) is tappable; the trade-off is that a drag starting
   on the header strip does not scroll the tower. A tall tower scrolls up behind it.
 - **Status-bar band.** The scroller runs up under the clock, where iOS Safari draws its
   own scroll-edge effect, tinted with `theme-color`. Left at the paper default, it showed
@@ -335,7 +335,7 @@ A world whose goal is off is skipped, and if it goes off while it is on screen t
 - **Colours.** Each world has its own sky and platform hue (table above, all from the
   framework — the DAY look; night is reading's and writing's own `nightSky` or main's derived turn, § Time of day); they are NOT the bars' `MASTERY_BAR_HUES` (writing's sky is cherry-blossom pink, not its
   bar's purple). Reading's `grnSky` and `pnk` and writing's `pnkSky` and `bluCorn` are single-tier tokens added for this page
-  (`colors.ts` § "Sky green, pinks and cornflower"), outside the design's ramp. Main's sky is the ramp's `bluMk` (`#59BFFF`) in
+  (`colors.ts` § "Sky green, pinks and cornflower"), outside the design's ramp. Main's sky is `skyClear` (`#7EC6FF`) in
   clear weather; on the page and on acp the weather turns it toward violet (`weatherSky.ts`, § Weather). (A softer `bluSky`,
   `#83C7F0`, replaced it for part of 2026-11-04 and was deleted the same day.) Space is each world's own NIGHT sky under the weather shown (`phaseSky(world, "night")`,
   DeckTowerPage → `spaceSkies`; owner, 2026-12-07 — until then one shared `SPACE`, `shadeHex(bluMk, 0.55)`, for every world): § Sky → space. `platformTone` gives a platform the gold platform's shading. No platform is yellow (it
@@ -600,7 +600,7 @@ column of square keys in the top-right corner with a pull tab that slid it off s
   It is passed as PageHeader `rightContent` (MobileTabScreen `headerExtraActions`) but placed
   `position: absolute; left: 50%; translateX(-50%)` against the full-width header layer, with
   no `top`, so the right slot's `align-items: center` still centres it on the row
-  (`TowerMenuToggle` § PLACEMENT); it takes no room, so the flame and avatar do not move.
+  (`TowerMenuToggle` § PLACEMENT); it takes no room, so the avatar does not move.
   Glyph `apps` while the row is tucked and `close` while it is out (cross-fading with a
   quarter turn). A tap **tucks** the row: each
   key shrinks (to `TUCK_SCALE` 0.15) and **shoots into** the toggle's centre — a slight
@@ -893,8 +893,9 @@ is now the only twilight.
   linear day ↔ night blend, half-way at the sun event (yesterday's, today's and tomorrow's
   keyframes are all built, so a night is always bracketed). A day too short for any plain
   day blends up to day at its midday and straight back; a polar day / night holds day / night.
-- **Who honours twilight.** The tower and acp blend. The Tier 2 pages (Dictionary, Lessons
-  — `useTier2Look`) do not (since 2026-11-15): they snap to the majority phase
+- **Who honours twilight.** The tower and the pages on its sky (acp, Community, the Dictionary's
+  ground — `useSkyGroundLook`) blend. The Tier 2 pages (Lessons, the Reader — `useTier2Look`) and
+  the Dictionary's slabs do not (since 2026-11-15): they snap to the majority phase
   (`src/timeOfDay/dayPhase.ts` → `snappedPhase`) and flip at the sun event itself.
 - **Sampling** (`useTimeOfDay`). Once a minute and on `visibilitychange` → visible; a sample
   with the same look (blend within 0.005) keeps the old `TowerLight`, so nothing re-renders.
@@ -905,9 +906,9 @@ is now the only twilight.
   L 0.34, C 0.08 (`NIGHT_SKY`). Main has no `nightSky` on purpose: its day sky follows the
   weather, so its night must be derived from whatever the day sky is.
 
-  | Phase | Main (bluMk + weather) | Reading (grnSky) | Writing (pnkSky) |
+  | Phase | Main (skyClear + weather) | Reading (grnSky) | Writing (pnkSky) |
   |---|---|---|---|
-  | Day | `#59BFFF` clear, turned by the weather (`weatherSky.ts`) | `#78E292` | `#FFD8EA` cherry blossom |
+  | Day | `#7EC6FF` clear, turned by the weather (`weatherSky.ts`) | `#78E292` | `#FFD8EA` cherry blossom |
   | Night | `#0D3A5F` (the `NIGHT_SKY` turn) | `#004C37` aurora teal — `nightSky` L 0.36 C 0.095 h 172 (red channel clipped: just outside sRGB) | `#372053` velvet violet — `nightSky` L 0.30 C 0.09 h 302 |
 
   The per-world `TowerWorld.skyRecipes` overrides were removed with dawn and sunset (every
@@ -1039,7 +1040,7 @@ from:
 
 - **Sky colour (main world only):** `weatherSky.ts` → `weatherDaySky` sets main's DAY sky
   hue per WMO code at the original `bluMk` lightness and full chroma — clear (and no
-  weather, including the Settings switch off) is the original `bluMk` `#59BFFF`, worse weather turns
+  weather, including the Settings switch off) is `skyClear` `#7EC6FF`, worse weather turns
   toward violet up to fog's `#9DAEFF`. Overcast is the exception: the cloudy hue lifted to
   L 0.82, a pale sky blue (`OVERCAST_SKY`, `#9AC8FF`); hail is the other, a deep saturated blue `#2495FF`
   (tuned from Messenger blue, so hail reads as its own sky). Night turns that sky as usual (`phaseSky`). Design and the full table: [TOWER_WEATHER_SKY.md](./TOWER_WEATHER_SKY.md).
@@ -1426,7 +1427,8 @@ Code: `src/features/deckTower/TapToStartHint.tsx` → `TapToStartHint`; `tapToSt
   footprint — the "0 cards" imprint — is the tap target (`DeckTowerPlatform` →
   `deck-tower-page__empty-stack-hit`, a transparent floor path inside the stack's `<g>`).
   The visit opens straight on the flp's out-of-ready-cards card (§ Running out of ready
-  cards). The hint is NOT shown over an empty tower (`startable && towerCount > 0`): it
+  cards). Exception: a focused world whose set is spent while more cards are ready prints "do
+  another N" there, and the tap deals them instead ([FOCUS_MODE.md](./FOCUS_MODE.md) § 3a). The hint is NOT shown over an empty tower (`startable && towerCount > 0`): it
   points at a tower to study down.
 - **Fixed placement.** The hint does not follow the live tower. It is fitted once to where
   the top of a `TAP_HINT_FIT_CARDS` (40) card tower stands (`hintFit` = `fitScene` of a
@@ -1621,7 +1623,7 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
     slot, so the entrance is an animation (a fade in place, no movement) played only by the shake that first raises the label
     (`hintEntry` → `fadeIn`). A card swiped with the swipe labels up keeps them as it flies
     (`outgoingHadSwipeHint`), except on the tuck, whose slot already shows another card.
-- **The climb** (the back plate in the bottom-right corner — § The buttons — or the "Done for the day!" card's Exit plate — the lent-card sort offer no longer stands in the way; it opens on the tower once the climb lands, docs/PROVISIONAL_CARDS.md § 5 "On flp" — a dry session no longer climbs out by itself, § Running out of ready cards). Those are the ONLY ways out: a tap on the bare space round the card does nothing (it was Back until 2026-11-21, `handleTowerOffCardTap`, removed so a stray tap can't end a study). The dive
+- **The climb** (the back plate in the bottom-right corner — § The buttons — the lent-card sort offer no longer stands in the way; it opens on the tower once the climb lands, docs/PROVISIONAL_CARDS.md § 5 "On flp" — a dry session no longer climbs out by itself, § Running out of ready cards). That is the ONLY way out: a tap on the bare space round the card does nothing (it was Back until 2026-11-21, `handleTowerOffCardTap`, removed so a stray tap can't end a study). The dive
   in reverse (`CLIMB_MS` 480; a climb that cuts a dive short flies back from where it
   had got to), after the count card is back on (`covering`, above; skipped at 0 cards — there is
   no count card to put back). The tower header
@@ -1815,7 +1817,7 @@ re-read (climb-out, focus lever, tab return) keeps the last good figures, so the
 is a stale count, not a false zero.
 
 On a failed count (`countsFailed`: the ready counts' `failed`), the tower draws the stack at 0 and prints the
-**retry imprint** ("↻ retry", `IsoCardImprint variant="retry"`) in its footprint. The footprint is
+**retry imprint** ("↻ retry", `IsoCardImprint` `print` `retry`) in its footprint. The footprint is
 the tap target (`retryCounts`). It calls `reload`, which clears `failed`, so the loader
 shows while the re-fetch runs. The launch cover treats a failed count as settled (`launchReady`) and opens onto
 the retry imprint. A main tower held at its stored height lets the hold go when the failed fetch
@@ -1872,9 +1874,10 @@ announced by a card in the stack:
   dictionary with nothing left to lend. "Done for the
   day!" — title only, no subtext — celebrated by a one-shot confetti burst
   (`src/components/ConfettiBurst.tsx`) that plays as the card turns `done`. It stays put; the
-  learner leaves with its **Exit** plate (`ReadyOutCardLayer` → `onExit`, the "Got it!" plate's
-  look) or the back plate — Exit calls the same `handleBack`, so a session that borrowed cards
-  still gets the sort offer first. A session that never lends (`FlashcardsLearnPage` →
+  card has no button of its own: the learner leaves with the back plate in the bottom-right
+  corner (`handleBack`). Exception: a spent focus set with more cards ready reads "Set
+  complete!" over a **Do another N** button, which deals them and flies the card off
+  ([FOCUS_MODE.md](./FOCUS_MODE.md) § 3a; `readyOutAnother`, ReadyOutCardLayer `another`). A session that never lends (`FlashcardsLearnPage` →
   `neverLends`: focused, or the writing world) never sees the `lend` card.
 - **The card behind the last card** (`readyOutBacking`, ReadyOutCardLayer `backing`). While
   the loop holds one card there is no word behind it, so the card that comes next is drawn
@@ -1893,7 +1896,8 @@ announced by a card in the stack:
 - **The tower never hears of it.** Its count stays at 0 through the whole lent stretch:
   lent cards don't move it (`onMarked(isCorrect, lent)`), and nothing refills it. The
   climb-out's reconcile picks up any card that came off cooldown meanwhile.
-- **The empty tower.** A tap on the "0 cards" imprint starts a visit (§ Tap to Start). The
+- **The empty tower.** A tap on the "0 cards" imprint starts a visit (§ Tap to Start); the
+  "do another N" imprint of a spent focus set deals cards instead (FOCUS_MODE.md § 3a). The
   world's parked deal is empty, so the dive lands with no count card to slide off (`uncovering`
   is skipped at 0 cards) on the `pending` card, which becomes `lend` (or `done`).
 - **The lent-cards notice is gone from the flp.** The generic `ProvisionalCardsNotice` that
@@ -2409,6 +2413,31 @@ A card whose cooldown ends while the learner is on the page joins the tower at t
 - **Not covered:** a page left open for more than 24 h without being hidden misses releases
   past the horizon until the next re-read.
 
+## The minute bank on the floor
+
+`TowerBankPrint.tsx` (`TowerBankPrint`), `towerPlatforms.ts` (`TOWER_LAYOUT.bankPrint`,
+`.bankPrintByNotebook`, `.bankPrintBesideLabel`), `DeckTowerPlatform.tsx` (`renderBankPrint`),
+`src/minutePoints/useBankedMinutes.ts` (`useBankedMinutes`)
+
+The learner's banked minutes ("🔥 21h 24m") are printed flat on the floor, facing up, in the
+strip **right of the tower** in every world. They replace a minute-points flame in td's header
+(`MobileTabScreen` `headerShowFlame={false}`; a study session's header keeps its flame).
+
+- **The figure** is the AccountSheet banner's: NET through the end of yesterday, for the
+  selected language. Both read `useBankedMinutes`. It does not move as minutes are earned,
+  so it loads on mount, on a language switch and when the app returns to the foreground.
+  Nothing is drawn until it loads; a real zero reads "0m". The banner's today pill is not drawn.
+- **The format** is the banner's, proportions (but for a bigger flame) and colours, set in the platform's own face
+  (975 Maru SC, `FONTS.cjk`) with the stage's synthesised bold on the digits, tracked in (`DIGIT_TRACKING`) ([DAILY_MINUTE_BANKING.md](./DAILY_MINUTE_BANKING.md) § 6).
+- **Placement.** It reads along world −y (up-right on screen). The digits take about half
+  the strip between the tower's shadow and the rim (`TowerBankPrint` `FONT_SIZE`); a figure
+  long enough to outrun the platform's depth shrinks to fit. On the writing world the run
+  stops short of the notebook stack. While the notebook's si label is up (§ Corner fixture labels) that label needs the
+  strip, so the figure shrinks into the narrow lane beside the tower.
+- **A floor decal** like the si print: pawns walk over it (a shaded copy is drawn inside their
+  shadow) and settled snow buries it.
+- The home screen's platform has none (`bankedMinutes` omitted).
+
 ## Daily banking
 
 `DeckTowerPage.tsx` (`DailyBankingProvider`, `DailyBankingOptOut`, `BankingEmbers`),
@@ -2416,8 +2445,9 @@ A card whose cooldown ends while the learner is on the page joins the tower at t
 the server's once-per-day marker — is [DAILY_MINUTE_BANKING.md](./DAILY_MINUTE_BANKING.md);
 this is how td hosts it.
 
-- **Path.** `[flame] [avatar]` — td's header has no Settings gear, so the embers fly
-  straight from the flame into the 48px avatar plate. The run's glow is a layer behind
+- **Path.** The embers fly from the minute bank's flame on the platform's floor
+  (`TowerBankPrint`, the `flame` anchor) up into the header's 48px avatar plate. The bank's
+  figure holds still through the run: yesterday is already in it. The run's glow is a layer behind
   the plate (`header-avatar-button__glow`), so the plate's wall and cast shadow keep
   showing under it, and its press still works mid-run.
 - **Starts on arrival**, whatever the tower is doing (an opening sky drop plays alongside it).

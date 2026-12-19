@@ -96,6 +96,10 @@ Regions cycle clockwise from the top-left corner. 500 ms/stroke is a starting va
 
 ## 2. Writing Grid game
 
+> **Switched OFF since 2026-12-18** (`GAME_FLAGS['writing-grid']` in
+> `server/contracts/featureFlags.ts`). The code below is intact but unreachable: the writing
+> flp's breaks offer Superposition only, and `/api/writingGrid/*` is not mounted.
+
 8 single characters in a grid of 4 rows × 2 columns (3 columns on a vertically tight frame — see Flow step 2); grid **position i is Level i + 1**, and each slot has its level name written beneath it. **Break-only**: played only as the writing
 flp's game break ([FLP_GAME_BREAKS.md](./FLP_GAME_BREAKS.md)) — the registry entry has no route
 or hub tile (`src/games/registry.ts`; `languages: ["zh"]`, game flag `writing-grid`).
@@ -265,8 +269,8 @@ are never recorded (they are dealt from the round's set).
   → `PersonalBestController` → `PersonalBestService.submit` (validation + direction) →
   `PersonalBestDAL.upsertIfBetter` (one atomic conditional upsert).
 - Client: `src/api/personalBests.ts`; `src/games/shared/usePersonalBest.ts` (`record` once
-  per run, `reset` on a new run); `src/games/shared/PersonalBestLine.tsx` (end-screen row,
-  "New best!" pill, optional `unitLabel`).
+  per run, resolving to a `PersonalBestVerdict`); `src/games/shared/PersonalBestLine.tsx`
+  (the results card's row, "New best!" pill).
 - Separate from `wins`, which gets a row per finished run in the games that log wins.
 
 ---
@@ -593,8 +597,6 @@ needs only `word1`, so enrichment is not a prerequisite.
 - **Read cost.** `compute_writing_mastery` is a per-row subquery per character; ~0.1 ms/row
   on dev (a 475-card library ≈ +50 ms). Fine today; a LATERAL join is the next step if it
   shows up in the perf telemetry.
-- `formatClock` (`src/games/speed-reading/constants.ts`) duplicates `formatTimeMs`
-  (`src/utils/timeUtils.ts`).
 
 ## Verdict stamp (✓ / ✗ on a graded cell)
 

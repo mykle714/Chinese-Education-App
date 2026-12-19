@@ -85,12 +85,11 @@ const TONE_ROWS: [ToneGroup, ToneGroup][] = [
 /** The attribute every vowel key carries, so slide tracking can find the key under a finger. */
 const VOWEL_ATTR = 'data-tone-vowel';
 
-/** A vowel key's balloon: the vowel enlarged, in its group's own face and lip. */
+/** A vowel key's balloon: the vowel enlarged, in its group's own face. */
 const vowelPreviewSpec = (vowel: string, hue: RampHue): KeyPreviewSpec => ({
   content: vowel,
   fontFamily: FONTS.sans,
   face: RAMP[hue].surface,
-  lip: RAMP[hue].mark,
 });
 
 /** Which ramp hue a vowel key belongs to. */

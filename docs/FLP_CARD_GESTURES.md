@@ -10,6 +10,7 @@ tower" → "The session".
 |---|---|---|
 | Gesture surface | `src/features/flashcards/FlashcardsLearnPage/useCardGestureSurface.ts` → `useCardGestureSurface`; attached to `FlashcardsLearnPage.tsx` → `ContentArea` (`cardGestureSurface`) | Decides which presses on the study area belong to the front card, and hands them to the active gesture hook (§ "The gesture surface") |
 | Gesture hook | `src/features/flashcards/FlashcardsLearnPage/useCardDrag.ts` → `useCardDrag`, `classifyRelease` | Tracks a press in refs and document listeners, classifies the lift-off, runs the flip and the locks |
+| Drag pose | `src/features/flashcards/FlashcardsLearnPage/cardDragPose.ts` → `dragCardTransform`, `dragCardOpacity`, `dragWash`, `dismissThresholdPx` | The card's look at a drag offset, shared by the live paint and the render (§ "Painting the drag") |
 | Thresholds | `src/features/flashcards/constants.ts` → `CARD_TAP_SLOP`, `CARD_FLICK_MIN_VELOCITY`, `CARD_FLICK_MIN_DISTANCE`, `CARD_FLICK_WINDOW_MS`, `CARD_DISMISS_THRESHOLD_VW`, `CARD_DRAG_SENSITIVITY`, `CARD_FLY_OUT_MS`, `LAST_CARD_RETURN_MS` | The numbers |
 | Loop state | `src/features/flashcards/FlashcardsLearnPage/useWorkingLoop.ts` → `CardSlot`, `FlyOut` (`returnsAlone`), `handleCardDismiss`, `deepEntry` | Slot rotation, fly-out arming and timing |
 | Undo | `useWorkingLoop.ts` → `runUndo`, `handleUndoLastMark`, `serverUndoChainRef`; `src/features/flashcards/types.ts` → `LastMarkUndoSnapshot`; `TowerStudyHeader.tsx` | Undo lights up at the swipe; local restore, then server revert (§ "Undo") |
@@ -30,6 +31,9 @@ The stack has three slots (`CardSlot` = 0 | 1 | 2). Each slot's role is its offs
 The flying slot sits above all three at z-index 3. On a dismiss, `activeFrontSlot`
 advances by one: the back card is promoted to the front, the deep card becomes the back
 card, and the dismissed slot flies out and lands as the new deep card.
+For the whole fly-out, in either direction, the flying slot draws the dismissed card as it last
+looked, on its answer face (`FlashCardSection.tsx` → `outgoingEntry`). It takes the deep card's
+content only once the fly-out ends, hidden under the stack.
 
 Each slot's React key carries its slot number (`slot-X`, and `slot-X-front-N` while it is
 the front, N = `shakeNonce`). So a dismiss remounts both the flying slot and the promoted
@@ -166,6 +170,34 @@ on the bare surface round it, slides the box off and brings the cards back up. T
 and Send keep their own presses. The Deck Tower's deck behind the cards is hidden for as long as
 they are out of place (`FlpTowerHost.setDeckHidden`), so they uncover sky.
 
+## Painting the drag
+
+`useCardDrag.ts` → `paintDrag`, `dragPaintRef`; `cardDragPose.ts`; `FlashCardSection.tsx` → the
+front slot and the `DRAG_WASH_CLASS` box.
+
+A move never sets React state. `paintDrag` writes the card's transform and opacity, and the
+wash's colour and opacity, as inline styles on the DOM nodes. The nodes and the dismiss
+threshold are looked up once per press, so a move reads no layout, and the card has its own
+compositor layer (`will-change`) while it is dragged. Finger-down sets no state either; there is
+no `isDragging`. Holding the offset in state re-rendered
+the whole page and the card stack per move, and each new pose in `sx` added a stylesheet rule.
+
+`dragPosition` changes only at lift-off (the release point for a fly-out, or home), so do not
+read it as a live offset. A layout effect removes the inline styles in the commit that ends the
+drag, and React's own styles, built from the same `cardDragPose` functions, take over without a
+jump. Anything new that should follow the drag belongs in `paintDrag`, not in state.
+
+### A drag cuts other motion short
+
+`useCardDrag.ts` → `settleMotion`, `move`; `FlashCardSection.tsx` → `handleFlipTransitionEnd`.
+
+When a press on a flipped card passes `CARD_TAP_SLOP`, every finite animation on the card jumps
+to its end: a flip still turning lands on the answer face, and a shake or snap-back stops. The
+card then shows only the finger's motion. It uses the Web Animations `finish()`, so a cut shake
+does not restart when the inline styles come off. The flip's `transitionend` also un-blanks the
+cards behind, which are in view as soon as the front one moves. A press that stays a tap cuts
+nothing.
+
 ## Release classification
 
 `classifyRelease` is pure: it reads only the gesture and the card width.
@@ -184,12 +216,15 @@ instead of shaking the card. A `touchcancel` drops the press with no verdict.
 ## Locks
 
 - **Flip lock** (`flipMs` after a flip). Taps are swallowed, so a second tap can't remount
-  the card mid-flip into a shake. Swipes are allowed, so a learner can flip and then flick
-  straight away.
+  the card mid-flip into a shake. Drags are allowed and end the flip at once (§ "A drag cuts
+  other motion short"), so a learner can flip and then flick straight away.
 - **Fly-out** (`isAnimating`). The new front card can be tapped to flip while the previous
-  card is still flying, and its flip animates. A swipe classified during the fly-out is
-  queued and fired the moment the fly-out ends, because the working loop refuses a dismiss
-  mid-fly-out.
+  card is still flying, and its flip animates. Once flipped it can be dragged straight away
+  too. A swipe classified during the fly-out is queued and fired the moment the fly-out ends,
+  because the working loop refuses a dismiss mid-fly-out. Until then the card is held where it
+  was let go and takes no new press. An undo queued in the same fly-out drops the queued swipe.
+  Nothing here may set `dragPosition` mid-fly-out: the flying card's keyframes start from it. A
+  tap on an already flipped card is ignored during the fly-out.
 
 ## Narration
 
@@ -210,8 +245,20 @@ The reason is that the dismiss's own update (slot swap, next card, narration, co
 runs synchronously before the first paint. An animation committed with it got its start
 time at commit. On a phone its first visible frame landed 68–278 ms later, with the card
 already mostly off-screen, and a fixed timer counted from the swipe then cut the rest
-short. It was not clipping: every clipping container around the card spans the full
-screen width.
+short. It was not clipping: the study layer, which clips the card, spans the full screen.
+
+## Over the header
+
+`FlashCardSection.tsx` → `.mobile-demo-card-slot`; `styled.ts` → `ContentArea`;
+`src/features/deckTower/DeckTowerPage.tsx` → `.deck-tower-page__study-layer`.
+
+A card dragged upward passes **over** the study header and its buttons. The card slot and
+`ContentArea` both start at the header's bottom edge, so neither may clip (`overflow: hidden`
+on either cuts the card off in a straight line there). The only clip is the full-screen study
+layer's `overflow: clip`. It is `clip` rather than `hidden` so that the cards, chat box and pawn
+parked off-screen never make a box that focus or `scrollIntoView` can scroll. The card paints
+over the header because it comes later in the DOM and is positioned; do not give the study
+header a `z-index`.
 
 ## Undo
 

@@ -20,7 +20,7 @@ import StickerScene from "./StickerScene";
  *   • on sign-in and on a language switch (a sticker earned before the app closed, or on
  *     another device, is still queued),
  *   • when the app returns to the foreground (`visibilitychange` → visible), and
- *   • whenever the owed signal bumps (the minute clock crossed a bracket floor).
+ *   • whenever the owed signal bumps (the server banked a minute).
  * A check that comes due while the scene is LOCKED waits, and runs the moment the lock
  * clears (owner, 2026-12-12: "the queue scene plays as soon as the user leaves the locked
  * activity"). A short settle delay after the lock clears lets a closing sheet finish its

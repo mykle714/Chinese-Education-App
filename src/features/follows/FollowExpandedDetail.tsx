@@ -24,12 +24,14 @@ import { LEADING, SIZE, WEIGHT } from "../../theme/scale";
  * relationship control (unfriending lives behind the Remove tile), the Study Challenge
  * block toggle (dropped — docs/DEFERRED_WORK.md), and the community designs grid.
  *
+ * The viewer's own row opens the same panel (user, 2026-12-19), fed by their own profile read.
+ *
  * ⚠️ EVERY NUMBER HERE IS IN THE FRIEND'S OWN LANGUAGE, never the viewer's. The flag
  * title is what says so.
  *
  * ── DATA ──
  * Presentational: the host passes the friend's profile read in. FollowBody PREFETCHES
- * every friend's `GET /api/users/:userId/profile` as soon as the board loads
+ * every listed person's `GET /api/users/:userId/profile` as soon as the board loads
  * (`useFollowProfiles`), so a row normally opens with its data already here; "Loading…"
  * shows only when a row is opened before its read lands.
  *

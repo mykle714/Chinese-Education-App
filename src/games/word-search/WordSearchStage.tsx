@@ -19,6 +19,8 @@ import { boardNaturalHeight } from "./boardMetrics";
 import { useGridScreenAnchor } from "./useGridScreenAnchor";
 import { GAME_FRAME_EXIT_ARROW_BOTTOM_PX } from "../shared/gameFrameExit";
 import { usePersonalBest } from "../shared/usePersonalBest";
+import type { PersonalBestVerdict } from "../shared/personalBestVerdict";
+import { useReviewWords } from "../shared/useReviewWords";
 import { wordSearchGridRequest } from "./gridRequest";
 import type { GameStageFrameProps, GameStageHost } from "../types";
 import type { FlpBreakResults } from "../flpBreak/types";
@@ -142,7 +144,7 @@ const WordSearchStage: React.FC<WordSearchStageProps> = ({
     // is the mode's primary track — the one the board itself was pooled on.
     const markTypes = useMemo(() => modeMarkTypes(modeConfig), [modeConfig]);
     // Fastest completion per board mode and size (docs/WORD_SEARCH_GAME.md § Personal best).
-    const { best: personalBestMs, record: recordPersonalBest } = usePersonalBest("word-search", personalBestMode(mode, board));
+    const { record: recordPersonalBest } = usePersonalBest("word-search", personalBestMode(mode, board));
     const showPinyinColor = true;
 
     // `useBlockEdgeSwipe(true)` is the HOST's job (the page, or the flp break area): it
@@ -202,8 +204,10 @@ const WordSearchStage: React.FC<WordSearchStageProps> = ({
 
     const { startClock, stopTimer, pauseTimer, resumeTimer, readElapsedMs, hasStarted } = useRunClock();
     const [finalMs, setFinalMs] = useState(0);
-    /** This run's `recordPersonalBest`: whether it set a best. Read by the break's results. */
-    const newBestRef = useRef<Promise<boolean>>(Promise.resolve(false));
+    /** This run's `recordPersonalBest`: the server's verdict. Read by the break's results. */
+    const bestVerdictRef = useRef<Promise<PersonalBestVerdict | null>>(Promise.resolve(null));
+    // The results card's "Worth another look" words.
+    const { note: noteReviewWord, list: listReviewWords } = useReviewWords();
 
     // Always-fresh snapshot of state a background listener might need to read
     // without a stale closure — updated after every render (no dep array).
@@ -629,7 +633,7 @@ const WordSearchStage: React.FC<WordSearchStageProps> = ({
             if (userId && !isBreak) clearGameState(userId, mode);
             // A challenge board is drawn from the round's shared word set, not the
             // player's own pool, so it does not compete with their personal best.
-            newBestRef.current = challengeRound.active ? Promise.resolve(false) : recordPersonalBest(ms);
+            bestVerdictRef.current = challengeRound.active ? Promise.resolve(null) : recordPersonalBest(ms);
             setPhase("won");
             // Word Search's board is always completable, so `won` is always true —
             // it exists for the all-or-nothing survival bonus other games have.
@@ -685,16 +689,16 @@ const WordSearchStage: React.FC<WordSearchStageProps> = ({
     useEffect(() => {
         if (!isBreak || !runOver || sortOfferPending) return;
         const finished = phase === "won";
-        const bestBefore = personalBestMs;
+        // Found with a hint, or (a board left early) not found at all.
+        (data?.words ?? []).filter((word) => isHinted(word.entryKey) || !found.has(word.entryKey))
+            .forEach((word) => noteReviewWord(word.entryKey, word.pinyin));
         onRunEnded?.({
             title: runResultTitle(finished),
             tiers: runResultTiers(finished, finalMs, data?.words.length),
             score: runResultScore(found.size, data?.words.length ?? 0, finalMs),
             details: [],
-            personalBest: newBestRef.current.then((isNew) => {
-                const best = isNew ? finalMs : bestBefore;
-                return best === null ? null : { game: "word-search", best, isNewBest: isNew };
-            }),
+            reviewWords: listReviewWords(),
+            personalBest: bestVerdictRef.current,
         });
         // Once per run: the board and the clock cannot move after the run ends.
         // eslint-disable-next-line react-hooks/exhaustive-deps

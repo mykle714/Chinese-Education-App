@@ -4,6 +4,8 @@ import { GameCentered, GameFrame, GameHudLabel } from "../shared/GameFrame";
 import { GAME_FRAME_EXIT_CLEARANCE_PX } from "../shared/gameFrameExit";
 import { useBackgroundPause } from "../runtime/useBackgroundPause";
 import { usePersonalBest } from "../shared/usePersonalBest";
+import type { PersonalBestVerdict } from "../shared/personalBestVerdict";
+import { useReviewWords } from "../shared/useReviewWords";
 import DelayedCircularProgress from "../../components/DelayedCircularProgress";
 import { recognizeHandwriting } from "../../components/handwriting/recognize";
 import type { Ink } from "../../components/handwriting/types";
@@ -115,6 +117,8 @@ const WritingGridStage: React.FC<WritingGridStageProps> = ({
     // as Phase 1 while the break shrinks away, so "ended" never flashes the Phase 2 label
     // or the revealed End board on the way out.
     const [leftDuringArrange, setLeftDuringArrange] = useState(false);
+    // The results card's "Worth another look" words.
+    const { note: noteReviewWord, list: listReviewWords, reset: resetReviewWords } = useReviewWords();
 
     // ── Hints (docs/WRITING_PRACTICE_REWORK.md § 2 "Hints") ─────────────────────
     // Points banked; each cell's FIRST ✓ adds one (capped at the meter's width).
@@ -146,6 +150,7 @@ const WritingGridStage: React.FC<WritingGridStageProps> = ({
                 setOpenIndex(null);
                 setGaveUpCorrect(null);
                 setHintUnits(0);
+                resetReviewWords();
                 setHintMenuOpen(false);
                 setPickingLevel(null);
                 setLevelOverrides({});
@@ -249,6 +254,7 @@ const WritingGridStage: React.FC<WritingGridStageProps> = ({
         }
         setResults((prev) => ({ ...prev, [cell.char]: correct ? "correct" : "wrong" }));
         if (practice) return; // post-run redraws are evaluated, never marked
+        if (!correct) noteReviewWord(cell.char, cell.pinyin);
         // A cell's first ✓ of the run banks a hint point.
         if (correct && !pointPaidRef.current.has(cell.char)) {
             pointPaidRef.current.add(cell.char);
@@ -335,14 +341,14 @@ const WritingGridStage: React.FC<WritingGridStageProps> = ({
     const allCorrect = cells.length > 0 && cells.every((c) => results[c.char] === "correct");
     const [finalMs, setFinalMs] = useState(0);
     // Settles once the server has judged the run; the break's results card waits on it.
-    const newBestRef = useRef<Promise<boolean>>(Promise.resolve(false));
+    const bestVerdictRef = useRef<Promise<PersonalBestVerdict | null>>(Promise.resolve(null));
     useEffect(() => {
         if (phase !== "write" || !allCorrect) return;
         holdStopwatch();
         const total = accumulatedRef.current;
         setFinalMs(total);
         setPhase("ended");
-        newBestRef.current = personalBest.record(total);
+        bestVerdictRef.current = personalBest.record(total);
         // Every finished board is a win (wins are not gated on a tier).
         recordWin(1);
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -371,11 +377,9 @@ const WritingGridStage: React.FC<WritingGridStageProps> = ({
     };
 
     // The run reports to the flp (there is no end popup), which is what starts the
-    // shrink back to the card. Read on the commit that entered "ended", where
-    // `personalBest.best` is still the best from before this run.
+    // shrink back to the card.
     useEffect(() => {
         if (phase !== "ended") return;
-        const bestBefore = personalBest.best;
         onRunEnded?.({
             title: gaveUp ? "Run ended" : FINISHED_RUN_TITLE,
             tiers: gaveUp ? null : { speed: gradeSpeed(finalMs, SPEED_TIERS) },
@@ -383,12 +387,8 @@ const WritingGridStage: React.FC<WritingGridStageProps> = ({
                 ? `${gaveUpCorrect} of ${cells.length} written`
                 : `All ${cells.length} written in ${formatTimeMs(finalMs)}`,
             details: [],
-            personalBest: gaveUp
-                ? Promise.resolve(null)
-                : newBestRef.current.then((isNew) => {
-                    const best = isNew ? finalMs : bestBefore;
-                    return best === null ? null : { game: GAME_ID, best, isNewBest: isNew };
-                }),
+            reviewWords: listReviewWords(),
+            personalBest: bestVerdictRef.current,
         });
         // Once per run: the board and the clock cannot move after the run ends.
         // eslint-disable-next-line react-hooks/exhaustive-deps

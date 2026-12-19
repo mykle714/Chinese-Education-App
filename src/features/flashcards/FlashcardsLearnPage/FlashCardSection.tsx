@@ -3,9 +3,6 @@ import { Box, Card, CardContent, Typography, useTheme } from "@mui/material";
 import { senseLabelForIndex, resolveSelectedSenseIndex } from "../../../utils/definitionUtils";
 import { DraggableCardContainer, SwipeHintLabel, FlipHintLabel, LastCardLabel, cardSlotPadding, type CardSlotPadding } from "./styled";
 import {
-    CORRECT_WASH,
-    INCORRECT_WASH,
-    CARD_DISMISS_THRESHOLD_VW,
     CARD_FLY_OUT_TRANSITION,
     CARD_FLY_OUT_MS,
     LAST_CARD_RETURN_MS,
@@ -17,6 +14,7 @@ import {
     FLP_CARD_ASPECT,
 } from "../constants";
 import { cardStockVars } from "../card/cardStock";
+import { DRAG_WASH_CLASS, dismissThresholdPx, dragCardOpacity, dragCardTransform, dragWash } from "./cardDragPose";
 import { SIZE, WEIGHT } from "../../../theme/scale";
 import { CARD_SURFACE } from "../../../theme/surfaces";
 
@@ -45,7 +43,7 @@ export { SpeakerButton };
 export { ChineseBlock, EnglishBlock, CardFaceSide } from "../card/CardFace";
 import { CardFaceSide, ChineseBlock, EnglishBlock } from "../card/CardFace";
 import BreakCardLayer from "./gameBreak/BreakCardLayer";
-import ReadyOutCardLayer, { type ReadyOutKind } from "./ReadyOutCardLayer";
+import ReadyOutCardLayer, { type AnotherSetOffer, type ReadyOutKind } from "./ReadyOutCardLayer";
 import CardsSeenMilestoneBurst from "./CardsSeenMilestoneBurst";
 import type { StackMilestone } from "./useCardsSeenMilestone";
 import { cardThrowSteps } from "./cardThrow";
@@ -63,8 +61,8 @@ interface FlashCardSectionProps {
      *  (useWorkingLoop → `frontVacated`). The card behind it shows through. */
     frontVacated?: boolean;
     cardRef: React.RefObject<HTMLDivElement | null>;
+    /** The release point or home; a live drag is painted on the DOM by useCardDrag → `paintDrag`. */
     dragPosition: { x: number; y: number };
-    isDragging: boolean;
     isFlipped: boolean;
     isAnimating: boolean;
     // Overrides the default empty-state text when present (e.g. a reading session whose
@@ -133,7 +131,7 @@ interface FlashCardSectionProps {
      * The flp game break's hold on the stack (docs/FLP_GAME_BREAKS.md § 1–2):
      *   due      — the front card is the last before a break. The page passes
      *              `nextEntry: null`: the back position belongs to `breakCard`, and the
-     *              card that flies out keeps its OWN content (see `holdOutgoing`).
+     *              card that flies out keeps its OWN content (see `outgoingEntry`).
      *   title    — `breakCard` is on top. The next real card is already the front slot,
      *              under it, so Skip reveals it with no swap.
      *   skipping — `breakCard` is flying off that card.
@@ -166,10 +164,10 @@ interface FlashCardSectionProps {
      * through the last card's return, and in the empty frame until the top card lands.
      */
     readyOutBacking?: Exclude<ReadyOutKind, "pending"> | null;
-    /** The `lend` card finished flying off. Must be stable (the memo). */
+    /** Another focus set to offer on the `done` card, top or backing (ReadyOutCardLayer `another`). Memoised by the page. */
+    readyOutAnother?: AnotherSetOffer | null;
+    /** The top card finished flying off. Must be stable (the memo). */
     onReadyOutCardGone?: () => void;
-    /** The `done` card's Exit plate (ReadyOutCardLayer `onExit`): the page's back-arrow exit. Must be stable (the memo). */
-    onReadyOutCardExit?: () => void;
     /**
      * The every-25 cards-seen celebration to play over the stack, or null
      * (CardsSeenMilestoneBurst; useCardsSeenMilestone, docs/DECK_TOWER.md § "Cards seen
@@ -481,11 +479,10 @@ const CardFace: React.FC<{
 
             {/* Drag overlay — shown on the front card and the card currently flying off */}
             {isProminent && (
-                <Box sx={{
+                <Box className={DRAG_WASH_CLASS} sx={{
                     position: 'absolute',
                     top: 0, left: 0, right: 0, bottom: 0,
-                    backgroundColor: dragPosition.x > dismissThreshold ? CORRECT_WASH : dragPosition.x < -dismissThreshold ? INCORRECT_WASH : 'transparent',
-                    opacity: Math.min(Math.abs(dragPosition.x) / (dismissThreshold * 3), 0.3),
+                    ...dragWash(dragPosition, dismissThreshold),
                     borderRadius: CARD_SURFACE.borderRadius,
                     pointerEvents: 'none',
                     zIndex: 3,
@@ -550,7 +547,6 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
     frontVacated = false,
     cardRef,
     dragPosition,
-    isDragging,
     isFlipped,
     isAnimating,
     emptyMessage,
@@ -579,15 +575,15 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
     readyOutCard = null,
     readyOutLook,
     readyOutBacking = null,
+    readyOutAnother = null,
     onReadyOutCardGone,
-    onReadyOutCardExit,
     milestoneBurst = null,
 }) => {
     const theme = useTheme();
     const fc = theme.palette.flashcard;
 
     // Threshold in px, computed against card's actual rendered width for desktop consistency.
-    const dismissThreshold = CARD_DISMISS_THRESHOLD_VW * (cardRef.current?.offsetWidth ?? window.innerWidth);
+    const dismissThreshold = dismissThresholdPx(cardRef.current);
 
     // True for the duration of a flip animation. The flip is a 3D rotateY on the front card,
     // so at the halfway point that card is edge-on (zero projected width) and the peeking
@@ -608,6 +604,13 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
         const timer = window.setTimeout(() => setFlipInProgress(false), TOWER_CARD_FLIP_MS);
         return () => window.clearTimeout(timer);
     }, [isFlipped]);
+    // A drag can cut the flip short (useCardDrag → settleMotion), uncovering the back card
+    // before the timer: the rotation's own end closes the window too.
+    const handleFlipTransitionEnd = (e: React.TransitionEvent) => {
+        if (e.propertyName === "transform" && (e.target as HTMLElement).classList.contains("mobile-demo-flashcard")) {
+            setFlipInProgress(false);
+        }
+    };
 
     // Each slot's ROLE, from its offset to the front: 0 front (currentEntry), 1 back
     // (nextEntry), 2 deep (deepEntry). The flying slot has the deep role — it lands there.
@@ -615,23 +618,16 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
     const roleEntries = [currentEntry, nextEntry, deepEntry] as const;
     const slotEntries = ([0, 1, 2] as const).map((slot) => roleEntries[roleOf(slot)]);
 
-    // Writing flp only: the card flying out keeps showing the card that was DISMISSED,
-    // on its graded back face. The loop advances `currentIndex` in the same batch that
-    // starts the fly-out, so by the time the flying slot renders, `slotEntries` already
-    // hands it the NEW back card. The outgoing entry is captured while no fly-out is
-    // running and held until it ends. (State, not a ref: it is read during render.)
-    // Compared by id — the page's entry is an override-merged object whose identity can
-    // change every render, which would make this render-time update loop.
-    //
-    // A game break needs the same hold on EVERY bar (`gameBreak` prop): the card before a
-    // break has an empty back slot, so without it the flying slot would render nothing.
-    //
-    // The Deck Tower's correct swipe holds it too (`towerFlyRight` below): the card that
-    // slides off must be the one just marked, on its answer face — not the new back card.
-    // So the outgoing entry is always captured; `holdOutgoing` decides which fly-outs show it.
-    const holdOutgoing = !!writingFace || gameBreak !== null;
+    // The card flying out keeps showing the card that was DISMISSED, on the face it was sent
+    // off from, whichever way it goes. The loop advances `currentIndex` in the same batch that
+    // starts the fly-out, so by then `slotEntries` hands the flying slot the card that will LAND
+    // there (or none). So the outgoing entry is captured while no fly-out is running and held
+    // until it ends. (State, not a ref: it is read during render.)
+    // Compared by identity, not id: the same card's look changes while it is up (a new icon
+    // design, a sense pick), and the copy that leaves must wear it. This cannot loop: the
+    // update re-renders this component alone, with the same `currentEntry` prop.
     const [outgoingEntry, setOutgoingEntry] = React.useState<VocabEntry | null>(currentEntry);
-    if (!flyOut && outgoingEntry?.id !== currentEntry?.id) setOutgoingEntry(currentEntry);
+    if (!flyOut && outgoingEntry !== currentEntry) setOutgoingEntry(currentEntry);
 
     // The last card's return (LAST_CARD_RETURN_KEYFRAMES).
     // Not when a game break is due: its card takes the back position and comes up on top
@@ -692,7 +688,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
             sx={{
                 flex: 1,
                 minHeight: 0,
-                overflow: "hidden",
+                // Not clipped: a dragged card passes over the study header (styled.ts → ContentArea).
                 position: "relative",
                 width: "100%",
             }}
@@ -732,7 +728,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                 >
                     {readyOutBacking && (
                         // Before the slots in the DOM, at z-index 0: every card draws over it.
-                        <ReadyOutCardLayer key="backing" kind={readyOutBacking} backing onGone={noop} />
+                        <ReadyOutCardLayer key="backing" kind={readyOutBacking} another={readyOutAnother} backing onGone={noop} />
                     )}
                     {/* Also while a card is still flying: the last card's reply can empty the
                         loop mid-flight, and unmounting the stack then cut the card off. */}
@@ -766,9 +762,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                 // The loop's only card, passed: the front would be the same card
                                 // again; not drawn until the server says what comes next.
                                 const hiddenForVacated = isFront && frontVacated;
-                                // This slot shows the DISMISSED card, on the face it was sent off from.
-                                const holdsDismissedCard = isThisSlotFlyingOut && (holdOutgoing || towerFlyRight || lastCardReturn);
-                                const entry = holdsDismissedCard ? outgoingEntry : slotEntries[slot];
+                                const entry = isThisSlotFlyingOut ? outgoingEntry : slotEntries[slot];
                                 // During a break only the card still flying out may show.
                                 const hiddenForBreak = gameBreak === "active" && !isThisSlotFlyingOut;
                                 const writingRole = isThisSlotFlyingOut ? "flying" : isFront ? "front" : "peek";
@@ -814,7 +808,8 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
 
                                 // Compute transform and transition for this slot:
                                 // - Flying out: animate to off-screen position
-                                // - Active front (not flying): follow drag position
+                                // - Active front (not flying): home, or the release point (the live drag is
+                                //   painted over this by useCardDrag → paintDrag)
                                 // - Back slot: stay centered, no transition (instant reset stays hidden)
                                 let transform: string;
                                 let transition: string;
@@ -829,11 +824,11 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                 if (towerTuck || towerFlyRight || lastCardReturn) {
                                     // The keyframes own the motion; this is only their start (`--tuck-from`
                                     // / `--fly-from`): the transform the finger let go at.
-                                    transform = `translate(${dragPosition.x}px, ${dragPosition.y}px) rotate(${dragPosition.x * 0.05}deg)`;
+                                    transform = dragCardTransform(dragPosition);
                                     transition = 'none';
                                     opacity = 1;
                                 } else if (isThisSlotFlyingOut && !flyArmed) {
-                                    transform = `translate(${dragPosition.x}px, ${dragPosition.y}px) rotate(${dragPosition.x * 0.05}deg)`;
+                                    transform = dragCardTransform(dragPosition);
                                     transition = 'none';
                                     opacity = 1;
                                 } else if (isThisSlotFlyingOut) {
@@ -843,19 +838,20 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                     // The writing card plays its keyframe throw instead (see
                                     // WRITING_THROW_KEYFRAMES); the transition would only fight it.
                                     transition = writingFace ? 'none' : CARD_FLY_OUT_TRANSITION;
-                                    opacity = 1 - Math.abs(dragPosition.x) / 400;
+                                    opacity = dragCardOpacity(dragPosition);
                                 } else if (isFront && isAnimating) {
                                     // Newly promoted back card during the fly-out window: hold at center.
                                     // dragPosition still holds the previous swipe's release position — ignore it
                                     // entirely so this card doesn't inherit the translation, rotation, or overlay.
                                     transform = 'translate(0px, 0px) rotate(0deg)';
-                                    transition = 'none';
+                                    // For a drag let go mid-fly-out: it eases home. Promotion itself
+                                    // remounts the slot, so nothing transitions then.
+                                    transition = CARD_FLY_OUT_TRANSITION;
                                     opacity = 1;
                                 } else if (isFront) {
-                                    const rotation = dragPosition.x * 0.05;
-                                    transform = `translate(${dragPosition.x}px, ${dragPosition.y}px) rotate(${rotation}deg)`;
-                                    transition = isDragging ? 'none' : CARD_FLY_OUT_TRANSITION;
-                                    opacity = 1 - Math.abs(dragPosition.x) / 400;
+                                    transform = dragCardTransform(dragPosition);
+                                    transition = CARD_FLY_OUT_TRANSITION;
+                                    opacity = dragCardOpacity(dragPosition);
                                 } else {
                                     // Back card: the tower's next card, flush under the front
                                     // one (no peek depth).
@@ -867,9 +863,9 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                 // Shake the front card whenever the swipe-tutorial nonce changes.
                                 // Re-mount the wrapper by including shakeNonce in the key so the CSS
                                 // animation restarts cleanly per trigger. The shake only runs when the
-                                // card is at rest (not dragging, not flying out) — otherwise the
-                                // animated transform would conflict with the drag-follow transform.
-                                const shakeActive = isFront && shakeNonce > 0 && !isAnimating && !isDragging;
+                                // card is not flying out. A drag that starts mid-shake finishes the
+                                // animation itself (useCardDrag → settleMotion).
+                                const shakeActive = isFront && shakeNonce > 0 && !isAnimating;
 
                                 return (
                                     <Box
@@ -882,6 +878,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                         // (`slot-Y` → `slot-Y-front-N`) mount fresh, already on their face.
                                         key={isFront ? `slot-${slot}-front-${shakeNonce}` : `slot-${slot}`}
                                         ref={isFront ? cardRef : undefined}
+                                        onTransitionEnd={isFront ? handleFlipTransitionEnd : undefined}
                                         // No handlers here: the front card's tap and drag are taken by
                                         // the page's whole study area (useCardGestureSurface), which
                                         // finds this slot through `cardRef`.
@@ -1003,11 +1000,9 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                             <>
                                                 {entry && renderFace(
                                                     entry,
-                                                    // A held flying card stays on the face it was sent off from: the
-                                                    // writing card's graded back, and — before a game break — the
-                                                    // answer face (a card is only swiped once flipped), and the Deck
-                                                    // Tower's correct swipe the same.
-                                                    isFront ? isFlipped : holdsDismissedCard,
+                                                    // The flying card stays on its answer face (a card is only
+                                                    // sent off once flipped; a writing card, once graded).
+                                                    isFront ? isFlipped : isThisSlotFlyingOut,
                                                     slotSideOneLanguages[slot],
                                                     // Suppress the drag overlay on the newly promoted card while
                                                     // the previous card is still flying out (isAnimating window).
@@ -1015,7 +1010,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                                                     writingRole,
                                                 )}
                                                 {isFront && renderSwipeHints(showSwipeHint, hintFadesIn)}
-                                                {holdsDismissedCard && outgoingHadSwipeHint && renderSwipeHints(true, false)}
+                                                {isThisSlotFlyingOut && outgoingHadSwipeHint && renderSwipeHints(true, false)}
                                                 {/* Shown when the user tries to swipe before flipping. `hintShown`
                                                     drops it the moment the card flips. */}
                                                 {isFront && (
@@ -1075,7 +1070,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                         </Card>
                     )}
                     {readyOutCard && (
-                        <ReadyOutCardLayer key={readyOutCard} kind={readyOutCard} look={readyOutLook} onGone={onReadyOutCardGone ?? noop} onExit={onReadyOutCardExit} />
+                        <ReadyOutCardLayer key={readyOutCard} kind={readyOutCard} look={readyOutLook} another={readyOutAnother} onGone={onReadyOutCardGone ?? noop} />
                     )}
                     {/* The every-25 celebration — over everything in the frame, the break's
                         card included (a milestone can land as a break opens). Taps pass through. */}

@@ -124,7 +124,7 @@ function lookFor(phase: DayPhase, mainDaySky: string): PhaseLook {
  * acp's look at `time` — the two bracketing phases blended by `t`, like the tower's sky
  * (`towerLight` → `skyOf`). A blend into night therefore fades the ground and its ink
  * rather than flipping at a threshold; the keycaps alone snap at the sun event (KEY_KEYS). `mainDaySky` is main's weather day sky
- * (`weatherDaySky`); it defaults to the static `TOWER_WORLDS.core.sky` (bluMk, clear).
+ * (`weatherDaySky`); it defaults to the static `TOWER_WORLDS.core.sky` (skyClear).
  */
 export function sortLookAt(time: TimeOfDay, mainDaySky: string = TOWER_WORLDS.core.sky): SortLook {
     const from = lookFor(time.from, mainDaySky);

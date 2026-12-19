@@ -302,7 +302,7 @@ const InfoCardSection = forwardRef<InfoCardSectionHandle, InfoCardSectionProps>(
                     // carries the headword.
                     title="More Info"
                     trail={tabStrip}
-                    // The speaker leads the trail row, beside the caret. The header below
+                    // The speaker leads the trail row. The header below
                     // therefore gets no onSpeak (only the cdps' inline panels draw it there).
                     speaker={currentEntry && onSpeak ? (
                         <SpeakerButton

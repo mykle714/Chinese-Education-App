@@ -13,7 +13,7 @@ import type { CompareSlot, CompareState } from "./compareState";
  * Compare never moves the white shelf.
  *
  *   TITLE  "Compare" (maximized only), on the word face's title line
- *   ←      back to the word, pinned where the word face has its close caret
+ *   ←      back to the word, pinned top-left (the word face's down key is top-right)
  *   SLOTS  the two word keycaps, taking the height of the trail row and entry header together
  *
  * No minute-points flame: dictionary flows never show one (2026-10-06), and the word face's
@@ -49,7 +49,7 @@ export default function CompareBand({ state, searchSlot, onSlotPress, onBack, sh
                 overflow: "hidden",
             }}
         >
-            <EipBandCaret className="compare-band__back" icon="arrow_back" label="Back to the word" onClick={onBack} />
+            <EipBandCaret className="compare-band__back" kind="back" label="Back to the word" onClick={onBack} />
             {/* Pinned to the frame's top instead of stacked on the keycaps: the word face's rows
                 may be taller than them, and the two titles must share a line. It slides in from
                 above by its own height as the sheet is pulled to max. */}

@@ -45,6 +45,7 @@ import GuestBanner from "./GuestBanner";
 import BankingAlwaysPlayToggle from "./BankingAlwaysPlayToggle";
 import { DailyBankingOptOut, DailyBankingProvider } from "../../minutePoints/dailyBanking/DailyBankingContext";
 import BankingEmbers from "../../minutePoints/dailyBanking/BankingEmbers";
+import { useBankedMinutes } from "../../minutePoints/useBankedMinutes";
 import TapToStartHint from "./TapToStartHint";
 import { TOWER_DECKS } from "./towerDecks";
 import { SkyTrafficCloudShadows, SkyTrafficLayer, SkyTrafficSource } from "./SkyTraffic";
@@ -123,7 +124,7 @@ import HomeStage from "./home/HomeStage";
 import { useHomeEntrance } from "./home/useHomeEntrance";
 import { useHomePull, type PullRelease } from "./home/useHomePull";
 import { useScrollEdgeBand } from "../../hooks/useScrollEdgeBand";
-import { homeDueOnLaunch, homeShowsFor, markHomeTaken } from "./home/homeLaunch";
+import { homeDueOnLaunch, homeShowsFor, markHomeShown, markHomeTaken } from "./home/homeLaunch";
 import type { ScreenPoint } from "../../utils/pageTransition";
 import { TOWER_SCENE_CLASS, TOWER_SECTION_CLASS, heightAbovePlatform, platformScrollTop, towerSceneOf } from "./towerScroll";
 import { useTowerPager } from "./towerPager";
@@ -185,7 +186,7 @@ const StudySession = lazy(() =>
  *
  * DAILY BANKING (docs/DAILY_MINUTE_BANKING.md): td carries the once-per-streak-day banking
  * run (moved here from the old Home page on 2026-11-04). `DailyBankingProvider` wraps
- * the whole screen so the header flame, the avatar (DeckTowerAvatar → BankingAvatarButton) and `BankingEmbers` read
+ * the whole screen so the floor's minute bank (TowerBankPrint, the embers' launch point), the avatar (DeckTowerAvatar → BankingAvatarButton) and `BankingEmbers` read
  * the one run; the study sessions sit inside `DailyBankingOptOut`, because their own
  * headers' flames would otherwise draw the run and steal the embers' launch anchor.
  *
@@ -733,10 +734,12 @@ const DeckTowerPage: React.FC = () => {
     const skyInk = light.wash(ISO.white);
     // The card view's one night switch (its mastery bar outline): night outweighs day.
     const cardViewNight = light.nightShare >= 0.5;
-    // The header flame's white glow is a DAYTIME fix (the blue flame vanishes into the
+    // The study headers' flame: its white glow is a DAYTIME fix (the blue flame vanishes into the
     // blue sky; the navy night sky sets it off unaided) — towerSkyFlameKeyline.ts. Same
     // day/night split as the card view.
     const skyFlameKeyline = light.nightShare < 0.5;
+    // The minute bank printed on the platform's floor; undefined until it loads.
+    const bankedMinutes = useBankedMinutes()?.banked;
     // The browser's top-edge colour follows the settled world's sky. Without a claim it is
     // the paper default, and iOS Safari draws its scroll-edge effect behind the clock as a
     // paper-white fade over the sky (and the top of a tall tower). Keyed on the world's
@@ -748,6 +751,8 @@ const DeckTowerPage: React.FC = () => {
     // the flp's host contract; this page draws the scene through its camera and hands the
     // tower back when it has climbed out (`climbedOut`, defined with the framing below).
     const climbedOut = useRef<(world: TowerWorldId, cards: number) => void>(() => {});
+    // The study session's "Do another" (docs/FOCUS_MODE.md § 3a); defined with the levers below.
+    const dealAnotherInStudy = useRef<(world: TowerWorldId) => Promise<number>>(() => Promise.resolve(0));
     const study = useTowerStudy({
         unit: UNIT,
         card: LAYOUT.card,
@@ -758,6 +763,12 @@ const DeckTowerPage: React.FC = () => {
         dealtWorlds: user?.id !== undefined ? [worldId, ...shownWorlds.filter((w) => w !== worldId)] : [],
         onClimbedOut: (w, n) => climbedOut.current(w, n),
         focusedWorlds: { core: readyCounts.core.focusOn, reading: readyCounts.reading.focusOn, writing: readyCounts.writing.focusOn },
+        anotherSetSizes: {
+            core: readyCounts.core.anotherSetSize,
+            reading: readyCounts.reading.anotherSetSize,
+            writing: readyCounts.writing.anotherSetSize,
+        },
+        onDealAnother: (w) => dealAnotherInStudy.current(w),
         // For the hint pawn's deck-review line (docs/HINT_PAWN.md § "Deck review").
         readyBandCounts: {
             core: readyCounts.core.loaded ? readyCounts.core.counts : undefined,
@@ -1132,7 +1143,8 @@ const DeckTowerPage: React.FC = () => {
     // SAVED Mastered count (utils/savedMasteredCount.ts; owner, 2026-12-07: the count need not
     // be exact), read once here, so the cover never waits for the server's count:
     //   - saved and > 0 → the home shows, its tower at the saved height;
-    //   - saved as 0, or nothing saved on this device yet → no home, the launch lands on td.
+    //   - saved as 0, or nothing saved on this device yet → no home, the launch lands on td;
+    //   - a launch showed the home under 6 hours ago (utils/homeShownAt.ts) → no home either.
     // `launchDue` is whether this mount is the launch's td at all (spent either way).
     const [launchDue] = useState(homeDueOnLaunch);
     const [homeLaunchCount] = useState(() =>
@@ -1167,6 +1179,13 @@ const DeckTowerPage: React.FC = () => {
     useEffect(() => {
         if (launchDue) markHomeTaken();
     }, [launchDue]);
+    // A launch that opened on the home starts its 6-hour cooldown (docs/HOME_SCREEN.md § "The
+    // launch cooldown"). The user is captured at mount, so a later change of account cannot stamp
+    // someone who never saw it.
+    const [homeLaunchUserId] = useState(() => (homeOnLaunch && user ? user.id : null));
+    useEffect(() => {
+        if (homeLaunchUserId) markHomeShown(homeLaunchUserId);
+    }, [homeLaunchUserId]);
     // The sky's altitude through a shift's cruise, as viewBox y's (SpaceBackdrop `altitudeY`):
     // from where the shift left to where it lands. Measured by `onCruise`.
     const homeAltitudes = useRef<{ from: number; to: number } | null>(null);
@@ -1389,6 +1408,14 @@ const DeckTowerPage: React.FC = () => {
         core: useFocusLever(leverArgs("core")),
         reading: useFocusLever(leverArgs("reading")),
         writing: useFocusLever(leverArgs("writing")),
+    };
+    // No hold and no resize: the session owns the tower's count until the climb-out
+    // (useTowerStudy → `dealAnother`). The re-read is for the size of the set after this one.
+    dealAnotherInStudy.current = async (w) => {
+        const dealt = await focusLevers[w].dealAnother();
+        if (dealt === null) return 0;
+        readyCounts[w].reload();
+        return dealt.length;
     };
     // ── Tower resizes (docs/DECK_TOWER.md § "Tower resizes") ─────────────────────
     // Plans the world on screen's tower going from `fromCards` to `toCards` with an
@@ -1761,6 +1788,15 @@ const DeckTowerPage: React.FC = () => {
         if (worldSwipe.wasDrag() || pan.busy) return;
         readyCounts[worldId].reload();
     };
+    // A focused world's set is spent and more cards are ready: the empty tower's footprint
+    // offers another set instead of starting a visit (docs/FOCUS_MODE.md § 3a). Not while the
+    // tower is held or resizing: the offer is as old as the counts then.
+    const anotherSet = !study.active && !resize.busy && towerCounts[worldId] === 0 ? focusLevers[worldId].another : null;
+    const onAnotherSetTap = () => {
+        // The click that ends a world swipe (or a scroll) is not a tap.
+        if (worldSwipe.wasDrag() || pan.busy) return;
+        anotherSet?.onTap();
+    };
     const startable =
         !study.active &&
         towerCounts[worldId] !== undefined;
@@ -1879,13 +1915,14 @@ const DeckTowerPage: React.FC = () => {
                 // top card. White, so it reads on the sky and on space.
                 title={world.title}
                 headerTitleColor={skyInk}
-                // The blue flame does not read on the day sky (1.39:1): ring it in white.
-                headerFlameKeyline={skyFlameKeyline}
+                // No flame in td's header: the platform's floor carries the minute bank
+                // (TowerBankPrint). A study session's own header still has one.
+                headerShowFlame={false}
                 headerTrailingActions={<DeckTowerAvatar nightShare={light.nightShare} />}
                 // The menu row's toggle, at the screen's horizontal centre on the header's row
                 // (passed as PageHeader `rightContent`, then absolutely placed — TowerMenuToggle
                 // § PLACEMENT). Only when there is a row to tuck. Then, in flow (so directly
-                // left of the flame), the tester's "Enable testing features" switch — it
+                // left of the avatar), the tester's "Enable testing features" switch — it
                 // renders nothing for a non-tester account (TesterFeaturesToggle).
                 headerExtraActions={
                     <>
@@ -1902,7 +1939,7 @@ const DeckTowerPage: React.FC = () => {
                         <TesterFeaturesToggle color={skyInk} />
                     </>
                 }
-                // Lift the header above the scroller (zIndex 1) so its flame and avatar are
+                // Lift the header above the scroller (zIndex 1) so its controls are
                 // tappable — see the two-layer note below.
                 // While a session is up the session's own header stands here, so this one fades
                 // with the dive and is UNMOUNTED once the camera is down: a minute-earning page
@@ -1984,7 +2021,7 @@ const DeckTowerPage: React.FC = () => {
                         header included — so a tall tower climbs over the header and off the top
                         of the screen;
                       - the HEADER is lifted above the scroller (`wrapHeader`), so its controls
-                        (the minute-points flame, the profile picture) stay tappable. The
+                        (the menu toggle, the profile picture) stay tappable. The
                         trade-off: a drag that starts on the header strip does not scroll the
                         tower, and a tall tower passes under the header's text.
                     ⚠️ The stage is deliberately NOT positioned. The scroller's containing block
@@ -2152,6 +2189,8 @@ const DeckTowerPage: React.FC = () => {
                                     dropFigure: resize.toCards ?? undefined,
                                     onTap: countsFailed
                                         ? retryCounts
+                                        : anotherSet
+                                        ? onAnotherSetTap
                                         : startable && !pan.busy && !resize.busy ? onStackTap : undefined,
                                     // Bare while the count card is its own layer or off the deck.
                                     printOpacity: study.towerPrintShown ? 1 : 0,
@@ -2162,7 +2201,13 @@ const DeckTowerPage: React.FC = () => {
                                 bobPaused={study.active}
                                 // Not while the count is loading: it reads as 0 then (towerCount's `?? 0`).
                                 showImprint={towerCounts[worldId] !== undefined || countsFailed}
-                                imprintVariant={countsFailed ? "retry" : "count"}
+                                imprintPrint={
+                                    countsFailed
+                                        ? { variant: "retry" }
+                                        : anotherSet
+                                          ? { variant: "another", cards: anotherSet.size }
+                                          : undefined
+                                }
                                 pawns={TOWER_PAWNS}
                                 ghostPawns={ghostPawns}
                                 cardsOnTower={cardsOnTower}
@@ -2170,6 +2215,7 @@ const DeckTowerPage: React.FC = () => {
                                 // happened (progress leaves 0 the render after counts arrive).
                                 towerCountKnown={mayGrow(worldId) && stackProgress > 0}
                                 plate={{ face: LEARNING_PLATE, ariaLabel: TOWER_DECKS["learn-now"].title }}
+                                bankedMinutes={bankedMinutes}
                                 // Pulling the lever brushes the snow off its ball (docs/TOWER_SNOW.md).
                                 lever={{
                                     ...focusLevers[worldId].lever,
@@ -2374,6 +2420,11 @@ const DeckTowerPage: React.FC = () => {
                                 zIndex: 3,
                                 display: "flex",
                                 flexDirection: "column",
+                                // The one clip for everything that leaves the study screen (flying
+                                // cards, the pulled-down deck, the chat box): nothing inside clips, so a
+                                // dragged card can pass over the header. `clip`, not `hidden`: a
+                                // hidden box can still be scrolled by focus / scrollIntoView.
+                                overflow: "clip",
                                 opacity: host.parked ? 0 : sessionOpacity,
                                 clipPath: host.parked ? "inset(50%)" : undefined,
                                 pointerEvents: !host.parked && study.phase === "studying" ? "auto" : "none",

@@ -711,7 +711,7 @@ How it ends depends on whether the learner resolved anything (`resolvedCount`, s
 
 | Case | Behaviour |
 |---|---|
-| At least one card sorted/skipped | The page holds still on **`ProvisionalSortDonePopup`** (`src/components/ProvisionalSortDonePopup.tsx`) — a non-minimizable popup over an otherwise empty board offering two exits: **Back to \<origin\>** and **Go to Deck Tower** (`/`, main world; `onDeckTower`). |
+| At least one card sorted/skipped | The page holds still on **`ProvisionalSortDonePopup`** (`src/components/ProvisionalSortDonePopup.tsx`) — a non-minimizable popup over an otherwise empty board. Its exits are **Back to \<origin\>** and, only when the origin is not already the Deck Tower, **Go to Deck Tower** (`/`, main world; `onDeckTower`). |
 | Nothing resolved (the set was already empty) | Silent exit, exactly as before — there is nothing to confirm. |
 
 The popup exists because the old unconditional `navigate(-1)` fired on the same beat as

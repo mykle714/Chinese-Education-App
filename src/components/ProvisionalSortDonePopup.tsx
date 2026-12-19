@@ -14,13 +14,11 @@ import { COLORS, SIZE, WEIGHT } from "../theme";
  *
  * Deliberately NOT minimizable — there is no board left underneath to look at, so the
  * popup gates the exit the same way flp's offer does. Every route out of set mode goes
- * through one of these two buttons.
+ * through these buttons or the page's own back control.
  *
  * Referenced by: src/features/discover/AddCardsPage.tsx. See docs/PROVISIONAL_CARDS.md § 7.
  */
 export interface ProvisionalSortDonePopupProps {
-    /** How many cards the learner resolved in this pass — drives the summary line. */
-    sortedCount: number;
     /**
      * Name of the page the flow was entered from (`originLabelFor`), or null when it is
      * unknown (deep link, reload, an origin with no label) — the button then reads
@@ -29,12 +27,14 @@ export interface ProvisionalSortDonePopupProps {
     originLabel: string | null;
     /** Return to the origin page. */
     onBack: () => void;
-    /** Go to the Deck Tower (`/`, the landing page). */
-    onDeckTower: () => void;
+    /**
+     * Go to the Deck Tower (`/`, the landing page). Omit it when the origin IS the Deck
+     * Tower: "Back to Deck Tower" already goes there, so a second button would repeat it.
+     */
+    onDeckTower?: () => void;
 }
 
 const ProvisionalSortDonePopup: React.FC<ProvisionalSortDonePopupProps> = ({
-    sortedCount,
     originLabel,
     onBack,
     onDeckTower,
@@ -55,9 +55,8 @@ const ProvisionalSortDonePopup: React.FC<ProvisionalSortDonePopupProps> = ({
             className="provisional-sort-done__body"
             sx={{ fontSize: SIZE.body, color: COLORS.textSecondary, lineHeight: 1.4 }}
         >
-            {sortedCount === 1
-                ? "That card is handled — the cards you kept are in your deck now, with their progress."
-                : `Those ${sortedCount} cards are handled — the ones you kept are in your deck now, with their progress.`}
+            {/* Count-free: the pass may include skipped cards, and may be a single card. */}
+            What you kept is in your deck now, progress included.
         </Typography>
 
         <Box
@@ -80,14 +79,16 @@ const ProvisionalSortDonePopup: React.FC<ProvisionalSortDonePopupProps> = ({
             >
                 {originLabel ? `Back to ${originLabel}` : "Go back"}
             </Button>
-            <Button
-                className="provisional-sort-done__deck-tower-btn"
-                variant="outlined"
-                onClick={onDeckTower}
-                sx={{ py: 1, borderRadius: "14px", textTransform: "none", fontWeight: WEIGHT.medium }}
-            >
-                Go to Deck Tower
-            </Button>
+            {onDeckTower && (
+                <Button
+                    className="provisional-sort-done__deck-tower-btn"
+                    variant="outlined"
+                    onClick={onDeckTower}
+                    sx={{ py: 1, borderRadius: "14px", textTransform: "none", fontWeight: WEIGHT.medium }}
+                >
+                    Go to Deck Tower
+                </Button>
+            )}
         </Box>
     </MinimizablePopup>
 );

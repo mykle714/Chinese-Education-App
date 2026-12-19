@@ -212,7 +212,6 @@ export default function ComponentBuffer({ buffer, onRemove }: ComponentBufferPro
                     content: <ComponentGlyph glyph={component} />,
                     fontFamily: FONTS.hanziComponents,
                     face: KEYBOARD_COLORS.key,
-                    lip: KEYBOARD_COLORS.keyEdge,
                   })}
                   // A private-use part (U+E000, § 6z-15) reads as nothing, so name it.
                   aria-label={`Remove ${PRIVATE_COMPONENT_NAMES[component] ?? component}`}

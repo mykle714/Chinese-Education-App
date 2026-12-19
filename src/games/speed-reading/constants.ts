@@ -73,7 +73,7 @@ export const SENTENCE_ROUNDS = 1;
  *
  * ⚠️ This constant is also NOT the whole gap the player feels. Two other sources
  * used to dominate it, both now fixed: the next round's glyphs loading on mount
- * (SpeedReadingStage prebuilds and prefetches one round ahead) and the option
+ * (SpeedReadingStage prebuilds ROUNDS_AHEAD rounds and warms their font slices) and the option
  * colour's 140ms fade back to neutral (SpeedReadingTapZone transitions into
  * feedback only). Re-check those before shortening this further.
  */
@@ -84,6 +84,13 @@ export const FEEDBACK_MS = 180;
 // PENALTY_INDICATOR_MS and indicatorLifetime(). The tapped half's green/red tint
 // is now the only visual answer cue, and the live clock is no longer drawn
 // (SpeedReadingStage). See docs/SPEED_READING_GAME.md.
+
+/**
+ * Rounds built ahead of the one on screen, so their characters' font slices download before
+ * they are shown (SpeedReadingStage → `pendingRoundsRef`). A fast player answers in ~1.5s,
+ * so this is ~6s of lead on a slow connection.
+ */
+export const ROUNDS_AHEAD = 4;
 
 /** Cards fetched on game load. */
 export const INITIAL_BATCH = 20;
@@ -186,17 +193,6 @@ export function runResultTiers(elapsedMs: number, correct: number): RunTiers {
         speed: gradeSpeed(elapsedMs, SPEED_TIERS),
         accuracy: gradeAccuracy(correct, TARGET_ROUNDS, ACCURACY_TIERS),
     };
-}
-
-/**
- * `M:SS` for the break's results card. No hour handling: there is no time cap,
- * but a run past 59:59 is a walked-away tab, not a score worth formatting.
- */
-export function formatClock(ms: number): string {
-    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
 /**

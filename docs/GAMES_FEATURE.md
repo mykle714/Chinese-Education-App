@@ -857,14 +857,13 @@ game needs a live-mode branch in its timer code.
 ### Run tiers
 
 A finished run is graded on two axes, **speed** and **accuracy**, each with **seven
-numbered tiers**. They replaced the gold / silver / bronze medals on 2026-11-10. Tiers are
-bare numbers for now ("Speed 3"); names and art are to come.
+tiers**. They replaced the gold / silver / bronze medals on 2026-11-10.
 
 - **Tier 1 is the best, tier 7 the lowest.** Every *finished* run lands on a tier on each
   axis it has: tier 7 catches everything past tier 6's cutoff, so there is no untiered
   finish (unlike the old no-medal outcome).
 - **An unfinished run gets no tiers.** Left early (an flp break's Leave) or ran out of cards: the results card says "Run ended" / "Out of cards" with no
-  chips. That is the caller's decision; the engine only grades.
+  ranks. That is the caller's decision; the engine only grades.
 - **Ladders are per game.** A ladder is six cutoffs, best-first. Speed cutoffs are finish
   times in ms (lower is better); accuracy cutoffs are the right-answer share 0–1 (higher is
   better). Each game owns its `SPEED_TIERS` and, where it counts errors, its
@@ -872,12 +871,12 @@ bare numbers for now ("Speed 3"); names and art are to come.
   from play data.
 - **Wins are not gated on a tier.** Any finished run logs its win
   (`POST /api/users/me/wins`) in the games that keep wins.
-- **Display:** two large outlined panels under the results card's heading, **speed stacked
-  above accuracy** (`RunTierPanels`), and nothing else on a finished run's card. Each panel
-  is a big tier numeral beside its axis label and figure: **speed** shows the run's time and
-  the personal best; **accuracy** shows "correct/attempts · percent". A game with no accuracy
-  tier shows only the speed panel. The time shown is always the real one, even where the
-  grade uses a scaled time (Word Search, Memory Map).
+- **Display:** the rank's NAME and a seven-step bar per axis (`RunTierMeters`), fuller is
+  better; the number is never shown, because 7 reads as a high score. Best first: Superb,
+  Excellent, Great, Good, Fair, Steady, Warming up (`runTierName`). The accuracy row adds
+  "correct/attempts · percent"; a game with no accuracy tier shows only the speed row. The
+  time is the card's headline and is always the real one, even where the grade uses a
+  scaled time (Word Search, Memory Map).
 
 | Game | Speed graded on | Accuracy graded on |
 |---|---|---|
@@ -890,8 +889,7 @@ bare numbers for now ("Speed 3"); names and art are to come.
 
 Code: `src/games/shared/runTiers.ts` → `RunTier`, `RunTiers`, `SpeedResult`,
 `AccuracyResult`, `gradeSpeed`, `gradeAccuracy`, `formatAccuracy` (on `speedTierFor` /
-`accuracyTierFor`); `src/games/shared/RunTierPanels.tsx`; `src/games/shared/PersonalBestLine.tsx`
-(`align`); each game's `constants.ts` → `SPEED_TIERS`, `ACCURACY_TIERS`, `runResultTiers`
+`accuracyTierFor`); `src/games/shared/RunTierMeters.tsx`; `src/games/shared/PersonalBestLine.tsx`; each game's `constants.ts` → `SPEED_TIERS`, `ACCURACY_TIERS`, `runResultTiers`
 (Writing Grid and Superposition call `gradeSpeed` from their Stage); `src/games/runtime/useActiveRunClock.ts` (Memory Map's
 clock); `src/games/flpBreak/types.ts` → `FlpBreakResults.tiers`.
 Docs that depend on it: [FLP_GAME_BREAKS.md](./FLP_GAME_BREAKS.md) § 5b, and each game's doc.

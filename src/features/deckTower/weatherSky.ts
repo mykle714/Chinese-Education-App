@@ -7,11 +7,10 @@ import { isHailCode } from "./towerWeather";
 
 /**
  * weatherSky.ts — the main world's DAY sky under the learner's weather
- * (docs/TOWER_WEATHER_SKY.md § 2). Weather sets the HUE; every kind sits at the
- * original `bluMk` lightness (oklch L 0.77) at the most chroma sRGB holds there, so clear
- * weather (and no weather at all) is the original electric blue, the ramp's `bluMk`
- * (`#59BFFF`), and worse weather turns it step by step toward violet. The one exception is
- * OVERCAST, which keeps the cloudy hue and lifts its lightness to a pale sky blue
+ * (docs/TOWER_WEATHER_SKY.md § 2). Weather sets the HUE: clear
+ * weather (and no weather at all) is `COLORS.skyClear` (`#7EC6FF`, oklch L 0.80), and worse
+ * weather turns step by step toward violet at L 0.77, at the most chroma sRGB holds there.
+ * Two more kinds leave that L 0.77 family: HAIL (below) and OVERCAST, which keeps the cloudy hue and lifts its lightness to a pale sky blue
  * (`OVERCAST_SKY`), at the most chroma sRGB holds at that lighter L.
  *
  * Night still comes from `phaseSky` (timeOfDay.ts), which turns whatever day sky it is
@@ -22,7 +21,7 @@ import { isHailCode } from "./towerWeather";
  *
  * Layer: page logic (feature module `src/features/deckTower`). Pure.
  *
- * Colours: clear is `COLORS.bluMk`; the other hexes are NOT in COLORS
+ * Colours: clear is `COLORS.skyClear`; the other hexes are NOT in COLORS
  * (src/theme/colors.ts). They are computed per hue (gamut-max chroma at L 0.77) and live
  * here because nothing else uses them.
  *
@@ -30,7 +29,7 @@ import { isHailCode } from "./towerWeather";
  * Depended on by: DeckTowerPage.tsx, launch/bootSky.ts (the boot cover's sky), discover/AddCardsPage.tsx (hue only, no particles). Docs: docs/TOWER_WEATHER_SKY.md, docs/DECK_TOWER.md § "Weather".
  */
 
-/** The sky kinds, in hue order (overcast last: it is the one lifted lightness). Finer than `WeatherKind`:
+/** The sky kinds, in hue order (overcast last: it is the cloudy hue, lifted). Finer than `WeatherKind`:
  *  partly cloudy vs overcast, and hail (towerWeather.ts → `HAIL_CODES`), are told apart by WMO code. */
 type SkyKind = "clear" | "snow" | "partlyCloudy" | "rain" | "hail" | "storm" | "fog" | "overcast";
 
@@ -48,7 +47,7 @@ const PARTLY_CLOUDY_SKY = "#7DB8FF";
  */
 const OVERCAST_CHROMA = 0.0919;
 /**
- * OVERCAST's lightness: above every other weather sky's L 0.77, because a real overcast
+ * OVERCAST's lightness: above the L 0.77 weather family, because a real overcast
  * sky is a bright, pale sheet, not a dim one (owner, 2026-11-13 — raised from 0.77).
  */
 const OVERCAST_LIGHTNESS = 0.82;
@@ -68,7 +67,8 @@ const OVERCAST_SKY = (() => {
 })();
 
 /**
- * oklch(77% Cmax h) per kind — the hue in the comment — with two exceptions: overcast
+ * oklch(77% Cmax h) per kind — the hue in the comment — with three exceptions: clear
+ * (`skyClear`, L 0.80, hue 244°; it was `bluMk` #59BFFF until 2026-12-18), overcast
  * (L 0.82, Cmax there = 0.0919) and HAIL (owner, 2026-11-29, tuned in the Sky Lab from
  * Facebook Messenger's classic blue #0084FF: #2495FF, oklch ≈ 67.5% 0.206 255° — deeper and
  * far more saturated than the family, so hail reads as its own sky; ΔE ≈ 12–13 to its
@@ -77,7 +77,7 @@ const OVERCAST_SKY = (() => {
  * AND thunderstorm-with-hail 96/99 (storm's sky before).
  */
 const SKY_BY_KIND: Record<SkyKind, string> = {
-    clear: COLORS.bluMk,     // 239° — #59BFFF, the ramp's blue mark (computed: #58BFFF)
+    clear: COLORS.skyClear,  // 244°, L 0.80, chroma 0.110 — #7EC6FF
     snow: "#79B9FF",         // 252°
     partlyCloudy: PARTLY_CLOUDY_SKY, // 254°
     overcast: OVERCAST_SKY,  // 254°, L 0.82, chroma 0.0919 — #9AC8FF, the pale blue

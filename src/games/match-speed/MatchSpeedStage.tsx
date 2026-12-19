@@ -14,6 +14,8 @@ import { matchSpeedPoolRequest } from "./poolRequest";
 import type { Language, MarkType, VocabEntry } from "../../types";
 import MatchSpeedBoard from "./MatchSpeedBoard";
 import { usePersonalBest } from "../shared/usePersonalBest";
+import type { PersonalBestVerdict } from "../shared/personalBestVerdict";
+import { useReviewWords } from "../shared/useReviewWords";
 import { GameCentered, GameFrame, GameHint, GameHud, GameHudLabel } from "../shared/GameFrame";
 import { GAME_FRAME_EXIT_CLEARANCE_PX } from "../shared/gameFrameExit";
 import { GameCountdown } from "../shared/GameCountdown";
@@ -148,10 +150,7 @@ const MatchSpeedStage: React.FC<MatchSpeedStageProps> = ({
 
     // Fastest finish, keyed on the Study Mix slug every existing best was recorded
     // under (docs/MATCH_SPEED_GAME.md § Personal best).
-    const {
-        best: personalBestPairs,
-        record: recordPersonalBest,
-    } = usePersonalBest("match-speed-30", PERSONAL_BEST_MODE);
+    const { record: recordPersonalBest } = usePersonalBest("match-speed-30", PERSONAL_BEST_MODE);
 
     // Temporary cards are in play this run. Match Speed deals from a rolling buffer, so
     // the played set isn't known up front — the notice is the GENERIC form (no word
@@ -194,7 +193,9 @@ const MatchSpeedStage: React.FC<MatchSpeedStageProps> = ({
     /** Attempts (correct + wrong) — the denominator of the end card's accuracy. */
     const [attempts, setAttempts] = useState(0);
     /** This run's `recordPersonalBest`: whether it set a best. Read by the break's results. */
-    const newBestRef = useRef<Promise<boolean>>(Promise.resolve(false));
+    const bestVerdictRef = useRef<Promise<PersonalBestVerdict | null>>(Promise.resolve(null));
+    // The results card's "Worth another look" words.
+    const { note: noteReviewWord, list: listReviewWords, reset: resetReviewWords } = useReviewWords();
     /** Bumped per run so the board remounts with a clean slate on a re-deal. */
     const [runId, setRunId] = useState(0);
 
@@ -416,6 +417,7 @@ const MatchSpeedStage: React.FC<MatchSpeedStageProps> = ({
             fillBuffer(bufferRef.current, dealt);
             setScore(0);
             setAttempts(0);
+            resetReviewWords();
             setFinishMs(0);
             bankedMsRef.current = 0;
             setRunId((n) => n + 1);
@@ -511,9 +513,9 @@ const MatchSpeedStage: React.FC<MatchSpeedStageProps> = ({
         if (finished) recordWin(WIN_LEVEL);
         // A challenge round's deal is the round's shared word set, not the player's
         // own pool, so it does not compete with their personal best.
-        newBestRef.current = finished && !challengeRound.active
+        bestVerdictRef.current = finished && !challengeRound.active
             ? recordPersonalBest(finishMs)
-            : Promise.resolve(false);
+            : Promise.resolve(null);
         // Runs once per run end; recordWin's identity is not stable across renders.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [phase]);
@@ -581,8 +583,9 @@ const MatchSpeedStage: React.FC<MatchSpeedStageProps> = ({
             // the FOREIGN card incorrect (the board resolves which that is).
             setAttempts((n) => n + 1);
             markCard(entry, false);
+            noteReviewWord(entry.entryKey, entry.pronunciation);
         },
-        [markCard]
+        [markCard, noteReviewWord]
     );
 
     // End-of-run offer to keep the lent cards; opens a beat after the run ends. Named
@@ -619,16 +622,13 @@ const MatchSpeedStage: React.FC<MatchSpeedStageProps> = ({
     const sortOfferPending = markedLentWords.length > 0 && !sortOffer.dismissed;
     useEffect(() => {
         if (!isBreak || phase !== "ended" || sortOfferPending) return;
-        const bestBefore = personalBestPairs;
         onRunEnded?.({
             title: runResultTitle(score),
             tiers: runResultTiers(score, attempts, finishMs),
             score: runResultScore(score, finishMs),
             details: [runResultAccuracy(score, attempts)],
-            personalBest: newBestRef.current.then((isNewBest) => {
-                const best = isNewBest ? finishMs : bestBefore;
-                return best === null ? null : { game: "match-speed-30", best, isNewBest };
-            }),
+            reviewWords: listReviewWords(),
+            personalBest: bestVerdictRef.current,
         });
         // Once per run: the score and the clock cannot move after the run ends.
         // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -94,6 +94,12 @@ export function useSpeedReadingQueue({
      */
     const finaleRef = useRef<VocabEntry[]>([]);
     const distractorsRef = useRef<DistractorChar[]>([]);
+    /**
+     * Every card id already handed to the Stage. It builds ROUNDS_AHEAD rounds early, so a
+     * dealt card may not have been answered yet: the server has no mark for it and would
+     * serve it again in a top-up.
+     */
+    const dealtIdsRef = useRef(new Set<number>());
 
     const [queueLength, setQueueLength] = useState(0);
     const [ready, setReady] = useState(false);
@@ -198,21 +204,25 @@ export function useSpeedReadingQueue({
     const topUp = useCallback(() => {
         if (toppingUpRef.current) return;
         toppingUpRef.current = true;
+        const knownIds = () => new Set([
+            ...dealtIdsRef.current,
+            ...[...queueRef.current, ...finaleRef.current].map((c) => c.id),
+        ]);
 
         (async () => {
             try {
                 // `exclude` carries every id still queued — INCLUDING the cards
-                // held back for the finale — so a refill can't hand back a word
-                // already waiting, or one the run is going to end on.
+                // held back for the finale — and every one already dealt, so a refill
+                // can't repeat a word within the run.
                 const pool = await fetchPool({
                     need: TOPUP_BATCH,
-                    excludeIds: [...queueRef.current, ...finaleRef.current].map((c) => c.id),
+                    excludeIds: [...knownIds()],
                 });
                 if (pool.cards.length === 0) return;
 
                 // A concurrent dequeue can shift the queue under the request, so
                 // re-check membership rather than trusting `exclude` alone.
-                const known = new Set([...queueRef.current, ...finaleRef.current].map((c) => c.id));
+                const known = knownIds();
                 const added = pool.cards.filter((c) => !known.has(c.id));
                 queueRef.current = [...queueRef.current, ...added];
                 setQueueLength(queueRef.current.length);
@@ -231,6 +241,7 @@ export function useSpeedReadingQueue({
      */
     const dequeue = useCallback((): VocabEntry | null => {
         const next = queueRef.current.shift() ?? null;
+        if (next) dealtIdsRef.current.add(next.id);
         setQueueLength(queueRef.current.length);
         if (queueRef.current.length < TOPUP_THRESHOLD) topUp();
         return next;
@@ -246,7 +257,9 @@ export function useSpeedReadingQueue({
      * a sentence round out of.
      */
     const dequeueSentenceCard = useCallback((): VocabEntry | null => {
-        return finaleRef.current.shift() ?? null;
+        const next = finaleRef.current.shift() ?? null;
+        if (next) dealtIdsRef.current.add(next.id);
+        return next;
     }, []);
 
     return {

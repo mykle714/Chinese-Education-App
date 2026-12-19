@@ -67,13 +67,13 @@ interface SkyRecipe {
 const NIGHT_SKY: SkyRecipe = { hue: 270, hueBy: 0.35, L: 0.34, C: 0.08 };
 
 /**
- * The day-sky chroma at or above which night takes its full `NIGHT_SKY.C`. Every saturated
- * day sky (the world tokens and the weather skies, gamut-max at L 0.77: 0.116–0.132) is
+ * The day-sky chroma at or above which night takes its full `NIGHT_SKY.C`. Every weather
+ * sky in the L 0.77 family (gamut-max chroma, 0.116 and up) is
  * above it, so their nights are unchanged. A DESATURATED day sky gets the same share of
  * night's chroma, so a grey day would turn into a darker grey night rather than night blue
- * (2026-11-13, docs/TOWER_WEATHER_SKY.md § 2). Today only overcast (weatherSky.ts →
- * `OVERCAST_SKY`, chroma 0.0919 since 2026-11-27) sits under it, and only just: its night
- * (≈ #22385A) takes ~84% of night's chroma. No shipped sky is grey any more; this rule is
+ * (2026-11-13, docs/TOWER_WEATHER_SKY.md § 2). Today two of main's skies sit just
+ * under it: clear (`skyClear`, chroma 0.1095 since 2026-12-18; night ≈ #16395F, ~99.5% of
+ * night's chroma) and overcast (weatherSky.ts → `OVERCAST_SKY`, 0.0919; ≈ #22385A, ~84%). No shipped sky is grey any more; this rule is
  * kept so a future desaturated sky still darkens to a grey night.
  */
 const SATURATED_DAY_CHROMA = 0.11;

@@ -25,11 +25,11 @@ const SMOOTH_STEP_LIMIT_PCT = ((INK_TOP_PCT - INK_BOTTOM_PCT) / 60) * 1.6;
  *
  * The VISUAL is `FireCount` — the design's `.hd .fire` / `.lhd .fire` treatment: a
  * `local_fire_department` flame (`BracketFlame`: one tone under 10 minutes, two from 10,
- * three and burning from 20, four and roaring from 60) beside a mono count at `HEADER_FIRE_COUNT_FONT_SIZE` (18px since 2026-11-05 — 16px in the header scale-up, then bumped once more; 14px from 2026-10-26; the design's 11px before)
+ * three and burning from 20, four and roaring from 40) beside a mono count at `HEADER_FIRE_COUNT_FONT_SIZE` (18px since 2026-11-05 — 16px in the header scale-up, then bumped once more; 14px from 2026-10-26; the design's 11px before)
  * in `FIRE_COUNT_INK` (medium),
  * both in the ink of today's progress bracket (`figureInkFor` — `textSecondary`
  * grey under 3 minutes, `COLORS.fireActive` #E65100 from 3, the design's hex; `fireBlue` from 10, `firePurple` from 20,
- * and from 60 a gold flame with its count in the bronze `fireGoldRim`;
+ * and from 40 a gold flame with its count in the bronze `fireGoldRim`;
  * docs/MINUTE_POINTS_SYSTEM.md § "Bracketed progress"), with a 4px gap. Nothing else: no MUI `Badge` bubble, no bordered counter chip, no drop-shadow
  * glow, no circular ground. This file is the STATE around it — the hooks, the
  * eligibility branch, the per-second tick and the pulse — and owns no markup of its own

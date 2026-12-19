@@ -22,17 +22,21 @@ import { claimTier2Chrome, writeTier2Chrome } from "./tier2Chrome";
  * sky is half-way. acp does NOT go through here and keeps the blend (its ground is the
  * tower's sky, features/discover/sortTimeOfDay.ts).
  *
+ * `claimStatusBar: false` is for a page that takes only the SURFACES from here and stands on
+ * another ground that makes its own strip claim (the Dictionary, on td's sky); two claims
+ * would fight over the strip.
+ *
  * The tester time-of-day pin (useDayClock's override, `users.isFeatureTester`) applies, so
  * pinning "night" on the Deck Tower's toggle shows the Dictionary at night too.
  *
  * Layer: shared hook (`src/timeOfDay/`). Depends on: useDayClock.ts, dayPhase.ts,
- * tier2Look.ts, tier2Chrome.ts. Depended on by: features/dictionary/DictionaryPage.tsx,
+ * tier2Look.ts, tier2Chrome.ts. Depended on by: features/dictionary/useDictionaryLook.ts (surfaces only),
  * features/lessons/LessonsPage.tsx, features/wordMap/WordMapPage.tsx,
  * features/reader/ReaderPage.tsx, features/reader/ReaderDocumentPage.tsx. (Community used it
  * 2026-12-07 → 12-10; it now stands on td's sky — discover/useSkyGroundLook.tsx.)
  * Docs: docs/SHELF_REDESIGN.md § 7b "Time of day".
  */
-export function useTier2Look(): Tier2Look {
+export function useTier2Look({ claimStatusBar = true }: { claimStatusBar?: boolean } = {}): Tier2Look {
     // Tester time-of-day pin only while testing features are on (useTestingFeatures).
     const { time } = useDayClock(useTestingFeatures());
     // Snap the blend to its majority phase (no twilight here, see the header). Keyed on the
@@ -45,7 +49,7 @@ export function useTier2Look(): Tier2Look {
     // rewrites the variables without releasing and re-claiming in between.
     useEffect(() => claimTier2Chrome(), []);
     useEffect(() => writeTier2Chrome(look), [look]);
-    useThemeColor(look.ground);
+    useThemeColor(claimStatusBar ? look.ground : null);
 
     return look;
 }

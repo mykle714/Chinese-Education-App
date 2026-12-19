@@ -155,6 +155,7 @@ interface WorldHandles {
     onLoopChange: (loop: LoopReport) => void;
     cardFrameRef: (el: HTMLDivElement | null) => void;
     setDeckHidden: (hidden: boolean) => void;
+    dealAnother: () => Promise<number>;
 }
 
 /** The scene svg's viewBox (only what the screen ↔ viewBox mapping needs). */
@@ -215,6 +216,10 @@ export function useTowerStudy(opts: {
     onClimbedOut: (world: TowerWorldId, cards: number) => void;
     /** Each world's focus switch, passed to the studied session's host (`FlpTowerHost.focused`). */
     focusedWorlds: Record<TowerWorldId, boolean>;
+    /** Each world's next focus set (`FlpTowerHost.anotherSet`): its size, 0 for no offer. */
+    anotherSetSizes: Record<TowerWorldId, number>;
+    /** Deal it; resolves to how many cards are ready (DeckTowerPage → `dealAnotherInStudy`). */
+    onDealAnother: (world: TowerWorldId) => Promise<number>;
     /**
      * Each world's off-cooldown band counts, passed to the studied session's host
      * (`FlpTowerHost.readyBandCounts`, for the hint pawn's deck-review line). Undefined until loaded.
@@ -522,6 +527,17 @@ export function useTowerStudy(opts: {
         },
         [settleGameCards]
     );
+    // The session's "Do another": the new set stands on the run-out tower, under the card
+    // that offered it, and the camera rises to its top so the deck still lies right under the
+    // session's cards. Not once the learner is leaving: the climb-out re-reads the count.
+    const dealAnother = useCallback(async (w: TowerWorldId) => {
+        const ready = await latest.current.opts.onDealAnother(w);
+        if (ready > 0 && latest.current.world === w && latest.current.phase === "studying") {
+            setCards(ready);
+            setCameraZ(topZOf(ready));
+        }
+        return ready;
+    }, []);
     // A session that runs dry no longer climbs out by itself: the flp shows its
     // out-of-ready-cards card (and deals lent words) or its "done for the day" card, and
     // the learner leaves (docs/DECK_TOWER.md § "Running out of ready cards").
@@ -551,6 +567,7 @@ export function useTowerStudy(opts: {
                 if (isStudied(w)) onStudiedLoopChange(loop);
             },
             setDeckHidden: (hidden) => { if (isStudied(w)) setDeckHidden(hidden); },
+            dealAnother: () => dealAnother(w),
             cardFrameRef: (el) => {
                 frameObservers.current.get(w)?.disconnect();
                 frameObservers.current.delete(w);
@@ -601,6 +618,7 @@ export function useTowerStudy(opts: {
 
     // The studied world's focus switch, for its host (a dep below, so a flip re-makes the host).
     const studiedFocused = world !== null && opts.focusedWorlds[world];
+    const studiedAnotherSize = world !== null && studiedFocused ? opts.anotherSetSizes[world] : 0;
     // The studied world's ready band counts, for its host (a dep below, like the focus switch).
     const studiedReadyCounts = world !== null ? opts.readyBandCounts[world] : undefined;
     const sessions: TowerStudySession[] = useMemo(
@@ -625,13 +643,14 @@ export function useTowerStudy(opts: {
                     setDeckHidden: deckHidden,
                     plateTones: STUDY_PLATE_TONES,
                     focused: studiedFocused,
+                    anotherSet: studiedAnotherSize > 0 ? { size: studiedAnotherSize, deal: handlesFor(w).dealAnother } : undefined,
                     readyBandCounts: studiedReadyCounts,
                 };
                 return { world: w, key, host };
             }),
         // `handlesFor` / `parkedHostFor` read refs and stable callbacks only.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [mountedWorlds, dealKeys, world, phase, studiedFocused, studiedReadyCounts]
+        [mountedWorlds, dealKeys, world, phase, studiedFocused, studiedAnotherSize, studiedReadyCounts]
     );
 
     const e = easeDive(u);

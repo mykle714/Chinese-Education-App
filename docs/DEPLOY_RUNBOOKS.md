@@ -16,7 +16,7 @@ CLAUDE.md § "Nonstandard deploys need a temp runbook"; the deploy procedure its
 > `schema_migrations` and `migrate.sh --dry-run`, and treat any disagreement as this
 > file (or the runbook banner) being stale.
 
-PPE is current through migration **220** (2026-12-16). Latest code deploy: `a469a74` (2026-12-17, no migrations).
+PPE is current through migration **220** (2026-12-16). Latest code deploy: `3273ada` (2026-12-19, no migrations).
 
 ## Open runbooks
 
@@ -35,6 +35,8 @@ PPE is current through migration **220** (2026-12-16). Latest code deploy: `a469
 | [GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md](./GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md) | Gloss phase-2 half B, the runtime guard (**no migration**) | Deployed 2026-08-24; infrastructure checks passed | Someone must open a real game board and confirm it fills rather than coming back short (the one over-blocking symptom the checks cannot see) |
 
 ## Deploy history and lessons
+
+Deployed 2026-12-19 (`3273ada`, also carrying the PPE-authored `75ca82a`..`7ff7e2f`), **no migrations**, no runbook. Ships focus mode's "Do another N" sets (`POST /api/focus/another`, docs/FOCUS_MODE.md § 3a), the minute bank printed on the Deck Tower floor, the Dictionary on the tower's weather sky, the acp and flp card drag rework, and the game result changes. **Flag `writing-grid` is now OFF**, so the writing flp's breaks are Superposition only and `/api/writingGrid/*` is not mounted (404). Health passed, all three containers are up, the site answers 200, `/api/focus/another` → 401 (mounted), no backend errors on boot, `install-timers.sh` re-run. The images were built before `down`, which keeps the outage to the container restart. No new env vars.
 
 Deployed 2026-12-17 (`a469a74`), **no migrations**, no runbook. Client and docs only. Ships Word Compare as a mode of the eip (docs/WORD_COMPARE_FEATURE.md), the Customize pencil in the flp and card view headers, the card view's gold exit plate, `touchend`-based scroll-safe taps, and the study group circle with fake members for feature testers (docs/STUDY_GROUPS.md). Health passed, all three containers are up, the site answers 200, no backend errors on boot, `install-timers.sh` re-run. No new env vars.
 

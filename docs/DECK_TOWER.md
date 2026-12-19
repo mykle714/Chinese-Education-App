@@ -2180,13 +2180,13 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
   so the same guard holds for it.
   It must work **mid-fling**: a tap on a coasting scroller is spent on stopping it (no
   `click`). So the plate stands outside the scroller (above) and uses `src/hooks/useScrollSafeTap.ts` → `useScrollSafeTap` (touch
-  fires on `touchend`), and the grid glide holds the cards
-  scroller's overflow `hidden` so any momentum the tap did not stop cannot overwrite its
-  frames. Because the browser can still land the momentum's last offset after the hold, and
-  can restore it when the hold is released, the glide reads its start one frame AFTER the
-  hold, keeps the hold at 0 for `GRID_TOP_HOLD_FRAMES` after landing, and re-zeroes for
-  `GRID_TOP_RECHECK_FRAMES` after the release (owner, 2026-12-14: a mid-fling tap only
-  braked the grid). The footer's Flashcards tab takes the same path.
+  fires on `touchend`), and the glide follows one
+  rule: **stop the fling, then glide on a free scroller; any touch or wheel on the grid takes
+  over** (`towerPager.ts` → `up`, `endGridGlide`). The scroller's overflow is held `hidden` only
+  for the `FLING_STOP_FRAMES` before the glide, and the glide starts from where the grid stopped.
+  It is never held during the glide or after landing: iOS decides at touch-down whether a touch
+  can scroll, so a swipe begun during a hold is dead (owner, 2026-12-18). The footer's
+  Flashcards tab takes the same path.
 - **The cards cue** (`CardsCue.tsx` → `CardsCue`). "Swipe down / to see your cards!" (two
   centred lines) over a down chevron at the
   bottom-right corner, its label 16 px in from the screen edge (`EDGE_INSET_PX` 4 + the

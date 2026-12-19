@@ -60,10 +60,8 @@ const SETTLE_MIN_MS = 180;
 const SETTLE_MAX_MS = 420;
 /** The up plate's glide back to the top of the cards grid, ms. */
 const GRID_TOP_GLIDE_MS = 450;
-/** Frames the grid glide keeps the scroller's overflow held `hidden`, at 0, after it lands (`up`). */
-const GRID_TOP_HOLD_FRAMES = 3;
-/** Frames after the hold is released in which a scroller that jumped back off its top is put at 0 again (`up`). */
-const GRID_TOP_RECHECK_FRAMES = 3;
+/** Frames the cards scroller is held `overflow: hidden` BEFORE the grid glide, to end a fling (`up`). */
+const FLING_STOP_FRAMES = 3;
 
 /**
  * Whether a pull released `px` (≥ 0) past the boundary at `speed` px/ms (> 0 = still moving
@@ -144,6 +142,16 @@ export function useTowerPager({ trackRef, cardsScrollerRef, headerLayerRef, enab
             if (header) header.style.transform = t;
             listeners.current.forEach((fn) => fn(px));
         };
+        /** End the grid glide (`up`) where it stands and leave the scroller free. Safe when none runs. */
+        const endGridGlide = () => {
+            cancelAnimationFrame(gridGlide.current);
+            gridGliding.current = false;
+            const cards = cardsScrollerRef.current;
+            if (!cards) return;
+            cards.style.overflowY = ""; // an inline "" defers to the sx value
+            cards.removeEventListener("touchstart", endGridGlide);
+            cards.removeEventListener("wheel", endGridGlide);
+        };
         const settle = (to: TowerPage) => {
             animating.current = false;
             pageRef.current = to;
@@ -154,13 +162,9 @@ export function useTowerPager({ trackRef, cardsScrollerRef, headerLayerRef, enab
             // Every way up passes through here, including the world dots' jump from deep in the
             // grid, which skips the grid glide `up` plays.
             if (to === 0) {
-                cancelAnimationFrame(gridGlide.current);
-                gridGliding.current = false;
+                endGridGlide();
                 const cards = cardsScrollerRef.current;
-                if (cards) {
-                    cards.style.overflowY = ""; // release a grid glide's hold, should one be cut short
-                    cards.scrollTop = 0;
-                }
+                if (cards) cards.scrollTop = 0;
             }
         };
         /** Glide the offset to a page over `ms`. */
@@ -275,49 +279,39 @@ export function useTowerPager({ trackRef, cardsScrollerRef, headerLayerRef, enab
                 }
                 // Down in the grid: glide its own scroll back to the top first.
                 //
-                // MID-FLING (owner, 2026-12-14: a tap while the grid coasted only stopped it,
-                // and never went to the top). The scroller's overflow is held `hidden` for the
-                // whole glide, which ends the momentum, but the browser can still apply the
-                // momentum's last position a frame or more AFTER the hold, and on releasing the
-                // hold it can put the scroller back where the momentum stopped. Either one
-                // overwrites the glide. So the glide:
-                //   1. waits one frame after the hold, then reads where the scroller actually
-                //      stopped (`from`), and glides from there, not from the tap-time offset;
-                //   2. writes every frame (a stray momentum write is overwritten next frame);
-                //   3. keeps the hold, at 0, for `GRID_TOP_HOLD_FRAMES` frames after the glide;
-                //   4. releases the hold, and if the scroller has jumped back off its top, puts
-                //      it at 0 again in the frames after (nothing scrolls it once momentum is over).
+                // ONE RULE: stop the fling, then glide on a FREE scroller, and any touch or wheel
+                // on the grid takes over (`endGridGlide`). The scroller is held `overflow: hidden`
+                // only for the `FLING_STOP_FRAMES` before the glide, which ends the browser's
+                // momentum; the glide then starts from where the grid really stopped. It is never
+                // held while gliding or after landing: iOS decides at touch-down whether a touch
+                // can scroll, so a swipe begun during a hold is dead for its whole length (owner,
+                // 2026-12-18: a scroll right after reaching the top was blocked).
                 // The same path serves the up plate and the footer's Flashcards tab.
-                cancelAnimationFrame(gridGlide.current);
-                cards.style.overflowY = "hidden";
+                endGridGlide();
                 gridGliding.current = true;
-                const reduced = prefersReducedMotion();
-                let from = -1;
+                cards.style.overflowY = "hidden";
+                cards.addEventListener("touchstart", endGridGlide, { passive: true });
+                cards.addEventListener("wheel", endGridGlide, { passive: true });
+                let stopFramesLeft = FLING_STOP_FRAMES;
+                let from = 0;
                 let start = 0;
-                let holdLeft = GRID_TOP_HOLD_FRAMES;
-                let checksLeft = GRID_TOP_RECHECK_FRAMES;
-                const recheck = () => {
-                    // The hold is released: a scroller that jumped back off its top goes to 0 again.
-                    if (cards.scrollTop > 1) cards.scrollTop = 0;
-                    if (--checksLeft > 0) gridGlide.current = requestAnimationFrame(recheck);
-                    else gridGliding.current = false;
-                };
-                const tick = (now: number) => {
-                    if (from < 0) {
-                        // The first frame after the hold: the momentum has stopped; read where.
-                        from = cards.scrollTop;
-                        start = now;
-                    }
-                    const u = reduced ? 1 : Math.min(1, (now - start) / GRID_TOP_GLIDE_MS);
+                const glide = (now: number) => {
+                    const u = prefersReducedMotion() ? 1 : Math.min(1, (now - start) / GRID_TOP_GLIDE_MS);
                     cards.scrollTop = from * (1 - easeInOutCubic(u));
-                    if (u < 1 || --holdLeft > 0) {
-                        gridGlide.current = requestAnimationFrame(tick);
+                    if (u < 1) gridGlide.current = requestAnimationFrame(glide);
+                    else endGridGlide();
+                };
+                const stopFling = (now: number) => {
+                    if (--stopFramesLeft > 0) {
+                        gridGlide.current = requestAnimationFrame(stopFling);
                         return;
                     }
-                    cards.style.overflowY = ""; // an inline "" defers to the sx value
-                    gridGlide.current = requestAnimationFrame(recheck);
+                    cards.style.overflowY = "";
+                    from = cards.scrollTop;
+                    start = now;
+                    gridGlide.current = requestAnimationFrame(glide);
                 };
-                gridGlide.current = requestAnimationFrame(tick);
+                gridGlide.current = requestAnimationFrame(stopFling);
             },
             syncHeader: () => write(offset.current),
             subscribe: (listener: (offsetPx: number) => void) => {
@@ -333,7 +327,7 @@ export function useTowerPager({ trackRef, cardsScrollerRef, headerLayerRef, enab
             },
             stop: () => {
                 cancelAnimationFrame(animRaf.current);
-                cancelAnimationFrame(gridGlide.current);
+                endGridGlide();
             },
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- refs only

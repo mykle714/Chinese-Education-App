@@ -87,9 +87,11 @@ so the page stops instead of gliding. Any back-to-top / scroll-action button nee
    (`src/components/PageHeader.tsx`), or spread `useScrollSafeTap(onTap)`
    (`src/hooks/useScrollSafeTap.ts`) onto a custom button. Opt-in only: the trailing `click`
    comes after the action, so don't use it for a button that opens something under the finger.
-2. **Kill momentum for the tween.** Hold the scroller's `overflowY` hidden for the tween,
-   then clear the inline style (`""` restores the stylesheet value). `towerScroll.ts` →
-   `glideTo(…, lock = true)`; `NotebookGrid.tsx` → `flyTo`.
+2. **Kill the momentum, then free the scroller.** Hold the scroller's `overflowY` hidden for a
+   few frames BEFORE the tween, clear the inline style (`""` restores the stylesheet value), and
+   tween on the free scroller, ending the tween on any `touchstart` / `wheel`. Don't hold it
+   through the tween: on iOS a swipe begun during a hold cannot scroll. `towerPager.ts` → `up`.
+   (`NotebookGrid.tsx` → `flyTo` still holds it for its whole flight.)
 
 Used by td's cards page up plate (`DeckTowerPage` → `FloatingCornerPlate`) and the Writing Notebook's back-to-top
 (`WritingNotebookPage`).

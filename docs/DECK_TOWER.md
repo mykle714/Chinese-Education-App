@@ -2169,7 +2169,7 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
     inside the scroller (a sticky dock, until 2026-12-18) a mid-fling tap only braked the grid
     and the plate never even pressed. The layer wears the cards page's `cardsPageStyle` and is
     one of the held swipe's `movers`, so it slides and fades with the page; it takes no taps
-    itself. `TowerCardsPage` pads its bottom by `floatingCornerPlateContentClearance(floor)` so
+    itself. Its `zIndex` 2 keeps it over the page's content (1), which shares its stacking context. `TowerCardsPage` pads its bottom by `floatingCornerPlateContentClearance(floor)` so
     the last row clears the plate.
   - **What it does.** It climbs one stop (`towerPager.ts` → `up`): from anywhere down the grid it glides
   the cards scroller back to its top; from the top it glides the pager back to the tower

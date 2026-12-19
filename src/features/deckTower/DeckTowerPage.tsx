@@ -2311,13 +2311,16 @@ const DeckTowerPage: React.FC = () => {
                         dead mid-fling (hooks/useScrollSafeTap.ts § WHERE THE BUTTON STANDS). On
                         the track, so it rides the pager; styled as the cards page, so it slides
                         and fades with it. Only the plate takes taps. `will-change` keeps it on its
-                        own compositor layer, which iOS's native hit test needs to find it. */}
+                        own compositor layer, which iOS's native hit test needs to find it. `zIndex` 2: over
+                        the cards page's content (TowerCardsPage, 1), which shares this stacking
+                        context; without it the plate drops under the cards while the glide up
+                        holds the scroller's overflow hidden. */}
                     <Box
                         ref={upPlateLayerRef}
                         className="deck-tower-page__up-plate-layer"
                         aria-hidden={pager.page === 0 || undefined}
                         style={{ ...cardsPageStyle, pointerEvents: "none" }}
-                        sx={{ position: "absolute", left: 0, right: 0, top: "100%", height: "100%", willChange: "transform" }}
+                        sx={{ position: "absolute", left: 0, right: 0, top: "100%", height: "100%", zIndex: 2, willChange: "transform" }}
                     >
                         <FloatingCornerPlate
                             className="deck-tower-page__up-plate"

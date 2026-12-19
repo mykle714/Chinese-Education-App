@@ -7,8 +7,16 @@ import { useRef, type TouchEvent as ReactTouchEvent } from "react";
  * WHY: on iOS (and Chrome Android) a tap that lands while a scroller is in momentum is
  * spent on STOPPING the scroll, and the `click` never comes. A button wired to `onClick`
  * therefore looks dead mid-scroll: the first tap only brakes the page and a second tap is
- * needed. The up button on td's cards page sits INSIDE the scroller (a sticky plate), so it
- * hit this on every flick-then-tap.
+ * needed.
+ *
+ * ⛔ WHERE THE BUTTON STANDS matters more than this hook: it must be OUTSIDE the scroller (a
+ * sibling layer over it, or a toolbar beside it). On iOS a touch whose native view is a
+ * coasting scroll view makes WebKit's touch recognizer FAIL at touch-down
+ * (WKTouchEventsGestureRecognizer.mm → `touchesBegan` → WKContentViewInteraction.mm →
+ * `_shouldIgnoreTouchEvent`): the page gets no pointer, touch or click event, so no handler
+ * on a button inside the scroller can ever run. A button that must stay in a scroller (it
+ * scrolls with the content) still needs a second tap mid-fling on iOS; there this hook only
+ * helps elsewhere.
  *
  * HOW: a touch fires on `touchend` instead, provided the finger travelled less than
  * `TAP_SLOP_PX` (a drag that starts on the button is a scroll, not a tap). The `click` that
@@ -20,7 +28,7 @@ import { useRef, type TouchEvent as ReactTouchEvent } from "react";
  * sends `pointercancel` as soon as a pan on a `touch-action: pan-y` scroller has moved by ANY
  * amount (WebKit's ScrollingTreeScrollingNodeDelegateIOS.mm →
  * `axesToPreventScrollingForPanGestureInScrollView`), so a finger's sub-pixel wobble means
- * `pointerup` never comes. Touch events are not cancelled by that pan on iOS. Chrome Android
+ * `pointerup` may never come. Touch events are not cancelled by that pan on iOS. Chrome Android
  * does send `touchcancel`, but only once a drag has really started scrolling.
  *
  * ⚠️ OPT-IN, not a default for every button: firing on `touchend` means the browser's
@@ -31,7 +39,7 @@ import { useRef, type TouchEvent as ReactTouchEvent } from "react";
  * Layer: shared hook. Depended on by: src/components/PageHeader.tsx → `HeaderIconButton`,
  * `HeaderActionChip` (their `scrollSafeTap` prop), used by
  * src/features/flashcards/writingNotebook/WritingNotebookPage.tsx (back to top); and
- * directly by src/components/FloatingCornerPlate.tsx (td's cards page up plate).
+ * directly by src/components/FloatingCornerPlate.tsx (its `scrollSafeTap` prop: td's cards page up plate).
  * Docs: docs/DECK_TOWER.md § "The cards page"; docs/UX_AND_NAVIGATION.md (touch & scroll).
  */
 

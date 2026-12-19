@@ -13,8 +13,8 @@ import FloatingCornerPlate from "./FloatingCornerPlate";
 import type { FloatingPlateWalls } from "../theme/floatingPlate";
 
 /**
- * A NodePage's Back drawn as the gold floating corner plate (FloatingCornerPlate,
- * `placement="absolute"`) instead of the header's back arrow — for a FOOTERLESS node page
+ * A NodePage's Back drawn as the gold floating corner plate (FloatingCornerPlate)
+ * instead of the header's back arrow — for a FOOTERLESS node page
  * whose way out is the flp's exit button. The plate plays the SAME exit as the arrow did
  * (`onBack`, with `exitDash` / `exitCircleTo`). Today: acp (features/discover/AddCardsPage).
  */
@@ -210,7 +210,6 @@ const NodePage: React.FC<NodePageProps> = ({
             {onBack && backPlate && (
                 <FloatingCornerPlate
                     className="node-page__back-plate"
-                    placement="absolute"
                     walls={backPlate.walls ?? "diagonal"}
                     icon={backPlate.icon}
                     label={backPlate.label}

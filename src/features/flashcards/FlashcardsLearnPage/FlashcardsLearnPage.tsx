@@ -1301,7 +1301,6 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     break's own header row draws its back arrow (GameBreakChrome). */}
                 <FloatingCornerPlate
                     className="mobile-demo-back-plate"
-                    placement="absolute"
                     walls="down"
                     // An EXIT sign — a door with an arrow leaving it (`logout`): it says "leave
                     // the session", not "the last page" (a back/up arrow read that way, and a

@@ -73,13 +73,16 @@ content into `userSelect: "text"` (desktop-gated) when called out.
 ### Buttons that must work mid-fling (scroll-to-top)
 
 A tap that lands while a scroller is still coasting from a fling is spent by iOS/Chrome
-Android on **stopping** the scroll: `click` never fires, so an `onClick` scroll-to-top button
-needs two taps. `pointerup` is no substitute: on iOS the touch that catches a coasting
-scroller is already a native pan, and WebKit sends `pointercancel` on its first sub-pixel of
-movement. `touchend` does arrive. And a JS scroll tween started while
-native momentum is still running gets each frame overwritten, so the page stops instead of
-gliding. Any back-to-top / scroll-action button therefore needs both of these:
+Android on **stopping** the scroll, so an `onClick` scroll-to-top button needs two taps. And a
+JS scroll tween started while native momentum is still running gets each frame overwritten,
+so the page stops instead of gliding. Any back-to-top / scroll-action button needs all of these:
 
+0. **Stand outside the scroller.** Put the button in a sibling layer drawn over the scroller
+   (or a toolbar beside it), never in its content, `position: sticky` included. On iOS a touch
+   on a coasting scroll view makes WebKit's touch recognizer fail at touch-down
+   (`WKContentViewInteraction.mm` → `_shouldIgnoreTouchEvent`): the page gets **no** event at
+   all, so the button does not even show its pressed state. Worked example: `DeckTowerPage` →
+   `deck-tower-page__up-plate-layer`.
 1. **Fire on `touchend`.** Pass `scrollSafeTap` to `HeaderIconButton` / `HeaderActionChip`
    (`src/components/PageHeader.tsx`), or spread `useScrollSafeTap(onTap)`
    (`src/hooks/useScrollSafeTap.ts`) onto a custom button. Opt-in only: the trailing `click`
@@ -88,7 +91,7 @@ gliding. Any back-to-top / scroll-action button therefore needs both of these:
    then clear the inline style (`""` restores the stylesheet value). `towerScroll.ts` →
    `glideTo(…, lock = true)`; `NotebookGrid.tsx` → `flyTo`.
 
-Used by td's cards page up arrow (`TowerCardsPage`) and the Writing Notebook's back-to-top
+Used by td's cards page up plate (`DeckTowerPage` → `FloatingCornerPlate`) and the Writing Notebook's back-to-top
 (`WritingNotebookPage`).
 
 ### Pan/zoom surfaces

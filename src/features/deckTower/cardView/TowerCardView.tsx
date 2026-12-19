@@ -700,7 +700,6 @@ const TowerCardView: React.FC<TowerCardViewProps> = ({ view, ink, night, sky, tr
             <Box className="tower-card-view__back-plate-layer" sx={{ ...chromeSx }}>
                 <FloatingCornerPlate
                     className="tower-card-view__back-plate"
-                    placement="absolute"
                     walls="down"
                     icon="logout"
                     label="Back to your cards"

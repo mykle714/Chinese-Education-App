@@ -108,7 +108,7 @@ Parent: [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md) (sub-documents table).
 | Page view | `src/features/deckTower/TowerCoverCard.tsx` → `TowerCoverCard`, `TowerCover` | The count card as its own layer over the session while it slides off the deck and back on (§ Studying the tower → "The count card") |
 | Feature contract | `src/features/flashcards/FlashcardsLearnPage/flpTowerHost.ts` → `FlpTowerHost`; `FlashcardsLearnPage` `tower` prop; `TowerStudyHeader.tsx` | The flp running inside the tower page (§ Studying the tower → "The session") |
 | Page logic | `useTowerStudy` → `platformOpacity`; `DeckTowerPlatform` `fadeOpacity` / `keepDeck` (IsoPlatform `fadeStyle` / `fadeChildren`) | The platform fading away under the cards on every dive (§ Studying the tower → "The platform fades") |
-| Page view | `src/features/deckTower/TowerCardsPage.tsx` → `TowerCardsPage`, `TowerFilterKeys.tsx` → `TowerFilterKeys` (data: `src/features/flashcards/useCardLibrary.ts` → `useCardLibrary`, `toggleCardsFilter`, `activeCollection` — [CARD_LIBRARY.md](./CARD_LIBRARY.md); card: `src/components/MiniVocabCardGrid.tsx` `cardStock` → `MiniVocabCard` `stock`, the stock from `src/components/miniCardStock.ts` → `TOWER_CARD_STOCKS`, `sortCardStockSx`, `cardStockShadow`; the keycap from `src/components/FilterKeycaps.tsx`) | The cards page under the platform: the world's library with the Learning / Mastered filter keys, search + sort, the sticky title row, and the up plate stuck to the bottom-right corner (§ The cards page) |
+| Page view | `src/features/deckTower/TowerCardsPage.tsx` → `TowerCardsPage`, `TowerFilterKeys.tsx` → `TowerFilterKeys` (data: `src/features/flashcards/useCardLibrary.ts` → `useCardLibrary`, `toggleCardsFilter`, `activeCollection` — [CARD_LIBRARY.md](./CARD_LIBRARY.md); card: `src/components/MiniVocabCardGrid.tsx` `cardStock` → `MiniVocabCard` `stock`, the stock from `src/components/miniCardStock.ts` → `TOWER_CARD_STOCKS`, `sortCardStockSx`, `cardStockShadow`; the keycap from `src/components/FilterKeycaps.tsx`) | The cards page under the platform: the world's library with the Learning / Mastered filter keys, search + sort, the sticky title row, and the bottom padding that clears the up plate, which `DeckTowerPage` renders over it (§ The cards page) |
 | Page logic | `src/features/deckTower/towerPager.ts` → `useTowerPager`, `pageCommits`, `settleMsFor`; `towerScroll.ts` → `platformScrollTop`, `heightAbovePlatform`, `towerSceneOf`, `TOWER_SECTION_CLASS`, `TOWER_SCENE_CLASS` | The two pages (tower and cards) and the pager moving between them, the header riding with the tower page (§ Scrolling: two pages); the platform LINE every tower-scroll calculation is measured from |
 | Page logic | `server/contracts/flpReadiness.ts` → `flpUpcomingReady`, `FLP_UPCOMING_HORIZON_MS`; `src/hooks/useFlpReadyCounts.ts` → `pendingReleases`, `applyReleases`; `DeckTowerPage` → `releaseCooldowns`, `rereadOnReturn` | Cards coming off cooldown while the page is up, each dropped onto the tower as it does (§ Cooldown releases) |
 | Page logic | `src/features/deckTower/towerHeightStore.ts` → `readTowerHeight`, `writeTowerHeight`; `DeckTowerPage` → `openedAtHeightFor`, `coreSettledCount` | Main's Learning tower opening at the height it last stood at (§ Opening at the last height) |
@@ -2143,7 +2143,7 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
   has no fill: the title floats on the sky, and the cards scroll visibly under it and off
   the top. Its right slot is empty (the up arrow stood there until 2026-12-13). Only the title row sticks; the filter keys and the search bar scroll away
   with the cards.
-- **The up plate** (`TowerCardsPage` → `tower-cards-page__up-plate`; moved out of the title
+- **The up plate** (`DeckTowerPage` → `deck-tower-page__up-plate`; moved out of the title
   row's right slot, owner 2026-12-13). It is the shared **`FloatingCornerPlate`**
   (`src/components/FloatingCornerPlate.tsx`): an OPAQUE floating plate (`theme/floatingPlate.ts`
   → `floatingPlateSx` — the skin of the menu row and the home screen's Dictionary key) in the app's
@@ -2163,12 +2163,14 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
   - **Right inset** is the component's fixed default, 20 px from the screen's right edge
     (`FLOATING_CORNER_PLATE_EDGE_PX`), whatever the screen's width. (It lined up with the card
     column's right edge for a while; owner 2026-12-13 moved it back out — too far in.)
-  - **Sticky, not fixed.** `position: sticky` (bottom) in a zero-height dock at the END of
-    `TowerCardsPage`, so it rides the page's slide through a world pan and its fade on a
-    study's dive. The component renders a spacer before the dock (the last row clears the
-    plate), and the page pads its bottom by `floatingCornerPlateClearance(floor)`, so the
-    dock's natural spot equals its stuck spot and the plate never jumps at the end of the
-    grid. A tap mid-fling lands (`useScrollSafeTap`, inside the component).
+  - **Over the scroller, not in it.** `DeckTowerPage` renders it in its own layer
+    (`deck-tower-page__up-plate-layer`), a sibling drawn after the cards scroller on the pager
+    track. iOS sends the page no touch events for a tap on a coasting scroller's content, so
+    inside the scroller (a sticky dock, until 2026-12-18) a mid-fling tap only braked the grid
+    and the plate never even pressed. The layer wears the cards page's `cardsPageStyle` and is
+    one of the held swipe's `movers`, so it slides and fades with the page; it takes no taps
+    itself. `TowerCardsPage` pads its bottom by `floatingCornerPlateContentClearance(floor)` so
+    the last row clears the plate.
   - **What it does.** It climbs one stop (`towerPager.ts` → `up`): from anywhere down the grid it glides
   the cards scroller back to its top; from the top it glides the pager back to the tower
   page. So two taps from deep in the grid return to the deck. A tap while its own climb is
@@ -2177,8 +2179,8 @@ are in [CARD_LIBRARY.md](./CARD_LIBRARY.md); this section is the page.
   up to the tower before the grid's top has shown. The footer's Flashcards tab shares `up`,
   so the same guard holds for it.
   It must work **mid-fling**: a tap on a coasting scroller is spent on stopping it (no
-  `click`). So the plate uses `src/hooks/useScrollSafeTap.ts` → `useScrollSafeTap` (touch
-  fires on `touchend`, not `pointerup`, which iOS cancels mid-fling), and the grid glide holds the cards
+  `click`). So the plate stands outside the scroller (above) and uses `src/hooks/useScrollSafeTap.ts` → `useScrollSafeTap` (touch
+  fires on `touchend`), and the grid glide holds the cards
   scroller's overflow `hidden` so any momentum the tap did not stop cannot overwrite its
   frames. Because the browser can still land the momentum's last offset after the hold, and
   can restore it when the hold is released, the glide reads its start one frame AFTER the

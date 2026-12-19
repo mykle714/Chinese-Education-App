@@ -1,7 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box } from "@mui/material";
 import MobileTabScreen from "../../components/MobileTabScreen";
-import { SLAB_FOOTER_TOTAL_HEIGHT } from "../../components/MobileFooter";
+import { SLAB_FOOTER_FACE_TOP, SLAB_FOOTER_TOTAL_HEIGHT } from "../../components/MobileFooter";
 import { HUB_HEADER_PAD_TOP_PX } from "../../components/pageHeaderSizing";
 import { SAFE_TOP } from "../../theme/safeArea";
 import { useFooterTabOverride } from "../../components/footerTabOverride";
@@ -115,6 +115,7 @@ import type { FocusCardFace } from "../../../server/contracts/focusMode";
 import type { GameExit } from "../../games/runtime/gameExit";
 import { useBlockEdgeSwipe } from "../../hooks/useBlockEdgeSwipe";
 import { useClaimStudySurface } from "../../minutePoints/studySurface";
+import FloatingCornerPlate from "../../components/FloatingCornerPlate";
 import TowerCardsPage, { TITLE_ROW_CONTENT_PX } from "./TowerCardsPage";
 import TowerFogSpill from "./TowerFogSpill";
 import { useBootCover, useHoldBootCover } from "../../hooks/useBootCover";
@@ -1284,6 +1285,8 @@ const DeckTowerPage: React.FC = () => {
     const cardsPageRef = useRef<HTMLDivElement>(null);
     // The fog's spill over the cards page's top (TowerFogSpill): it slides with the cards page.
     const fogSpillRef = useRef<SVGSVGElement>(null);
+    // The up plate's layer over the cards scroller: it slides with the cards page too.
+    const upPlateLayerRef = useRef<HTMLDivElement>(null);
     const headerLayerRef = useRef<HTMLDivElement>(null);
     const pager = useTowerPager({
         trackRef: pagerTrackRef,
@@ -1685,7 +1688,7 @@ const DeckTowerPage: React.FC = () => {
         // The scene's svg is the camera (the header title stays put), and the cards page
         // under the platform rides along with it.
         paint: (scroller, dx, commit) => {
-            const movers = [towerSceneOf(scroller), cardsPageRef.current, fogSpillRef.current].filter(
+            const movers = [towerSceneOf(scroller), cardsPageRef.current, fogSpillRef.current, upPlateLayerRef.current].filter(
                 (el): el is SVGSVGElement | HTMLDivElement => el !== null
             );
             if (dx === null) {
@@ -2286,8 +2289,6 @@ const DeckTowerPage: React.FC = () => {
                             ink={skyInk}
                             sky={pan.palette.sky}
                             onOpenCard={onOpenTowerCard}
-                            onUp={pager.up}
-                            nightShare={light.nightShare}
                             style={cardsPageStyle}
                             refreshKey={cardView.refreshKey}
                         />
@@ -2302,6 +2303,30 @@ const DeckTowerPage: React.FC = () => {
                             className="deck-tower-page__world-dots-anchor deck-tower-page__world-dots-anchor--cards"
                             aria-hidden
                             sx={{ position: "absolute", left: 0, width: 0, height: 0, top: `calc(${HUB_HEADER_PAD_TOP_PX}px + ${SAFE_TOP} + ${(TITLE_ROW_CONTENT_PX - WORLD_DOTS_HEIGHT_PX) / 2}px)` }}
+                        />
+                    </Box>
+                    {/* THE UP PLATE (§ "The cards page"): one stop up (towerPager → `up`). In its
+                        own layer OVER the cards scroller, never inside it: iOS sends no touch
+                        events for a tap on a coasting scroller's content, so a plate in there is
+                        dead mid-fling (hooks/useScrollSafeTap.ts § WHERE THE BUTTON STANDS). On
+                        the track, so it rides the pager; styled as the cards page, so it slides
+                        and fades with it. Only the plate takes taps. `will-change` keeps it on its
+                        own compositor layer, which iOS's native hit test needs to find it. */}
+                    <Box
+                        ref={upPlateLayerRef}
+                        className="deck-tower-page__up-plate-layer"
+                        aria-hidden={pager.page === 0 || undefined}
+                        style={{ ...cardsPageStyle, pointerEvents: "none" }}
+                        sx={{ position: "absolute", left: 0, right: 0, top: "100%", height: "100%", willChange: "transform" }}
+                    >
+                        <FloatingCornerPlate
+                            className="deck-tower-page__up-plate"
+                            icon="keyboard_double_arrow_up"
+                            label="Back to the tower"
+                            onTap={pager.up}
+                            nightShare={light.nightShare}
+                            floor={SLAB_FOOTER_FACE_TOP}
+                            scrollSafeTap
                         />
                     </Box>
                     </Box>

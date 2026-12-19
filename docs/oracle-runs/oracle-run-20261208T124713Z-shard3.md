@@ -1,0 +1,28 @@
+# Oracle run 2026-12-08T12:47Z — shard 3/4, zh --new
+- Backup: server/backups/det-20261208T124713Z-20261208T124713Z-shard3-new.sql.gz (may since be pruned by another shard's KEEP=1 backup)
+- Batch (25): 朱利亚尼,朱古力,朱温,朱由校,朱红,朱自清,朱丽亚,板条箱,条板箱,棕朱雀,构型,构想图,构造运动,泰坦巨龙,无休无止,物理结构,独眼巨人,环形结构,异构体,百宝箱,百叶箱,看穿,眼穿肠断,穿刺,穿孔
+- A1.5: every reading matches cedict's. 'goù' was fixed to 'gòu' on 6 rows: 构型, 构想图, 构造运动, 物理结构, 环形结构, 异构体. The 'où' issue across the whole corpus is still open (~2314 rows).
+- CLUSTER REVIEW: one cluster per word. Flags:
+  - 构型: the chemistry sense was merged.
+  - 穿刺: the biopsy sense was merged.
+  - 穿孔: the medical noun was merged.
+- Long defs: 25 written. The chooser picked opus once, for 百宝箱. Hand edits were made for 朱古力, 朱由校 and 百宝箱.
+- Citations: 0 prompts, 25 stamped.
+- Example sentences: 75 stored (3 per word). The reviewer accepted all of them: 0 flagged, 0 Opus repairs.
+  - Seg exceptions: 7 tokens on 7 of the 75 sentences: 纽约市, 奶奶的, 他用, 有的, 真是, 中的, 年前.
+  - No empty pos/sense dicts.
+  - The 眼穿肠断 translations are a little clunky.
+- Classifier: 11 with, 14 without. Names, the adjective and verb idioms, 朱红, 构造运动, 穿刺 and 穿孔 got [].
+- BREAKDOWN SENSE REVIEW:
+  - Phonetic characters, nearest label used: 朱利亚尼 亚/利, 朱丽亚 亚, 泰坦巨龙 泰/坦.
+  - Given-name characters: 朱温 温, which was tagged "surname Wen" because no given-name sense exists. The review note wrongly calls it a surname. 朱由校 由/校 and 朱自清 自/清 are given-name characters too.
+  - 结 in 结构 was tagged "to tie / a knot" (物理结构, 环形结构).
+  - 百叶箱 叶 = leaf (louvre slats).
+- Breakdown-elab: 10 notes, 15 null. The validator accepted all 10.
+  - Sound notes: 朱利亚尼, 朱古力, 朱丽亚.
+  - 朱红 went over the 2-char cap (104 > 100). It was rewritten to 63 characters.
+- Superposition: 0 prompts, 51 chars current, stamped via apply.
+- Data issues: 朱/构/穿/巨 have no clusters, so the breakdown shows bare glosses. 穿 shows "to wear" in 看穿, 穿刺, 穿孔 and 眼穿肠断, which is the wrong sense in all four.
+- Convergence: 0 prompts across 0 scripts. Promoted 25/25.
+- §5: validations touched 0, discoverable_without_level 0, batch nulls 0, orphan drift 0. Corpus discoverable is 44639, a moving subset.
+- Usage: weekly_all 40% → 41% (resets 2026-12-14T01:00Z). No content drops. No resume note (not parked).

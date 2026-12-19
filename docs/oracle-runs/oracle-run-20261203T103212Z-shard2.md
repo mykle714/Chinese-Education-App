@@ -1,0 +1,41 @@
+# Oracle run 20261203T103212Z — shard 2/4 (zh, --new)
+
+- **Scope:** zh `--new`, shard 2/4, one round. The worker role was NEW, so no `--discoverable` planner call was made.
+- **Backup:** `server/backups/det-20261203T103212Z-shard2-new.sql.gz` was taken at round start. `backup-det.sh` keeps only one dump (`DET_BACKUP_KEEP=1`), so shard 3's 10:47Z dump (`det-20261203T104708Z-shard-3-4-new.sql.gz`) pruned this one.
+- **Usage at end:** `weekly_all` 4% (3.8%, resets 2026-12-07T01:00Z). The five-hour window was not open.
+- **Batch (25):** 眼珠子, 精品店, 细察, 网店, 考察团, 视察, 观察人士, 观察家, 观测, 观测卫星, 警察局, 财主, 财务软件, 财宝, 财会, 财产公证, 财经, 连珠, 医药商店, 长城饭店, 门店, 开封市, 防暴警察, 鸡毛店, 露珠
+- **§3c drops:** none.
+- **Scripts run (planner order):**
+  - numbered-pinyin, dictionary-breakdown, process-definitions-array, parts-of-speech, word-forms, hsk-level, frequency-score, cluster-definitions, long-definitions;
+  - longdef-citations (0 prompts; apply stamped);
+  - example-sentences (25 updated);
+  - classifier (25 updated: 16 with a classifier, 9 without);
+  - breakdown-senses (25 updated);
+  - breakdown-elaboration (12 notes, 13 null);
+  - superposition-groups (0 prompts; apply stamped 25 of 25).
+- **Convergence:** the planner re-run over the batch (`--shard=2/4`) returned 0 prompts across 0 scripts.
+- **Result:** 25 of 25 promoted (dry run, then `--apply`).
+- **§5 verification:**
+  - all 25 rows have POS, long definition, example sentences, frequency score, breakdown, classifier and difficulty (3–6);
+  - 0 validator-protected rows were touched;
+  - 0 discoverable rows lack a level;
+  - the orphaned breakdown-sense drift count is 0 corpus-wide.
+
+## Review flags
+- ⚠ CLUSTER REVIEW 视察 (id=98870): "an investigation" is merged with "to inspect" as the noun of the same official-inspection act. It could be split into its own noun sense.
+- ⚠ CLUSTER REVIEW 观测 (id=99054): "to survey" is split from "to observe". In scientific use the two overlap and could be merged.
+- ⚠ CLUSTER REVIEW 连珠 (id=107018): the source's "alignment" is cryptic. I read it as the astronomical alignment of planets (五星连珠).
+- ⚠ SHORT GLOSS REVIEW: 眼珠子 "apple of one's eye"; 连珠 "string of pearls" and "five-in-a-row".
+- ⚠ BREAKDOWN SENSE REVIEW 观察人士: for 士, choosing between "specialist worker" and "honorific suffix" was a judgment call.
+- ⚠ BREAKDOWN SENSE REVIEW 观测卫星: for 卫/星, 星 is a celestial body.
+- ⚠ BREAKDOWN SENSE REVIEW 财经: 经 abbreviates 经济, and no cluster of 经 covers that. I used "to pass through" as the best available sense.
+- ⚠ BREAKDOWN SENSE REVIEW 开封市: 开/封 is a place name, so its senses are etymological only.
+- **Breakdown elaboration:** my validator rejected 网店, 观察家, 防暴警察 and 鸡毛店 as restates_definition. Each repair answered null, and the four notes are stored as NULL.
+- **Parts of speech:** 连珠's POS ["noun","adverb"] is uncertain.
+- **Example sentences:**
+  - The segment audit split six glued tokens: 地上, 一说, 奶奶的, 个子, 我去, 多数.
+  - **Segmenter gap:** 郑州 again came out as single characters (郑/州).
+  - 露珠 sentence 0 was re-segmented 草地/上都.
+  - 连珠's sentences use 五星连珠, 下连珠 and 连珠似的. The tagger had no candidate senses for the headword 连珠 itself.
+- **Tagger senses left blank:** 有了, 成了 and 不到 had no fitting candidate sense, so their senses were left blank. The validator accepted all three.
+- **Proper nouns in the `--new` batch:** 开封市, 长城饭店.

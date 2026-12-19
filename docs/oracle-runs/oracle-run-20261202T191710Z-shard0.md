@@ -1,0 +1,62 @@
+# Oracle run 2026-12-02T19:17Z (shard-0-2, REFRESH worker, zh only)
+
+- **Scope:** `--discoverable` reported nothing pending, so the round fell through to `--new --shard=0/2`. It took 25 zh words (the 恩/景/京/楼/遗 cluster): 布莱恩, 底楼, 强硬, 强硬派, 后遗症, 恩, 恩公, 恩准, 恩师, 恩平市, 恩断义绝, 恩格斯, 恩比天大, 情景, 感恩图报, 感恩节, 应景儿, 排遗, 摩天大楼, 教育背景, 散景, 新京报, 新泰市, 春景, 普京.
+- **Backup:** `server/backups/det-20261202T191710Z-shard0-r1917.sql.gz`, still present at the end of the round.
+- **A1.5 reading fixes:**
+  - 恩平市 and 恩格斯: the toneless pinyin was corrected.
+  - 后遗症: the reading was corrected.
+- **Pipeline:** the full zh manifest ran, in this order:
+  - numbered-pinyin
+  - dictionary-breakdown
+  - process-definitions-array
+  - parts-of-speech
+  - word-forms
+  - hsk-level
+  - frequency-score
+  - cluster-definitions
+  - long-definitions (25 updated)
+  - longdef-citations
+  - example-sentences
+  - classifier
+  - breakdown-senses
+  - breakdown-elaboration
+  - superposition-groups: 0 prompts (all 43 characters were already current); its apply stamped 24/24 multi-character rows.
+- **Convergence:** `oracle-plan.js --words=<batch>` returned 0 prompts across 0 scripts (§6c case 1).
+- **Promotion:** 25/25 promoted, 0 not ready. zh discoverable is now 33286, a moving subset.
+- **Content-policy drops:** none.
+
+## Verification (§5)
+- Batch: 25/25 discoverable. Every row has POS, longDef, examples, frequency and difficulty. Every multi-character row has a breakdown.
+- `discoverable_without_level` = 0.
+- Validator-reviewed rows touched: 0.
+- Orphaned breakdown senses, corpus-wide: 0. No `SENSE SPLIT` lines were printed.
+
+## Flags for human review
+- **CLUSTER REVIEW:** 应景儿 (the erhua form) was flagged by the clusterer.
+- **Example sentences:**
+  - The reviewer rejected 恩比天大 sentence 0 ("父母对我们的爱恩比天大") as unnatural phrasing.
+  - Its replacement ("父母对我们【恩比天大】…") was accepted.
+  - The final repaired sentence for 恩比天大 is "老师对我恩比天大，我一定要好好报答她。".
+  - The segmentation audit split these glued segments: 过分 (in 通过分析), 里人 (twice), 多层 (in 一百多层), 真是 (in 真是恩比天大).
+  - 广州 was segmented as 广 + 州, and 泰安 as 泰 + 安. The audit can only split segments, not merge them, so both stand as segmented and were tagged as nouns.
+- **Classifiers:** 8 words got one and 17 got none.
+  - 后遗症 种/个
+  - 恩公 位
+  - 恩师 位
+  - 情景 个/种
+  - 感恩节 个
+  - 摩天大楼 座/栋/幢
+  - 新京报 份
+  - 春景 幅
+  - The generic 个 for 情景 and 感恩节 is a weak pick.
+- **BREAKDOWN SENSE REVIEW** (best-fit picks where no exact sense exists):
+  - The phonetic characters in 布莱恩 (布, 恩), 恩格斯 (恩, 格) and 普京 (京) got the closest label.
+  - 平 in the place name 恩平市 was a best guess.
+  - 应 in 应景儿 was tagged "to deal with / comply".
+  - 背 in 教育背景 was tagged "the back (body)".
+- **BREAKDOWN ELABORATION:**
+  - 13 notes were written; the other 11 words got no note.
+  - The validator accepted all 13 on the first pass.
+  - Sound notes: 布莱恩, 恩格斯, 普京.
+  - Image notes: 后遗症, 恩公, 恩准, 恩师, 恩断义绝, 恩比天大, 感恩节, 排遗, 摩天大楼 (calque of "skyscraper"), 散景.
+- **Budget at end:** session 29%, weekly 71%.

@@ -1,0 +1,56 @@
+# Oracle run 20261203T123218Z — shard 2/4 (zh, --new)
+
+- **Scope:** zh `--new`, shard 2/4, one round. The worker role was NEW, so no `--discoverable` planner call was made.
+- **Backup:** `server/backups/det-20261203T123218Z-shard2-new.sql.gz` was taken at round start. `DET_BACKUP_KEEP=1` rotation means shard 3's 12:47Z dump (`det-20261203T124716Z-shard3-4-new.sql.gz`) has since pruned it.
+- **Usage at end:** `weekly_all` 6%. The five-hour window was not open.
+- **Batch (25):** 打滑, 打翻, 招股, 滑倒, 滑板, 滑步机, 滑石, 滑雪板, 滑音, 红股, 结婚生子, 翻倒, 翻新, 翻老皇历, 翻车, 股动脉, 股票代号, 轮滑, 重婚罪, 银婚, 杂婚, 非婚生, 顺滑, 一呼百诺, 主销
+- **§3c drops:** none.
+- **Scripts run (planner order):**
+  - numbered-pinyin, dictionary-breakdown, PDA, POS, word-forms, hsk-level, frequency-score;
+  - cluster-definitions (25 updated);
+  - long-definitions (25 updated);
+  - longdef-citations (nothing to translate);
+  - example-sentences (converged);
+  - classifier (25 updated: 7 with a classifier, 18 without);
+  - breakdown-senses (25 updated, every character assigned);
+  - breakdown-elaboration (12 notes, 13 null);
+  - superposition-groups (0 prompts; apply stamped 25 of 25).
+- **Convergence:** the planner re-run over the batch (`--new --full --shard=2/4`) returned 0 prompts across 0 scripts.
+- **Result:** 25 of 25 promoted (dry run, then `--apply`).
+- **§5 verification:**
+  - all 25 rows are discoverable, with POS, long definition, example sentences, frequency score, breakdown, classifier and difficulty;
+  - 0 approved or flagged validations were touched;
+  - 0 discoverable rows lack a level;
+  - 0 rows have an orphaned breakdown sense (corpus-wide).
+
+## Review flags
+- ⚠ CLUSTER REVIEW:
+  - 一呼百诺: the predicative idiom is tagged as a verb.
+  - 主销: kingpin vs. the marketing sense.
+  - 滑雪板: ski and snowboard are merged into one sense.
+  - 翻倒: rare senses (collapse, overthrow).
+  - 翻新: the POS of "newly emerging".
+  - 翻车: the figurative "flop" sense may rival the literal one.
+- **Sense frequency scores:**
+  - 主销: kingpin 2, focus sales 3.
+  - 打翻: knock over 4, overthrow 2.
+  - 翻倒: overturn 3, collapse 1, overthrow 1.
+  - 翻新: renovate 4, newly emerging 2.
+  - 翻车: flip over 3, flop 4.
+- ⚠ SHORT GLOSS (1): likely 主销 "to mainly sell in".
+- **一呼百诺:** stored score 2, a weak short gloss ("many attendants"), and word-forms `{}`.
+- **Long definitions:**
+  - 翻老皇历: the first draft exceeded the 202-character cap.
+  - 翻车: the first draft had an "It is common online" register note.
+  - Both retries were chosen by the adjudicator.
+- **Example sentences:**
+  - The reviewer rejected 3 sentences, and all were replaced:
+    - 打翻 #1 (overthrow sense);
+    - 翻倒 #1 and #2 (overturn sense).
+  - 翻倒's collapse and overthrow senses have no sentences.
+  - The segment audit split: 傅说 (师傅说), 太平 (太+平), 年前 (十年+前), 十五 (二十五), 总有, 在地, 结了.
+- ⚠ BREAKDOWN SENSE REVIEW:
+  - 主销: I chose 销 "to sell" over "pin / bolt", which fits the kingpin sense.
+  - 结婚生子: 结 has no "marry" label, so "to tie / a knot" was used.
+  - 股票代号: for 号, "mark / sign" was used; 票 has no "stock certificate" label, so "ticket / voucher" was used.
+- **Breakdown elaboration:** my validator rejected 轮滑 and 重婚罪 as restates_definition, so the repairs answered null.

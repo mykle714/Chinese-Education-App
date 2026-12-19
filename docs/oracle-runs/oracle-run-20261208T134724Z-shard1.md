@@ -1,0 +1,43 @@
+# Oracle run 20261208T134724Z (shard 1/4, zh, worker role NEW)
+
+- **Scope:** §3b `--new --shard=1/4`, zh only. §3's refresh scope was skipped because another worker owns it.
+- **Backup:** `server/backups/det-20261208T131715Z-shard1-r1317d8.sql.gz`. KEEP=1 pruned shard 0's dump.
+- **Batch (24):** 己见, 意见箱, 爱人如己, 抗震结构, 拉杆箱, 舍己救人, 摩加迪休, 政治机构, 散席, 望眼欲穿, 朱利安, 朱德, 朱笔, 朱诺, 架构, 构件, 构思, 构架, 构词学, 检毒箱, 毛主席, 水箱, 油箱, 产品结构
+- **Excluded:** 监禁. It hit the breakdown-senses all-unclustered stall.
+- **Steps:** numbered-pinyin, dictionary-breakdown, process-definitions-array, parts-of-speech, word-forms, hsk-level, frequency-score, cluster-definitions, long-definitions (+citations, 0 prompts, applied), example-sentences (24/24, no empty sense dicts), breakdown-senses (23), breakdown-elaboration (24 + 8 validator + 1 retry), superposition-groups (0 prompts, applied), classifier (24).
+- **Convergence:** the planner returned 0 prompts across 0 scripts.
+- **Promotion:** 24/24 promoted, 0 not ready.
+- **§5 verification:**
+  - 24/24 rows are discoverable with every required field populated.
+  - `discoverable_without_level` = 0.
+  - Validations overwrite check: 0 rows.
+  - Orphaned breakdown-sense rows, corpus-wide: 0.
+- **Content policy:** no drops.
+
+## Review notes
+- **Pronunciation typo:** 构 is stored as `goù` in `pronunciation` for 抗震结构, 政治机构, 架构, 构件, 构思, 构架, 构词学 and 产品结构. `numberedPinyin` is correct. Flagged only; not fixed.
+- **SHORT GLOSS REVIEW:**
+  - 抗震结构 → quake-proof design
+  - 摩加迪休 → Mogadishu
+  - 政治机构 → political body
+  - 朱利安 → Julian
+  - 朱德 → Zhu De
+  - 朱笔 → red-ink brush
+  - 构词学 → morphology
+  - 舍己救人 → self-sacrifice
+  - 朱诺 → Juneau, plus a "Juno" cluster
+- **CLUSTER REVIEW:**
+  - 架构: the noun/verb split is debatable.
+  - 水箱: carries the odd source gloss "lavabo".
+- **Seg-audit flags:**
+  - 中国人 (朱德 sentence) and 楼上 (毛主席 sentence) were flagged.
+  - 之后 in the 朱诺 sentence was corrected to 之 / 后 ("queen of the gods").
+  - The 奏章 → 奏 + 章 split in the 朱笔 sentence was missed and stored as tagged.
+- **Breakdown-senses picks to review:**
+  - Transliteration characters: 摩加迪休 (加, 休), 朱利安 (利, 安), 朱诺 (诺).
+  - 毛 → "hair" (no surname sense exists).
+  - 主 (毛主席) → "main".
+  - 结 → "to tie / a knot".
+  - 机 → "machine".
+  - 欲 (望眼欲穿) → "desire", when the true sense is "about to".
+- **Breakdown-elaboration:** the validator rejected the 毛主席 image note (主 means "presiding", not "main"). The retry answered null.

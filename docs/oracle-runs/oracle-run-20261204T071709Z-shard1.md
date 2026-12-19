@@ -1,0 +1,20 @@
+# Oracle run 20261204T071709Z (shard 1/4, zh --new)
+- batch: 将才,乳燕,二汤,二进宫,仙宫,以及,全桥,公共设施,刺,刺伤,刺儿头,刺字,刺痛,刺胞动物,刺青,北燕,南宫,及,及时性,及格线,及第,合编,商汤科技,地宫,大桥
+- promoted 24/25. 将才 is blocked for the FOURTH time: 将/才 are unclustered, so breakdown-senses skips it without a stamp. Needs a stamp-on-skip or a manifest `when` fix.
+- converged: re-running the planner over the batch → 1 prompt across 1 script, and that prompt is 将才 (cannot be produced). 0 for the 24 promoted rows.
+- backup: det-20261204T071712Z-20261204T071709Z-shard1-4-new.sql.gz (rotated out by shard 2's 07:32 dump)
+- §5: null fields 0 of 24 (single-char 刺/及 have no breakdown, by design); validations untouched; discoverable_without_level 0
+- flags:
+  - 仙宫: the cedict gloss is garbled ("underground palace of ghouls, e.g. Asgard")
+  - 刺儿头: reading is ci4 r5 tou2
+  - 大桥: only the person sense (Da Qiao); "big bridge" is missing; sentences written for the person
+  - SHORT GLOSS 二进宫 "Peking opera title", 合编 "merge army units"
+  - 南宫 short gloss FAILED after 4 attempts (parenthetical)
+- segmentation re-splits: 传|说中, 六|十分, 刺|到手, 他|的话, 刚|好在, 一个人 (as "a person"), 有毒 (in 有毒刺)
+- breakdown-senses with no exact candidate:
+  - 汤 in 商汤科技 (King Tang's name)
+  - 胞 in 刺胞动物 (cell, not placenta)
+  - 燕 has no clustered sense, so 乳燕/北燕 show the cedict state gloss
+- elab: validator rejected 刺痛/合编/地宫 (restates) → null; 大桥 rejected for a false sound-loan claim → repaired to "桥 is the old spelling of the surname"
+- usage end: weekly_all 27% (resets 2026-12-07)
+- report: docs/oracle-runs/oracle-run-20261204T071709Z-shard1.md

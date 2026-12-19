@@ -565,6 +565,11 @@
       "word1": "潮吹",
       "reason": "explicit-sexual: only sense is 'female ejaculation' (a sex act)",
       "droppedAt": "2026-12-14T16:47:56Z"
+    },
+    {
+      "word1": "精尽人亡",
+      "reason": "explicit-sexual: only sense is 'to die from excessive ejaculation'",
+      "droppedAt": "2026-12-18T23:28:03Z"
     }
   ],
   "es": []

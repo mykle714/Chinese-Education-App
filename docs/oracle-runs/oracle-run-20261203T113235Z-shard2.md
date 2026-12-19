@@ -1,0 +1,46 @@
+# Oracle run 20261203T113235Z — shard 2/4 (zh, --new)
+
+- **Scope:** zh `--new`, shard 2/4, one round. The worker role was NEW, so no `--discoverable` planner call was made.
+- **Backup:** `server/backups/det-20261203T113237Z-shard2-new.sql.gz` was taken at round start. `DET_BACKUP_KEEP=1` rotation means shard 0's 12:02Z dump (`det-20261203T120211Z-shard0-refresh.sql.gz`) has since pruned it.
+- **Usage at end:** `weekly_all` 5%. The five-hour window was not open.
+- **Batch (25):** 饭店, 首日封, 香港警察, 马店, 体测, 高尔察克, 黄腹柳莺, 黑眼珠, 鼓包, 鼓室, 鼓打贝斯, 鼓楼, 鼓点, 事实婚, 个股, 八股文, 合股线, 单板滑雪, 圆滑线, 婚友, 婚房, 婚礼, 官翻, 平滑字, 后空翻
+- **§3c drops:** none.
+- **Scripts run (planner order):**
+  - the full zh manifest through long-definitions;
+  - longdef-citations (0 prompts; apply stamped);
+  - example-sentences (25 updated);
+  - classifier (25 updated: 16 with a classifier, 9 without);
+  - breakdown-senses (25 updated, every character assigned);
+  - breakdown-elaboration (16 notes, 9 null);
+  - superposition-groups (0 prompts; apply stamped 25 of 25).
+- **Convergence:** the planner re-run over the batch (`--new --full --shard=2/4`) returned 0 prompts across 0 scripts.
+- **Result:** 25 of 25 promoted (dry run, then `--apply`).
+- **§5 verification:**
+  - all 25 rows have POS, long definition, example sentences, frequency score, breakdown, clusters and difficulty;
+  - validations is untouched (42 rows, newest from 2026-07-25);
+  - 0 discoverable rows lack a level;
+  - the planner printed no orphan drift;
+  - 34,123 zh rows are discoverable (a moving subset).
+
+## Review flags
+- ⚠ CLUSTER REVIEW:
+  - 八股文: the modern figurative sense ("formulaic writing") is missing.
+  - 饭店: split into restaurant and hotel.
+  - 鼓包: "bulge" and "swell" are kept together.
+  - 鼓楼: the common noun and the landmark are kept together.
+  - 婚友: split into "marriage seekers" and "in-laws and friends".
+- ⚠ SHORT GLOSS: 婚友's lead gloss was promoted to "marriage seekers".
+- **Sense frequency scores:** 饭店 hotel=4; 鼓点 rhythm=3; 婚友 marriage seekers=2, in-laws=1.
+- **Long definitions:** 鼓楼's first draft was 203 characters, so it was rejected as too_long. The adjudicator picked the 176-character retry.
+- **Example sentences:**
+  - 婚礼 sentence 3 was rejected for repeating the target word and was regenerated.
+  - The segment audit split these glued tokens: 好用, 小的, 国内, 就要, 书写, 要说, 天生, 上来, 个人. That gave 10 exceptions.
+  - **Segmenter gap:** 西安 again came out as single characters (西/安).
+  - 一家 (饭店 sentence) had no fitting candidate sense.
+- ⚠ BREAKDOWN SENSE REVIEW:
+  - 高尔察克: all four characters are a transliteration with no phonetic labels, so the senses are nominal.
+  - 鼓打贝斯: 贝 is phonetic in 贝斯 and has no transliteration label.
+  - 首日封: 封 means envelope here, but no envelope label exists.
+  - 饭店: for 店, I chose "shop / store" over "inn".
+- **Breakdown elaboration:** my validator rejected 香港警察's incense-harbor origin as folk_etymology, so the repair answered null.
+- **Proper nouns in the `--new` batch:** 香港警察, 高尔察克.

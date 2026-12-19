@@ -1,0 +1,21 @@
+# Oracle run 2026-12-15T17:17Z — shard 0/2, zh, discoverable icon refresh
+
+- **Session budget:** one window. `weekly_all` 21.3% → 21.4%; the five-hour window was not open (`five_hour` null). The run ended because the batch converged (§6c case 1). It was not parked.
+- **Backup:** `server/backups/det-20261215T171713Z-shard0-2.sql.gz`. To restore: `gunzip -c <file> | docker exec -i cow-postgres psql -U cow_user -d cow_db`.
+- **Scope:** `oracle-plan.js --discoverable --limit=100 --shard=0/2` named only `backfill-icons` (v5, always) for 100 discoverable rows, 好人好事 … 妇人之仁. Drift probes were 0. No new words were shipped and none were promoted.
+- **backfill-icons:**
+  - 5 judge passes answered 77, 56, 17, 10 and 1 prompts (161 in total). 23 rows needed no judge prompt on export.
+  - 94 rows ended with an icon, 0 errors, 0 validator rejections.
+  - 6 rows were stamped with `iconId` NULL:
+    - 委任统治: the follow-up term ("governor") returned no candidate.
+    - 好生, 好险, 威利, 婚房, 妇人之仁: every candidate was rejected (homograph or brand hits such as Slippery Floor, Dodge logo, Coffee Script, Black Widow).
+- **Sample judgements:**
+  - Accepted stand-ins: 好受 → Relax; 好感 → In Love; 好景不长 → Sunset; 如意 → Magic Lamp; 如期 → Deadline; 婚友 → Dating; 好报 → Reward; 好话 → Speech Bubble; 姆 → Nanny; 婚车 → Wedding.
+  - Rejected as homograph/brand hits: 如意 → Wish (shopping logo); 好险 → NFC / Dodge; 婚友 → Counter-Strike logo; 婚车 → Just Eat; 好生 → Property / Well (water well).
+- **Uncertain, worth a human look:**
+  - 威县 and 威远县 both got the China flag; 威海卫 got a generic Port.
+  - 如果说 and 如若 got a Question Mark, the nearest metaphor for "if".
+  - 威而钢 → Pill and 婚外情 → Broken Heart were treated as ordinary clinical vocabulary (no content-policy drop).
+- **Guardrails:** `discoverable_without_level` = 0. No validator approve/flag rows were written on this batch since the run start. The clusterer was not run, so this round cannot have caused drift. No content-policy drops.
+- **Convergence:** `oracle-plan.js --words=<batch> --limit=200 --shard=0/2` printed `0 prompt(s) total across 0 script(s)`.
+- **Flat usage:** the reading moved only 0.1 points. That is expected for a small icon-judge round on Ultra. The answers came from `oracle-answers.shard-0-2.jsonl`.

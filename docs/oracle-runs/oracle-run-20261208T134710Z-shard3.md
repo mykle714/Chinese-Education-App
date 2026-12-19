@@ -1,0 +1,22 @@
+# Oracle run 2026-12-08T13:47Z — shard 3/4 (zh, --new)
+- Backup: server/backups/det-20261208T134711Z-20261208T134710Z-shard3-new.sql.gz (may since be pruned by another shard's KEEP=1 backup)
+- Batch (25): 人头税,保税区,穿洞,穿透,穿针,箱型车,纸箱,结构式,网路架构,自己动手,虚席以待,视为知己,议席,赤朱雀,软席,近朱近墨,退休金,周休二日,酒席,巨防,铁箱,集装箱,电箱,首席,黑箱子
+- A1.5: every reading matches cedict's (黑箱子 stores neutral `zi`, cedict `zi5`; equivalent). No fixes needed.
+- CLUSTER REVIEW flags:
+  - 自己动手 (id 90871): split into "to do it yourself" and "to help oneself".
+  - 铁箱 (id 111703): split into "metal box" and "a safe".
+- Long defs: 25 written. Validator rejections: 巨防 (comments_on_register) and 首席 noun (covers_other_sense); the chooser picked opus for both. Citations stamped.
+- Example sentences: 75 stored (3 per word).
+  - Reviewer rejections (3), each retried and accepted: 穿洞 #0 (把墙角穿洞了 → 老鼠在墙角【穿洞】…), 穿洞 #1 (→ 她十岁的时候就在耳朵上【穿洞】了), 穿针 #1 (→ 灯太暗了，我怎么也【穿针】穿不好).
+  - Seg-audit reports filed: 得了 (赢得了), 上去 (马上去), 得很 (觉得很; 睡得很), 的话 (说的话), 成了 (改成了).
+  - Forced tagger choice: 有了 in "有了这道巨防…" was tagged "I've got it!" (its only candidates are that and "to be pregnant"; neither fits "having this"). 有了 needs a plain "to have (now)" cluster.
+  - 在 has no prepositional "at" sense, so 在门上 was tagged "to be located at".
+- Classifier: 17 with, 8 without (the verbs, the idioms, 周休二日).
+- BREAKDOWN SENSE REVIEW (nearest label used): 保税区 保 (bonded → "to protect / keep"), 结构式 结 ("to tie / a knot"; again no "to join" sense), 网路架构 路 ("road" for network route).
+- Breakdown-elab: 17 notes, 8 null. The validator accepted 15. 穿洞 and 穿针 were rejected for sense_correction (the draft commented on 穿's "to wear" gloss) and repaired.
+- Superposition: 1 prompt (税): 禾 whole, 兑 split into 丷 / 口 / 儿. Applied.
+- Data issues: 穿 still shows "to wear" (no clusters) in 穿洞/穿透/穿针; 构/朱 still have no clusters.
+- Convergence: 0 prompts across 0 scripts. Promoted 25/25.
+- §5: validations touched 0, discoverable_without_level 0, batch nulls 0, orphan drift 0. Corpus discoverable is 44738, a moving subset.
+- Samples: 集装箱 long def "A large steel box of standard size used to move goods by ship, train or truck…"; 近朱近墨 elab "“Near cinnabar, near ink”: short for an old saying, near red cinnabar you turn red, near ink you turn black."
+- Usage: weekly_all 41.7% at end (resets 2026-12-14T01:00Z); five_hour no open window reported. No content drops. No resume note (not parked).

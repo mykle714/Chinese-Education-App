@@ -1,0 +1,44 @@
+# Oracle run 20261203T083212Z — shard 2/4 (zh, --new)
+
+- **Scope:** zh `--new`, shard 2/4, one round. The worker role was NEW, so no `--discoverable` planner call was made.
+- **Backup:** `server/backups/det-20261203T083212Z-shard2-4-new.sql.gz` was taken at the start of the round. It has since been rotated out by `backup-det.sh` (`DET_BACKUP_KEEP=1`) when shard 3/4's backup at 08:47 was taken.
+- **Usage at end:** `seven_day` 2% (resets 2026-12-07T01:00Z). The five-hour window was not open.
+- **Batch (25):** 察察为明, 察言观色, 封口, 封土, 封套, 封山育林, 封建主, 封建时代, 封王, 封神演义, 封圣, 封面, 小店, 店小二, 店面, 张店, 弹珠, 爱财, 打退堂鼓, 打边鼓, 故步自封, 料理店, 新华书店, 日偏食, 春柳
+- **§3c drops:** none.
+- **Scripts run (planner order):**
+  - Early steps:
+    - numbered-pinyin
+    - dictionary-breakdown
+    - process-definitions
+    - parts-of-speech
+    - word-forms (22)
+    - hsk (22)
+    - frequency-score (22)
+    - cluster-definitions (25)
+  - long-definitions (25)
+  - longdef-citations: stamped.
+  - example-sentences (22)
+  - classifier (25): 12 got a classifier, 13 none.
+  - breakdown-senses (25)
+  - breakdown-elaboration (25): 20 notes, 5 none (封套, 小店, 张店, 爱财, 春柳).
+  - superposition-groups: 0 prompts; apply stamped 25 of 25.
+- **Result:** 25 of 25 promoted (dry run, then apply). Difficulty ranges 3–6.
+- **Convergence:** the planner re-run over the batch (`--shard=2/4`) returned 0 prompts across 0 scripts.
+- **§5 verification:** 0 of 25 batch rows are missing POS, long definition, example sentences or clusters. All 25 are discoverable. The planner printed no cross-row drift lines.
+
+## Review flags
+- ⚠ **Cluster review:** 封口, 封土 and 封套 were flagged. All three are multi-sense, and so is 封王.
+- **Example sentences:**
+  - Segment audits split these segments: 米高, 少有, 个人, 得很, 百年, 重新装修, 一家 (×2, on 小店 and 料理店) and 吃的.
+  - **Segmenter gap:** place names are split into single characters (山东, 淄博, 济南), which forced bad senses. In the 张店 sentences, 博 is tagged "extensive / abundant", and in one sentence 有道 is tagged "to have attained the Way". The det or segmenter needs these place names as headwords.
+- ⚠ **Breakdown sense review:** none of these characters has a candidate for its in-word sense.
+  - 张店 张: a surname, with no surname candidate.
+  - 新华书店 华: "China", which is not a candidate.
+  - 日偏食 偏: "partial"; "to lean / slanted" is stored.
+  - 封土 封: "heap a mound"; "to seal" is stored.
+  - 封神演义 演: "expound"; "to develop / evolve" is stored.
+  - Also noted: 封圣 圣, 封面 封, 店小二 二 and 察察为明 为.
+- **Breakdown elaboration:** the validator rejected 新华书店 and 日偏食 for sense_correction. Both repairs stand:
+  - 新华书店: “New China book shop”: a state bookstore chain named for the new People's Republic.
+  - 日偏食: “Sun partial eaten”: an eclipse was pictured as the sun being eaten, here only partly.
+- **Proper nouns in the `--new` batch:** 张店, 新华书店, 春柳 and 封神演义.

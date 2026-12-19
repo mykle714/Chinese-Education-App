@@ -1,0 +1,21 @@
+# Oracle run 2026-12-15T16:17Z — shard 0/2, zh, discoverable icon refresh
+
+- **Session budget:** one window. `weekly_all` 21.0% → 21.1%; the five-hour window was not open (`five_hour` null). The run ended because the batch converged (§6c case 1). It was not parked.
+- **Backup:** `server/backups/det-20261215T161708Z-shard0-2.sql.gz`. To restore: `zcat <file> | docker exec -i cow-postgres psql -U cow_user -d cow_db`.
+- **Scope:** `oracle-plan.js --discoverable --limit=100 --shard=0/2` named only `backfill-icons` (v5, always) for 100 discoverable rows, 天全县 … 太守. The list is in `server/logs/shard02-batch.txt`. Every row was refreshed because the step is a required "always" step. No new words were shipped and none were promoted.
+- **backfill-icons:**
+  - 4 judge passes answered 69, 50, 15 and 7 prompts (141 in total). 31 rows needed no judge prompt on export.
+  - 94 rows ended with an icon, 0 errors, 0 validator rejections.
+  - 6 rows were stamped with `iconId` NULL:
+    - 天线宝宝, 天猫座 and 天老儿: the follow-up search terms (teletubbies, lynx, albino) returned no candidate.
+    - 天干, 太初 and 太守: the best score was 2/5 after 4 candidates were judged.
+- **Sample judgements:**
+  - Accepted: 天兵天将 → Angel With Sword (via "angel warrior"); 天朝 → Great Wall; 天文单位 → Orbit; 天龙座 → Dragon; 太史公 → quill; 天皇 → Japanese Emperor (5/5).
+  - Rejected as homograph hits: 天城文 → Coffee Script; 天眼 → Fast Forward; 天问一号 → Land Rover ("mars rover"); 天边 → Forza Horizon 4.
+- **Uncertain, worth a human look:**
+  - The district and county rows (天宁区, 天桥区, 天河区, 太子河区, 天等县, 天镇县) all got the generic City Guide icon.
+  - 天城文 got the India flag. The script is also used in Nepal.
+  - 天地会 got Handshake, which is a weak icon for a secret society.
+- **Guardrails:** `discoverable_without_level` = 0. No validator approve/flag rows exist on this batch. The clusterer was not run, so this round cannot have caused drift. No content-policy drops.
+- **Convergence:** `oracle-plan.js --words=<batch> --limit=200 --shard=0/2` printed `0 prompt(s) total across 0 script(s)`.
+- **Flat usage:** the reading only moved 0.1 points. That is expected for a small icon-judge round on Ultra. The answers came from `oracle-answers.shard-0-2.jsonl`.

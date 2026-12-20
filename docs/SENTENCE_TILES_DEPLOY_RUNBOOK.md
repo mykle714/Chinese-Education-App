@@ -4,7 +4,7 @@
 > once every check below has passed on PPE.
 >
 > **Status: DEPLOYED 2026-11-23** (`7ed49ae`). V1–V3 passed. Open: V4–V5 in the app.
-> **Batch 2 (migrations 221 + 222 + 223): NOT DEPLOYED** — § "Batch 2" below.
+> **Batch 2 (migrations 221 + 222 + 223): DEPLOYED 2026-12-20** (`5cb55da`). V6–V8 passed. Open: V9–V10 in the app — § "Batch 2" below.
 > Design: [SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md).
 
 Sentence Tiles ships **with its flag ON** (`FEATURE_FLAGS.sentenceTiles = true`,
@@ -97,7 +97,7 @@ A new **Sentence Tiles** row in the Menu popover (games list at `/sentence-tiles
 
 ---
 
-## Batch 2: strangers, topics and credits, solo (migrations 221 + 222 + 223) — NOT DEPLOYED
+## Batch 2: strangers, topics and credits, solo (migrations 221 + 222 + 223) — DEPLOYED 2026-12-20
 
 ⚠️ **222 ends every unfinished game** (the owner's decision, 2026-12-19): drafts are deleted and
 pending / active games become `cancelled` with no winner. They were dealt racks, which no longer exist.

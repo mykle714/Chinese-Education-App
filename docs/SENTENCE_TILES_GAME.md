@@ -4,9 +4,9 @@
 > 2026-11-23** (migration **204**; [DEPLOY_RUNBOOKS.md](./DEPLOY_RUNBOOKS.md)); judge versioning
 > (migration **208**) and judge v4 + the verdict popup (migration **209**) deployed 2026-12-07;
 > the players' chat (migration **217**, § 9 "Chat") deployed 2026-12-12.
-> **Not yet deployed:** vs Strangers (migration **221**, § 3a; expand-only, safe before the new code),
-> and topics, credits and the quick dictionary in place of racks (migration **222**, § 2; run before the
-> new code, and it **ends every unfinished game**), and solo mode (migration **223**, § 3b; before the new code). Steps: [SENTENCE_TILES_DEPLOY_RUNBOOK.md](./SENTENCE_TILES_DEPLOY_RUNBOOK.md).
+> vs Strangers (migration **221**, § 3a), topics, credits and the quick dictionary in place of racks
+> (migration **222**, § 2) and solo mode (migration **223**, § 3b) deployed 2026-12-20; in-app checks
+> still open in [SENTENCE_TILES_DEPLOY_RUNBOOK.md](./SENTENCE_TILES_DEPLOY_RUNBOOK.md).
 > The backend needs the env var **`SENTENCE_TILES_AI_API_KEY`**. Without the key the game still
 > loads and cached lines still play; any new line answers "judging is unavailable".
 >

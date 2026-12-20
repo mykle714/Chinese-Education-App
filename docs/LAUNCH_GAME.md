@@ -1,6 +1,7 @@
 # Launch
 
-> **STATUS: BUILT 2026-12-19, flag `launchDuel` ON, feature testers only, not deployed.** No
+> **STATUS: BUILT 2026-12-19, flag `launchDuel` ON, feature testers only, deployed to PPE
+> 2026-12-20 (`5cb55da`).** No
 > migration. Open questions: § 12.
 > Text marked **Proposed** is how it is built, chosen without an explicit owner decision. Numbers
 > marked *(tune)* live in ONE block: `server/contracts/launchDuel.ts` → `LAUNCH_TUNING`.

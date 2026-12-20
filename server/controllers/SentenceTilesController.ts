@@ -5,7 +5,6 @@ import { resolveTimezone, streakDateOf } from '../utils/streakDate.js';
 import type {
   SentenceTilesChatResponse,
   SentenceTilesCreateBody,
-  SentenceTilesExchangeBody,
   SentenceTilesListResponse,
   SentenceTilesPlayBody,
   SentenceTilesSendMessageBody,
@@ -16,12 +15,17 @@ import type {
  *
  *   GET  /api/sentenceTiles/games                       → SentenceTilesListResponse
  *   POST /api/sentenceTiles/games {opponentId}          → SentenceTilesGameView (a draft; you move first)
+ *   POST /api/sentenceTiles/match                       → SentenceTilesMatchResponse ("vs Strangers": joined / created / waiting)
+ *   POST /api/sentenceTiles/solo                        → SentenceTilesGameView (your solo game in progress, else a new draft)
+ *   POST /api/sentenceTiles/games/:id/suggest           → SentenceTilesSuggestResponse (solo: the AI finds a line; nothing is played)
+ *   POST /api/sentenceTiles/games/:id/finish            → SentenceTilesMoveResponse (solo: call the game done)
+ *   GET  /api/sentenceTiles/words?term=&page=           → SentenceTilesLookupResponse (the quick dictionary, with prices)
+ *   GET  /api/sentenceTiles/segment?text=               → SentenceTilesSegmentResponse (the sentence box: text → tiles)
  *   GET  /api/sentenceTiles/games/:id[?since=N[&chatSince=M]] → SentenceTilesGameView, or 204 when still at
  *                                                          version N (and, with chatSince, newest chat message M)
  *   POST /api/sentenceTiles/games/:id/messages {body}   → SentenceTilesChatResponse (the whole thread)
  *   GET  /api/sentenceTiles/games/:id/moves/:moveId/verdict → SentenceTilesVerdictView (the moves log's popup)
  *   POST /api/sentenceTiles/games/:id/play              → SentenceTilesMoveResponse
- *   POST /api/sentenceTiles/games/:id/exchange          → SentenceTilesMoveResponse
  *   POST /api/sentenceTiles/games/:id/pass              → SentenceTilesMoveResponse
  *   POST /api/sentenceTiles/games/:id/resign            → SentenceTilesMoveResponse
  *   POST /api/sentenceTiles/games/:id/decline           → SentenceTilesMoveResponse (opponent, unaccepted)
@@ -61,6 +65,40 @@ export class SentenceTilesController {
       res.status(201).json(await this.service.createGame(userId, body.opponentId, this.usageDate(body.tz)));
     } catch (error) {
       handleControllerError(error, res, 'SentenceTilesController.createGame');
+    }
+  }
+
+  /** "vs Strangers": 201 when it made a new game, 200 when it found one. */
+  async matchStranger(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      const out = await this.service.matchStranger(userId, this.usageDate(req.body?.tz));
+      res.status(out.outcome === 'created' ? 201 : 200).json(out);
+    } catch (error) {
+      handleControllerError(error, res, 'SentenceTilesController.matchStranger');
+    }
+  }
+
+  /** Solo: reopen the caller's game in progress, or start one. */
+  async startSolo(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      res.json(await this.service.startSolo(userId, this.usageDate(req.body?.tz)));
+    } catch (error) {
+      handleControllerError(error, res, 'SentenceTilesController.startSolo');
+    }
+  }
+
+  /** Solo: the AI button. */
+  async suggestLine(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      res.json(await this.service.suggestLine(userId, req.params.id, this.usageDate(req.body?.tz)));
+    } catch (error) {
+      handleControllerError(error, res, 'SentenceTilesController.suggestLine');
     }
   }
 
@@ -122,14 +160,28 @@ export class SentenceTilesController {
     }
   }
 
-  async exchange(req: Request, res: Response): Promise<void> {
+  /** The quick dictionary: a page of search results with their prices. */
+  async lookupWords(req: Request, res: Response): Promise<void> {
     try {
       const userId = requireUserId(req, res);
       if (!userId) return;
-      const body = (req.body ?? {}) as SentenceTilesExchangeBody & { tz?: string };
-      res.json(await this.service.exchange(userId, req.params.id, body.tileIds, this.usageDate(body.tz)));
+      const term = typeof req.query.term === 'string' ? req.query.term : '';
+      const page = typeof req.query.page === 'string' && /^\d{1,4}$/.test(req.query.page) ? Number(req.query.page) : 1;
+      res.json(await this.service.lookupWords(userId, term, page));
     } catch (error) {
-      handleControllerError(error, res, 'SentenceTilesController.exchange');
+      handleControllerError(error, res, 'SentenceTilesController.lookupWords');
+    }
+  }
+
+  /** The sentence box: the words of a typed sentence, with their prices. */
+  async segmentText(req: Request, res: Response): Promise<void> {
+    try {
+      const userId = requireUserId(req, res);
+      if (!userId) return;
+      const text = typeof req.query.text === 'string' ? req.query.text : '';
+      res.json(await this.service.segmentText(userId, text));
+    } catch (error) {
+      handleControllerError(error, res, 'SentenceTilesController.segmentText');
     }
   }
 
@@ -139,6 +191,11 @@ export class SentenceTilesController {
 
   async resign(req: Request, res: Response): Promise<void> {
     await this.simpleMove(req, res, 'resign');
+  }
+
+  /** Solo: call the game done. */
+  async finishSolo(req: Request, res: Response): Promise<void> {
+    await this.simpleMove(req, res, 'finishSolo');
   }
 
   async decline(req: Request, res: Response): Promise<void> {
@@ -161,8 +218,8 @@ export class SentenceTilesController {
     }
   }
 
-  /** The four body-less moves share one shape. */
-  private async simpleMove(req: Request, res: Response, move: 'pass' | 'resign' | 'decline' | 'cancel'): Promise<void> {
+  /** The body-less moves share one shape. */
+  private async simpleMove(req: Request, res: Response, move: 'pass' | 'resign' | 'decline' | 'cancel' | 'finishSolo'): Promise<void> {
     try {
       const userId = requireUserId(req, res);
       if (!userId) return;

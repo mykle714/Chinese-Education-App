@@ -90,6 +90,11 @@ export function useMenuDestinations(): MenuDestinations {
         ...(isFeatureEnabled("imposter") && testingFeatures
             ? [routeDest("imposter", "/imposter", "Imposter", "theater_comedy", "tea")]
             : []),
+        // Launch (docs/LAUNCH_GAME.md) — its ONLY entry point; same testing gate as Imposter. `org`
+        // is a hue no other Menu row wears, and the game's own (launchStyles → GAME_HUE).
+        ...(isFeatureEnabled("launchDuel") && testingFeatures
+            ? [routeDest("launch-duel", "/launch-duel", "Launch", "rocket_launch", "org")]
+            : []),
     ];
 
     const gated: MenuDestination[] = [

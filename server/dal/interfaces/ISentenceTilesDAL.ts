@@ -2,38 +2,41 @@ import type { PoolClient } from 'pg';
 import type {
   SentenceTilesBoardTile,
   SentenceTilesMoveKind,
-  SentenceTilesRackTile,
   SentenceTilesStatus,
 } from '../../contracts/sentenceTiles.js';
 
 /**
  * Data-access contract for Sentence Tiles (migration 204, docs/SENTENCE_TILES_GAME.md
  * § "Data model"): `sentence_tile_games`, `sentence_tile_moves`, `sentence_tile_verdicts`,
- * `sentence_tile_judge_usage`.
+ * `sentence_tile_judge_usage`, `sentence_tile_topic_verdicts` (migration 222).
  *
  * NO POLICY HERE. Whose turn it is, what a legal play is and every limit live in
  * SentenceTilesService; the DAL only reads and writes rows. Methods that take a PoolClient are
  * meant to run inside the service's transaction (docs/BACKEND_LAYERING.md § 3).
  */
 
-/** A full `sentence_tile_games` row — includes the server-only bag and both racks. */
+/** A full `sentence_tile_games` row (the rack / bag columns migration 222 retired are not read). */
 export interface SentenceTilesGameRow {
   id: string;
   language: string;
   playerAId: string;
-  playerBId: string;
+  /** NULL = an open stranger seat (migration 221), or, with a NULL matchLevel, a solo game (migration 223). */
+  playerBId: string | null;
   status: SentenceTilesStatus;
   turnUserId: string | null;
   board: SentenceTilesBoardTile[];
-  rackA: SentenceTilesRackTile[];
-  rackB: SentenceTilesRackTile[];
-  bag: SentenceTilesRackTile[];
+  /** What each player can spend on their current or next turn. */
+  creditsA: number;
+  creditsB: number;
+  /** The topic of the turn being played (sentenceTiles/topics.ts). */
+  currentTopicId: string | null;
   scoreA: number;
   scoreB: number;
-  scorelessTurns: number;
   version: number;
   judgeStartedAt: Date | null;
   winnerId: string | null;
+  /** The creator's level (1–6) for a "vs Strangers" game; NULL for a challenge or a solo game (migration 221). */
+  matchLevel: number | null;
   createdAt: Date;
   updatedAt: Date;
   finishedAt: Date | null;
@@ -42,7 +45,7 @@ export interface SentenceTilesGameRow {
 /** The mutable part of a game, written back whole after a move. */
 export type SentenceTilesGameState = Pick<
   SentenceTilesGameRow,
-  'status' | 'turnUserId' | 'board' | 'rackA' | 'rackB' | 'bag' | 'scoreA' | 'scoreB' | 'scorelessTurns' | 'winnerId'
+  'status' | 'turnUserId' | 'board' | 'creditsA' | 'creditsB' | 'currentTopicId' | 'scoreA' | 'scoreB' | 'winnerId'
 > & { finished: boolean };
 
 export interface SentenceTilesMoveRow {
@@ -56,6 +59,10 @@ export interface SentenceTilesMoveRow {
   points: number;
   /** play / rejected: the verdict this move got (migration 209). NULL for other kinds and pre-209 moves. */
   verdictId: number | null;
+  /** The topic the turn was played on (migration 222). */
+  topicId: string | null;
+  creditsSpent: number;
+  topicVerdictId: number | null;
   createdAt: Date;
 }
 
@@ -73,6 +80,20 @@ export interface SentenceTilesVerdictRow {
   model: string;
   /** The judge setup that made the verdict (sentenceJudge.ts → SENTENCE_JUDGE_VERSION). */
   judgeVersion: number;
+}
+
+/** One `sentence_tile_topic_verdicts` row (migration 222). */
+export interface SentenceTilesTopicVerdictRow {
+  /** Absent only on a rating not yet stored. */
+  id?: number;
+  language: string;
+  line: string;
+  topicId: string;
+  /** topicJudge.ts → TOPIC_JUDGE_VERSION. */
+  judgeVersion: number;
+  rating: number;
+  reason: string | null;
+  model: string;
 }
 
 /** One `sentence_tile_messages` row (migration 217). */
@@ -96,6 +117,29 @@ export interface ISentenceTilesDAL {
    * A→B / B→A requests cannot deadlock). Held until the transaction ends.
    */
   lockUsers(userIds: string[], client: PoolClient): Promise<void>;
+
+  /**
+   * Serialize "vs Strangers" matching app-wide until the transaction ends, so two waiting
+   * players can't each claim the other's open seat at once (two games for one pair). Take it
+   * BEFORE lockUsers; no other path takes it.
+   */
+  lockMatchmaking(client: PoolClient): Promise<void>;
+
+  /**
+   * Seat `userId` as playerB in the longest-waiting open stranger game at exactly `level`, and
+   * make it active on their turn. Skips their own games, creators blocked either way, and
+   * creators they already have an open game with. Null when no game fits.
+   */
+  claimOpenSeat(userId: string, language: string, level: number, client: PoolClient): Promise<SentenceTilesGameRow | null>;
+
+  /** The user's own stranger game still waiting for someone to join, or null. */
+  findOwnOpenSeat(userId: string, client: PoolClient): Promise<SentenceTilesGameRow | null>;
+
+  /** The user's solo game in progress, or null (migration 223). */
+  findActiveSolo(userId: string, client: PoolClient): Promise<SentenceTilesGameRow | null>;
+
+  /** The user's best score over their finished solo games, leaving out one game; null when there are none. */
+  bestSoloScore(userId: string, excludeGameId: string): Promise<number | null>;
 
   /**
    * Games the user is in whose status is draft / pending / active — minus other players'
@@ -126,7 +170,7 @@ export interface ISentenceTilesDAL {
   deleteDrafts(challengerId: string, gameId: string | null, staleSeconds: number, client?: PoolClient): Promise<number>;
 
   insertGame(
-    game: Pick<SentenceTilesGameRow, 'language' | 'playerAId' | 'playerBId' | 'turnUserId' | 'rackA' | 'rackB' | 'bag'>,
+    game: Pick<SentenceTilesGameRow, 'language' | 'playerAId' | 'playerBId' | 'turnUserId' | 'creditsA' | 'creditsB' | 'currentTopicId' | 'matchLevel'>,
     client: PoolClient
   ): Promise<SentenceTilesGameRow>;
 
@@ -145,15 +189,18 @@ export interface ISentenceTilesDAL {
   /** Clear the in-flight marker without changing anything else (judge failed or was refused). */
   releaseJudge(id: string, client?: PoolClient): Promise<void>;
 
-  /** The user's games, newest activity first, with the OTHER player's identity. */
-  listGamesForUser(userId: string, limit: number): Promise<{ game: SentenceTilesGameRow; opponent: SentenceTilesPlayerIdentity }[]>;
+  /** The user's games, newest activity first, with the OTHER player's identity (`userId` null while a stranger seat is open). */
+  listGamesForUser(
+    userId: string,
+    limit: number
+  ): Promise<{ game: SentenceTilesGameRow; opponent: Omit<SentenceTilesPlayerIdentity, 'userId'> & { userId: string | null } }[]>;
 
   getPlayerIdentities(userIds: string[]): Promise<SentenceTilesPlayerIdentity[]>;
 
   /** Insert a move; returns its id. `verdictId` is set on play / rejected moves only. */
   insertMove(
     move: Pick<SentenceTilesMoveRow, 'gameId' | 'userId' | 'turnNumber' | 'kind' | 'placements' | 'lineWords' | 'points'> &
-      Partial<Pick<SentenceTilesMoveRow, 'verdictId'>>,
+      Partial<Pick<SentenceTilesMoveRow, 'verdictId' | 'topicId' | 'creditsSpent' | 'topicVerdictId'>>,
     client?: PoolClient
   ): Promise<number>;
 
@@ -165,9 +212,6 @@ export interface ISentenceTilesDAL {
 
   /** Moves that ended a turn (anything but SENTENCE_TILES_NON_TURN_KINDS: 'rejected', 'swap'). The current turn number is this + 1. */
   countCompletedTurns(gameId: string, client?: PoolClient): Promise<number>;
-
-  /** `userId`'s moves of one `kind` on turn `turnNumber` (today: 'swap', for the one-free-swap rule). */
-  countTurnMoves(gameId: string, userId: string, turnNumber: number, kind: SentenceTilesMoveKind, client?: PoolClient): Promise<number>;
 
   /** The cached verdict for `line` made by judge version `judgeVersion`; other versions miss. */
   findVerdict(language: string, line: string, judgeVersion: number): Promise<SentenceTilesVerdictRow | null>;
@@ -186,7 +230,15 @@ export interface ISentenceTilesDAL {
     verdict: SentenceTilesVerdictRow & { requestedBy: string }
   ): Promise<SentenceTilesVerdictRow>;
 
-  /** Verdicts created in the last 24 hours — every one cost a judge call (global ceiling). */
+  /** The cached topic rating for `line` on `topicId` made by this judge version, or null. */
+  findTopicVerdict(language: string, line: string, topicId: string, judgeVersion: number): Promise<SentenceTilesTopicVerdictRow | null>;
+
+  findTopicVerdictById(id: number): Promise<SentenceTilesTopicVerdictRow | null>;
+
+  /** Insert a rating; a concurrent insert of the same key wins and is returned instead. */
+  saveTopicVerdict(verdict: SentenceTilesTopicVerdictRow & { requestedBy: string }): Promise<SentenceTilesTopicVerdictRow>;
+
+  /** Verdicts and topic ratings created in the last 24 hours — each cost a model call (global ceiling). */
   countVerdictsLastDay(): Promise<number>;
 
   /**

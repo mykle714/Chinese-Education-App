@@ -17,7 +17,8 @@ import { TILES_HUE, pillButtonSx, playerName } from "./sentenceTilesStyles";
  * shows first; this follows when it closes).
  *
  * The same card as SentenceTilesVerdictPopup: MinimizablePopup without minimizing, a coloured
- * headline + caption byline, then Close. A finished game also shows the final scores.
+ * headline + caption byline, then Close. A finished game also shows the final scores; a solo game's
+ * are yours and your best from earlier solo games.
  *
  * Layer: feature component, presentational. The caller owns when it is open.
  */
@@ -45,7 +46,9 @@ export default function SentenceTilesGameOverPopup({ game, onClose }: { game: Se
                 <Box className="sentence-tiles-game-over__scores" sx={{ display: "flex", alignItems: "stretch", justifyContent: "center" }}>
                     <FinalScore label="You" score={game.you.score} />
                     <Box className="sentence-tiles-game-over__scores-divider" sx={{ width: "1px", backgroundColor: COLORS.border, margin: "0 12px" }} />
-                    <FinalScore label={playerName(game.opponent)} score={game.opponent.score} />
+                    {game.isSolo
+                        ? <FinalScore label="Previous best" score={game.soloBest} />
+                        : <FinalScore label={playerName(game.opponent)} score={game.opponent.score} />}
                 </Box>
             )}
 
@@ -57,11 +60,11 @@ export default function SentenceTilesGameOverPopup({ game, onClose }: { game: Se
 }
 
 /** One side of the final score — the page's Score column, at popup scale. */
-function FinalScore({ label, score }: { label: string; score: number }) {
+function FinalScore({ label, score }: { label: string; score: number | null }) {
     return (
         <Box className="sentence-tiles-game-over__score" sx={{ width: 110, display: "flex", flexDirection: "column", alignItems: "center" }}>
             <Typography sx={{ maxWidth: "100%", fontFamily: FONTS.sans, fontSize: SIZE.caption, color: COLORS.textSecondary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</Typography>
-            <Typography sx={{ fontFamily: FONTS.sans, fontSize: SIZE.title, fontWeight: WEIGHT.semibold, color: COLORS.onSurface, fontVariantNumeric: "tabular-nums", lineHeight: 1.1 }}>{score}</Typography>
+            <Typography sx={{ fontFamily: FONTS.sans, fontSize: SIZE.title, fontWeight: WEIGHT.semibold, color: COLORS.onSurface, fontVariantNumeric: "tabular-nums", lineHeight: 1.1 }}>{score ?? "—"}</Typography>
         </Box>
     );
 }
@@ -70,12 +73,18 @@ type Ending = { headline: string; tone: "good" | "bad" | "neutral"; byline: stri
 
 /** The headline + byline for an ended game. Only the challenger can withdraw, so "cancelled" names them. */
 function describeEnding(g: SentenceTilesGameView): Ending {
+    if (g.isSolo) {
+        const beaten = g.you.score > (g.soloBest ?? 0);
+        return beaten
+            ? { headline: "New high score!", tone: "good", byline: null }
+            : { headline: "Game finished", tone: "neutral", byline: null };
+    }
     const them = playerName(g.opponent);
     switch (g.status) {
         case "declined":
             return { headline: `${them} declined`, tone: "neutral", byline: "The challenge was not accepted." };
         case "cancelled":
-            return { headline: "Challenge withdrawn", tone: "neutral", byline: g.youAreChallenger ? "You withdrew it." : `${them} withdrew it.` };
+            return { headline: g.opponent.userId ? "Challenge withdrawn" : "Game withdrawn", tone: "neutral", byline: g.youAreChallenger ? "You withdrew it." : `${them} withdrew it.` };
         default: {
             // finished: by resignation if the last recorded move is a resign, else by the turn limit.
             const last = g.moves[g.moves.length - 1];

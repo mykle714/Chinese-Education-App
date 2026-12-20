@@ -11,7 +11,7 @@ import { mutedTextSx } from "./sentenceTilesStyles";
  *
  * Raised by the game page's header **History** button (SentenceTilesGamePage). The move log
  * used to sit on the page under the action buttons; it moved in here (2026-12-08) so the page
- * keeps its height for the board and rack.
+ * keeps its height for the board and hand.
  *
  * A standard modal SheetPanel (titled "History", ✕ + drag-down to dismiss, opens at the
  * default 60% and drags up to full screen). The body is one element that is both the

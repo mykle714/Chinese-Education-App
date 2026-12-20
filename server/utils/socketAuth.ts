@@ -9,7 +9,8 @@ import { isAllowedOrigin } from '../middleware/allowedOrigins.js';
  * FIRST frame (the live access token) and falls back to the httpOnly `token` cookie sent on the
  * upgrade — the cookie only when the upgrade's Origin is one of ours (CSRF-style guard).
  *
- * Referenced by: server/controllers/VoiceSessionController.ts, server/controllers/ImposterController.ts.
+ * Referenced by: server/controllers/VoiceSessionController.ts, server/controllers/ImposterController.ts,
+ * server/controllers/LaunchDuelController.ts.
  * Docs: docs/VOICE_ASSISTANT.md § 3, docs/IMPOSTER_GAME.md § 6.
  */
 

@@ -247,6 +247,13 @@ export interface PrismGeometry {
     top: string;
     /** Path of the whole silhouette (sides + top) — fill with the side gradient. */
     hull: string;
+    /**
+     * The hull minus the part only the top face covers — what IsoSolid fills as the walls.
+     * The top is painted over the walls, so if both reached the silhouette their antialiased
+     * edge pixels would add up and the top would look wider than the walls below it. This
+     * shape stops at a straight line between the top's two side corners, hidden under the top.
+     */
+    walls: string;
     /** Screen x of the front corner, where the two visible walls meet. */
     frontX: number;
     /** Half the screen width of the front corner's arc — the bevel blend width. */
@@ -256,7 +263,8 @@ export interface PrismGeometry {
     /**
      * The top face's outline split at its leftmost and rightmost screen points, as open
      * paths: FRONT is the lower chain (where the top meets the walls), BACK the upper chain
-     * (where it meets the sky). IsoSolid's `roundedEdge` strokes them.
+     * (where it meets the sky). IsoSolid's `roundedEdge` strokes them. Both stop
+     * `EDGE_STROKE_INSET_PX` short of the silhouette (`trimChainEnds`).
      */
     topFront: string;
     topBack: string;
@@ -272,12 +280,60 @@ export function prism(proj: Projector, rect: WorldRect, zBottom: number, zTop: n
     return {
         top: toPath(topPts),
         hull: toPath(hullPts),
-        topFront: toOpenPath(edges.front),
-        topBack: toOpenPath(edges.back),
+        walls: toPath(wallOutline(edges, hullPts)),
+        topFront: toOpenPath(trimChainEnds(edges.front)),
+        topBack: toOpenPath(trimChainEnds(edges.back)),
         frontX: front.x,
         bevelHalfWidth: Math.max(1, r * proj.scaleAt(rect.x + rect.w, rect.y + rect.d, zTop) * 0.9),
         bounds: boundsOf(hullPts),
     };
+}
+
+/**
+ * `PrismGeometry.walls`: the hull without the points above the line joining the top's two
+ * side corners. Falls back to the whole hull when the top's back edge is not the hull's own
+ * upper edge (a moving camera that sees a wall past it), so a wall is never left unpainted.
+ */
+function wallOutline(edges: { front: Pt[]; back: Pt[] }, hullPts: Pt[]): Pt[] {
+    if (edges.front.length < 2) return hullPts;
+    const a = edges.front[0];
+    const b = edges.front[edges.front.length - 1];
+    const [left, right] = a.x <= b.x ? [a, b] : [b, a];
+    const above = (p: Pt) => (right.x - left.x) * (p.y - left.y) - (right.y - left.y) * (p.x - left.x) < -1e-6;
+    const back = new Set(edges.back);
+    if (hullPts.some((p) => above(p) && !back.has(p))) return hullPts;
+    return convexHull([left, right, ...hullPts.filter((p) => !above(p))]);
+}
+
+/** How far inside the silhouette (screen px) a stroke along an edge chain ends: one pixel. */
+const EDGE_STROKE_INSET_PX = 1;
+
+/**
+ * An edge chain (`splitChains`, `frontContour`) cut back at both ends to
+ * `EDGE_STROKE_INSET_PX` inside its leftmost and rightmost x. A chain ends ON the
+ * silhouette, so a stroke along all of it spills past the walls and repaints their
+ * antialiased edge pixels: a nub on the side of the solid. Stroke the result with butt caps.
+ */
+export function trimChainEnds(pts: Pt[]): Pt[] {
+    const { minX, maxX } = boundsOf(pts);
+    const lo = minX + EDGE_STROKE_INSET_PX;
+    const hi = maxX - EDGE_STROKE_INSET_PX;
+    if (!(hi > lo)) return [];
+    const out: Pt[] = [];
+    for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const prev = pts[i - 1];
+        if (prev) {
+            // Where this segment crosses either limit, in walk order.
+            const crossings = [lo, hi]
+                .filter((x) => (prev.x - x) * (p.x - x) < 0)
+                .map((x) => ({ x, y: prev.y + ((p.y - prev.y) * (x - prev.x)) / (p.x - prev.x) }));
+            if (p.x < prev.x) crossings.reverse();
+            out.push(...crossings);
+        }
+        if (p.x >= lo && p.x <= hi) out.push(p);
+    }
+    return out;
 }
 
 /**

@@ -54,15 +54,11 @@ happened. Consequences for the build:
 
 ## 3. The sequence
 
-The embers fly from the minute bank printed on td's platform floor (`TowerBankPrint`, which
-registers the `flame` anchor) up into the header's 48px avatar plate (PageHeader
-`trailingContent` → `DeckTowerAvatar`).
-
-> **td's header has no flame (2026-12-18)**, so on td only the embers and the avatar's glow
-> are seen. The bank's figure holds still, because yesterday is already in it (§ 2). The
-> "Flame badge" column below, and every mention of the header flame's count and fill in this
-> doc, describes `MinutePointsFireBadge`'s run display, which still works but has no host:
-> td is the only page that mounts the provider.
+Plays in td's header, where the flame sits right beside the corner avatar:
+`[flame] [avatar]` (PageHeader `trailingContent` → `DeckTowerAvatar`). The embers fly a short
+way from the flame (`MinutePointsFireBadge`, the `flame` anchor) into the 48px avatar plate.
+The minute bank printed on td's platform floor (`TowerBankPrint`) takes no part: its figure
+holds still, because yesterday is already in it (§ 2).
 
 **Ember path — burst then home.** Each ember shoots out of the flame along its own launch
 angle (any of 360°, picked per ember id by a deterministic hash so it holds one path for

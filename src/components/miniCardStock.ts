@@ -105,6 +105,7 @@ export const STOCK_DEPTH: Record<MiniCardSize, StockDepth> = {
     regular: REGULAR_DEPTH,
     compact: REGULAR_DEPTH,
     large: { wall: 6, reach: 6, blur: 3, sink: 3 },
+    micro: REGULAR_DEPTH,
 };
 
 /**
@@ -271,6 +272,7 @@ export const TOWER_CARD_STOCKS: Record<MiniCardSize, ReturnType<typeof towerCard
     regular: towerCardStock("regular", true),
     large: towerCardStock("large", true),
     compact: towerCardStock("compact", true),
+    micro: towerCardStock("micro", true),
 };
 
 /**
@@ -312,6 +314,7 @@ export const STILL_CARD_STOCKS: Record<MiniCardSize, ReturnType<typeof towerCard
     regular: towerCardStock("regular", false),
     large: towerCardStock("large", false),
     compact: towerCardStock("compact", false),
+    micro: towerCardStock("micro", false),
 };
 
 /**

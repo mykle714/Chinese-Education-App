@@ -15,8 +15,7 @@ import { SENTENCE_TILES_FREE_WORDS, SENTENCE_TILES_FREE_WORD_SET } from '../../c
  * an imagined comma (你好|发音|真的|不|可爱 was rejected because the judge only read 你好 as the
  * subject), and a free-grammar-word tip folded into `reason` (see SYSTEM_PROMPT). Version 4
  * (2026-12-02) splits the feedback into fields — `reason`, `natural` (the most natural way to
- * say it with ANY words; the player's rack was random and limited, so this is not a
- * correction) and `tip` — which the client shows as the verdict popup
+ * say it with ANY words, not a correction) and `tip` — which the client shows as the verdict popup
  * (src/features/sentenceTiles/SentenceTilesVerdictPopup.tsx).
  *
  * Cost shape:
@@ -27,9 +26,8 @@ import { SENTENCE_TILES_FREE_WORDS, SENTENCE_TILES_FREE_WORD_SET } from '../../c
  *     is the line only.
  *   - Structured output (json_schema) so the answer always parses.
  *
- * Safety: the line is built by the SERVER from tiles in the player's rack and on the board —
- * all det headwords from a fixed 1,129-word set — so no free text from a client ever reaches
- * the model.
+ * Safety: every word in the line is a det headword of at most 4 Chinese characters, checked by
+ * the server (SentenceTilesService.playTiles), so no free text from a client reaches the model.
  *
  * Server-side refusal fallbacks are NOT enabled: the installed @anthropic-ai/sdk (0.77) predates
  * the `fallbacks` parameter. A refusal returns `unavailable`, so the player simply retries; it
@@ -68,17 +66,26 @@ export const SENTENCE_JUDGE_MODEL = 'claude-sonnet-5-5';
  *       story, a joke…; only how the words fit together counts, never truth or plausibility
  *  10 — the measure words 个 本 只 杯 次 些 join the free words (owner, 2026-12-09), so they are in
  *       the prompt's list and `tipWord`'s enum, and the prompt says "free words"
+ *  11 — a rejection explains WHY (owner, 2026-12-19): v10 only stated rules ("认真 can't go right
+ *       before 去"), and overstated them. A rejection is now 1–3 sentences: the main cause first,
+ *       what the word means and why that clashes here, any laid word `natural` drops, and no
+ *       blanket "X can't go before Y" claims
+ *  12 — racks are gone (owner, 2026-12-19): players buy any dictionary word, so the prompt no
+ *       longer says tiles are dealt at random or that the game is HSK 1–3
  */
-export const SENTENCE_JUDGE_VERSION = 10;
+export const SENTENCE_JUDGE_VERSION = 12;
+
+/** Longest `reason` stored, in characters. Roomy enough for a rejection's three sentences (v11). */
+const REASON_MAX_CHARS = 600;
 
 /**
  * The free words (particles, measure words, helper words), as the prompt lists them ("了 (completed action / change of state)").
- * Built once from the contract so the prompt can never drift from the Grammar menu; it is still
+ * Built once from the contract so the prompt can never drift from the free words; it is still
  * a constant string, so the system prompt stays cacheable.
  */
 const FREE_WORD_LIST = SENTENCE_TILES_FREE_WORDS.map((f) => `${f.word} (${f.definition})`).join('; ');
 
-const SYSTEM_PROMPT = `You referee a casual word-tile game for learners of Mandarin Chinese (HSK 1–3).
+const SYSTEM_PROMPT = `You referee a casual word-tile game for learners of Mandarin Chinese.
 
 Each tile is one whole Chinese word, used as an indivisible unit. A player lays tiles in a line, read in order. The line is LEGAL if it forms a natural, complete Chinese sentence or utterance that a native speaker would actually say in SOME situation, real or imagined. A short reply counts (对。/ 我知道。/ 谢谢你。). Punctuation is implied and free: a comma or question mark may be imagined wherever it is needed.
 
@@ -94,15 +101,21 @@ Judge generously on style and strictly on meaning:
 - Word order must be the order given; do not rearrange tiles.
 - Colloquial, everyday speech is fine. Mild oddness that a native speaker would still accept is fine.
 
-Tiles are dealt at random from a small rack, so a player often cannot build the ideal sentence. Never mark a line down for using a less ideal word than one they may not have had.
+Players pick their own words from a dictionary, but each word costs credits and the line must run through words already on the board, so a player often cannot build the ideal sentence. Never mark a line down for using a less ideal word than another one.
 
-Plain language. Everything you write is read by casual learners, not linguists. The only grammar words you may use are the parts of speech: noun, verb, adjective, adverb, pronoun, conjunction, number, measure word. Never use any other grammatical or technical term — not particle, clause, relative clause, subject, object, predicate, complement, modifier, possessive, aspect, fragment, construction, collocation, syntax, and the like. Say it the way a friend would: "地 needs a verb after it", "this stops before the thought is finished", "很 can't go right before a noun". When you refer to one of the free words below, call it by the character itself (了, 的, 个 …).
+Plain language. Everything you write is read by casual learners, not linguists. The only grammar words you may use are the parts of speech: noun, verb, adjective, adverb, pronoun, conjunction, number, measure word. Never use any other grammatical or technical term — not particle, clause, relative clause, subject, object, predicate, complement, modifier, possessive, aspect, fragment, construction, collocation, syntax, and the like. Say it the way a friend would: "地 tells us how something is done, but nothing is being done here", "this stops before we learn what happened". When you refer to one of the free words below, call it by the character itself (了, 的, 个 …).
 
 Answer with JSON, three fields besides "legal" (true/false):
-- "reason": ONE short English sentence for the learner. The learner sees their line right above it, so never repeat or quote the whole line, and never open with "Read as …", "As laid, …" or "The line …". On an acceptance, give only a natural English translation, e.g. "The places he agreed to are interesting." On a rejection, say what is wrong, quoting only the words at fault, e.g. "地 needs a verb after it, and 很 can't go right before a noun."; do not base the ruling on a different sentence you would prefer.
+- "reason": a short English explanation for the learner. The learner sees their line right above it, so never repeat or quote the whole line, and never open with "Read as …", "As laid, …" or "The line …". On an acceptance, give only a natural English translation in ONE sentence, e.g. "The places he agreed to are interesting." On a rejection, explain WHY it doesn't work, as described under "Explaining a rejection" below, quoting only the words at fault; do not base the ruling on a different sentence you would prefer.
 - "natural": how a native speaker would most naturally say what the line means (or, for a rejected line, what the player most plausibly meant), in Chinese characters only, with ANY everyday words — not limited to the tiles laid. Use "" when the line is already how a native speaker would say it. Do not repeat what "tip" covers: if adding one free word is the whole improvement, leave "natural" as "".
 - "tip": players may also lay these free words (particles, measure words and a few helper words), at no cost: ${FREE_WORD_LIST}. Rule on the line exactly as laid first; a tip never changes the verdict. If inserting ONE of these free words somewhere in the line would make a rejected line legal, or make an accepted line clearly more natural, give one short English sentence naming the word and the improved line, e.g. "Add 了 after 吃 — 我吃了饭." Otherwise "". Never a tip that needs a word other than these free words.
 - "tipWord": the one free word your tip adds, exactly as listed above, or "" when there is no tip.
+
+Explaining a rejection. A bare rule ("近 can't go right after 我") teaches nothing: the learner needs to see why. Write 1 to 3 short sentences, 60 words at most:
+- Start with the main cause. When several problems come from one cause (often a missing word), explain that cause instead of listing the problems separately.
+- Say what the word at fault means or does, then why that clashes with the words around it, or what a listener would be left wondering. For 我|近|广场|打球: "近 only says that something is close by; it doesn't mean 'at a nearby place'. So we hear 'I', 'close' and 'square', but nothing says the square is where you play."
+- Before answering, compare "natural" with the tiles. If it leaves out a noun, verb, adjective or adverb the player laid, "reason" must name that word and say why its meaning doesn't suit this sentence; otherwise the learner sees their word vanish with no explanation.
+- Claim only what is true of this line. Never say a word can't go somewhere, or always needs something, if other correct sentences do it; say what goes wrong here. "X needs Y" is still a bare rule: say what Y would have told the listener.
 
 One sentence, one usage. Whenever "reason" or "tip" explains how a word is used, explain ONLY the use that your one natural sentence shows: the "natural" sentence, or the line itself when "natural" is "" (for a tip, its improved line). Never describe other ways the word can be used, list alternatives, or teach a use that sentence does not demonstrate.`;
 
@@ -210,7 +223,7 @@ export function parseVerdictText(
   }
   return {
     legal: parsed.legal,
-    reason: field(parsed.reason, 300) ?? '',
+    reason: field(parsed.reason, REASON_MAX_CHARS) ?? '',
     naturalPhrasing,
     grammarTip: validTip(field(parsed.tip, 200), parsed.tipWord),
   };

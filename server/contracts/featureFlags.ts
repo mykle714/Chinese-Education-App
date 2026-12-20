@@ -211,6 +211,17 @@ export const FEATURE_FLAGS = {
   imposter: true,
 
   /**
+   * Launch — the live two-player word duel (docs/LAUNCH_GAME.md). Gates: its WebSocket on
+   * `/api/launchDuel/socket` (attachLaunchDuelSocket in server/server.ts, its only server
+   * chokepoint: no REST), the `/launch-duel` route (src/routes/routeMeta.ts → `FLAGGED_OFF_PATHS`)
+   * and its Menu popover row (menuDestinations.ts).
+   *
+   * TESTING-ONLY when on, like Imposter: LaunchDuelService.connect refuses accounts without
+   * `users.isFeatureTester`, and the Menu row requires `useTestingFeatures()`. No migration.
+   */
+  launchDuel: true,
+
+  /**
    * Verification codes — every one-time code the app SENDS: emailed codes (Resend) and texted
    * codes (Firebase Phone Auth) (docs/LOGIN_REWORK.md § "Verification codes flag"). It was off
    * until the sender accounts existed (DEFERRED_WORK.md items 50–52). Unlike the route-gate flags it

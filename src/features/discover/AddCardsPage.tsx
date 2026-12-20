@@ -375,6 +375,9 @@ const OnDeckSection = styled(Box)({
     justifyContent: "center",
 });
 
+/** The mini card sizes a pack is dealt at (`packCardSize`); acp never draws `micro`. */
+type PackCardSize = Exclude<MiniCardSize, "micro">;
+
 // Holds the up-to-4 cards side by side on ONE line — it never wraps. `compact` (a pack
 // laid out on compact MiniCards — see `packCardSize`) also tightens the gap between slots,
 // since a 4-card row is what needs the room. The artboard's 24 / 14. A compact row is
@@ -404,13 +407,13 @@ const OnDeckSection = styled(Box)({
 // regular row's height (REGULAR_ROW_HEIGHT_PX) so the dock — and the bins above it —
 // still never change height between packs; the 210px card plus its bottom gap is shorter
 // than that, so the spare height is empty space at the top of the row.
-const CARDS_ROW_GAP: Record<MiniCardSize, number> = { regular: 24, compact: 14, large: 24 };
+const CARDS_ROW_GAP: Record<PackCardSize, number> = { regular: 24, compact: 14, large: 24 };
 /** Half of (regular − compact) face height: 10px. See CardsRow. */
 const COMPACT_ROW_BLOCK_PAD_PX = (MINI_CARD_DIMENSIONS.regular.height - MINI_CARD_DIMENSIONS.compact.height) / 2;
 const CARDS_ROW_INLINE_PADDING = 8;
 // Gap between a slot's two action glyphs (CardActionRow). Compact tightens it so the row
 // (36 + 6 + 36 = 78) matches the compact face instead of spilling 3px past each side.
-const CARD_ACTIONS_GAP: Record<MiniCardSize, number> = { regular: 12, compact: 6, large: 12 };
+const CARD_ACTIONS_GAP: Record<PackCardSize, number> = { regular: 12, compact: 6, large: 12 };
 /** The tier tag's reserved height (CardDeckHeader `minHeight`): two label lines + the meter. */
 const CARD_DECK_HEADER_MIN_HEIGHT_PX = 48;
 /** The action row's height: one 36px glyph target (CardActionButton). */
@@ -425,7 +428,7 @@ const SINGLE_CARD_BOTTOM_GAP_PX = 12;
 const SINGLE_CARD_SIDE_GAP_PX = 24;
 const CardsRow = styled(Box, {
     shouldForwardProp: (prop) => prop !== "cardSize",
-})<{ cardSize: MiniCardSize }>(({ cardSize: size }) => {
+})<{ cardSize: PackCardSize }>(({ cardSize: size }) => {
     if (size === "large") {
         return {
             width: "100%",
@@ -486,7 +489,7 @@ const CardsRow = styled(Box, {
  * at compact clips (never wraps).
  * An unmeasured row (`dockWidth` null — the first commit only) reads as regular.
  */
-function packCardSize(cardCount: number, dockWidth: number | null): MiniCardSize {
+function packCardSize(cardCount: number, dockWidth: number | null): PackCardSize {
     if (cardCount <= 1) return "large";
     if (dockWidth == null) return "regular";
     const regularRowWidth = cardCount * MINI_CARD_DIMENSIONS.regular.width + (cardCount - 1) * CARDS_ROW_GAP.regular;
@@ -747,7 +750,7 @@ const AnimatedMiniCard = animated(MiniCard);
 // DraggableCard's zIndex: 1000 and let a dragged card slide under its neighbours.
 const CardWell = styled(Box, {
     shouldForwardProp: (prop) => prop !== "cardSize",
-})<{ cardSize: MiniCardSize }>(({ cardSize }) => ({
+})<{ cardSize: PackCardSize }>(({ cardSize }) => ({
     position: "relative",
     width: MINI_CARD_DIMENSIONS[cardSize].width,
     height: MINI_CARD_DIMENSIONS[cardSize].height,
@@ -805,7 +808,7 @@ const TOWER_CARD_W = 4.8;
 const SORTED_BAND_DEPTH_RATIO = 1.05 / TOWER_CARD_W;
 const SORTED_BAND_FONT_RATIO = 0.53 / TOWER_CARD_W;
 const SORTED_BAND_TRACKING_EM = 0.055 / 0.53;
-const sortedBandSx = (size: MiniCardSize) => {
+const sortedBandSx = (size: PackCardSize) => {
     const width = MINI_CARD_DIMENSIONS[size].width;
     const inset = width * FLP_CARD_STOCK_INSET_RATIO;
     return {
@@ -866,7 +869,7 @@ const HOVER_RAISE_MS = 180;
 const DraggableCard = memo(function DraggableCard({ card, size, locked, sorted, groundShadow, levitatePhaseMs = 0, settleIn = false, onCheckCollision, onHighlight, onCarry, onDrop, onFirstDrag }: {
     card: DiscoverCard;
     /** The pack's face size (see packCardSize). Held/fall lift is relative to it. */
-    size: MiniCardSize;
+    size: PackCardSize;
     /** Not draggable (an already-sorted card, or any card in the leaving overlay). */
     locked: boolean;
     /**

@@ -11,8 +11,9 @@ import type { Duplex } from 'stream';
  * Registered today (each under its own feature flag, in server/server.ts):
  *   - /api/voice/session  — server/routes/voiceRoutes.ts → attachVoiceSocket (flag voiceAssistant)
  *   - /api/imposter/socket — server/routes/imposterRoutes.ts → attachImposterSocket (flag imposter)
+ *   - /api/launchDuel/socket — server/routes/launchDuelRoutes.ts → attachLaunchDuelSocket (flag launchDuel)
  *
- * Docs: docs/VOICE_ASSISTANT.md § 3, docs/IMPOSTER_GAME.md § 6.
+ * Docs: docs/VOICE_ASSISTANT.md § 3, docs/IMPOSTER_GAME.md § 6, docs/LAUNCH_GAME.md § 10.
  */
 export type UpgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 

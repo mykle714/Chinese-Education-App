@@ -2,7 +2,6 @@ import React, { useId, useMemo } from "react";
 import IsoSolid from "./IsoSolid";
 import { flatPath, insetRect, prism, type Pt, type WorldRect } from "./geometry";
 import { shadowTone } from "./light";
-import { snowMaterial } from "./palette";
 import { useIsoPalette, useIsoProjector } from "./sceneContext";
 import { useSnowChannel } from "./snowChannel";
 import type { SnowTrail } from "./snowTrail";
@@ -23,9 +22,8 @@ import type { SnowTrail } from "./snowTrail";
  *   IsoCardSnow  a card's snow: a full cap, hiding the print.
  *   IsoBallSnow  a cap of snow on a ball (the focus lever's knob), in screen space.
  *
- * Colours: the scene's washed `snow` (palette.ts `ISO.snow`, `COLORS.white`) on top and
- * `snowMaterial`'s stepped walls — lit for the time of day like the object it
- * lies on.
+ * Colours: the scene's washed `snowSlab` material (palette.ts `ISO.snowSlab`): white on top
+ * with stepped walls, lit for the time of day like the object it lies on.
  *
  * A PART, not an object: no shadow (the snow sits inside its object's own silhouette). The
  * object draws it last, after its own top face.
@@ -151,7 +149,7 @@ interface SnowSlabProps {
 }
 
 /**
- * A slab of snow with thickness — an IsoSolid in `snowMaterial` — optionally with a channel
+ * A slab of snow with thickness — an IsoSolid in the palette's `snowSlab` — optionally with a channel
  * ploughed through it (`trail`) and holes dug clean through it
  * (`holes`). The channel is clipped to the slab's top face, so a run that strays onto the
  * rim never draws past the snow. `children` print on the snow's top (IsoSolid's children).
@@ -162,7 +160,7 @@ export const SnowSlab: React.FC<SnowSlabProps> = ({ rect, z, depth, className, t
     // useId gives "«r1»"-style ids; strip the punctuation so url(#…) always resolves.
     const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
     const geometry = useMemo(() => prism(proj, rect, z, z + depth), [proj, rect, z, depth]);
-    const mat = snowMaterial(palette.snow);
+    const mat = palette.snowSlab;
     // Called unconditionally (a hook); with no trail its refs are simply never mounted.
     const channel = useSnowChannel(trail, rect, channelFloorZ ?? z, z + depth);
     // Each hole's outline at the snow's top (the far wall, and the mask's clip) and at its
@@ -284,7 +282,7 @@ export const IsoBallSnow: React.FC<{ cx: number; cy: number; r: number; cover: S
     const lip = r * 0.18;
     return (
         <IsoSnowShed cover={cover} burstAt={{ x: cx, y: oy - r * 0.7 }} burstRadius={r * 2.4} flakeR={r * 0.16}>
-            <path className="iso-ball-snow__lip" d={d} transform={`translate(0 ${lip.toFixed(2)})`} fill={snowMaterial(palette.snow).right} />
+            <path className="iso-ball-snow__lip" d={d} transform={`translate(0 ${lip.toFixed(2)})`} fill={palette.snowSlab.right} />
             <path className="iso-ball-snow" d={d} fill={palette.snow} />
         </IsoSnowShed>
     );

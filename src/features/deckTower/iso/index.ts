@@ -80,7 +80,7 @@ export { planSidePath, useSkyTraffic, prefersReducedMotion, type SkyRegion, type
 // Rules + math
 export * from "./geometry";
 export { dimetricView, makeCameraProjector, type CameraView } from "./camera";
-export { bandMaterial, deckUnderLayerMaterial, floorSlabMaterial, holeTone, ISO, mixHex, platformTone, shadeHex, snowMaterial, type Material, type PlatformTone } from "./palette";
+export { bandMaterial, deckUnderLayerMaterial, floorSlabMaterial, holeTone, ISO, mixHex, platformTone, shadeHex, type Material, type PlatformTone } from "./palette";
 export { SHADOW_GLAZE_OPACITY, shadowFootprint, shadowSpread, shadowTone, type IsoSurface } from "./light";
 export {
     blendWash,

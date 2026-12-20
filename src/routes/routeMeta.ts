@@ -238,6 +238,16 @@ const PAGE_ROUTES: RouteMeta[] = [
     note: "Footerless (owner, 2026-12-12): the chat is a static tray pinned to the bottom edge, so the footer would cover it. Back is the way out.",
   },
 
+  // Launch (docs/LAUNCH_GAME.md) — the live word duel: lobby, queue, draft, duel and result on one
+  // page. Behind the `launchDuel` flag; the server closes the socket for non-testers.
+  {
+    path: "/launch-duel",
+    access: "any",
+    shell: "frame",
+    chrome: "node",
+    note: "Footerless: a duel covers the whole page, header included. Leaving mid-duel does not end it.",
+  },
+
   {
     path: "/reader/:id",
     access: "any",
@@ -335,6 +345,7 @@ export const FLAGGED_OFF_PATHS: ReadonlySet<string> = new Set<string>([
   ...(isFeatureEnabled("voiceAssistant") ? [] : ["/voice", "/voice/:sessionId"]),
   ...(isFeatureEnabled("sentenceTiles") ? [] : ["/sentence-tiles", "/sentence-tiles/:gameId"]),
   ...(isFeatureEnabled("imposter") ? [] : ["/imposter"]),
+  ...(isFeatureEnabled("launchDuel") ? [] : ["/launch-duel"]),
   ...(isFeatureEnabled("studyChallenge")
     ? []
     : ["/friends/challenges", "/friends/challenges/history", "/friends/challenges/:challengeId"]),

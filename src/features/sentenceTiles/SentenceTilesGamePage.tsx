@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { navigateBackOr } from "../../utils/navigateBack";
 import { Box, Button, CircularProgress, Typography, useMediaQuery } from "@mui/material";
@@ -17,38 +17,42 @@ import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import { SAFE_BOTTOM } from "../../theme/safeArea";
 import {
-    exchangeSentenceTiles,
     fetchSentenceTilesGame,
     fetchSentenceTilesMoveVerdict,
     playSentenceTiles,
     sentenceTilesErrorMessage,
     sentenceTilesSimpleMove,
+    suggestSentenceTilesLine,
     type SentenceTilesSimpleMove,
 } from "../../api/sentenceTiles";
 import { ApiError } from "../../api/http";
 import {
-    SENTENCE_TILES_BOARD_SIZE,
     SENTENCE_TILES_DAILY_JUDGE_LIMIT,
-    SENTENCE_TILES_FREE_WORDS,
-    SENTENCE_TILES_RACK_SIZE,
 } from "../../../server/contracts/sentenceTiles";
 import type {
     SentenceTilesBoardTile,
     SentenceTilesChatMessageView,
     SentenceTilesDirection,
     SentenceTilesGameView,
+    SentenceTilesLookupWord,
     SentenceTilesMoveResponse,
     SentenceTilesMoveView,
     SentenceTilesVerdictView,
+    SentenceTilesWordInfo,
 } from "../../../server/contracts/sentenceTiles";
 import SentenceTilesBoard, { type BoardCell, type PendingTile, type SentenceTilesBoardHandle } from "./SentenceTilesBoard";
-import DraggableRackTile from "./DraggableRackTile";
-import RackZones from "./RackZones";
-import { rackZoneRows, rackZoneTilePx } from "./rackZoneLayout";
-import GrammarTray from "./GrammarTray";
+import DraggableHandTile from "./DraggableHandTile";
+import SentenceTilesTurnBar from "./SentenceTilesTurnBar";
+import SentenceTilesWordResults from "./SentenceTilesWordResults";
+import WordPrice from "./WordPrice";
+import { useSentenceHand } from "./useSentenceHand";
+import { HAND_MAX_WORDS, replaceSearch, searchInText } from "./sentenceHandSync";
+import SentenceTilesTextField from "./SentenceTilesTextField";
+import { KEEP_OPEN_VALUE, OPT_OUT_ATTRIBUTE, transitionForInset, useKeyboardInset } from "../beginnerKeyboard";
 import { TilePinyinProvider } from "./TilePinyinContext";
 import SentenceTilesHistorySheet from "./SentenceTilesHistorySheet";
 import SentenceTilesChatSheet from "./SentenceTilesChatSheet";
+import HeaderDotButton from "./HeaderDotButton";
 import { useChatUnread } from "./useChatUnread";
 import SentenceTilesVerdictPopup from "./SentenceTilesVerdictPopup";
 import SentenceTilesJudgeCounter from "./SentenceTilesJudgeCounter";
@@ -59,14 +63,14 @@ import { SENTENCE_TILES_ENDED_STATUSES } from "./sentenceTilesStatus";
 import { useNotify } from "../../components/notifications/useNotify";
 import { useGameHeartbeat } from "./useGameHeartbeat";
 import { useDiscardDraftOnLeave } from "./useDiscardDraftOnLeave";
-import { PILL_BUTTON_HEIGHT_PX, PLAYER_HUE, SWAP_PICK_FACE, TILES_HUE, UNSENT_FACE, playWavePassMs, TILE_RADIUS_PX, mutedTextSx, pillButtonSx, playerName } from "./sentenceTilesStyles";
+import { PILL_BUTTON_HEIGHT_PX, PLAYER_HUE, TILES_HUE, UNSENT_FACE, playWavePassMs, TILE_RADIUS_PX, TILE_WALL_ALLOWANCE_PX, mutedTextSx, pillButtonSx, playerName } from "./sentenceTilesStyles";
 
 /**
  * SentenceTilesGamePage — `/sentence-tiles/:gameId`, one game (docs/SENTENCE_TILES_GAME.md § "Pages").
  *
  * A FOOTERLESS, NON-SCROLLING node page (NodePage `footerless scrollable={false}`): the page
  * itself never scrolls. The play area (the board) takes every pixel left over (`flex: 1`), so
- * the info strip, rack and action buttons stay pinned to the screen's bottom edge on any
+ * the info strip, hand and action buttons stay pinned to the screen's bottom edge on any
  * screen height; only the board pans, inside its own scroller. The header has NO TITLE: in its place, right of the back arrow,
  * sit the two SCORES (HeaderScores: yours left, theirs right, unlabelled, split by a hairline;
  * moved up from the page 2026-12-08). Its right slot carries History (raises
@@ -74,13 +78,13 @@ import { PILL_BUTTON_HEIGHT_PX, PLAYER_HUE, SWAP_PICK_FACE, TILES_HUE, UNSENT_FA
  * (SentenceTilesJudgeCounter: today's checks; a tap flies SentenceTilesJudgeLimitPopup out of
  * it), Pass, and the forfeit flag (Resign / Decline / Withdraw by state), which opens
  * SentenceTilesForfeitPopup to confirm (owner, 2026-12-09; it was a tap-twice armed flag). Top to bottom: the board, the info strip for the
- * tapped word, the rack, and Play / Recall / Swap. The turn counter is a small "N/20" fraction
+ * tapped word, the turn bar (topic + credits), the sentence box, the hand, and Play / Recall (and AI, in solo). The turn counter is a small "N/20" fraction
  * floating over the board's top-right corner (moved off the page's bottom line 2026-12-08). The move log is NOT on the page (2026-12-08):
  * it lives in the History sheet.
  *
  * ── No banners (2026-12-08) ──
  * Nothing sits between the header and the board: the old state line ("Waiting for … to
- * accept") and move-outcome banners ("Your turn.", "Swapped 3 tiles.") were removed to give
+ * accept") and move-outcome banners ("Your turn.") were removed to give
  * the board the space. What survives elsewhere: a FAILED move or verdict fetch raises an error
  * toast (useNotify, id `sentence-tiles-error`, so a retry replaces it in place); an ENDED game
  * (finished / declined / cancelled) opens SentenceTilesGameOverPopup once per visit; a judged
@@ -88,23 +92,29 @@ import { PILL_BUTTON_HEIGHT_PX, PLAYER_HUE, SWAP_PICK_FACE, TILES_HUE, UNSENT_FA
  * row (below).
  *
  * ── The action row is always reserved (owner, 2026-12-09) ──
- * The Play / Recall / Swap / Free row is always laid out at one pill's height, in every game
- * state, so the rack and board never jump when the turn passes. When you can't play, the row
- * holds a status line instead (`waitingMessage`): "Waiting for X to play…", "Waiting for X to
- * accept…", or "Game over".
+ * The Play / Recall row is always laid out at one pill's height, in every game
+ * state, so the hand and board never jump when the turn passes. When you can't play, the row
+ * holds a status line (`waitingMessage`).
  *
- * ── Placing tiles ──
- * DRAG a rack tile onto an empty square (DraggableRackTile, acp's pickup look); the board
- * lights the square under it. A tap still works as a fallback: tap a rack tile to select it,
- * then tap an empty square. The fourth action button, **Free** (the free grammar tiles), raises GrammarTray: tap a free
- * grammar word (SENTENCE_TILES_FREE_WORDS) and it lands on the free square nearest the middle of
- * the visible board (spawnFreeTile) — or DRAG one straight out of the tray onto a square
- * (onFreeDragHover / onFreeDragDrop; GrammarTray § DRAG OUT). Every unsent tile, rack or free, can be DRAGGED to another
- * free square (DraggableBoardTile), or dragged back onto the RACK to take it off the board: a
- * rack tile returns to its slot, a free tile is gone (the slot it would return to is outlined while it is held over the rack).
- * Tapping a tile, unsent or committed, shows its pinyin and meaning. Nothing reaches the server until **Play**: the
- * server rebuilds the line from tile ids + free words and judges it. The line direction is
- * inferred from the placed tiles (see inferDirection).
+ * ── The hand, and placing tiles (owner, 2026-12-19) ──
+ * There is no dealt rack, only the SENTENCE BOX (SentenceTilesTextField; owner, 2026-12-20). Its
+ * Chinese appears in the HAND as tiles, following every edit (useSentenceHand: client-only, up to
+ * HAND_MAX_WORDS, kept between visits). English or pinyin in it raises the dictionary
+ * (SentenceTilesWordResults) over the board; tapping a result swaps the Chinese word into the text.
+ * Both work on either player's turn. On your turn, DRAG a hand word onto an empty square (DraggableHandTile,
+ * acp's pickup look), or tap it and then a square. Every unsent tile can be dragged to another square, or back onto the
+ * HAND: it returns to its slot (outlined while held over). A selected
+ * hand word can be dropped from the hand with the info strip's Remove key.
+ * Credits are spent only when a line is accepted; the turn bar shows what the tiles on the board
+ * would cost, and Play is off while that is more than you have. Nothing reaches the server until
+ * **Play**: it prices every word itself and has the line judged. The line direction is inferred
+ * from the placed tiles (see inferDirection).
+ *
+ * ── Solo (owner, 2026-12-19) ──
+ * One player, every turn yours (`game.isSolo`). The header shows your score and your best, the Chat
+ * button is gone, and the flag means Finish: call the game done. The action row gains **AI**, which
+ * asks the server for a line (POST …/suggest) and lays it as unsent tiles for you to play, move or
+ * recall. Those tiles never belonged to the hand, so dragged onto it they are simply gone.
  *
  * ── The verdict popup ──
  * The judge's ruling on a line you send (accepted or rejected) opens as SentenceTilesVerdictPopup,
@@ -122,71 +132,15 @@ import { PILL_BUTTON_HEIGHT_PX, PLAYER_HUE, SWAP_PICK_FACE, TILES_HUE, UNSENT_FA
  */
 
 const CELL_PX = 48;
-/** Largest rack tile, px; narrower screens shrink it so the rack always fits RACK_ROWS rows. */
-const RACK_TILE_MAX_PX = 50;
-const RACK_ROWS = 2;
+/** The hand: HAND_ROWS rows, always reserved; a tile is as large as fits a row, up to HAND_TILE_MAX_PX. */
+const HAND_TILE_MAX_PX = 50;
+const HAND_ROWS = 2;
+const HAND_PER_ROW = HAND_MAX_WORDS / HAND_ROWS;
+/** Between neighbouring tiles, beyond the left one's wall. */
+const HAND_GAP_PX = 6;
 
-/*
- * SWAP_ANIM — the motion around a swap (owner, 2026-12-09; docs/SENTENCE_TILES_GAME.md § "Pages" → Swap):
- *   - the action row: each mode (Play / Recall / Swap / Free ↔ Swap N / Cancel) is its own keyed
- *     group, so switching remounts it and its buttons rise in one after another (actionGroupSx);
- *   - leaving: the picked tiles sink and shrink out of their slots, staggered in rack order
- *     (onExchange), leaving the band's empty slot showing;
- *   - arriving: every tile that is new to the rack pops up into its slot (the arrival effect).
- *     This also plays for the refill after a play, so fresh draws always arrive the same way.
- * Under prefers-reduced-motion none of it plays and the swap is instant.
- */
 /** How often the last play's tiles hop again (LAST PLAY WAVE). */
 const LAST_PLAY_WAVE_MS = 30_000;
-const SWAP_LEAVE_MS = 220;
-const SWAP_ARRIVE_MS = 320;
-/** Delay between neighbouring tiles (and buttons) in one batch. */
-const SWAP_STAGGER_MS = 45;
-const ACTION_IN_MS = 200;
-const EMPTY_IDS: ReadonlySet<number> = new Set();
-
-/** The wrapper around each rack tile: carries the leave / arrive animation, sits like the tile otherwise. */
-const rackSlotMotionSx = {
-    display: "flex",
-    flexShrink: 0,
-    "&.sentence-tiles-rack__slot--leaving": {
-        // `both` holds the end frame: the tile stays gone until the new rack replaces it.
-        animation: `sentenceTilesTileLeave ${SWAP_LEAVE_MS}ms cubic-bezier(0.55, 0, 1, 0.45) both`,
-        pointerEvents: "none",
-    },
-    "&.sentence-tiles-rack__slot--arriving": {
-        // `backwards` holds the start frame through the stagger delay; no fill after, so the
-        // wrapper ends with no transform (a lingering one would trap the tile's drag z-index).
-        animation: `sentenceTilesTileArrive ${SWAP_ARRIVE_MS}ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards`,
-    },
-    "@keyframes sentenceTilesTileLeave": {
-        from: { opacity: 1, transform: "none" },
-        to: { opacity: 0, transform: "translateY(10px) scale(0.4)" },
-    },
-    "@keyframes sentenceTilesTileArrive": {
-        from: { opacity: 0, transform: "translateY(10px) scale(0.4)" },
-        to: { opacity: 1, transform: "none" },
-    },
-} as const;
-
-/** One mode's buttons in the action row; they rise in, staggered, whenever the mode changes. */
-function actionGroupSx(reduceMotion: boolean) {
-    return {
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexWrap: "wrap",
-        gap: "8px",
-        ...(reduceMotion ? {} : {
-            "& > *": { animation: `sentenceTilesActionIn ${ACTION_IN_MS}ms cubic-bezier(0.22, 1, 0.36, 1) backwards` },
-            ...Object.fromEntries([2, 3, 4].map((n) => [`& > *:nth-of-type(${n})`, { animationDelay: `${SWAP_STAGGER_MS * (n - 1)}ms` }])),
-            "@keyframes sentenceTilesActionIn": {
-                from: { opacity: 0, transform: "translateY(8px) scale(0.92)" },
-                to: { opacity: 1, transform: "none" },
-            },
-        }),
-    } as const;
-}
 
 function SentenceTilesGamePage() {
     const navigate = useNavigate();
@@ -202,29 +156,28 @@ function SentenceTilesGamePage() {
     const [loadError, setLoadError] = useState<string | null>(null);
     const [pending, setPending] = useState<PendingTile[]>([]);
     const [selectedId, setSelectedId] = useState<number | null>(null);
-    const [exchanging, setExchanging] = useState(false);
     /** The tapped word's eip (More Info in the info strip), in the Dictionary page's configuration. */
     const wordEip = useWordEip("zh");
     /** A play is out for judging: drives the board's PLAY WAVE. */
     const [playing, setPlaying] = useState(false);
-    const [exchangeIds, setExchangeIds] = useState<Set<number>>(new Set());
+    /** Solo's AI button is looking for a line. */
+    const [finding, setFinding] = useState(false);
+    /** Facts and prices of the words the AI laid: they are in neither the hand nor the game yet. */
+    const [suggestedWords, setSuggestedWords] = useState<Record<string, SentenceTilesWordInfo>>({});
 
-    // Rack tile size from the rack's live width: a full rack (SENTENCE_TILES_RACK_SIZE) must
-    // fit in RACK_ROWS rows of coloured POS bands (RackZones), so the per-row count is fixed and
-    // the tile shrinks to fit it. A callback ref, because the rack mounts only once the game is live.
-    const [measureRack, rackSize] = useElementSize<HTMLDivElement>("client");
-    const rackWidth = rackSize?.w ?? 0;
-    /** The rack's element: the drop target for returning an unsent tile (see onPendingDrop). */
-    const rackElRef = useRef<HTMLDivElement | null>(null);
-    const rackRef = useCallback((el: HTMLDivElement | null) => {
-        rackElRef.current = el;
-        measureRack(el);
-    }, [measureRack]);
-    const perRow = Math.ceil(SENTENCE_TILES_RACK_SIZE / RACK_ROWS);
+    // Hand tile size from its live width. A callback ref, because the hand mounts only once the game is live.
+    const [measureHand, handSize] = useElementSize<HTMLDivElement>("client");
+    /** The hand's element: the drop target for returning an unsent tile (see onPendingDrop). */
+    const handElRef = useRef<HTMLDivElement | null>(null);
+    const handRef = useCallback((el: HTMLDivElement | null) => {
+        handElRef.current = el;
+        measureHand(el);
+    }, [measureHand]);
+    const handTilePx = Math.max(1, Math.min(HAND_TILE_MAX_PX, Math.floor(((handSize?.w ?? 0) - (HAND_PER_ROW - 1) * HAND_GAP_PX) / HAND_PER_ROW) - TILE_WALL_ALLOWANCE_PX));
     const [infoWord, setInfoWord] = useState<string | null>(null);
     /**
-     * The tapped BOARD tile's square (committed or unsent), ringed like a selected rack tile.
-     * One selection at a time: tapping a board tile clears the rack selection and vice versa.
+     * The tapped BOARD tile's square (committed or unsent), ringed like a selected hand word.
+     * One selection at a time: tapping a board tile clears the hand selection and vice versa.
      * A second tap on the same tile deselects it.
      */
     const [selectedCell, setSelectedCell] = useState<BoardCell | null>(null);
@@ -250,9 +203,6 @@ function SentenceTilesGamePage() {
     const [busy, setBusy] = useState(false);
     /** The forfeit awaiting confirmation in SentenceTilesForfeitPopup (the header flag), or null. */
     const [confirming, setConfirming] = useState<Exclude<SentenceTilesSimpleMove, "pass"> | null>(null);
-    /** The Grammar button while its tray is open (the tray's anchor), else null. */
-    const [grammarAnchor, setGrammarAnchor] = useState<HTMLElement | null>(null);
-    const closeGrammar = useCallback(() => setGrammarAnchor(null), []);
     /** The History sheet (the move log) is mounted; it unmounts itself after its dismiss animation. */
     const [historyOpen, setHistoryOpen] = useState(false);
     const closeHistory = useCallback(() => setHistoryOpen(false), []);
@@ -283,13 +233,9 @@ function SentenceTilesGamePage() {
     /** Adopt a newer game state, dropping any unsent placement it invalidates. */
     const adopt = useCallback((next: SentenceTilesGameView) => {
         setGame(next);
-        const rackIds = new Set(next.rack.map((t) => t.id));
         const taken = new Set(next.board.map((t) => `${t.row},${t.col}`));
-        // A free grammar tile (tileId null) belongs to no rack, so only a taken square drops it.
-        setPending((prev) => (next.isYourTurn
-            ? prev.filter((p) => (p.tileId === null || rackIds.has(p.tileId)) && !taken.has(`${p.row},${p.col}`))
-            : []));
-        setSelectedId((id) => (id !== null && rackIds.has(id) ? id : null));
+        // A dropped hand word goes back to its slot: the hand hides only ids in `pending`.
+        setPending((prev) => (next.isYourTurn ? prev.filter((p) => !taken.has(`${p.row},${p.col}`)) : []));
     }, []);
 
     const live = game ? ["draft", "pending", "active"].includes(game.status) : false;
@@ -302,45 +248,46 @@ function SentenceTilesGamePage() {
     const chatUnread = useChatUnread(game?.id, game?.chat, user?.id, chatOpen);
 
     const pendingIds = useMemo(() => new Set(pending.flatMap((p) => (p.tileId === null ? [] : [p.tileId]))), [pending]);
-    // The rack keeps every tile's SLOT: a tile placed this turn leaves an empty spot rather than
-    // letting its neighbours close up. The server refills slots in place after a play or swap
-    // (server/services/sentenceTiles/bag.ts → refillInPlace, from the same POS bag), so kept tiles never move.
-    const rack = useMemo(() => game?.rack ?? [], [game]);
-    const rackRows = useMemo(() => rackZoneRows(rack, perRow), [rack, perRow]);
-    const rackTilePx = rackZoneTilePx(rackRows, rackWidth, RACK_TILE_MAX_PX);
-
-    // ── Rack tile motion (SWAP_ANIM): swapped tiles shrink away, fresh draws pop in ──
-    const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-    /** Tiles on their way out of a swap: hidden by the leave animation while the call runs. */
-    const [leavingIds, setLeavingIds] = useState<ReadonlySet<number>>(EMPTY_IDS);
-    /** Tiles that just entered the rack (any refill: swap or play), playing the arrive animation. */
-    const [arrivingIds, setArrivingIds] = useState<ReadonlySet<number>>(EMPTY_IDS);
-    /** The rack's ids as last rendered; null until the first rack, so the initial deal doesn't animate. */
-    const prevRackIdsRef = useRef<Set<number> | null>(null);
-    // A layout effect so a new tile's first painted frame is already the animation's start
-    // (a plain effect would flash it fully drawn for one frame before it pops in).
-    useLayoutEffect(() => {
-        const ids = new Set(rack.map((t) => t.id));
-        const prev = prevRackIdsRef.current;
-        prevRackIdsRef.current = ids;
-        if (!prev || reduceMotion) return;
-        const fresh = rack.filter((t) => !prev.has(t.id)).map((t) => t.id);
-        if (fresh.length === 0) return;
-        setArrivingIds(new Set(fresh));
-        // Clear once the last staggered tile has landed, so a later re-render never replays it.
-        const timer = window.setTimeout(() => setArrivingIds(EMPTY_IDS), SWAP_ARRIVE_MS + SWAP_STAGGER_MS * fresh.length);
-        return () => window.clearTimeout(timer);
-    }, [rack, reduceMotion]);
-    /** Each animating tile's place in its batch (rack order), for the stagger. */
-    const motionOrder = useMemo(() => {
-        const order = new Map<number, number>();
-        let leave = 0, arrive = 0;
-        for (const t of rack) {
-            if (leavingIds.has(t.id)) order.set(t.id, leave++);
-            else if (arrivingIds.has(t.id)) order.set(t.id, arrive++);
+    const { hand, remove: removeFromHand, played: removePlayed, text, setText, segmenting, overflowing } = useSentenceHand({
+        gameId: game?.id,
+        persist: !!game && game.status !== "draft",
+        ended: !!game && SENTENCE_TILES_ENDED_STATUSES.has(game.status),
+        placedIds: pendingIds,
+        onSegmentError: notifyCallError,
+    });
+    /** English or pinyin in the sentence box: a dictionary search, its results over the board. */
+    const search = useMemo(() => searchInText(text), [text]);
+    const textInputRef = useRef<HTMLInputElement>(null);
+    const textComposingRef = useRef(false);
+    /** Swap the searched text for `word` ("" = just drop it) and keep typing. */
+    const resolveSearch = (word: string) => {
+        if (!search) return;
+        // Mid-composition the phone's keyboard still owns those letters and would type them again
+        // over the new text. Dropping focus makes it let go first.
+        if (textComposingRef.current) {
+            textInputRef.current?.blur();
+            textInputRef.current?.focus();
         }
-        return order;
-    }, [rack, leavingIds, arrivingIds]);
+        setText(replaceSearch(text, search, word));
+    };
+    const onPickWord = (word: SentenceTilesLookupWord) => resolveSearch(word.word);
+    const onCloseSearch = () => resolveSearch("");
+    // The sentence box is near the bottom edge, so the page gives up the keyboard's height and the
+    // board shrinks. Not under a sheet: those make room for the keyboard themselves.
+    const keyboardInset = useKeyboardInset();
+    const keyboardLift = chatOpen ? 0 : keyboardInset;
+    /** Pinyin, meaning and price of every word on screen: the game's own, the hand's, and the AI's. */
+    const words = useMemo<Record<string, SentenceTilesWordInfo>>(
+        () => ({ ...game?.words, ...suggestedWords, ...Object.fromEntries(hand.map((w) => [w.word, w])) }),
+        [game?.words, suggestedWords, hand],
+    );
+    /** What the unsent tiles on the board would cost, and score before the topic rating. */
+    const line = useMemo(() => pending.reduce(
+        (sum, p) => ({ cost: sum.cost + (words[p.word]?.cost ?? 0), points: sum.points + (words[p.word]?.points ?? 0) }),
+        { cost: 0, points: 0 },
+    ), [pending, words]);
+
+    const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
     /**
      * A committed board tile's face: the PLAYER hue (PLAYER_HUE) of whoever played it — its
      * `turn` matched to that turn's play in the move log — at `tint`. A tile whose play isn't in
@@ -393,56 +340,56 @@ function SentenceTilesGamePage() {
             setSelectedCell((cur) => (cur?.row === row && cur?.col === col ? null : { row, col }));
             return;
         }
-        // An empty square: drops any board selection, then places the selected rack tile if there is one.
+        // An empty square: drops any board selection, then places the selected hand word if there is one.
         setSelectedCell(null);
-        if (!canMove || exchanging || selectedId === null) return;
-        const tile = game.rack.find((t) => t.id === selectedId);
+        if (!canMove || selectedId === null) return;
+        const tile = hand.find((t) => t.id === selectedId);
         if (!tile) return;
         setPending((prev) => [...prev, { tileId: tile.id, word: tile.word, row, col }]);
         setSelectedId(null);
-    }, [game, canMove, exchanging, selectedId]);
+    }, [game, canMove, hand, selectedId]);
 
     // ── Drag and drop ──
-    // The drag callbacks must stay referentially stable for the whole gesture (DraggableRackTile
+    // The drag callbacks must stay referentially stable for the whole gesture (DraggableHandTile
     // is memoized so a mid-drag page re-render can't disturb it), so they read the live game
     // state through a ref instead of closing over it.
     const boardRef = useRef<SentenceTilesBoardHandle>(null);
     // The header's judge counter, and whether its limit popup is open (the popup flies out of the counter).
     const judgeCounterRef = useRef<HTMLButtonElement>(null);
     const [judgeLimitOpen, setJudgeLimitOpen] = useState(false);
-    const dropStateRef = useRef({ game, pending, canMove, exchanging });
-    dropStateRef.current = { game, pending, canMove, exchanging };
+    const dropStateRef = useRef({ game, pending, canMove, hand });
+    dropStateRef.current = { game, pending, canMove, hand };
 
     const clearBoardHover = useCallback(() => boardRef.current?.setHover(null), []);
 
-    /** Is a viewport point over the rack? Only while a move is allowed (the rack then accepts a returned tile). */
-    const overRack = useCallback((clientX: number, clientY: number): boolean => {
-        const { canMove: can, exchanging: ex } = dropStateRef.current;
-        const r = rackElRef.current?.getBoundingClientRect();
-        if (!r || !can || ex) return false;
+    /** Is a viewport point over the hand? Only while a move is allowed (it then accepts a returned tile). */
+    const overHand = useCallback((clientX: number, clientY: number): boolean => {
+        const { canMove: can } = dropStateRef.current;
+        const r = handElRef.current?.getBoundingClientRect();
+        if (!r || !can) return false;
         return clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
     }, []);
 
     /**
-     * Outline the empty rack slot a returning tile would drop into (null clears it). Only a rack
-     * tile has a slot; a free grammar tile has none, so nothing lights for it (dropping it on the
-     * rack still removes it). Set straight on the DOM node (a data attribute the slot's sx styles),
+     * Outline the empty hand slot a returning tile would drop into (null clears it). Only a hand
+     * word has a slot; a tile the AI laid has none, so nothing lights for it (dropping it on the
+     * hand still removes it). Set straight on the DOM node (a data attribute the slot's sx styles),
      * not through state, so a held tile never re-renders the page mid-gesture — the same reason
      * the board keeps its hover in its own state (SentenceTilesBoard → setHover).
      */
-    const setRackSlotHover = useCallback((tileId: number | null) => {
-        const rackEl = rackElRef.current;
-        if (!rackEl) return;
-        rackEl.querySelectorAll<HTMLElement>("[data-drop-target]").forEach((el) => { if (el.dataset.slotId !== String(tileId)) delete el.dataset.dropTarget; });
+    const setHandSlotHover = useCallback((tileId: number | null) => {
+        const handEl = handElRef.current;
+        if (!handEl) return;
+        handEl.querySelectorAll<HTMLElement>("[data-drop-target]").forEach((el) => { if (el.dataset.slotId !== String(tileId)) delete el.dataset.dropTarget; });
         if (tileId === null) return;
-        const slot = rackEl.querySelector<HTMLElement>(`[data-slot-id="${tileId}"]`);
+        const slot = handEl.querySelector<HTMLElement>(`[data-slot-id="${tileId}"]`);
         if (slot) slot.dataset.dropTarget = "on";
     }, []);
 
     /** The free square under a viewport point, if a tile may be dropped there now. */
     const dropTargetAt = useCallback((clientX: number, clientY: number): BoardCell | null => {
-        const { game: g, pending: p, canMove: can, exchanging: ex } = dropStateRef.current;
-        if (!g || !can || ex) return null;
+        const { game: g, pending: p, canMove: can } = dropStateRef.current;
+        if (!g || !can) return null;
         const cell = boardRef.current?.cellAt(clientX, clientY) ?? null;
         if (!cell) return null;
         const taken = g.board.some((t) => t.row === cell.row && t.col === cell.col) || p.some((t) => t.row === cell.row && t.col === cell.col);
@@ -456,37 +403,37 @@ function SentenceTilesGamePage() {
     const onTileDrop = useCallback((tileId: number, clientX: number, clientY: number): boolean => {
         boardRef.current?.setHover(null);
         const cell = dropTargetAt(clientX, clientY);
-        const tile = dropStateRef.current.game?.rack.find((t) => t.id === tileId);
+        const tile = dropStateRef.current.hand.find((t) => t.id === tileId);
         if (!cell || !tile) return false;
         setPending((prev) => [...prev, { tileId, word: tile.word, row: cell.row, col: cell.col }]);
         setSelectedId((id) => (id === tileId ? null : id));
         return true;
     }, [dropTargetAt]);
 
-    // ── Unsent tiles on the board: drag to another square, or back onto the rack ──
+    // ── Unsent tiles on the board: drag to another square, or back onto the hand ──
 
     /**
-     * An unsent tile at (row, col) held: over the rack, outline the slot it would return to;
-     * otherwise light the free square under it. The whole rack box is the drop zone — only the
+     * An unsent tile at (row, col) held: over the hand, outline the slot it would return to;
+     * otherwise light the free square under it. The whole hand box is the drop zone — only the
      * outline is narrowed to the slot.
      */
     const onPendingHover = useCallback((row: number, col: number, clientX: number, clientY: number) => {
-        const toRack = overRack(clientX, clientY);
+        const toHand = overHand(clientX, clientY);
         const tile = dropStateRef.current.pending.find((p) => p.row === row && p.col === col);
-        setRackSlotHover(toRack ? tile?.tileId ?? null : null);
-        boardRef.current?.setHover(toRack ? null : dropTargetAt(clientX, clientY));
-    }, [overRack, setRackSlotHover, dropTargetAt]);
+        setHandSlotHover(toHand ? tile?.tileId ?? null : null);
+        boardRef.current?.setHover(toHand ? null : dropTargetAt(clientX, clientY));
+    }, [overHand, setHandSlotHover, dropTargetAt]);
 
     /**
-     * Release an unsent tile at (row, col). Over the rack it leaves the board: a rack tile's slot
-     * shows it again (the rack hides only ids in `pending`), a free grammar tile is simply gone.
+     * Release an unsent tile at (row, col). Over the hand it leaves the board: a hand word's slot
+     * shows it again (the hand hides only ids in `pending`), a tile the AI laid is simply gone.
      * Over a free square it moves there. Anywhere else (its own square included, which counts as
      * taken) it springs home.
      */
     const onPendingDrop = useCallback((row: number, col: number, clientX: number, clientY: number): boolean => {
         clearBoardHover();
-        setRackSlotHover(null);
-        if (overRack(clientX, clientY)) {
+        setHandSlotHover(null);
+        if (overHand(clientX, clientY)) {
             setPending((prev) => prev.filter((p) => !(p.row === row && p.col === col)));
             return true;
         }
@@ -496,7 +443,7 @@ function SentenceTilesGamePage() {
         // A selected tile stays selected as it moves.
         setSelectedCell((cur) => (cur?.row === row && cur?.col === col ? cell : cur));
         return true;
-    }, [dropTargetAt, clearBoardHover, overRack, setRackSlotHover]);
+    }, [dropTargetAt, clearBoardHover, overHand, setHandSlotHover]);
 
     /** A tap on an unsent tile shows its word in the info strip and selects it, like any other board tile. */
     const onPendingTap = useCallback((row: number, col: number) => {
@@ -507,7 +454,7 @@ function SentenceTilesGamePage() {
         setSelectedCell((cur) => (cur?.row === row && cur?.col === col ? null : { row, col }));
     }, []);
 
-    // A selection whose square has emptied (an unsent tile recalled, dragged back to the rack,
+    // A selection whose square has emptied (an unsent tile recalled, dragged back to the hand,
     // or dropped by a newer game state) is stale: clear it, so a tile placed there later does
     // not arrive already selected.
     useEffect(() => {
@@ -516,66 +463,24 @@ function SentenceTilesGamePage() {
         if (!game.board.some(at) && !pending.some(at)) setSelectedCell(null);
     }, [selectedCell, game, pending]);
 
-    /**
-     * Drop a free grammar word on the free square nearest the middle of the visible board
-     * window (nearest by steps, ties by straight-line distance), where the player then drags
-     * it into place. Falls back to the centre square when the board can't report its window.
-     */
-    const spawnFreeTile = useCallback((word: string) => {
-        setGrammarAnchor(null);
-        const { game: g, pending: p, canMove: can, exchanging: ex } = dropStateRef.current;
-        if (!g || !can || ex) return;
-        const centre = boardRef.current?.visibleCentre() ?? { row: Math.floor(SENTENCE_TILES_BOARD_SIZE / 2), col: Math.floor(SENTENCE_TILES_BOARD_SIZE / 2) };
-        const taken = new Set([...g.board, ...p].map((t) => `${t.row},${t.col}`));
-        let best: { row: number; col: number; steps: number; dist: number } | null = null;
-        for (let row = 0; row < SENTENCE_TILES_BOARD_SIZE; row++) {
-            for (let col = 0; col < SENTENCE_TILES_BOARD_SIZE; col++) {
-                if (taken.has(`${row},${col}`)) continue;
-                const dr = row - centre.row;
-                const dc = col - centre.col;
-                const steps = Math.abs(dr) + Math.abs(dc);
-                const dist = dr * dr + dc * dc;
-                if (!best || steps < best.steps || (steps === best.steps && dist < best.dist)) best = { row, col, steps, dist };
-            }
-        }
-        if (!best) { notifyError("The board is full."); return; }
-        const cell = best;
-        setPending((prev) => [...prev, { tileId: null, word, row: cell.row, col: cell.col }]);
-        setInfoWord(word);
-    }, [notifyError]);
-
-    // ── Free tiles dragged straight out of the Grammar tray (GrammarTray § DRAG OUT) ──
-    const onFreeDragHover = useCallback((clientX: number, clientY: number) => {
-        boardRef.current?.setHover(dropTargetAt(clientX, clientY));
-    }, [dropTargetAt]);
-
-    /** Place a dragged free word on the free square under the pointer; off the board, nothing. */
-    const onFreeDragDrop = useCallback((word: string, clientX: number, clientY: number) => {
-        boardRef.current?.setHover(null);
-        const cell = dropTargetAt(clientX, clientY);
-        if (!cell) return;
-        setPending((prev) => [...prev, { tileId: null, word, row: cell.row, col: cell.col }]);
-        setInfoWord(word);
-    }, [dropTargetAt]);
-
-    const onRackTap = useCallback((id: number, word: string) => {
+    const onHandTap = useCallback((id: number, word: string) => {
         setInfoWord(word);
         setSelectedCell(null);
-        if (exchanging) {
-            setExchangeIds((prev) => {
-                const next = new Set(prev);
-                if (next.has(id)) next.delete(id); else next.add(id);
-                return next;
-            });
-            return;
-        }
         setSelectedId((cur) => (cur === id ? null : id));
-    }, [exchanging]);
+    }, []);
+
+    /** The info strip's Remove key: take the selected word out of the hand. */
+    const onRemoveSelected = useCallback(() => {
+        if (selectedId === null) return;
+        removeFromHand(selectedId);
+        setSelectedId(null);
+        setInfoWord(null);
+    }, [selectedId, removeFromHand]);
 
     /**
      * Run one move call and adopt its state. A judged play opens the verdict popup; a move that
      * ends the game opens the game-over popup (via the game's status); a failure raises the
-     * error toast. Other outcomes show nothing — the board, rack and move log already change.
+     * error toast. Other outcomes show nothing — the board and move log already change.
      */
     const runMove = useCallback(async (call: () => Promise<SentenceTilesMoveResponse>) => {
         setBusy(true);
@@ -609,8 +514,7 @@ function SentenceTilesGamePage() {
                 const [moved] = await Promise.all([
                     playSentenceTiles(
                         game.id,
-                        // A free grammar tile goes as its word (the server checks it against its own list).
-                        pending.map(({ tileId, word, row, col }) => (tileId === null ? { freeWord: word, row, col } : { tileId, row, col })),
+                        pending.map(({ word, row, col }) => ({ word, row, col })),
                         inferDirection(pending, game.board),
                     ),
                     new Promise<void>((resolve) => window.setTimeout(resolve, minMs)),
@@ -621,11 +525,31 @@ function SentenceTilesGamePage() {
                 // Its tiles just did the judging wave; don't hop them again as the new last play.
                 justPlayedRef.current = true;
                 setPending([]);
+                removePlayed(pendingIds);
             }
         } finally {
             setPlaying(false);
         }
-    }, [game, pending, runMove, reduceMotion]);
+    }, [game, pending, pendingIds, removePlayed, runMove, reduceMotion]);
+
+    /** Solo's AI button: swap any unsent tiles for the line the server found. Nothing is played. */
+    const onFindLine = useCallback(async () => {
+        if (!game) return;
+        setBusy(true);
+        setFinding(true);
+        setPending([]);
+        try {
+            const found = await suggestSentenceTilesLine(game.id);
+            setSuggestedWords((prev) => ({ ...prev, ...found.words }));
+            setPending(found.placements.map((p) => ({ tileId: null, ...p })));
+            setGame((g) => (g ? { ...g, judgeUsedToday: found.judgeUsedToday } : g));
+        } catch (err) {
+            notifyCallError(err, "The AI couldn't find a line. Please try again.");
+        } finally {
+            setFinding(false);
+            setBusy(false);
+        }
+    }, [game, notifyCallError]);
 
     /** A judged move-log row: show its verdict, from the cache or fetched once. */
     const onOpenVerdict = useCallback(async (move: SentenceTilesMoveView) => {
@@ -643,29 +567,6 @@ function SentenceTilesGamePage() {
             setLoadingVerdictMoveId(null);
         }
     }, [game, notifyCallError]);
-
-    /**
-     * Swap (SWAP_ANIM): the picked tiles start leaving the moment Swap is tapped, while the call
-     * runs, and the new rack is held back until the leave has played out (Promise.all with a
-     * SWAP_LEAVE_MS wait), so a fast server never cuts it short. The fresh draws then pop in via
-     * the arrival effect above. On a failure the tiles pop back in instead.
-     */
-    const onExchange = useCallback(async () => {
-        if (!game || exchangeIds.size === 0) return;
-        const ids = [...exchangeIds];
-        const leaveMs = reduceMotion ? 0 : SWAP_LEAVE_MS + SWAP_STAGGER_MS * (ids.length - 1);
-        if (!reduceMotion) setLeavingIds(new Set(ids));
-        const res = await runMove(async () => {
-            const [moved] = await Promise.all([
-                exchangeSentenceTiles(game.id, ids),
-                new Promise<void>((resolve) => window.setTimeout(resolve, leaveMs)),
-            ]);
-            return moved;
-        });
-        setLeavingIds(EMPTY_IDS);
-        if (res) { setExchanging(false); setExchangeIds(new Set()); }
-        else if (!reduceMotion) setArrivingIds(new Set(ids));
-    }, [game, exchangeIds, runMove, reduceMotion]);
 
     const onSimple = useCallback(async (move: SentenceTilesSimpleMove) => {
         if (!game) return;
@@ -688,9 +589,11 @@ function SentenceTilesGamePage() {
         return <NodePage title="" contentClassName="sentence-tiles-game-root" onBack={goBack}><Typography sx={mutedTextSx}>Loading…</Typography></NodePage>;
     }
 
-    // A free grammar word placed this turn isn't in `game.words` yet (that map covers the rack,
-    // the board and the move log), so fall back to its authored entry.
-    const info = infoWord ? (game.words[infoWord] ?? SENTENCE_TILES_FREE_WORDS.find((f) => f.word === infoWord) ?? null) : null;
+    const info = infoWord ? (words[infoWord] ?? null) : null;
+    // A committed tile is free to run through, so showing its price there would mislead.
+    const infoPrice = infoWord && !(selectedCell && game.board.some((t) => t.row === selectedCell.row && t.col === selectedCell.col))
+        ? (words[infoWord] ?? { cost: 0, points: 0 }) : null;
+    const overBudget = line.cost > game.credits;
     // Ended games say so in a popup; it waits for any open verdict (the final play's ruling) to close first.
     const showGameOver = SENTENCE_TILES_ENDED_STATUSES.has(game.status) && !gameOverClosed && !openVerdict;
 
@@ -698,12 +601,12 @@ function SentenceTilesGamePage() {
     const canPass = canMove && game.status !== "draft";
 
     return (
-        // Every tile (board, rack, Grammar tray) reads its pinyin from here — TileFace.
-        <TilePinyinProvider words={game.words}>
+        // Every tile (board, hand) reads its pinyin from here — TileFace.
+        <TilePinyinProvider words={words}>
             <NodePage
                 // No title (owner, 2026-12-08): the scores stand in its place.
                 title=""
-                headerLeadingContent={<HeaderScores you={game.you.score} opponent={game.opponent.score} />}
+                headerLeadingContent={game.isSolo ? <SoloScores score={game.you.score} best={game.soloBest} /> : <HeaderScores you={game.you.score} opponent={game.opponent.score} />}
                 onBack={goBack}
                 contentClassName="sentence-tiles-game-root"
                 horizontalPan
@@ -714,7 +617,17 @@ function SentenceTilesGamePage() {
                     <>
                         <HeaderIconButton className="sentence-tiles-header__history" icon="history" label="History" onClick={() => setHistoryOpen(true)} />
                         {/* Shown in every state: a draft's messages reach the opponent with the challenge. */}
-                        <ChatButton unread={chatUnread} onClick={() => setChatOpen(true)} />
+                        {!game.isSolo && (
+                            <HeaderDotButton
+                                className="sentence-tiles-header__chat"
+                                icon="chat_bubble"
+                                label="Chat"
+                                dot={chatUnread}
+                                dotLabel="Chat, new message"
+                                dotColor={PLAYER_HUE.opponent.mark}
+                                onClick={() => setChatOpen(true)}
+                            />
+                        )}
                         <SentenceTilesJudgeCounter
                             ref={judgeCounterRef}
                             used={game.judgeUsedToday}
@@ -737,11 +650,14 @@ function SentenceTilesGamePage() {
                     </>
                 )}
             >
+                {/* Everything above the sentence box. The dictionary results cover exactly this area. */}
+                <Box className="sentence-tiles-upper" sx={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
                 {/* The board, with the turn counter floating over its top-right corner. The board's
                     edges are masked to a fade, so the fraction sits on paper, not on a tile. */}
                 <Box className="sentence-tiles-play-area" sx={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
                     <SentenceTilesBoard
                         ref={boardRef}
+                        size={game.boardSize}
                         board={game.board}
                         pending={pending}
                         committedFace={committedFace}
@@ -749,7 +665,7 @@ function SentenceTilesGamePage() {
                         selectedCell={selectedCell}
                         onCellTap={onCellTap}
                         cellPx={CELL_PX}
-                        pendingDraggable={canMove && !exchanging}
+                        pendingDraggable={canMove}
                         playWave={playing}
                         lastPlayTurn={lastPlayTurn}
                         lastPlayWave={lastPlayWave}
@@ -784,55 +700,90 @@ function SentenceTilesGamePage() {
                         <>
                             <ForeignText className="sentence-tiles-info__word" text={infoWord} pronunciation={info?.pinyin || undefined} size="sm" />
                             <Typography sx={{ flex: 1, minWidth: 0, fontFamily: FONTS.sans, fontSize: SIZE.body, color: COLORS.onSurface }}>{info?.definition || "—"}</Typography>
+                            {infoPrice && <WordPrice cost={infoPrice.cost} points={infoPrice.points} />}
+                            {selectedId !== null && (
+                                <HeaderIconButton className="sentence-tiles-info__remove" icon="delete" label={`Remove ${infoWord} from your words`} onClick={onRemoveSelected} />
+                            )}
                             {/* The Reader's More Info key (owner, 2026-12-09): the word's full eip, at the strip's right edge. */}
                             <ReaderMoreInfoKey size="compact" onClick={() => { void wordEip.openWord(infoWord); }} />
                         </>
                     )}
                 </Box>
 
-                {/* ── Rack: RACK_ROWS rows of slots on coloured POS bands (RackZones) ── */}
                 {live && (
-                    <Box ref={rackRef} className="sentence-tiles-rack" sx={{ margin: "10px 12px 4px" }}>
-                        <RackZones
-                            rows={rackRows}
-                            renderSlot={(t) => pendingIds.has(t.id) ? (
-                                <Box
-                                    key={t.id}
-                                    className="sentence-tiles-rack__empty-slot"
-                                    // setRackSlotHover finds the slot by this id while its tile is dragged back.
-                                    data-slot-id={t.id}
-                                    sx={{
-                                        width: rackTilePx,
-                                        height: rackTilePx,
-                                        flexShrink: 0,
-                                        borderRadius: `${TILE_RADIUS_PX}px`,
-                                        // The board's drop-target look exactly (the ink ring alone, no fill), so "it lands here" reads the same on both.
-                                        "&[data-drop-target='on']": { outline: `2px solid ${COLORS.onSurface}`, outlineOffset: "-2px" },
-                                    }}
-                                />
-                            ) : (
-                                <Box
-                                    key={t.id}
-                                    className={`sentence-tiles-rack__slot${leavingIds.has(t.id) ? " sentence-tiles-rack__slot--leaving" : arrivingIds.has(t.id) ? " sentence-tiles-rack__slot--arriving" : ""}`}
-                                    style={motionOrder.has(t.id) ? { animationDelay: `${SWAP_STAGGER_MS * (motionOrder.get(t.id) ?? 0)}ms` } : undefined}
-                                    sx={rackSlotMotionSx}
-                                >
-                                <DraggableRackTile
-                                    tileId={t.id}
-                                    word={t.word}
-                                    sizePx={rackTilePx}
-                                    // Rack tiles are unsent tiles: your hue's strongest shade; a swap pick turns red.
-                                    face={exchangeIds.has(t.id) ? SWAP_PICK_FACE : UNSENT_FACE}
-                                    // Selection is the ring alone (the design tray's pick ring), never a fill change.
-                                    selected={selectedId === t.id || exchangeIds.has(t.id)}
-                                    draggable={canMove && !exchanging}
-                                    onTap={onRackTap}
-                                    onHover={onTileHover}
-                                    onDrop={onTileDrop}
-                                />
-                                </Box>
-                            )}
-                        />
+                    <SentenceTilesTurnBar topic={game.topic} yourTurn={game.isYourTurn} credits={game.credits} lineCost={line.cost} linePoints={line.points} />
+                )}
+
+                {live && search && !busy && (
+                    <SentenceTilesWordResults
+                        term={search.term}
+                        creditsLeft={game.credits - hand.reduce((sum, w) => sum + w.cost, 0)}
+                        handFull={hand.length >= HAND_MAX_WORDS}
+                        onPick={onPickWord}
+                        onClose={onCloseSearch}
+                    />
+                )}
+                </Box>
+
+                {live && (
+                    <SentenceTilesTextField inputRef={textInputRef} composingRef={textComposingRef} value={text} onChange={setText} segmenting={segmenting} overflowing={overflowing} readOnly={busy} />
+                )}
+
+                {/* ── The hand: the words you typed. Both rows are always reserved, so the board
+                    doesn't shrink as words arrive. ── */}
+                {live && (
+                    <Box
+                        ref={handRef}
+                        className="sentence-tiles-hand"
+                        // Touching a tile keeps the keyboard up and the box focused: closing it would
+                        // move the hand out from under a drag that has just started.
+                        {...{ [OPT_OUT_ATTRIBUTE]: KEEP_OPEN_VALUE }}
+                        onMouseDown={(e) => e.preventDefault()}
+                        sx={{
+                            flexShrink: 0,
+                            margin: "10px 16px 4px",
+                            minHeight: HAND_ROWS * (handTilePx + TILE_WALL_ALLOWANCE_PX) + (HAND_ROWS - 1) * HAND_GAP_PX,
+                            display: "flex", flexWrap: "wrap", alignContent: "flex-start", gap: `${HAND_GAP_PX}px`,
+                        }}
+                    >
+                        {hand.length === 0 && (
+                            <Typography className="sentence-tiles-hand__empty" sx={{ ...mutedTextSx, width: "100%", alignSelf: "center", textAlign: "center" }}>
+                                Type a sentence above. English or pinyin looks words up.
+                            </Typography>
+                        )}
+                        {hand.map((w) => (
+                            <Box
+                                key={w.id}
+                                className={`sentence-tiles-hand__slot${pendingIds.has(w.id) ? " sentence-tiles-hand__slot--empty" : ""}`}
+                                // setHandSlotHover finds the slot by this id while its tile is dragged back.
+                                data-slot-id={w.id}
+                                sx={{
+                                    width: handTilePx,
+                                    height: handTilePx,
+                                    marginRight: `${TILE_WALL_ALLOWANCE_PX}px`,
+                                    marginBottom: `${TILE_WALL_ALLOWANCE_PX}px`,
+                                    flexShrink: 0,
+                                    borderRadius: `${TILE_RADIUS_PX}px`,
+                                    // The board's drop-target look exactly (the ink ring alone, no fill), so "it lands here" reads the same on both.
+                                    "&[data-drop-target='on']": { outline: `2px solid ${COLORS.onSurface}`, outlineOffset: "-2px" },
+                                }}
+                            >
+                                {!pendingIds.has(w.id) && (
+                                    <DraggableHandTile
+                                        tileId={w.id}
+                                        word={w.word}
+                                        sizePx={handTilePx}
+                                        face={UNSENT_FACE}
+                                        // Selection is the ring alone (the design tray's pick ring), never a fill change.
+                                        selected={selectedId === w.id}
+                                        draggable={canMove}
+                                        onTap={onHandTap}
+                                        onHover={onTileHover}
+                                        onDrop={onTileDrop}
+                                    />
+                                )}
+                            </Box>
+                        ))}
                     </Box>
                 )}
 
@@ -842,86 +793,38 @@ function SentenceTilesGamePage() {
                     className="sentence-tiles-actions"
                     sx={{ flexShrink: 0, minHeight: PILL_BUTTON_HEIGHT_PX, display: "flex", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: "8px", padding: "10px 16px" }}
                 >
-                    {!(live && game.isYourTurn) ? (
+                    {live && game.isYourTurn ? (
+                        <>
+                            <Button
+                                className="sentence-tiles-actions__play"
+                                disabled={!canMove || pending.length === 0 || overBudget}
+                                onClick={onPlay}
+                                aria-label={busy && !finding ? "Judging…" : "Play"}
+                                sx={{ ...pillButtonSx(TILES_HUE.mid), position: "relative" }}
+                            >
+                                <SpinnerLabel label="Play" spinning={busy && !finding} />
+                            </Button>
+                            <Button className="sentence-tiles-actions__recall" disabled={busy || pending.length === 0} onClick={() => setPending([])} sx={pillButtonSx(COLORS.white)}>Recall</Button>
+                        </>
+                    ) : (
                         <Typography className="sentence-tiles-actions__status" sx={{ ...mutedTextSx, padding: 0, textAlign: "center" }}>
                             {waitingMessage(game)}
                         </Typography>
-                    ) : !exchanging ? (
-                        // Keyed per mode so each switch remounts the group and replays its entrance (SWAP_ANIM).
-                        <Box key="actions-normal" className="sentence-tiles-actions__group sentence-tiles-actions__group--normal" sx={actionGroupSx(reduceMotion)}>
-                            <Button
-                                className="sentence-tiles-actions__play"
-                                disabled={!canMove || pending.length === 0}
-                                onClick={onPlay}
-                                aria-label={busy ? "Judging…" : "Play"}
-                                sx={{ ...pillButtonSx(TILES_HUE.mid), position: "relative" }}
-                            >
-                                {/* While judging, "Play" stays in the layout (hidden) so the button keeps its
-                                    width — the longer "Judging…" grew it and wrapped the row — and a
-                                    spinner sits over it instead. */}
-                                <Box component="span" sx={{ visibility: busy ? "hidden" : "visible" }}>Play</Box>
-                                {busy && (
-                                    <CircularProgress
-                                        className="sentence-tiles-actions__play-spinner"
-                                        size={16}
-                                        thickness={5}
-                                        sx={{ position: "absolute", color: COLORS.onSurface }}
-                                    />
-                                )}
-                            </Button>
-                            <Button className="sentence-tiles-actions__recall" disabled={busy || pending.length === 0} onClick={() => setPending([])} sx={pillButtonSx(COLORS.white)}>Recall</Button>
-                            {/* One FREE swap per turn (it doesn't use the turn); greyed once used. The
-                                "1/1" → "0/1" count tells the player it's a per-turn allowance. */}
-                            <Button
-                                className="sentence-tiles-actions__swap"
-                                disabled={!canMove || game.freeSwapUsed}
-                                onClick={() => { setPending([]); setSelectedId(null); setExchanging(true); }}
-                                // Compact: the count adds width, so the pill's side padding drops from 16px to 12px.
-                                sx={{ ...pillButtonSx(COLORS.white), px: "12px" }}
-                            >
-                                {/* The allowance reads before the label: micro-sized grey numbers, tightly
-                                    tracked, 2px from the label. */}
-                                <Box
-                                    component="span"
-                                    className="sentence-tiles-actions__swap-count"
-                                    sx={{ fontSize: SIZE.micro, fontWeight: WEIGHT.semibold, color: COLORS.textSecondary, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.04em", marginRight: "2px" }}
-                                >
-                                    {game.freeSwapUsed ? 0 : 1}/1
-                                </Box>
-                                Swap
-                            </Button>
-                            <Button
-                                className="sentence-tiles-actions__grammar"
-                                disabled={!canMove}
-                                aria-haspopup="menu"
-                                aria-expanded={!!grammarAnchor}
-                                onClick={(e) => setGrammarAnchor(grammarAnchor ? null : e.currentTarget)}
-                                sx={pillButtonSx(grammarAnchor ? TILES_HUE.tint : COLORS.white)}
-                            >
-                                Free
-                            </Button>
-                        </Box>
-                    ) : (
-                        <Box key="actions-swap" className="sentence-tiles-actions__group sentence-tiles-actions__group--swap" sx={actionGroupSx(reduceMotion)}>
-                            <Button className="sentence-tiles-actions__swap-confirm" disabled={!canMove || exchangeIds.size === 0} onClick={onExchange} sx={pillButtonSx(TILES_HUE.mid)}>
-                                Swap {exchangeIds.size || ""}
-                            </Button>
-                            <Button className="sentence-tiles-actions__swap-cancel" onClick={() => { setExchanging(false); setExchangeIds(new Set()); }} sx={pillButtonSx(COLORS.white)}>Cancel</Button>
-                        </Box>
+                    )}
+                    {live && game.isSolo && (
+                        <Button
+                            className="sentence-tiles-actions__find"
+                            disabled={!canMove}
+                            onClick={onFindLine}
+                            aria-label={finding ? "Finding a line…" : "Let the AI find a line"}
+                            sx={{ ...pillButtonSx(COLORS.white), position: "relative" }}
+                        >
+                            <SpinnerLabel label="AI" spinning={finding} />
+                        </Button>
                     )}
                 </Box>
 
-                {grammarAnchor && canMove && !exchanging && (
-                    <GrammarTray
-                        anchor={grammarAnchor}
-                        onPick={spawnFreeTile}
-                        onClose={closeGrammar}
-                        onDragHover={onFreeDragHover}
-                        onDragDrop={onFreeDragDrop}
-                        dragSizePx={CELL_PX}
-                        dragFace={UNSENT_FACE}
-                    />
-                )}
+                <Box className="sentence-tiles-keyboard-space" sx={{ flexShrink: 0, height: keyboardLift, transition: transitionForInset(keyboardLift, "height") }} />
 
                 {chatOpen && <SentenceTilesChatSheet game={game} onChat={adoptChat} onClose={closeChat} />}
                 {historyOpen && (
@@ -984,40 +887,6 @@ function SentenceTilesGamePage() {
  * (the History rows' colours), ink on top so it stays readable. Tabular figures so a score
  * changing width doesn't jiggle the divider.
  */
-/**
- * The header's Chat button (§ "Chat"): the bare chat glyph, with a dot in the opponent's hue
- * while their newest message is unread on this device (useChatUnread).
- */
-function ChatButton({ unread, onClick }: { unread: boolean; onClick: () => void }) {
-    return (
-        <Box className="sentence-tiles-header__chat-wrap" sx={{ position: "relative", display: "flex" }}>
-            <HeaderIconButton
-                className="sentence-tiles-header__chat"
-                icon="chat_bubble"
-                label={unread ? "Chat, new message" : "Chat"}
-                onClick={onClick}
-            />
-            {unread && (
-                <Box
-                    className="sentence-tiles-header__chat-dot"
-                    aria-hidden
-                    sx={{
-                        position: "absolute",
-                        top: -2,
-                        right: -3,
-                        width: 9,
-                        height: 9,
-                        borderRadius: "50%",
-                        backgroundColor: PLAYER_HUE.opponent.mark,
-                        boxShadow: `0 0 0 1.5px ${COLORS.background}`,
-                        pointerEvents: "none",
-                    }}
-                />
-            )}
-        </Box>
-    );
-}
-
 function HeaderScores({ you, opponent }: { you: number; opponent: number }) {
     return (
         <Box className="sentence-tiles-scores" aria-label={`Score: you ${you}, opponent ${opponent}`} sx={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -1025,6 +894,32 @@ function HeaderScores({ you, opponent }: { you: number; opponent: number }) {
             <Box className="sentence-tiles-scores__divider" sx={{ width: "1px", alignSelf: "stretch", minHeight: 22, backgroundColor: COLORS.border }} />
             <ScorePill className="sentence-tiles-scores__value--opponent" score={opponent} tint={PLAYER_HUE.opponent.tint} />
         </Box>
+    );
+}
+
+/** Solo: your score on its pill, with your best from earlier games beside it once there is one. */
+function SoloScores({ score, best }: { score: number; best: number | null }) {
+    return (
+        <Box className="sentence-tiles-scores sentence-tiles-scores--solo" aria-label={`Score: ${score}${best === null ? "" : `, best ${best}`}`} sx={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <ScorePill className="sentence-tiles-scores__value--you" score={score} tint={PLAYER_HUE.you.tint} />
+            {best !== null && (
+                <Typography className="sentence-tiles-scores__best" sx={{ fontFamily: FONTS.sans, fontSize: SIZE.caption, color: COLORS.textSecondary, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                    Best {best}
+                </Typography>
+            )}
+        </Box>
+    );
+}
+
+/** A pill button's label that keeps its width (hidden, not removed) while a spinner sits over it. The button must be `position: relative`. */
+function SpinnerLabel({ label, spinning }: { label: string; spinning: boolean }) {
+    return (
+        <>
+            <Box component="span" className="sentence-tiles-actions__label" sx={{ visibility: spinning ? "hidden" : "visible" }}>{label}</Box>
+            {spinning && (
+                <CircularProgress className="sentence-tiles-actions__spinner" size={16} thickness={5} sx={{ position: "absolute", color: COLORS.onSurface }} />
+            )}
+        </>
     );
 }
 
@@ -1037,7 +932,8 @@ function ScorePill({ score, tint, className }: { score: number; tint: string; cl
                 borderRadius: "999px",
                 backgroundColor: tint,
                 fontFamily: FONTS.sans,
-                fontSize: SIZE.title,
+                // Scores reach four digits; a smaller size then keeps the header's buttons on screen.
+                fontSize: score >= 1000 ? SIZE.body : SIZE.title,
                 fontWeight: WEIGHT.semibold,
                 color: COLORS.onSurface,
                 fontVariantNumeric: "tabular-nums",
@@ -1056,6 +952,7 @@ function ScorePill({ score, tint, className }: { score: number; tint: string; cl
  */
 function waitingMessage(g: SentenceTilesGameView): string {
     if (SENTENCE_TILES_ENDED_STATUSES.has(g.status)) return "Game over";
+    if (g.status === "pending" && !g.opponent.userId) return "Waiting for someone to join…";
     const name = playerName(g.opponent);
     if (g.status === "pending" && g.youAreChallenger) return `Waiting for ${name} to accept…`;
     return `Waiting for ${name} to play…`;
@@ -1063,6 +960,7 @@ function waitingMessage(g: SentenceTilesGameView): string {
 
 /** The header flag's move for this game state (null = nothing to forfeit). */
 function forfeitMove(g: SentenceTilesGameView): { move: Exclude<SentenceTilesSimpleMove, "pass">; label: string } | null {
+    if (g.isSolo && g.status === "active") return { move: "finish", label: "Finish game" };
     if (g.status === "active") return { move: "resign", label: "Resign" };
     if (g.status === "pending" && !g.youAreChallenger) return { move: "decline", label: "Decline" };
     if ((g.status === "draft" || g.status === "pending") && g.youAreChallenger) return { move: "cancel", label: "Withdraw" };

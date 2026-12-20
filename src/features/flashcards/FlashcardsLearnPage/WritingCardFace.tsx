@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Box } from "@mui/material";
-import { Lock, TouchApp } from "@mui/icons-material";
+import { Lock } from "@mui/icons-material";
 import WritingStage from "../../../components/handwriting/WritingStage";
 import ResultStamp from "../../../components/handwriting/ResultStamp";
 import { levelPreview, previewShowsWholeCharacter, WRITING_FOCUS_SIZE } from "../../../components/handwriting/levelBehavior";
@@ -28,13 +28,12 @@ import { resolveCardLook } from "../../../cardIcons/cardLook";
  * The writing flp deals SINGLE CHARACTERS only (since 2026-11-22; the writing deck,
  * dal/shared/writingDeck.ts), so a face has exactly one cell.
  *
- *   FRONT  a header row — level · tone-coloured pinyin · dd stacked on the left, the
- *          card's icon on the right (`headerIconId`) — then the "From your words" strip
- *          (WritingSourceWords: up to 3 of the learner's words containing the character,
- *          masked, with "See all"), then the one cell, as large as the space left allows
- *          (`useCellSize`). Then a "Tap the card to submit" line at the bottom (the tap
- *          itself is the host's `handleCardClick`); after a check that could not run it
- *          reads "Couldn't check · tap to try again" (`checkFailed`). A submit tap with the cell empty
+ *   FRONT  a header row — "level · name" · tone-coloured pinyin · dd stacked on the left, the
+ *          card's icon on the right (`headerIconId`) — then the "More" button
+ *          (WritingSourceWords: a popover of the learner's words containing the character,
+ *          masked), then the one cell, as large as the space left allows (`useCellSize`).
+ *          The "Tap the card to submit" line is NOT on the card: it stands under it on the
+ *          sky (useWritingFlashcard → `prompt`). A submit tap with the cell empty
  *          wiggles the card and flashes the cell (`flashNonce`). The cell previews what
  *          the editor will first show at this level (`levelPreview`): the outline for
  *          Walk-through / Trace / Step-through, the first region for Sections,
@@ -42,12 +41,11 @@ import { resolveCardLook } from "../../../cardIcons/cardLook";
  *          phase, never previewed).
  *   BACK   the same layout, except the source words show the character unmasked; the cell shows the learner's ink over the WHOLE outline with
  *          its ✓ / ✗, the stroke-order animation looping on the outline behind the ink
- *          (from the end of the flip; every level, only on the interactive card), and the bottom line says "Tap the card to continue". When the ink
+ *          (from the end of the flip; every level, only on the interactive card). When the ink
  *          was read as a listed look-alike (`lookalike`) LookalikeNotice sits at the
- *          BOTTOM of the card's content box — it reaches down through the blank bottom
- *          line (`NOTICE_REACH_PX`) — and the cell shrinks to the old 2×2 cell size to
+ *          BOTTOM of the card's content box (`NOTICE_REACH_PX`) and the cell shrinks to the old 2×2 cell size to
  *          make room (`useCellSize(true)`: half the area, the notice taking the other
- *          half). The bottom line is left blank, its height kept. The size change happens
+ *          half). The size change happens
  *          across the flip (the back is its own face), so the learner never sees the cell
  *          jump.
  *
@@ -66,8 +64,6 @@ export interface WritingCardFaceProps {
     /** Per-character verdicts once graded, else null. */
     results: boolean[] | null;
     checking: boolean;
-    /** The last submit's check could not run: the bottom line offers the retry (front only). */
-    checkFailed?: boolean;
     /** False for the peeking / flying card — draw only, no taps, no animation. */
     interactive: boolean;
     /** `el` is the tapped cell — the focus editor grows out of it (WritingPanel's morph). */
@@ -90,7 +86,7 @@ export interface WritingCardFaceProps {
 }
 
 export default function WritingCardFace({
-    entry, side, level, inks, locked, results, checking, checkFailed = false, interactive, onOpenCell, onInspectCell, flashNonce = 0, lookalike = null,
+    entry, side, level, inks, locked, results, checking, interactive, onOpenCell, onInspectCell, flashNonce = 0, lookalike = null,
     onGuideLoadingChange,
 }: WritingCardFaceProps) {
     const character = entry.entryKey;
@@ -145,7 +141,7 @@ export default function WritingCardFace({
             <Box className="writing-card-face__header" sx={{ width: "100%", display: "flex", alignItems: "center", gap: 1.5 }}>
                 <Box className="writing-card-face__header-text" sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.5 }}>
                     <Box className="writing-card-face__level" sx={{ ...DATA_TYPE, fontSize: SIZE.body, color: COLORS.textFaint }}>
-                        Level {spec.level} · {spec.name}
+                        {spec.level} · {spec.name}
                     </Box>
                     {pronunciation && (
                         <TonedPronunciation
@@ -184,7 +180,7 @@ export default function WritingCardFace({
             {/* Which of the learner's words the character is from (renders nothing when none). */}
             <WritingSourceWords words={entry.writingSourceWords ?? []} maskChar={maskChar} interactive={interactive} />
 
-            {/* The grid AREA fills the space between the strip and the footer line; the one
+            {/* The grid AREA fills the space under the "More" button; the one
                 cell inside is as large as it allows (useCellSize), centred. */}
             <Box ref={gridRef} className="writing-card-face__grid-area" sx={{ flex: 1, minHeight: 0, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", py: `${GRID_AREA_PAD_Y}px` }}>
             <Box
@@ -267,43 +263,21 @@ export default function WritingCardFace({
             )}
             </Box>
             </Box>
-
-            {/* The bottom hint line. The card itself is the submit/continue target
-                (useWritingFlashcard.handleCardClick); the cell stops its own taps. A look-alike
-                notice replaces it: the row stays (empty, the notice drawn over it) so the grid
-                area keeps its height. */}
-            <Box className="writing-card-face__hint" sx={{ fontSize: SIZE.caption, color: COLORS.textSecondary, minHeight: HINT_ROW_PX, display: "flex", alignItems: "center", gap: 0.5 }}>
-                {!notice && (
-                    <>
-                        {back
-                            ? "Tap the card to continue"
-                            : checking
-                              ? "Checking…"
-                              : checkFailed
-                                ? "Couldn't check · tap to try again"
-                                : "Tap the card to submit"}
-                        {!checking && <TouchApp className="writing-card-face__hint-icon" sx={{ fontSize: 16, color: COLORS.textSecondary }} />}
-                    </>
-                )}
-            </Box>
         </Box>
     );
 }
 
 /** Gap between the cell and the look-alike notice, px — also subtracted when sizing the cell beside one. */
 const CELL_GAP = 12;
-/** Vertical gap between the face's rows (header, grid area, hint line), px. */
+/** Vertical gap between the face's rows (header, "More", grid area), px. */
 const FACE_ROW_GAP = 8;
 /** The grid area's top/bottom padding, px. */
 const GRID_AREA_PAD_Y = 8;
-/** The bottom hint line's height, px — kept on the back face even when blank. */
-const HINT_ROW_PX = 36;
 /**
  * How far the look-alike notice slot reaches below the grid area, px: through the area's
- * bottom padding, the row gap and the (blank) hint line — to the bottom of the face's
- * content box, so the notice is bottom-aligned on the card.
+ * bottom padding, to the bottom of the face's content box, so the notice is bottom-aligned on the card.
  */
-const NOTICE_REACH_PX = GRID_AREA_PAD_Y + FACE_ROW_GAP + HINT_ROW_PX;
+const NOTICE_REACH_PX = GRID_AREA_PAD_Y;
 /** Gap between the card stock's beige panel edge and the face's content, px. */
 const PANEL_CONTENT_GAP = 12;
 
@@ -337,8 +311,7 @@ function headerIconId(entry: VocabEntry): string | null {
 /**
  * Measures the grid area and returns the side of the card's one cell: as large as both
  * axes allow. Beside a look-alike notice (`withNotice`, back face only) the cell takes
- * half the height instead — the notice the other half, reaching through the blank hint
- * row (`NOTICE_REACH_PX`) — which is exactly the old 2×2 layout's cell, so the notice
+ * half the height instead — the notice the other half — which is the old 2×2 layout's cell, so the notice
  * keeps the proportions it was designed at (LookalikeNotice sizes its glyphs off it).
  */
 function useCellSize(withNotice: boolean) {

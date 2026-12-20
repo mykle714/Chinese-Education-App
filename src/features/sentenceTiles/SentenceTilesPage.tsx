@@ -1,56 +1,58 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Box, Button, Typography } from "@mui/material";
+import { Box, Typography } from "@mui/material";
 import NodePage from "../../components/NodePage";
 import { FooterSpacer } from "../../components/MobileFooter";
 import Icon from "../../components/Icon";
+import { useNotify } from "../../components/notifications/useNotify";
 import { useAuth } from "../../AuthContext";
 import { usePageTitle } from "../../hooks/usePageTitle";
 import { useSlideNavigate } from "../../hooks/useSlideNavigate";
 import { navigateBackOr } from "../../utils/navigateBack";
-import { COLORS } from "../../theme/colors";
+import { COLORS, RAMP } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
-import { fetchFollowing, type FollowUserSummary } from "../../api/follows";
-import { createSentenceTilesGame, fetchSentenceTilesGames, sentenceTilesErrorMessage } from "../../api/sentenceTiles";
+import { fetchSentenceTilesGames, matchSentenceTilesStranger, sentenceTilesErrorMessage, startSentenceTilesSolo } from "../../api/sentenceTiles";
 import type { SentenceTilesGameSummary } from "../../../server/contracts/sentenceTiles";
-import { TILES_HUE, mutedTextSx, pillButtonSx, playerName } from "./sentenceTilesStyles";
-import { HeaderIconButton } from "../../components/PageHeader";
-import { GameGroup, rowMetaSx, rowSx, rowTitleSx } from "./SentenceTilesGameRows";
-import SentenceTilesPastGamesSheet from "./SentenceTilesPastGamesSheet";
+import { FLP_CARD_ASPECT } from "../flashcards/constants";
+import { TILES_HUE, tileStockShadow } from "./sentenceTilesStyles";
+import HeaderDotButton from "./HeaderDotButton";
+import SentenceTilesFriendSheet from "./SentenceTilesFriendSheet";
+import SentenceTilesGamesSheet from "./SentenceTilesGamesSheet";
 
 /**
- * SentenceTilesPage — `/sentence-tiles`, your games (docs/SENTENCE_TILES_GAME.md § "Pages").
+ * SentenceTilesPage — `/sentence-tiles`, start a game (docs/SENTENCE_TILES_GAME.md § "Pages").
  *
  * A NODE page reached from the Menu popover's Sentence Tiles row (flag `sentenceTiles`, testing
  * features on). Keeps the footer with the Menu tab lit.
  *
- * Two groups of LIVE games: waiting on you (including challenges to answer) and waiting on your
- * opponent. Ended games are not on the page (owner, 2026-12-09): the header's **Past games**
- * button raises SentenceTilesPastGamesSheet with the finished and declined ones. Withdrawn
- * challenges ('cancelled') are shown nowhere. **New game** opens the opponent picker (the people you follow) inline; picking someone
- * creates a draft and opens it, because the challenger plays the opening move to send the
- * challenge (the opponent never sees a draft). Leaving that draft without an opening scraps it
- * (useDiscardDraftOnLeave), so no draft ever appears in this list.
+ * Just THREE OPTIONS (owner, 2026-12-19; it was the games list until then):
+ *   - **Solo** (green) opens your solo game in progress, or starts one (POST /api/sentenceTiles/solo);
+ *   - **Challenge a friend** raises SentenceTilesFriendSheet, the opponent picker;
+ *   - **vs Strangers** asks the server to match you (POST /api/sentenceTiles/match): it seats you
+ *     second in an open game at your level, or makes a new one that you open. Either way you
+ *     land on the game, with no notification (owner, 2026-12-19); only a failure raises one.
+ * Games under way live in SentenceTilesGamesSheet, raised by the header's **Your games** button,
+ * which wears a dot while a game is on your move.
  *
  * No polling here — the list refreshes when the page opens. The game page is the one that polls.
  * Load effect keys on `user?.id`, never `token` (CLAUDE.md ⛔ rule).
  *
- * Layer: feature page (src/features/sentenceTiles). Data: src/api/sentenceTiles.ts, src/api/follows.ts.
+ * Layer: feature page (src/features/sentenceTiles). Data: src/api/sentenceTiles.ts.
  */
 function SentenceTilesPage() {
     usePageTitle("Sentence Tiles");
     const slideNavigate = useSlideNavigate();
     const navigate = useNavigate();
     const { user } = useAuth();
+    const { notify } = useNotify();
 
     const [games, setGames] = useState<SentenceTilesGameSummary[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [picking, setPicking] = useState(false);
-    const [candidates, setCandidates] = useState<FollowUserSummary[] | null>(null);
-    const [creatingFor, setCreatingFor] = useState<string | null>(null);
-    const [createError, setCreateError] = useState<string | null>(null);
+    const [openSheet, setOpenSheet] = useState<"friends" | "games" | null>(null);
+    /** The option waiting on the server, or null. */
+    const [starting, setStarting] = useState<"solo" | "stranger" | null>(null);
 
     useEffect(() => {
         if (!user?.id) return;
@@ -74,57 +76,26 @@ function SentenceTilesPage() {
         // Keyed on the stable auth identity, not `token` (CLAUDE.md ⛔ rule).
     }, [user?.id]);
 
-    const openPicker = useCallback(() => {
-        setPicking((open) => !open);
-        setCreateError(null);
-        if (candidates === null) {
-            // The picker lists the people you FOLLOW. The server accepts any opponent who
-            // isn't blocked either way (migration 219), but the picker needs a list, and
-            // who you follow is the list you chose.
-            fetchFollowing()
-                .then(setCandidates)
-                .catch((err) => {
-                    console.error("SentenceTilesPage: failed to load who you follow", err);
-                    setCandidates([]);
-                    setCreateError("Couldn't load the people you follow.");
-                });
-        }
-    }, [candidates]);
+    const openGame = useCallback((id: string) => slideNavigate(`/sentence-tiles/${id}`), [slideNavigate]);
+    const closeSheet = useCallback(() => setOpenSheet(null), []);
 
-    const challenge = useCallback(async (opponent: FollowUserSummary) => {
-        setCreatingFor(opponent.userId);
-        setCreateError(null);
+    const soloUnderWay = games.some((g) => g.isSolo && g.status === "active");
+
+    const start = useCallback(async (mode: "solo" | "stranger") => {
+        setStarting(mode);
         try {
-            const game = await createSentenceTilesGame(opponent.userId);
-            slideNavigate(`/sentence-tiles/${game.id}`);
+            const game = mode === "solo" ? await startSentenceTilesSolo() : (await matchSentenceTilesStranger()).game;
+            openGame(game.id);
         } catch (err) {
-            console.error("SentenceTilesPage: failed to create a game", err);
-            setCreateError(sentenceTilesErrorMessage(err));
+            console.error(`SentenceTilesPage: failed to start a ${mode} game`, err);
+            // A network failure (TypeError) already has the app-wide connection notice (docs/NOTIFICATIONS.md § 3a).
+            if (!(err instanceof TypeError)) {
+                notify({ id: "sentence-tiles-error", tone: "error", message: sentenceTilesErrorMessage(err, "Couldn't open a game. Please try again.") });
+            }
         } finally {
-            setCreatingFor(null);
+            setStarting(null);
         }
-    }, [slideNavigate]);
-
-    /**
-     * One open game per pair (docs/SENTENCE_TILES_GAME.md § Rules; the server enforces it): a
-     * player you already have a pending or active game with gets "Open game" in the picker, which
-     * goes to that game instead of starting a second one.
-     */
-    const openGameByOpponent = useMemo(() => new Map(
-        games.filter((g) => g.status === "pending" || g.status === "active").map((g) => [g.opponent.userId, g.id]),
-    ), [games]);
-
-    const groups = useMemo(() => {
-        const live = (g: SentenceTilesGameSummary) => g.status === "draft" || g.status === "pending" || g.status === "active";
-        return {
-            yourTurn: games.filter((g) => live(g) && g.isYourTurn),
-            theirTurn: games.filter((g) => live(g) && !g.isYourTurn),
-            // For the Past games sheet; a withdrawn challenge never happened as far as the list goes.
-            past: games.filter((g) => !live(g) && g.status !== "cancelled"),
-        };
-    }, [games]);
-    const [pastOpen, setPastOpen] = useState(false);
-    const hasLiveGames = groups.yourTurn.length + groups.theirTurn.length > 0;
+    }, [notify, openGame]);
 
     return (
         <NodePage
@@ -132,69 +103,111 @@ function SentenceTilesPage() {
             contentClassName="sentence-tiles-page-root"
             onBack={() => navigateBackOr(navigate, "/")}
             headerExtraActions={(
-                <HeaderIconButton className="sentence-tiles-header__past-games" icon="history" label="Past games" onClick={() => setPastOpen(true)} />
+                <HeaderDotButton
+                    className="sentence-tiles-header__games"
+                    icon="list"
+                    label="Your games"
+                    dot={games.some((g) => g.isYourTurn)}
+                    dotLabel="Your games, your move"
+                    dotColor={TILES_HUE.mark}
+                    onClick={() => setOpenSheet("games")}
+                />
             )}
         >
-            <Box className="sentence-tiles-toolbar" sx={{ display: "flex", alignItems: "center", gap: 1.5, padding: "13px 16px 0" }}>
-                <Button className="sentence-tiles-toolbar__new-game" onClick={openPicker} sx={pillButtonSx(TILES_HUE.mid)}>
-                    {picking ? "Close" : "New game"}
-                </Button>
-                <Typography className="sentence-tiles-toolbar__hint" sx={{ fontFamily: FONTS.sans, fontSize: SIZE.caption, color: COLORS.textSecondary }}>
-                    Build sentences from word tiles. Every line must be a real sentence.
-                </Typography>
+            {/* Fills the space between header and footer, so the three cards sit in its middle. */}
+            <Box
+                className="sentence-tiles-modes"
+                sx={{ flex: "1 0 auto", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "20px", padding: "14px 16px" }}
+            >
+                <ModeCard
+                    className="sentence-tiles-modes__solo"
+                    icon="person"
+                    fill={RAMP.grn.surface}
+                    title="Solo"
+                    blurb={starting === "solo" ? "Opening…" : soloUnderWay ? "Continue your game." : "Play for a high score."}
+                    disabled={starting !== null}
+                    onClick={() => start("solo")}
+                />
+                <ModeCard
+                    className="sentence-tiles-modes__friend"
+                    icon="group"
+                    fill={RAMP.pur.surface}
+                    title="Challenge a friend"
+                    blurb="Pick someone you follow. You go first."
+                    disabled={starting !== null}
+                    onClick={() => setOpenSheet("friends")}
+                />
+                <ModeCard
+                    className="sentence-tiles-modes__strangers"
+                    icon="public"
+                    fill={RAMP.yel.surface}
+                    title="vs Strangers"
+                    blurb={starting === "stranger" ? "Finding a game…" : "Play someone at your level."}
+                    disabled={starting !== null}
+                    onClick={() => start("stranger")}
+                />
             </Box>
 
-            {picking && (
-                <Box className="sentence-tiles-opponent-picker" sx={{ padding: "10px 16px 0", display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {candidates === null && <Typography sx={mutedTextSx}>Loading…</Typography>}
-                    {candidates?.length === 0 && !createError && (
-                        <Typography sx={mutedTextSx}>Follow someone first (Account → Follow → Search) to challenge them.</Typography>
-                    )}
-                    {candidates?.map((f) => {
-                        const openGameId = openGameByOpponent.get(f.userId);
-                        return (
-                        <Box
-                            key={f.userId}
-                            component="button"
-                            type="button"
-                            className="sentence-tiles-opponent-picker__row"
-                            disabled={creatingFor !== null}
-                            onClick={() => (openGameId ? slideNavigate(`/sentence-tiles/${openGameId}`) : challenge(f))}
-                            sx={rowSx}
-                        >
-                            <Icon name="person" size={22} color={COLORS.onSurface} />
-                            <Box sx={{ flex: 1, textAlign: "left" }}>
-                                <Typography sx={rowTitleSx}>{playerName(f)}</Typography>
-                                <Typography sx={rowMetaSx}>@{f.username}</Typography>
-                            </Box>
-                            <Typography sx={{ ...rowMetaSx, fontWeight: WEIGHT.semibold, color: COLORS.onSurface }}>
-                                {openGameId ? "Open game" : creatingFor === f.userId ? "Starting…" : "Challenge"}
-                            </Typography>
-                        </Box>
-                        );
-                    })}
-                    {createError && <Typography className="sentence-tiles-opponent-picker__error" sx={{ ...rowMetaSx, color: COLORS.dangerInk }}>{createError}</Typography>}
-                </Box>
-            )}
-
-            {loading && <Typography className="sentence-tiles-loading" sx={mutedTextSx}>Loading…</Typography>}
-            {!loading && error && <Typography className="sentence-tiles-error" sx={mutedTextSx}>{error}</Typography>}
-            {!loading && !error && !hasLiveGames && (
-                <Typography className="sentence-tiles-empty" sx={mutedTextSx}>No games going. Challenge someone you follow to start one.</Typography>
-            )}
-
-            <GameGroup label="Your move" games={groups.yourTurn} onOpen={(id) => slideNavigate(`/sentence-tiles/${id}`)} userId={user?.id} />
-            <GameGroup label="Their move" games={groups.theirTurn} onOpen={(id) => slideNavigate(`/sentence-tiles/${id}`)} userId={user?.id} />
-            {pastOpen && (
-                <SentenceTilesPastGamesSheet
-                    games={groups.past}
-                    userId={user?.id}
-                    onOpen={(id) => slideNavigate(`/sentence-tiles/${id}`)}
-                    onClose={() => setPastOpen(false)}
-                />
+            {openSheet === "friends" && <SentenceTilesFriendSheet games={games} onOpen={openGame} onClose={closeSheet} />}
+            {openSheet === "games" && (
+                <SentenceTilesGamesSheet games={games} loading={loading} error={error} userId={user?.id} onOpen={openGame} onClose={closeSheet} />
             )}
             <FooterSpacer />
         </NodePage>
+    );
+}
+
+/**
+ * One of the page's three options: a flashcard turned on its side (FLP_CARD_ASPECT flipped) in the
+ * tiles' card stock (tileStockShadow), each in its own hue. Contents are centred. Sized so all
+ * three fit a phone between the header and footer.
+ */
+function ModeCard({ className, icon, fill, title, blurb, disabled, onClick }: {
+    className: string;
+    icon: string;
+    /** The face colour, from RAMP. */
+    fill: string;
+    title: string;
+    blurb: string;
+    disabled: boolean;
+    onClick: () => void;
+}) {
+    return (
+        <Box
+            component="button"
+            type="button"
+            className={`sentence-tiles-mode-card ${className}`}
+            disabled={disabled}
+            onClick={onClick}
+            sx={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+                width: "min(100%, 240px)",
+                aspectRatio: `${FLP_CARD_ASPECT.height} / ${FLP_CARD_ASPECT.width}`,
+                flexShrink: 0,
+                padding: "12px",
+                // The outline is tileStockShadow's inset ring, so no CSS border on top of it.
+                border: "none",
+                borderRadius: "14px",
+                backgroundColor: fill,
+                boxShadow: tileStockShadow(fill, 0),
+                font: "inherit",
+                color: COLORS.onSurface,
+                textAlign: "center",
+                cursor: "pointer",
+                touchAction: "manipulation",
+                "&:disabled": { opacity: 0.6, cursor: "default" },
+            }}
+        >
+            <Icon name={icon} size={36} color={COLORS.onSurface} />
+            <Box className="sentence-tiles-mode-card__text" sx={{ maxWidth: "100%" }}>
+                <Typography className="sentence-tiles-mode-card__title" sx={{ fontFamily: FONTS.sans, fontSize: SIZE.heading, fontWeight: WEIGHT.bold }}>{title}</Typography>
+                <Typography className="sentence-tiles-mode-card__blurb" sx={{ fontFamily: FONTS.sans, fontSize: SIZE.body, color: COLORS.textSecondary }}>{blurb}</Typography>
+            </Box>
+        </Box>
     );
 }
 

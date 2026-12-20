@@ -815,7 +815,7 @@ Doc: [DICTIONARY_AI_FALLBACK_SEARCH.md](./DICTIONARY_AI_FALLBACK_SEARCH.md).
 |---|---|
 | **What** | Issue a dedicated Anthropic key for `SENTENCE_TILES_AI_API_KEY` and replace the borrowed value in dev's `server/.env` + `server/.env.docker` and PPE's repo-root `.env` (then `docker restart cow-backend` on dev; `docker-compose -f docker-compose.ppe.yml up -d backend` on PPE — never `down -v`) |
 | **Why deferred** | Owner's call (2026-11-23): reuse the Voice key so Sentence Tiles can be tested on PPE now. The env var was set to `VOICE_AI_API_KEY`'s value on dev and copied to PPE (where Voice itself has no key yet) |
-| **Cost of leaving it** | The design gives the judge its own key so its spend is billed apart and can be revoked alone (`server/services/anthropicClient.ts` → `getSentenceTilesAiClient`; docs/SENTENCE_TILES_GAME.md § "Abuse protection"). While shared, judge spend and Voice spend are indistinguishable on the bill, and cutting one off cuts both. The game's own caps still apply (10 calls/player/day since 2026-12-09, 1,000/day overall) |
+| **Cost of leaving it** | The design gives the judge its own key so its spend is billed apart and can be revoked alone (`server/services/anthropicClient.ts` → `getSentenceTilesAiClient`; docs/SENTENCE_TILES_GAME.md § "Abuse protection"). While shared, judge spend and Voice spend are indistinguishable on the bill, and cutting one off cuts both. The game's own caps still apply (30 checks/player/day since 2026-12-19, 1,000 judge calls/day overall) |
 | **Trigger** | Before Sentence Tiles reaches anyone outside the tester accounts, or before Voice's flag is turned on — whichever is first |
 
 ### 64. Callerless leftovers from the 2026-11-23 dead-code sweep
@@ -856,17 +856,17 @@ below lost its last caller in that pass, but was outside what the owner approved
 | **Trigger** | The next edit to the notebook's server side, or a decision that cross-session reopen should come back |
 | **References** | `server/services/WritingNotebookService.ts` → `getSummary`; `server/contracts/writingNotebook.ts` → `NotebookSummary`; `src/api/writingNotebook.ts` → `fetchNotebookSummary` |
 
-### 67. Sentence Tiles' finite-bag leftovers: the `bag` column and the pilot's bag recipe
+### 67. Sentence Tiles' retired rack columns
 
-*Added 2026-12-02, when the game moved to four bottomless POS bags (SENTENCE_TILES_GAME.md § 2).*
+*Added 2026-12-02; widened 2026-12-19, when racks were removed (SENTENCE_TILES_GAME.md § 2).*
 
 | | |
 |---|---|
-| **What** | (a) `sentence_tile_games.bag` (jsonb): new games write `[]` and nothing reads it. Games dealt before 2026-12-02 still hold their old bag, which is now ignored. A contract migration can drop it, together with `bag` in `ISentenceTilesDAL` (`SentenceTilesGameRow`, `SentenceTilesGameState`, `insertGame`) and `SentenceTilesDAL`. (b) `sentence_tile_games."scorelessTurns"` is still counted but no longer ends anything (the turn limit replaced it). Drop it, or show it. (c) `ZH_POS_QUOTA` in the generated `server/services/sentenceTiles/tileSet.zh.ts` has no reader (`ZH_FORCED_COUNTS` is still read, as the core-word list). Remove it in `server/scripts/analysis/wordScrabblePilot/export-tile-set.py`, not by hand |
-| **Why deferred** | A column drop needs a contract migration and the owner's OK. The bottomless bags shipped as code only |
-| **Cost of leaving it** | Fields that read as live; a little dead jsonb per game row |
-| **Trigger** | The next Sentence Tiles migration, or once no pre-2026-12-02 game is still unfinished |
-| **References** | `server/services/sentenceTiles/bag.ts`; `server/services/SentenceTilesService.ts` → `createGame`, `advanceTurn`; `database/migrations/204-create-sentence-tiles.sql` |
+| **What** | A contract migration dropping `sentence_tile_games."rackA"`, `"rackB"`, `bag` and `"scorelessTurns"`. Nothing reads or writes them since migration 222; new games get the column defaults |
+| **Why deferred** | The drop must run **after** the new code is live: the old backend selects these columns. It also needs the owner's OK |
+| **Cost of leaving it** | Four dead columns that read as live in the schema |
+| **Trigger** | Migration 222 and its code verified on PPE |
+| **References** | `server/dal/implementations/SentenceTilesDAL.ts` → `GAME_COLUMNS`; `database/migrations/222-sentence-tiles-topics-and-credits.sql` |
 
 ### 68. G2 corners on WebKit/Firefox, and the `clip-path: inset(… round r)` sites
 

@@ -3,7 +3,6 @@ import { faceTransform, INK_CENTRE_DY, shadowTone, type IsoSurface } from "./iso
 import { useIsoProjector, useIsoWash } from "./iso/sceneContext";
 import type { BankPrintSpot } from "./towerPlatforms";
 import { useFontLoadEpoch } from "../../hooks/useFontLoadEpoch";
-import { useBankingAnchorRef } from "../../minutePoints/dailyBanking/DailyBankingContext";
 import { FILLED_FLAME_GLYPH, FLAME_GLYPH_BOX, FLAME_INK_X } from "../../minutePoints/flameGlyph";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
@@ -30,9 +29,9 @@ import { formatMinutesAsDuration, minutesAsDurationParts } from "../../utils/for
  * Flame + figure are centred TOGETHER, so the text is measured (again when a web font
  * lands) and hidden until it is; a figure too long for its spot shrinks to fit.
  *
- * It is also the embers' launch point in the daily banking run (the `flame` anchor,
- * docs/DAILY_MINUTE_BANKING.md § 3): td's header has no flame. The figure holds still through
- * the run, because yesterday is already in it.
+ * Today's minutes are NOT in it: they are the header flame's (MinutePointsFireBadge), which is
+ * also the daily banking run's `flame` anchor (docs/DAILY_MINUTE_BANKING.md § 3). This figure
+ * holds still through the run, because yesterday is already in it.
  *
  * Layer: page view (feature module `src/features/deckTower`); the number is handed in.
  * Depended on by: DeckTowerPlatform.tsx (IsoPlatform `decals`, IsoPawn `decals`).
@@ -61,7 +60,7 @@ interface TowerBankPrintProps {
     spot: BankPrintSpot;
     /** The floor it is printed on. */
     surface: IsoSurface;
-    /** Draw it as it looks in a shadow: a silent copy, not the embers' anchor. */
+    /** Draw it as it looks in a shadow: a copy hidden from assistive tech. */
     shaded?: boolean;
 }
 
@@ -69,7 +68,6 @@ const TowerBankPrint: React.FC<TowerBankPrintProps> = ({ minutes, spot, surface,
     const proj = useIsoProjector();
     const wash = useIsoWash();
     const ink = (hex: string) => (shaded ? shadowTone(wash(hex)) : wash(hex));
-    const flameAnchorRef = useBankingAnchorRef("flame");
     const textRef = useRef<SVGTextElement>(null);
     const [textWidth, setTextWidth] = useState(0);
     const fontEpoch = useFontLoadEpoch();
@@ -94,7 +92,6 @@ const TowerBankPrint: React.FC<TowerBankPrintProps> = ({ minutes, spot, surface,
             pointerEvents="none"
         >
             <g
-                ref={shaded ? undefined : flameAnchorRef}
                 className="tower-bank-print__flame"
                 // The glyph's box spans y −960..0, so dropping it half its size centres it on y = 0.
                 transform={`translate(${(left - FLAME_INK_X.left * FLAME_SCALE).toFixed(4)} ${FLAME_SIZE / 2}) scale(${FLAME_SCALE})`}

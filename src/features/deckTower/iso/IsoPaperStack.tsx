@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import IsoSolid from "./IsoSolid";
 import IsoShadow from "./IsoShadow";
-import { frontContour, prism, toOpenPath, type WorldRect } from "./geometry";
+import { frontContour, prism, toOpenPath, trimChainEnds, type WorldRect } from "./geometry";
 import type { IsoSurface } from "./light";
 import { useIsoPalette, useIsoProjector } from "./sceneContext";
 import { PAPER_SHEET_THICKNESS, paperStackHeight } from "./paperStackMetrics";
@@ -15,7 +15,8 @@ import { IsoSnowCap, type SnowCover } from "./IsoSnowCap";
  *
  * Built like IsoCardStack, at paper scale: ONE solid for the whole ream (never a solid
  * per sheet — a busy notebook runs to hundreds), its sheets suggested by seams stroked
- * every `SEAM_EVERY_SHEETS` sheets, and the top sheet's face printed as ruled notebook
+ * every `SEAM_EVERY_SHEETS` sheets (`trimChainEnds`, so they never poke past the
+ * silhouette), and the top sheet's face printed as ruled notebook
  * paper: sky-blue rules across the page and a red margin line down its left side. The
  * page's HEAD is its low-y edge (the upper-right edge on screen), the same as IsoCard's,
  * so the rules run along world x like a line of text and the margin runs along y.
@@ -71,7 +72,7 @@ const IsoPaperStack: React.FC<IsoPaperStackProps> = ({ rect, sheets, surface, sh
     const seams = useMemo(() => {
         const out: string[] = [];
         for (let s = SEAM_EVERY_SHEETS; s < shownSheets; s += SEAM_EVERY_SHEETS) {
-            out.push(toOpenPath(frontContour(proj, rect, baseZ + s * PAPER_SHEET_THICKNESS)));
+            out.push(toOpenPath(trimChainEnds(frontContour(proj, rect, baseZ + s * PAPER_SHEET_THICKNESS))));
         }
         return out.length > 0 ? out.join(" ") : null;
     }, [proj, rect, baseZ, shownSheets]);
@@ -102,16 +103,7 @@ const IsoPaperStack: React.FC<IsoPaperStackProps> = ({ rect, sheets, surface, sh
                 <IsoShadow footprint={rect} casterZ={baseZ} casterHeight={height} receiver={shadowReceiver ?? surface} className="iso-paper-stack__shadow" />
             )}
             <IsoSolid geometry={body} material={palette.paper} roundedEdge={palette.edgeLight} className="iso-paper-stack__body">
-                {seams && (
-                    <path
-                        className="iso-paper-stack__seams"
-                        d={seams}
-                        fill="none"
-                        stroke={palette.paperSeam}
-                        strokeWidth={1}
-                        strokeLinecap="round"
-                    />
-                )}
+                {seams && <path className="iso-paper-stack__seams" d={seams} fill="none" stroke={palette.paperSeam} strokeWidth={1} />}
                 <path className="iso-paper-stack__rules" d={face.rules} fill="none" stroke={palette.paperRule} strokeWidth={0.75} strokeLinecap="round" />
                 <path className="iso-paper-stack__margin" d={face.margin} fill="none" stroke={palette.paperMargin} strokeWidth={0.75} strokeLinecap="round" />
             </IsoSolid>

@@ -373,7 +373,7 @@ a bot game starts the next bot game at once instead of a refill (`ImposterServic
 
 ### 4a. The object list — BUILT 2026-12-09
 - **`server/services/imposter/objectList.zh.ts` → `ZH_OBJECTS`**: a generated file checked into
-  the repo (the same kind of artifact as `server/services/sentenceTiles/tileSet.zh.ts`). No det
+  the repo (the same kind of artifact as `server/services/sentenceTiles/wordCounts.zh.ts`). No det
   column. Each entry: `word`, `level` (its det `difficulty`, 1–6 —
   `server/contracts/wire.ts` → `DifficultyLevel`), `hints`.
 - Built by `server/scripts/analysis/imposterObjects/` (its README has the steps, cost and rules):
@@ -431,6 +431,8 @@ branch `archive/night-market-immersive-world`), **revived and restyled for td**:
 - Source on the archive branch: `src/features/immersiveworld/play/IWLookupResults.tsx` (the
   strip) and `play/IWComposer.tsx` (the query and paging state). Both were labelled throwaway
   in IW; reviving them means moving them out of IW's folder and into `src/features/imposter/`.
+- The query + paging state is `src/hooks/usePagedLookup.ts`, shared with Sentence Tiles' sentence box
+  ([SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md) § 9 → the sentence box).
 - **Placement:** a strip above the emitted-word and guess boxes only — **not chat**, which is any
   language. (Owner will adjust the details later, incl. how it coexists with the Beginner
   Keyboard, which also raises on focus for zh.)

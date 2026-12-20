@@ -60,6 +60,8 @@ import { ROUND_CORNERS } from "../theme/corners";
 export interface MiniCardProps extends Omit<BoxProps, "children"> {
     /** Optional to match ForeignText (a legacy VocabEntry may lack it; it then falls back). */
     language?: Language;
+    /** A character of the word to draw as `?` (ForeignText `maskChar`); zh only. */
+    maskChar?: string;
     /** The headword, rendered through ForeignText (cpcd for zh, plain text for es). */
     entryKey: string;
     pronunciation?: string | null;
@@ -89,7 +91,8 @@ export interface MiniCardProps extends Omit<BoxProps, "children"> {
      */
     masteryBar?: MasteryBar | null;
     /**
-     * The face's footprint — `regular` (92×132, every surface) or `compact` (78×112,
+     * The face's footprint — `regular` (92×132, every surface), `large` (146×210), `micro`
+     * (74×106, word and gloss only, the writing flp's "More" popover) or `compact` (78×112,
      * only the acp dock, for a pack that won't fit across at regular — a 4-card pack on a
      * phone; AddCardsPage → `dockCardSize`). See MINI_CARD_DIMENSIONS
      * in miniCardFace.ts; the contents re-lay per size via MINI_CARD_CONTENT_LAYOUT (same file).
@@ -172,6 +175,7 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
     {
         language,
         entryKey,
+        maskChar,
         pronunciation,
         definition,
         iconId,
@@ -266,6 +270,7 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
                         flexWrap="wrap"
                         justifyContent="center"
                         text={entryKey}
+                        maskChar={maskChar}
                         pronunciation={pronunciation ?? undefined}
                         characterColor={characterColor}
                         // Latin-script (es) only: a Spanish headword is many glyphs wide where a
@@ -284,7 +289,10 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
                 className="mini-card__definition"
                 sx={{
                     position: "absolute",
-                    bottom: definitionBottom - DEFINITION_DESCENDER_ROOM,
+                    // `micro` hangs the gloss under the word; every other face anchors it to the bottom.
+                    ...(layout.definitionTop !== undefined
+                        ? { top: layout.definitionTop }
+                        : { bottom: definitionBottom - DEFINITION_DESCENDER_ROOM }),
                     paddingBottom: `${DEFINITION_DESCENDER_ROOM}px`,
                     left: layout.sideInset,
                     right: layout.sideInset,

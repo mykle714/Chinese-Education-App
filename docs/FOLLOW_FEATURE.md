@@ -454,7 +454,7 @@ This document describes:
 `server/server.ts` (`app.use(followRoutes)`),
 `src/api/follows.ts`,
 `src/features/follows/*`,
-`src/features/sentenceTiles/SentenceTilesPage.tsx` (the opponent picker reads `fetchFollowing`),
+`src/features/sentenceTiles/SentenceTilesFriendSheet.tsx` (the opponent picker reads `fetchFollowing`),
 `src/pages/AccountSheet.tsx` (`TAB_LABELS`).
 
 Related docs: [STUDY_CHALLENGE.md](./STUDY_CHALLENGE.md),

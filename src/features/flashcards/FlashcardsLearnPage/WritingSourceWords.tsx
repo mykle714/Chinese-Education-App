@@ -2,46 +2,43 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Box } from "@mui/material";
 import { ChevronRight } from "@mui/icons-material";
-import ForeignText from "../../../components/ForeignText";
+import MiniCard from "../../../components/MiniCard";
+import PageDots from "../../../components/PageDots";
+import { MICRO_CARD_MAX_CHARS, MINI_CARD_DIMENSIONS, type MiniCardSize } from "../../../components/miniCardFace";
+import { cardStockOverhangPx, GROUND_SHADOW_VAR_NAME, STILL_CARD_STOCKS } from "../../../components/miniCardStock";
 import { useScreenOverlayHost } from "../../../hooks/useScreenOverlayHost";
+import { useSwipePager } from "../../../hooks/useSwipePager";
 import type { UsedInItem } from "../../../types";
 import { COLORS, DATA_TYPE } from "../../../theme";
-import { LEADING, SIZE, WEIGHT } from "../../../theme/scale";
+import { SIZE, WEIGHT } from "../../../theme/scale";
+import { SHADOW } from "../../../theme/shadows";
+import { shadowTone } from "../../../theme/shadeHex";
 
 /**
- * WritingSourceWords — the writing-flp card's "From your words" strip
+ * WritingSourceWords — the writing-flp card's "More" button and the popover it opens
  * (docs/WRITING_PRACTICE_REWORK.md § 3b "Source words"). The writing flp deals single
  * characters, each in the deck because it appears in some of the learner's sorted words
- * (dal/shared/writingDeck.ts); this names those words, so the learner knows WHICH word
- * the character is from:
+ * (dal/shared/writingDeck.ts); the popover names those words, so the learner can see WHICH
+ * words the character is from.
  *
- *     FROM YOUR WORDS                 See all 7 ›
- *       ?习          ?生          大?
- *      to study     student    university
- *
- * - The first `STRIP_WORDS` (3) words, most frequent first (the server's order —
- *   VocabEntryDAL.findWritingSourceWordsForCharacters), each a cpcd with its pinyin over
- *   it and its dd under it, truncated with an ellipsis.
- * - "See all N" appears only when there are more than 3. It opens `SourceWordsPopover`,
- *   the whole list, anchored under the button.
+ * - The card itself shows only the button, centred (owner, 2026-12-19; the first three words
+ *   used to be printed on the card).
+ * - The popover is a strip of pages swiped sideways (`useSwipePager`), 3 × 2 cards a page,
+ *   most frequent word first (the server's order —
+ *   VocabEntryDAL.findWritingSourceWordsForCharacters).
+ * - Which words, on which card: `cardsFor`.
  * - On the card FRONT the character is drawn as `?` (`maskChar`) unless the level previews
- *   the whole character anyway (levels 1–3; `previewShowsWholeCharacter`), the rule the hint
- *   pawn's used-in hint followed before this strip replaced it (2026-11-22). The BACK (the
+ *   the whole character anyway (levels 1–3; `previewShowsWholeCharacter`). The BACK (the
  *   reveal) never masks — the host (WritingCardFace) passes `maskChar` undefined there.
  * - Renders nothing when there are no words (a character in the deck only as the
  *   learner's own 1-character card).
  *
  * Taps: the button stops its click, so it never reaches the card's own tap (submit on the
- * front, dismiss on the back). The words themselves are inert — the eip is gated until
- * submit on the writing flp, and the popover's rows are inert for the same reason.
+ * front, dismiss on the back). The word cards are inert — the eip is gated until submit on
+ * the writing flp.
  *
  * Layer: flp presentation (client). Referenced by: WritingCardFace.tsx.
  */
-
-/** Words shown on the card itself (owner, 2026-11-22: "support up to 3, with a button to see all"). */
-export const STRIP_WORDS = 3;
-/** Widest one strip word's column may grow before its dd truncates, px. */
-const WORD_COLUMN_MAX = 96;
 
 export interface WritingSourceWordsProps {
     words: UsedInItem[];
@@ -49,6 +46,17 @@ export interface WritingSourceWordsProps {
     maskChar: string | undefined;
     /** False for the peeking / flying card: draw only, the button is inert. */
     interactive: boolean;
+}
+
+/**
+ * The words to show and the mini card size they are drawn at. The `micro` card holds two
+ * characters, so longer words are left out; a character whose words are ALL longer shows
+ * them on the `compact` card instead, so the popover is never empty for a character that
+ * has source words.
+ */
+function cardsFor(words: UsedInItem[]): { shown: UsedInItem[]; size: MiniCardSize } {
+    const short = words.filter((w) => [...w.entryKey].length <= MICRO_CARD_MAX_CHARS);
+    return short.length > 0 ? { shown: short, size: "micro" } : { shown: words, size: "compact" };
 }
 
 export default function WritingSourceWords({ words, maskChar, interactive }: WritingSourceWordsProps) {
@@ -59,105 +67,58 @@ export default function WritingSourceWords({ words, maskChar, interactive }: Wri
     useEffect(() => { if (!interactive) setOpen(false); }, [interactive]);
 
     if (words.length === 0) return null;
-    const hasMore = words.length > STRIP_WORDS;
+    const { shown, size } = cardsFor(words);
 
     return (
-        <Box className="writing-source-words" sx={{ width: "100%", display: "flex", flexDirection: "column", gap: 0.5 }}>
-            <Box className="writing-source-words__head" sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: SEE_ALL_HEIGHT }}>
-                <Box
-                    className="writing-source-words__label"
-                    sx={{ ...DATA_TYPE, fontSize: SIZE.micro, fontWeight: WEIGHT.semibold, letterSpacing: "0.06em", textTransform: "uppercase", color: COLORS.textFaint }}
-                >
-                    From your words
-                </Box>
-                {hasMore && (
-                    <Box
-                        component="button"
-                        type="button"
-                        ref={buttonRef}
-                        className="writing-source-words__see-all"
-                        aria-haspopup="dialog"
-                        aria-expanded={open}
-                        disabled={!interactive}
-                        // Never let a press here reach the card: its click would submit /
-                        // dismiss, its touch/mouse handlers would read a slipping press as a
-                        // swipe attempt (useWritingFlashcard → swipeHandlers).
-                        onMouseDown={stopPropagation}
-                        onTouchStart={stopPropagation}
-                        onClick={(e: React.MouseEvent) => {
-                            e.stopPropagation();
-                            if (interactive) setOpen(true);
-                        }}
-                        sx={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 0.25,
-                            height: SEE_ALL_HEIGHT,
-                            pl: 1,
-                            pr: 0.5,
-                            borderRadius: 999,
-                            // The app's button outline (CLAUDE.md § Buttons & cards).
-                            border: `1px solid ${COLORS.border}`,
-                            bgcolor: COLORS.cardFace,
-                            color: COLORS.textSecondary,
-                            fontFamily: "inherit",
-                            fontSize: SIZE.caption,
-                            fontWeight: WEIGHT.medium,
-                            cursor: interactive ? "pointer" : "default",
-                            WebkitTapHighlightColor: "transparent",
-                            "&:disabled": { color: COLORS.textSecondary },
-                        }}
-                    >
-                        See all {words.length}
-                        <ChevronRight className="writing-source-words__see-all-icon" sx={{ fontSize: 16 }} />
-                    </Box>
-                )}
+        <Box className="writing-source-words" sx={{ width: "100%", display: "flex", justifyContent: "center" }}>
+            <Box
+                component="button"
+                type="button"
+                ref={buttonRef}
+                className="writing-source-words__more"
+                aria-label={`More: ${shown.length} words with this character`}
+                aria-haspopup="dialog"
+                aria-expanded={open}
+                disabled={!interactive}
+                // Never let a press here reach the card: its click would submit /
+                // dismiss, its touch/mouse handlers would read a slipping press as a
+                // swipe attempt (useWritingFlashcard → swipeHandlers).
+                onMouseDown={stopPropagation}
+                onTouchStart={stopPropagation}
+                onClick={(e: React.MouseEvent) => {
+                    e.stopPropagation();
+                    if (interactive) setOpen(true);
+                }}
+                sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 0.25,
+                    height: MORE_HEIGHT,
+                    pl: 1,
+                    pr: 0.5,
+                    borderRadius: 999,
+                    // The app's button outline (CLAUDE.md § Buttons & cards).
+                    border: `1px solid ${COLORS.border}`,
+                    bgcolor: COLORS.cardFace,
+                    color: COLORS.textSecondary,
+                    fontFamily: "inherit",
+                    fontSize: SIZE.caption,
+                    fontWeight: WEIGHT.medium,
+                    cursor: interactive ? "pointer" : "default",
+                    WebkitTapHighlightColor: "transparent",
+                    "&:disabled": { color: COLORS.textSecondary },
+                }}
+            >
+                More
+                <ChevronRight className="writing-source-words__more-icon" sx={{ fontSize: 16 }} />
             </Box>
-            <Box className="writing-source-words__row" sx={{ display: "flex", gap: 1.5, alignItems: "flex-start", justifyContent: "flex-start" }}>
-                {words.slice(0, STRIP_WORDS).map((word) => (
-                    <Box
-                        key={word.entryKey}
-                        className="writing-source-words__word"
-                        sx={{ display: "flex", flexDirection: "column", alignItems: "center", maxWidth: WORD_COLUMN_MAX, minWidth: 0 }}
-                    >
-                        <ForeignText
-                            className="writing-source-words__word-text"
-                            language="zh"
-                            text={word.entryKey}
-                            maskChar={maskChar}
-                            pronunciation={word.pronunciation}
-                            showPinyin={!!word.pronunciation}
-                            size="sm"
-                        />
-                        {word.definition && (
-                            <Box
-                                className="writing-source-words__word-definition"
-                                sx={{
-                                    maxWidth: "100%",
-                                    px: 0.25,
-                                    fontSize: SIZE.caption,
-                                    color: COLORS.textSecondary,
-                                    lineHeight: LEADING.tight,
-                                    whiteSpace: "nowrap",
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                }}
-                            >
-                                {word.definition}
-                            </Box>
-                        )}
-                    </Box>
-                ))}
-            </Box>
-            {hasMore && (
-                <SourceWordsPopover open={open} onClose={close} anchorEl={buttonRef.current} words={words} maskChar={maskChar} />
-            )}
+            <SourceWordsPopover open={open} onClose={close} anchorEl={buttonRef.current} words={shown} size={size} maskChar={maskChar} />
         </Box>
     );
 }
 
-/** The "See all" button's height, px — also the strip's head row height, so the label never jumps. */
-const SEE_ALL_HEIGHT = 26;
+/** The "More" button's height, px. */
+const MORE_HEIGHT = 26;
 
 // ── The popover ─────────────────────────────────────────────────────────────────────
 
@@ -166,42 +127,55 @@ const EXIT_MS = 140;
 const EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
 /** Above the footer's 100, like every dim (src/components/overlayHost.ts § "THE RULE FOR A DIM"). */
 const Z_INDEX = 200;
-const POPOVER_WIDTH = 300;
+const POPOVER_WIDTH = 290;
+/** A page: 3 cards across, 2 rows. */
+const PAGE_COLUMNS = 3;
+const PAGE_ROWS = 2;
+const PAGE_SIZE = PAGE_COLUMNS * PAGE_ROWS;
+/** Gaps between the cards, px. */
+const COLUMN_GAP = 14;
+const ROW_GAP = 16;
+/** The popover's parts, px: fixed, so its height is known before it is placed (`popoverHeight`). */
+const TITLE_HEIGHT = 36;
+const PAGE_PAD_TOP = 4;
+const PAGE_PAD_BOTTOM = 8;
+const DOTS_HEIGHT = 24;
+
+/** The popover's height for `count` cards of `size`; every page is as tall as the first. */
+function popoverHeight(count: number, size: MiniCardSize): number {
+    const rows = Math.min(PAGE_ROWS, Math.ceil(count / PAGE_COLUMNS));
+    const cards = rows * MINI_CARD_DIMENSIONS[size].height + (rows - 1) * ROW_GAP;
+    return TITLE_HEIGHT + PAGE_PAD_TOP + cards + cardStockOverhangPx(size) + PAGE_PAD_BOTTOM + (count > PAGE_SIZE ? DOTS_HEIGHT : 0);
+}
 /** Smallest gap kept between the popover and the phone frame's edges, px. */
 const FRAME_MARGIN = 12;
 /** Gap between the button's bottom and the popover's top, px. */
 const ANCHOR_GAP = 8;
-/** The card stock's lip under the popover, px (MenuPopover's look). */
-const CARD_LIP = 6;
 
 /** Keeps an event inside the popover's portal (see the portal root's comment). */
 function stopPropagation(e: React.SyntheticEvent) {
     e.stopPropagation();
 }
 
-/** Where the popover sits inside the host, from the button's rect at open time. */
-interface PopoverPlacement {
-    top: number;
-    right: number;
-    maxHeight: number;
-}
-
 /**
- * The whole source-word list, anchored under the "See all" button. A DIM, so it portals
- * to the phone frame (`useScreenOverlayHost`) behind a scrim that dims everything, footer
- * included. Cut from the flashcard's card stock — `cardFace` on a `cardWall` lip, the
- * MenuPopover look — so it reads as a slip lifted off the card. Each row: the word
- * (masked like the strip) with its pinyin, and its dd beside it, wrapping to two lines.
- * The list scrolls when it is longer than the space under the button.
+ * The source words, under the "More" button and centred in the phone frame like it. A DIM,
+ * so it portals to the phone frame (`useScreenOverlayHost`) behind a scrim that dims
+ * everything, footer included. A WHITE sheet (SteppedHelpPopup's look), not card stock:
+ * the word cards on it are cream and need the contrast (owner, 2026-12-19).
+ *
+ * The words are mini cards on td's card stock (`STILL_CARD_STOCKS`: no press, since a tap
+ * does nothing), in a strip of pages that follows the finger. PageDots count the pages,
+ * absent when there is one. The arrow keys turn pages too.
  *
  * Closes on a scrim tap or Escape. Placement is measured once per open; the card does
  * not move while it is open (its taps are swallowed by the scrim).
  */
-function SourceWordsPopover({ open, onClose, anchorEl, words, maskChar }: {
+function SourceWordsPopover({ open, onClose, anchorEl, words, size, maskChar }: {
     open: boolean;
     onClose: () => void;
     anchorEl: HTMLElement | null;
     words: UsedInItem[];
+    size: MiniCardSize;
     maskChar: string | undefined;
 }) {
     // Mount → next frame "shown" (enter transition); close → transition out, then unmount.
@@ -220,27 +194,33 @@ function SourceWordsPopover({ open, onClose, anchorEl, words, maskChar }: {
 
     const { anchorRef, host } = useScreenOverlayHost(mounted);
 
-    // Measured against the host (the phone frame), which the popover is absolutely
-    // positioned in. Right-aligned to the button, clamped inside the frame.
-    const [placement, setPlacement] = useState<PopoverPlacement | null>(null);
+    const pageCount = Math.ceil(words.length / PAGE_SIZE);
+    const [page, setPage] = useState(0);
+    const swipe = useSwipePager(page, pageCount, setPage);
+
+    // The popover's top inside the host (the phone frame): under the button, but pulled up
+    // when the whole popover would not fit below it. Centred across by CSS.
+    const height = popoverHeight(words.length, size);
+    const [top, setTop] = useState<number | null>(null);
     useEffect(() => {
         if (!open || !host || !anchorEl) return;
         const hostRect = host.getBoundingClientRect();
-        const btn = anchorEl.getBoundingClientRect();
-        const top = btn.bottom - hostRect.top + ANCHOR_GAP;
-        setPlacement({
-            top,
-            right: Math.max(FRAME_MARGIN, hostRect.right - btn.right),
-            maxHeight: Math.max(120, hostRect.height - top - FRAME_MARGIN - CARD_LIP),
-        });
-    }, [open, host, anchorEl]);
+        const underButton = anchorEl.getBoundingClientRect().bottom - hostRect.top + ANCHOR_GAP;
+        const lowest = hostRect.height - height - FRAME_MARGIN;
+        setTop(Math.max(FRAME_MARGIN, Math.min(underButton, lowest)));
+        setPage(0); // every open starts at the most frequent words
+    }, [open, host, anchorEl, height]);
 
     useEffect(() => {
         if (!open) return;
-        const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") onClose();
+            else if (e.key === "ArrowRight") setPage((p) => Math.min(pageCount - 1, p + 1));
+            else if (e.key === "ArrowLeft") setPage((p) => Math.max(0, p - 1));
+        };
         window.addEventListener("keydown", onKey);
         return () => window.removeEventListener("keydown", onKey);
-    }, [open, onClose]);
+    }, [open, onClose, pageCount]);
 
     const transition = shown
         ? `transform ${ENTER_MS}ms ${EASING}, opacity ${ENTER_MS}ms ${EASING}`
@@ -249,11 +229,11 @@ function SourceWordsPopover({ open, onClose, anchorEl, words, maskChar }: {
     return (
         <>
             <span ref={anchorRef} hidden />
-            {host && mounted && placement && createPortal(
+            {host && mounted && top !== null && createPortal(
                 // React events bubble through a portal to the React parent — here the card,
                 // whose touch/mouse handlers read a moving press as a submit or dismiss tap
                 // (useWritingFlashcard → swipeHandlers) and whose click submits. Stop them all
-                // at the portal's root, so scrolling the list or tapping the scrim stays here.
+                // at the portal's root, so turning a page or tapping the scrim stays here.
                 <Box
                     className="writing-source-words-popover__root"
                     onClick={stopPropagation}
@@ -279,22 +259,27 @@ function SourceWordsPopover({ open, onClose, anchorEl, words, maskChar }: {
                     <Box
                         className="writing-source-words-popover"
                         role="dialog"
-                        aria-label={`All ${words.length} words with this character`}
+                        aria-label={`${words.length} words with this character`}
+                        // The cards' cast shadow is cut from the ground they lie on.
+                        style={{ [GROUND_SHADOW_VAR_NAME]: shadowTone(COLORS.white) } as React.CSSProperties}
                         sx={{
                             position: "absolute",
-                            top: placement.top,
-                            right: placement.right,
+                            top,
+                            left: 0,
+                            right: 0,
+                            mx: "auto",
                             width: POPOVER_WIDTH,
                             maxWidth: `calc(100% - ${FRAME_MARGIN * 2}px)`,
-                            maxHeight: placement.maxHeight,
+                            height,
+                            overflow: "hidden",
                             zIndex: Z_INDEX + 1,
                             display: "flex",
                             flexDirection: "column",
                             boxSizing: "border-box",
                             borderRadius: "20px",
-                            bgcolor: COLORS.cardFace,
-                            boxShadow: `0 ${CARD_LIP}px 0 ${COLORS.cardWall}`,
-                            transformOrigin: "top right",
+                            bgcolor: COLORS.white,
+                            boxShadow: SHADOW.popover,
+                            transformOrigin: "top center",
                             opacity: shown ? 1 : 0,
                             transform: shown ? "none" : "translateY(-6px) scale(0.95)",
                             transition,
@@ -302,58 +287,65 @@ function SourceWordsPopover({ open, onClose, anchorEl, words, maskChar }: {
                     >
                         <Box
                             className="writing-source-words-popover__title"
-                            sx={{ ...DATA_TYPE, px: 2, pt: 1.5, pb: 1, fontSize: SIZE.micro, fontWeight: WEIGHT.semibold, letterSpacing: "0.06em", textTransform: "uppercase", color: COLORS.textFaint }}
+                            sx={{ ...DATA_TYPE, height: TITLE_HEIGHT, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: SIZE.micro, fontWeight: WEIGHT.semibold, letterSpacing: "0.06em", textTransform: "uppercase", color: COLORS.textFaint }}
                         >
                             From your words · {words.length}
                         </Box>
                         <Box
-                            className="writing-source-words-popover__list"
-                            // Scrolling is opt-in per container (docs/UX_AND_NAVIGATION.md § Touch & Scroll).
-                            sx={{ flex: 1, minHeight: 0, overflowY: "auto", touchAction: "pan-y", overscrollBehavior: "contain", px: 1, pb: 1 }}
+                            className="writing-source-words-popover__viewport"
+                            {...swipe.handlers}
+                            sx={{ flex: 1, minHeight: 0, overflow: "hidden", touchAction: "none", cursor: pageCount > 1 ? (swipe.dragging ? "grabbing" : "grab") : "default" }}
                         >
-                            {words.map((word, i) => (
-                                <Box
-                                    key={word.entryKey}
-                                    className="writing-source-words-popover__row"
-                                    sx={{
-                                        display: "flex",
-                                        alignItems: "center",
-                                        gap: 1.5,
-                                        px: 1,
-                                        py: 0.75,
-                                        borderTop: i === 0 ? "none" : `1px solid ${COLORS.cardWall}`,
-                                    }}
-                                >
-                                    <Box className="writing-source-words-popover__word" sx={{ flexShrink: 0 }}>
-                                        <ForeignText
-                                            className="writing-source-words-popover__word-text"
-                                            language="zh"
-                                            text={word.entryKey}
-                                            maskChar={maskChar}
-                                            pronunciation={word.pronunciation}
-                                            showPinyin={!!word.pronunciation}
-                                            size="sm"
-                                        />
-                                    </Box>
+                            <Box
+                                className="writing-source-words-popover__strip"
+                                sx={{
+                                    display: "flex",
+                                    // Off while dragging, so the strip tracks the finger 1:1.
+                                    transition: swipe.dragging ? "none" : `transform 280ms ${EASING}`,
+                                    "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+                                }}
+                                style={{ transform: `translateX(calc(${-page * 100}% + ${swipe.dragDx}px))` }}
+                            >
+                                {Array.from({ length: pageCount }, (_, p) => (
                                     <Box
-                                        className="writing-source-words-popover__definition"
+                                        key={p}
+                                        className="writing-source-words-popover__page"
+                                        aria-hidden={p !== page}
                                         sx={{
-                                            flex: 1,
-                                            minWidth: 0,
-                                            fontSize: SIZE.caption,
-                                            lineHeight: LEADING.normal,
-                                            color: COLORS.textSecondary,
-                                            display: "-webkit-box",
-                                            WebkitLineClamp: 2,
-                                            WebkitBoxOrient: "vertical",
-                                            overflow: "hidden",
+                                            flex: "0 0 100%",
+                                            display: "grid",
+                                            // Fewer than a full row closes up, centred; a later page keeps the columns.
+                                            gridTemplateColumns: `repeat(${Math.min(PAGE_COLUMNS, words.length)}, ${MINI_CARD_DIMENSIONS[size].width}px)`,
+                                            columnGap: `${COLUMN_GAP}px`,
+                                            rowGap: `${ROW_GAP}px`,
+                                            justifyContent: "center",
+                                            alignContent: "start",
+                                            pt: `${PAGE_PAD_TOP}px`,
                                         }}
                                     >
-                                        {word.definition}
+                                        {words.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE).map((word) => (
+                                            <MiniCard
+                                                key={word.entryKey}
+                                                className="writing-source-words-popover__card"
+                                                size={size}
+                                                language="zh"
+                                                entryKey={word.entryKey}
+                                                maskChar={maskChar}
+                                                pronunciation={word.pronunciation}
+                                                definition={word.definition ?? ""}
+                                                background={STILL_CARD_STOCKS[size].rim}
+                                                sx={STILL_CARD_STOCKS[size].sx}
+                                            />
+                                        ))}
                                     </Box>
-                                </Box>
-                            ))}
+                                ))}
+                            </Box>
                         </Box>
+                        {pageCount > 1 && (
+                            <Box className="writing-source-words-popover__dots-row" sx={{ height: DOTS_HEIGHT, flexShrink: 0, display: "flex", justifyContent: "center", alignItems: "flex-start", pt: 0.5 }}>
+                                <PageDots className="writing-source-words-popover__dots" count={pageCount} current={page} />
+                            </Box>
+                        )}
                     </Box>
                 </Box>,
                 host,

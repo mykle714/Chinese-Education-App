@@ -2,6 +2,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Box, ButtonBase } from "@mui/material";
 import Icon from "./Icon";
+import PageDots from "./PageDots";
 import SteppedHelpStep from "./SteppedHelpStep";
 import { useSwipePager } from "../hooks/useSwipePager";
 import { useScreenOverlayHost } from "../hooks/useScreenOverlayHost";
@@ -152,22 +153,8 @@ function SteppedHelpPopup({ open, steps, resolveShot, tokens, onClose }: Stepped
                             className="stepped-help__footer"
                             sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2, pt: 1.75, pb: 2 }}
                         >
-                            <Box className="stepped-help__dots" sx={{ display: "flex", gap: 0.65, flex: 1 }}>
-                                {steps.map((entry, dotIndex) => (
-                                    <Box
-                                        key={entry.shot}
-                                        sx={{
-                                            height: 6,
-                                            borderRadius: "99px",
-                                            // The current dot stretches rather than changing colour
-                                            // alone: at 6px a fill change is easy to miss, a width
-                                            // change is not.
-                                            width: dotIndex === current ? 16 : 6,
-                                            backgroundColor: dotIndex === current ? COLORS.onSurface : COLORS.border,
-                                            transition: "width 160ms ease, background-color 160ms ease",
-                                        }}
-                                    />
-                                ))}
+                            <Box className="stepped-help__dots-slot" sx={{ flex: 1 }}>
+                                <PageDots className="stepped-help__dots" count={steps.length} current={current} />
                             </Box>
                             {/* Back is the secondary action, so it is an outlined ghost pill
                                 beside the solid Next rather than a second filled one. It is

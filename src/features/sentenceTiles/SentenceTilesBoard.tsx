@@ -2,7 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import { Box } from "@mui/material";
 import { animated, useSpring } from "@react-spring/web";
 import { COLORS } from "../../theme/colors";
-import { SENTENCE_TILES_BOARD_SIZE, SENTENCE_TILES_CENTRE } from "../../../server/contracts/sentenceTiles";
+import { sentenceTilesCentre } from "../../../server/contracts/sentenceTiles";
 import type { SentenceTilesBoardTile } from "../../../server/contracts/sentenceTiles";
 import { useDragScroll } from "../../hooks/useDragScroll";
 import TileFace from "./TileFace";
@@ -11,13 +11,13 @@ import { TILES_HUE, TILE_RADIUS_PX, TILE_WALL_ALLOWANCE_PX, tileStockShadow } fr
 import { usePlayWave } from "./usePlayWave";
 
 /**
- * SentenceTilesBoard — the 13 × 13 grid (docs/SENTENCE_TILES_GAME.md § "Pages").
+ * SentenceTilesBoard — the `size` × `size` grid, 13 against a player and 9 in solo (docs/SENTENCE_TILES_GAME.md § "Pages").
  *
  * The grid is wider than a phone, so it sits in its own scroller that pans both ways by touch
  * (`touch-action: pan-x pan-y`; the page declares `horizontalPan` so the shell lets it). On
  * mount it scrolls to centre the middle square, where play starts. The scroller has no height
  * of its own: it is a flex child that FILLS its parent (`flex: 1; min-height: 0`), so the game
- * page decides how tall the window is (whatever is left above the rack). The scroller shows NO
+ * page decides how tall the window is (whatever is left above the hand). The scroller shows NO
  * scrollbars (it is panned by drag / wheel), and its four edges fade out, so the board reads
  * as a window onto a larger field rather than a boxed panel. On desktop a mouse click-and-drag
  * pans it on both axes (`useDragScroll(…, { axis: "both" })`, cursor grab → grabbing); a press
@@ -27,7 +27,7 @@ import { usePlayWave } from "./usePlayWave";
  * Tiles: committed tiles are grounded card stock (wall, no cast shadow) in the PLAYER hue of
  * whoever played them (the page's `committedFace`, tint); the most recent play hops now and then
  * instead of changing shade (`lastPlayTurn` / `lastPlayWave`, usePlayWave). This turn's unsent
- * tiles wear your hue's tint too (`pendingFace`), like your rack. The empty centre square carries a moss MARK dot (a background
+ * tiles wear your hue's tint too (`pendingFace`), like your hand. The empty centre square carries a moss MARK dot (a background
  * gradient on the cell) until something covers it.
  *
  * Seating: a tile's wall steps down-right from its face, so the tile's FOOTPRINT (the bottom
@@ -38,22 +38,22 @@ import { usePlayWave } from "./usePlayWave";
  * its hole.
  *
  * ── Drag and drop ──
- * A rack tile being dragged (DraggableRackTile) asks the board, through the imperative handle,
+ * A hand word being dragged (DraggableHandTile) asks the board, through the imperative handle,
  * which square is under the pointer (`cellAt`) and to light it (`setHover`). The hover lives in
  * THIS component's state so a drag re-renders only the board, never the page or the dragged
- * tile (a mid-gesture re-render of the tile would break its gesture — see DraggableRackTile).
+ * tile (a mid-gesture re-render of the tile would break its gesture — see DraggableHandTile).
  * `cellAt` reads the grid's live rect, so it is correct at any scroll offset, and refuses a
  * point outside the scroller's visible window (a square scrolled out of view is not a target).
  *
  * This turn's UNSENT tiles are themselves draggable (DraggableBoardTile): pick one up and drop it
- * on another free square to move it, or on the rack to take it back. The same handle lights a
- * board target; the page outlines the rack slot. While an unsent tile is off its square (`lifted`,
+ * on another free square to move it, or on the hand to take it back. The same handle lights a
+ * board target; the page outlines the hand slot. While an unsent tile is off its square (`lifted`,
  * reported by the tile), that square is drawn as what lies beneath — the empty card face, and the
  * centre dot if it is the centre — rather than a blank hole. It still counts as taken for drops
  * (the page's rule), so it never lights as a target. A tap on an unsent tile goes to `onPendingTap`, and
  * the page shows its word.
  *
- * Taps on other squares go to the page, which decides what they mean (place a selected rack
+ * Taps on other squares go to the page, which decides what they mean (place a selected hand
  * tile, inspect a committed tile).
  *
  * ── Pinch zoom (owner, 2026-12-09) ──
@@ -67,13 +67,10 @@ import { usePlayWave } from "./usePlayWave";
  * pinch is blocked on the board (touch-action pan-x pan-y, plus WebKit's `gesture*` events).
  * On desktop, a trackpad pinch (ctrl + wheel) zooms the same way.
  * `cellAt` derives the scale from the grid's live rect, so it is right at any zoom.
- *
- * `visibleCentre` reports the square at the middle of the visible window. The page spawns a free
- * grammar tile (Grammar menu) on the free square nearest it.
  */
 
 export interface PendingTile {
-    /** The rack tile's id, or null for a free grammar tile (SENTENCE_TILES_FREE_WORDS). */
+    /** The hand word's id, or null for a tile the AI laid (solo). */
     tileId: number | null;
     word: string;
     row: number;
@@ -90,18 +87,18 @@ export interface SentenceTilesBoardHandle {
     cellAt: (clientX: number, clientY: number) => BoardCell | null;
     /** Light a square as the drop target (null clears it). */
     setHover: (cell: BoardCell | null) => void;
-    /** The square at the middle of the visible window (clamped onto the grid). */
-    visibleCentre: () => BoardCell | null;
 }
 
 interface SentenceTilesBoardProps {
+    /** The board's side, in squares. */
+    size: number;
     board: SentenceTilesBoardTile[];
     pending: PendingTile[];
     /** A committed tile's face: its player's hue (the page knows who played which turn). */
     committedFace: (tile: SentenceTilesBoardTile) => string;
     /** This turn's unsent tiles' face: your player hue. */
     pendingFace: string;
-    /** The tapped board tile's square (committed or unsent), ringed like a selected rack tile; null = none. */
+    /** The tapped board tile's square (committed or unsent), ringed like a selected hand word; null = none. */
     selectedCell: BoardCell | null;
     onCellTap: (row: number, col: number) => void;
     cellPx: number;
@@ -115,9 +112,9 @@ interface SentenceTilesBoardProps {
     lastPlayWave?: number;
     /** A tap on an unsent tile. */
     onPendingTap: (row: number, col: number) => void;
-    /** An unsent tile held: light the drop target under the pointer (a free square, or the rack). */
+    /** An unsent tile held: light the drop target under the pointer (a free square, or the hand). */
     onPendingHover: (row: number, col: number, clientX: number, clientY: number) => void;
-    /** An unsent tile released: move it from (row, col) to the square under the pointer, or back to the rack. False = no move. */
+    /** An unsent tile released: move it from (row, col) to the square under the pointer, or back to the hand. False = no move. */
     onPendingDrop: (row: number, col: number, clientX: number, clientY: number) => boolean;
 }
 
@@ -126,7 +123,7 @@ const GAP_PX = 5;
 const GRID_PAD_PX = 20;
 /** Depth of the fade at each edge of the visible window, px. */
 const EDGE_FADE_PX = 22;
-/** Pinch-zoom range (1 = the page's cellPx). */
+/** Pinch-zoom range (1 = the page's cellPx). A small board stops sooner, once its whole width shows (applyZoom). */
 const ZOOM_MIN = 0.6;
 const ZOOM_MAX = 2;
 
@@ -186,7 +183,7 @@ const fadeAlong = (dir: "right" | "bottom") =>
     `linear-gradient(to ${dir}, transparent 0, #000 ${EDGE_FADE_PX}px, #000 calc(100% - ${EDGE_FADE_PX}px), transparent 100%)`;
 
 const SentenceTilesBoard = forwardRef<SentenceTilesBoardHandle, SentenceTilesBoardProps>(function SentenceTilesBoard(
-    { board, pending, committedFace, pendingFace, selectedCell, onCellTap, cellPx, pendingDraggable, playWave = false, lastPlayTurn = 0, lastPlayWave = 0, onPendingTap, onPendingHover, onPendingDrop },
+    { size, board, pending, committedFace, pendingFace, selectedCell, onCellTap, cellPx, pendingDraggable, playWave = false, lastPlayTurn = 0, lastPlayWave = 0, onPendingTap, onPendingHover, onPendingDrop },
     ref,
 ) {
     const scrollerRef = useRef<HTMLDivElement>(null);
@@ -205,7 +202,7 @@ const SentenceTilesBoard = forwardRef<SentenceTilesBoardHandle, SentenceTilesBoa
     // ── Pinch zoom (see the header) ──
     const sizerRef = useRef<HTMLDivElement>(null);
     /** The board's unscaled side, px: the grid's natural layout size. */
-    const naturalPx = SENTENCE_TILES_BOARD_SIZE * cellPx + (SENTENCE_TILES_BOARD_SIZE - 1) * GAP_PX + 2 * GRID_PAD_PX;
+    const naturalPx = size * cellPx + (size - 1) * GAP_PX + 2 * GRID_PAD_PX;
     /** Live zoom (written mid-gesture); `zoom` state follows it when a gesture ends. */
     const zoomRef = useRef(1);
     const [zoom, setZoom] = useState(1);
@@ -217,7 +214,9 @@ const SentenceTilesBoard = forwardRef<SentenceTilesBoardHandle, SentenceTilesBoa
         const el = scrollerRef.current, grid = gridRef.current, sizer = sizerRef.current;
         if (!el || !grid || !sizer) return;
         const prev = zoomRef.current;
-        const z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, next));
+        // Never narrower than the window: a 9-square board at ZOOM_MIN would hug its left edge.
+        const minZoom = Math.min(1, Math.max(ZOOM_MIN, el.clientWidth / naturalPx));
+        const z = Math.max(minZoom, Math.min(ZOOM_MAX, next));
         if (z === prev) return;
         const contentX = (el.scrollLeft + anchorX) / prev;
         const contentY = (el.scrollTop + anchorY) / prev;
@@ -316,23 +315,12 @@ const SentenceTilesBoard = forwardRef<SentenceTilesBoardHandle, SentenceTilesBoa
             const pitch = (cellPx + GAP_PX) * scale;
             const col = Math.floor((clientX - grid.left - GRID_PAD_PX * scale) / pitch);
             const row = Math.floor((clientY - grid.top - GRID_PAD_PX * scale) / pitch);
-            if (row < 0 || col < 0 || row >= SENTENCE_TILES_BOARD_SIZE || col >= SENTENCE_TILES_BOARD_SIZE) return null;
+            if (row < 0 || col < 0 || row >= size || col >= size) return null;
             return { row, col };
         },
         // Bail out on an unchanged square so a drag re-renders the board only when it crosses a line.
         setHover: (cell) => setHover((cur) => (cur?.row === cell?.row && cur?.col === cell?.col ? cur : cell)),
-        visibleCentre: () => {
-            const scroller = scrollerRef.current;
-            if (!scroller) return null;
-            const pitch = cellPx + GAP_PX;
-            const clamp = (n: number) => Math.max(0, Math.min(SENTENCE_TILES_BOARD_SIZE - 1, n));
-            // Grid coordinates of the window's centre, unzoomed (the grid starts GRID_PAD_PX in).
-            const z = zoomRef.current;
-            const x = (scroller.scrollLeft + scroller.clientWidth / 2) / z - GRID_PAD_PX;
-            const y = (scroller.scrollTop + scroller.clientHeight / 2) / z - GRID_PAD_PX;
-            return { row: clamp(Math.floor(y / pitch)), col: clamp(Math.floor(x / pitch)) };
-        },
-    }), [cellPx, naturalPx]);
+    }), [cellPx, naturalPx, size]);
 
     const placed = new Map(board.map((t) => [`${t.row},${t.col}`, t]));
     const pend = new Map(pending.map((t) => [`${t.row},${t.col}`, t]));
@@ -344,12 +332,13 @@ const SentenceTilesBoard = forwardRef<SentenceTilesBoardHandle, SentenceTilesBoa
     const lastPlayTiles = lastPlayTurn ? board.filter((t) => t.turn === lastPlayTurn) : [];
     const lastPlayOrder = readingOrder(lastPlayTiles);
     const cells = [];
-    for (let row = 0; row < SENTENCE_TILES_BOARD_SIZE; row++) {
-        for (let col = 0; col < SENTENCE_TILES_BOARD_SIZE; col++) {
+    const centre = sentenceTilesCentre(size);
+    for (let row = 0; row < size; row++) {
+        for (let col = 0; col < size; col++) {
             const key = `${row},${col}`;
             const tile = placed.get(key);
             const mine = pend.get(key);
-            const isCentre = row === SENTENCE_TILES_CENTRE && col === SENTENCE_TILES_CENTRE;
+            const isCentre = row === centre && col === centre;
             const isTarget = hover?.row === row && hover?.col === col;
             const isSelected = selectedCell?.row === row && selectedCell?.col === col;
             // Looks empty: nothing here, or only this turn's tile and it is lifted off the square.
@@ -456,7 +445,7 @@ const SentenceTilesBoard = forwardRef<SentenceTilesBoardHandle, SentenceTilesBoa
                     style={{ transform: `scale(${zoom})` }}
                     sx={{
                         display: "grid",
-                        gridTemplateColumns: `repeat(${SENTENCE_TILES_BOARD_SIZE}, ${cellPx}px)`,
+                        gridTemplateColumns: `repeat(${size}, ${cellPx}px)`,
                         gap: `${GAP_PX}px`,
                         padding: `${GRID_PAD_PX}px`,
                         width: "max-content",

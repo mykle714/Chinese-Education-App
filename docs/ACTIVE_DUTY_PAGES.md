@@ -44,8 +44,9 @@ Referenced code: `src/routes/routeMeta.ts` → `ROUTE_META`, `FLAGGED_OFF_PATHS`
 | `/community` | `CommunityPage` | td's menu row → **Community** (`DeckTowerPage` → `menuItems`; flag `community`, on since 2026-12-07) | 2026-12-07 |
 | `/word-map` | `WordMapPage` (placeholder) | ⚠️ **none since 2026-12-10**: td's menu row **Word Map** key shows a "Coming soon!" bubble instead (`TowerMenuRow` → `comingSoon`). Deep link only | 2026-12-10 |
 | `/sentence-tiles` | `SentenceTilesPage` | Menu popover → **Sentence Tiles** (flag `sentenceTiles`, ON; row shown only to feature testers with testing features switched on — `useTestingFeatures`) | 2026-11-22 |
-| `/sentence-tiles/:gameId` | `SentenceTilesGamePage` | Sentence Tiles → a game row, or a friend in **New game** (`SentenceTilesPage` → `slideNavigate('/sentence-tiles/' + id)`) | 2026-11-22 |
+| `/sentence-tiles/:gameId` | `SentenceTilesGamePage` | Sentence Tiles → **Solo**, **vs Strangers**, a friend in **Challenge a friend**, or a row in the header's **Your games** sheet (`SentenceTilesPage` → `openGame`) | 2026-11-22 |
 | `/imposter` | `ImposterPage` | Menu popover → **Imposter** (footerless; Back returns. Flag `imposter`, ON; row shown only to feature testers with testing features switched on — `useTestingFeatures`; the server closes the socket for non-testers) | 2026-12-12 |
+| `/launch-duel` | `LaunchDuelPage` | Menu popover → **Launch** (footerless; flag `launchDuel`, ON; row shown only to feature testers with testing features switched on; the server closes the socket for anyone else) | 2026-12-19 |
 | `/tester-dashboard` | `TesterDashboardPage` (tdp) | Menu popover → gated **Tester Dashboard** row (testers / admins only) | 2026-11-10 |
 | `/login` | `LoginPage` (+ steps in `src/pages/login/`) | not tapped to: every signed-out launch and every ended session lands here (`ProtectedRoute`, the interceptor, `logout`, `deleteAccount`); td avatar → AccountSheet → Log out | 2026-11-14 |
 | `/register` | `RegisterRedirect` → `/login` | old links only (sign-up lives on `/login` since 2026-11-14) | 2026-11-14 |

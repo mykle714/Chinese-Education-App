@@ -132,6 +132,18 @@ exactly what lets two cards share a row of the 364px card grid (`MiniVocabCardGr
   proportional clearance; a card without a strip anchors its gloss at `DEFINITION_FLOOR`
   (8px, scaled on `large`) instead. The compact face keeps the regular chrome.
 
+### The micro face (`micro`, 74×106)
+
+`miniCardFace.ts` → `MINI_CARD_DIMENSIONS.micro`, `MICRO_CARD_MAX_CHARS`, `MICRO_WORD_SIZE`.
+A word and its gloss with no icon slot, sized to hold a **two-character** `sm` cpcd (58px in
+a 62px body) and a two-line `SIZE.caption` gloss (→ micro), at the family's ~0.70 ratio. The
+gloss hangs directly under the word (`definitionTop`) rather than from the card's bottom, so a
+one-line gloss stays with its word; the other faces keep the bottom anchor. Two characters is the cap: the
+caller puts longer words on another size (one that slips through is set at `xxs` and wrapped).
+Regular chrome: 8px corner, 4px stock wall. Only caller: the writing flp's "More" popover
+(`WritingSourceWords.tsx`, WRITING_PRACTICE_REWORK.md § 3b), the first user of
+`MiniCard maskChar`. acp excludes it from its pack sizes (`AddCardsPage` → `PackCardSize`).
+
 ### Long words on the mini card
 
 `miniCardFace.ts` → `miniCardWordFit` (`MINI_CARD_SMALL_WORD_MIN_CHARS`), read by both

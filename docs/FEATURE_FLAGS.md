@@ -16,8 +16,9 @@ One registry file switches whole features, and individual games, on and off:
 | `standaloneGames` | The two routed games' own pages (`/games/word-search`, `/games/match-speed`). Client-only; their flp breaks are not gated ([GAMES_FEATURE.md](./GAMES_FEATURE.md)) | **OFF** (since 2026-11-06) |
 | `cyoa` | Adventures — branching stories + the author editor ([CYOA_FEATURE.md](./CYOA_FEATURE.md)). Learner pages partly built (plain-text passages, no editor yet) | ON (since 2026-11-20; needs migration 196) |
 | `voiceAssistant` | Voice Tutor — the spoken Mandarin tutor ([VOICE_ASSISTANT.md](./VOICE_ASSISTANT.md)). Built end to end; needs migration 202 + `VOICE_AI_API_KEY` | OFF (default per VOICE_ASSISTANT.md § 10) |
-| `sentenceTiles` | Sentence Tiles — the two-player correspondence word-tile game judged by AI ([SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md)). Needs migration 204 + `SENTENCE_TILES_AI_API_KEY`; feature testers only while testing | ON (testers only) |
+| `sentenceTiles` | Sentence Tiles — the word-tile game judged by AI, by turns against another player or solo ([SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md)). Needs migration 204 + `SENTENCE_TILES_AI_API_KEY`; feature testers only while testing | ON (testers only) |
 | `imposter` | Imposter — the real-time social deduction word game ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md)). Built (phase 1); feature testers only, like `sentenceTiles` | **ON** (testers only; since 2026-12-12) |
+| `launchDuel` | Launch — the live two-player word duel ([LAUNCH_GAME.md](./LAUNCH_GAME.md)). Feature testers only, like `imposter` | **ON** (testers only; since 2026-12-19) |
 | `verificationCodes` | Every one-time code the app sends: emailed (Resend) and texted (Firebase) sign-in, sign-up, reset, step-up and channel-change codes ([LOGIN_REWORK.md](./LOGIN_REWORK.md) § "Verification codes flag"). A **swap**, not a hide: off, sign-in and sign-up run on passwords alone | ON (since 2026-12-10; OFF 2026-12-07 → 2026-12-10 while the sender accounts did not exist) |
 | `GAME_FLAGS['<gameId>']` | One switch per game, six of them ([GAMES_FEATURE.md](./GAMES_FEATURE.md)); `writing-grid` also gates the server's `/api/writingGrid/*` router (`server/server.ts`) | all ON except `writing-grid` (**OFF** since 2026-12-18) |
 
@@ -203,13 +204,13 @@ Sentence Tiles ([SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md)), built 2026-
 ON, but the game is **testing-only** by a second, per-user gate: `SentenceTilesService.assertTester`
 refuses (403) any account without `users."isFeatureTester"` on every endpoint, and the Menu row
 also requires testing features switched on. Opening it to everyone means removing that check and
-the `testingFeatures` condition on the row. **A deploy must ship migration 204** (additive) and set
+the `testingFeatures` condition on the row. **A deploy must ship migrations 204, 221 and 222** (before the code; 222 ends unfinished games) and set
 `SENTENCE_TILES_AI_API_KEY`; without the key the routes mount and new lines answer "judging is
 unavailable".
 
 | Layer | Site |
 |---|---|
-| Server | `server/server.ts` → `if (isFeatureEnabled('sentenceTiles')) app.use(sentenceTilesRoutes)`. **No second entry point**: every endpoint is in `server/routes/sentenceTilesRoutes.ts`, and nothing else reads the four `sentence_tile_*` tables |
+| Server | `server/server.ts` → `if (isFeatureEnabled('sentenceTiles')) app.use(sentenceTilesRoutes)`. **No second entry point**: every endpoint is in `server/routes/sentenceTilesRoutes.ts`, and nothing else reads the `sentence_tile_*` tables |
 | Client | `src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS` drops `/sentence-tiles` and `/sentence-tiles/:gameId`; `src/components/menuPopover/menuDestinations.ts` → `useMenuDestinations` hides the **Sentence Tiles** row (the only entry point). `src/api/sentenceTiles.ts` is called only from `src/features/sentenceTiles/` |
 
 ### 2l. `verificationCodes` — ON
@@ -333,3 +334,13 @@ its chokepoints are:
 DI (`dal/setup.ts` → `imposterService`) is constructed regardless, per the rule above; it starts
 no timer until a socket connects. Switched ON 2026-12-12 for the owner's playtest; like
 `sentenceTiles` (§ 2k), only feature testers can reach it.
+
+### 2n. `launchDuel` — ON, feature testers only (since 2026-12-19)
+
+Launch ([LAUNCH_GAME.md](./LAUNCH_GAME.md)). No REST router and no migration; its chokepoints are:
+
+| Layer | Site |
+|---|---|
+| Server | `server/server.ts` → `attachLaunchDuelSocket(httpServer)`: the WebSocket on `/api/launchDuel/socket` is its only server entry point |
+| Server, per user | `LaunchDuelService.connect` refuses accounts without `users."isFeatureTester"` (socket close 4403) |
+| Client | `src/routes/routeMeta.ts` → `FLAGGED_OFF_PATHS` drops `/launch-duel`; `menuDestinations.ts` shows the row only with the flag on AND `useTestingFeatures()` |

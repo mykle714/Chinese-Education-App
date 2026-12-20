@@ -8,7 +8,7 @@
  * DOM event that useActivityDetection listens for beside click/keydown/touch, so it goes through
  * the same path (eligibility, the pause flag, suppression) as a tap.
  *
- * Callers: src/features/imposter/ImposterPage.tsx. Read by: src/hooks/useActivityDetection.ts.
+ * Callers: src/features/imposter/ImposterPage.tsx, src/features/launchDuel/LaunchDuelPage.tsx. Read by: src/hooks/useActivityDetection.ts.
  * Docs: docs/MINUTE_POINTS_SYSTEM.md.
  */
 export const MINUTE_POINTS_ACTIVITY_EVENT = 'minutepoints:activity';

@@ -117,6 +117,8 @@ const PAGE_COMPONENTS: Record<string, RouteComponent> = {
   "/sentence-tiles/:gameId": lazy(() => import("../features/sentenceTiles/SentenceTilesGamePage")),
   // Imposter (docs/IMPOSTER_GAME.md), behind the `imposter` flag.
   "/imposter": lazy(() => import("../features/imposter/ImposterPage")),
+  // Launch (docs/LAUNCH_GAME.md), behind the `launchDuel` flag.
+  "/launch-duel": lazy(() => import("../features/launchDuel/LaunchDuelPage")),
   "/flashcards/writing/notebook": lazy(() => import("../features/flashcards/writingNotebook/WritingNotebookPage")),
   "/reader/:id": lazy(() => import("../features/reader/ReaderDocumentPage")),
   "/discover/sort/:language": lazy(() => import("../features/discover/AddCardsPage")),

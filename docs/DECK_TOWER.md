@@ -224,7 +224,7 @@ far taller than the screen. The page never zooms out to fit it:
   `PageHeader` `titleColor`) so it reads on the sky and on space. Until 2026-10-24 it was
   a separate 40px title block under a dark "Deck" header. The header is lifted above the
   scroller (`wrapHeader`, `z-index: 2` over the scroller's 1), so the
-  profile picture (`DeckTowerAvatar`) is tappable; the trade-off is that a drag starting
+  minute-points flame and the profile picture (`DeckTowerAvatar`) are tappable; the trade-off is that a drag starting
   on the header strip does not scroll the tower. A tall tower scrolls up behind it.
 - **Status-bar band.** The scroller runs up under the clock, where iOS Safari draws its
   own scroll-edge effect, tinted with `theme-color`. Left at the paper default, it showed
@@ -600,7 +600,7 @@ column of square keys in the top-right corner with a pull tab that slid it off s
   It is passed as PageHeader `rightContent` (MobileTabScreen `headerExtraActions`) but placed
   `position: absolute; left: 50%; translateX(-50%)` against the full-width header layer, with
   no `top`, so the right slot's `align-items: center` still centres it on the row
-  (`TowerMenuToggle` § PLACEMENT); it takes no room, so the avatar does not move.
+  (`TowerMenuToggle` § PLACEMENT); it takes no room, so the flame and avatar do not move.
   Glyph `apps` while the row is tucked and `close` while it is out (cross-fading with a
   quarter turn). A tap **tucks** the row: each
   key shrinks (to `TUCK_SCALE` 0.15) and **shoots into** the toggle's centre — a slight
@@ -2420,8 +2420,9 @@ A card whose cooldown ends while the learner is on the page joins the tower at t
 `src/minutePoints/useBankedMinutes.ts` (`useBankedMinutes`)
 
 The learner's banked minutes ("🔥 21h 24m") are printed flat on the floor, facing up, in the
-strip **right of the tower** in every world. They replace a minute-points flame in td's header
-(`MobileTabScreen` `headerShowFlame={false}`; a study session's header keeps its flame).
+strip **right of the tower** in every world. They stand alongside
+the minute-points flame in td's header, which shows **today's** minutes: the bank stops at
+yesterday, so neither figure replaces the other.
 
 - **The figure** is the AccountSheet banner's: NET through the end of yesterday, for the
   selected language. Both read `useBankedMinutes`. It does not move as minutes are earned,
@@ -2445,8 +2446,8 @@ strip **right of the tower** in every world. They replace a minute-points flame 
 the server's once-per-day marker — is [DAILY_MINUTE_BANKING.md](./DAILY_MINUTE_BANKING.md);
 this is how td hosts it.
 
-- **Path.** The embers fly from the minute bank's flame on the platform's floor
-  (`TowerBankPrint`, the `flame` anchor) up into the header's 48px avatar plate. The bank's
+- **Path.** `[flame] [avatar]` — the embers fly straight from the header flame
+  (`MinutePointsFireBadge`, the `flame` anchor) into the 48px avatar plate. The floor bank's
   figure holds still through the run: yesterday is already in it. The run's glow is a layer behind
   the plate (`header-avatar-button__glow`), so the plate's wall and cast shadow keep
   showing under it, and its press still works mid-run.

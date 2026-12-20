@@ -209,7 +209,7 @@ This is also the fallback source for Rule 1's first-entry case.
 ### 3.3 Open questions
 
 - **Re-tapping the active footer tab.** Does it push a duplicate entry (`MobileFooter` → `TABS` calls a plain `navigate`)? Unverified. If it does, repeated taps pad the stack that browser Back walks through.
-- ~~**Hub parents.**~~ Resolved 2026-11-06: with `/menu` deleted, the Menu destinations are opened from a popover over ANY page, so they have no single parent and use Rule 1 (`navigateBackOr`).
+- ~~**Hub parents.**~~ Resolved 2026-11-06: with `/menu` deleted, the Menu destinations are opened from a popover over ANY page, so they have no single parent and use Rule 1 (`navigateBackOr`). **Exception: Launch** (owner, 2026-12-19) always goes back to the Deck Tower (`LaunchDuelPage` → `goBack`).
 
 ### 3.4 Dictionary browse state
 

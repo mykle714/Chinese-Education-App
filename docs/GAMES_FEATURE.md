@@ -27,7 +27,9 @@ Mini-games that reinforce vocabulary and character learning.
 > word-tile game judged by AI, is its own flagged feature (`sentenceTiles`, testers only) with
 > pages under `/sentence-tiles` — [SENTENCE_TILES_GAME.md](./SENTENCE_TILES_GAME.md).
 > Also outside the registry: **Imposter**, a real-time group social deduction word game
-> (design only, flag `imposter` OFF) — [IMPOSTER_GAME.md](./IMPOSTER_GAME.md).
+> (built, flag `imposter` ON, testers only) — [IMPOSTER_GAME.md](./IMPOSTER_GAME.md); and
+> **Launch**, a real-time two-player word duel (built, flag `launchDuel` ON, testers only) —
+> [LAUNCH_GAME.md](./LAUNCH_GAME.md).
 
 ## Status
 
@@ -804,6 +806,9 @@ the same `clockPaused` boolean. It is not new machinery.
 **The rule protects a CLOCK, so a genuinely clockless game is exempt** (Memory Map —
 § What Memory Map introduced). A game qualifies for this exemption only if **nothing**
 advances unattended; if any part of it is timed the rule applies in full to that part.
+
+**Launch is outside this rule** ([LAUNCH_GAME.md](./LAUNCH_GAME.md) § 9): it is a live duel on the
+server's clock, so backgrounding counts as leaving and the duel carries on.
 
 **Status — ✅ every timed game pauses (first four completed 2026-08-17):**
 

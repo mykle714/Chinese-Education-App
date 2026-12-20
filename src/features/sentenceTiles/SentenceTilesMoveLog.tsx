@@ -14,6 +14,8 @@ import { HISTORY_ROW_TINT, playerName } from "./sentenceTilesStyles";
  * Shows every completed move plus YOUR OWN rejected lines (the server never sends the
  * opponent's rejections). A played line is shown joined, as the sentence it forms.
  *
+ * A judged row carries the turn's topic under the line.
+ *
  * Rows do not name the player (owner, 2026-12-08): each is tinted by who made it
  * (HISTORY_ROW_TINT — yours vs the opponent's). The name stays in the row's aria-label, so the
  * colour is not the only cue for a screen reader.
@@ -61,6 +63,11 @@ export default function SentenceTilesMoveLog({
                             <Typography sx={{ fontFamily: FONTS.sans, fontSize: SIZE.caption, color: COLORS.textSecondary, width: 22, flexShrink: 0 }}>{m.turnNumber}</Typography>
                             <Typography sx={{ flex: 1, fontFamily: FONTS.sans, fontSize: SIZE.body, color: m.kind === "rejected" ? COLORS.textSecondary : COLORS.onSurface }}>
                                 {text}
+                                {judged && m.topic && (
+                                    <Box component="span" className="sentence-tiles-log__topic" sx={{ display: "block", fontSize: SIZE.caption, color: COLORS.textSecondary }}>
+                                        {m.topic}
+                                    </Box>
+                                )}
                             </Typography>
                             {m.kind === "play" && (
                                 <Typography sx={{ fontFamily: FONTS.sans, fontSize: SIZE.body, fontWeight: WEIGHT.semibold, color: COLORS.onSurface }}>+{m.points}</Typography>
@@ -85,7 +92,7 @@ function describe(m: SentenceTilesMoveView): string {
     switch (m.kind) {
         case "play": return line;
         case "rejected": return `${line} — rejected`;
-        // `exchange` = an old turn-ending swap; `swap` = the free swap (2026-12-09). They read the same.
+        // Both traded rack tiles, in games from before racks went away (2026-12-19).
         case "exchange":
         case "swap": return `Swapped ${m.tileCount} tile${m.tileCount === 1 ? "" : "s"}`;
         case "pass": return "Passed";

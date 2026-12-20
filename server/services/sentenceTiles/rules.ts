@@ -1,30 +1,30 @@
 import {
   SENTENCE_TILES_BOARD_SIZE,
-  SENTENCE_TILES_CENTRE,
   SENTENCE_TILES_FREE_WORD_SET,
-  SENTENCE_TILES_LONG_LINE_BONUS,
-  SENTENCE_TILES_LONG_LINE_TILES,
   SENTENCE_TILES_MIN_OPENING_TILES,
-  SENTENCE_TILES_RACK_SIZE,
+  SENTENCE_TILES_SOLO_BOARD_SIZE,
+  SENTENCE_TILES_SOLO_TURNS,
+  SENTENCE_TILES_TURNS_PER_PLAYER,
+  isTileShaped,
+  sentenceTilesCentre,
+  topicMultiplier,
 } from '../../contracts/sentenceTiles.js';
 import type {
   SentenceTilesBoardTile,
   SentenceTilesDirection,
   SentenceTilesPlacement,
-  SentenceTilesRackTile,
 } from '../../contracts/sentenceTiles.js';
-import { tilePoints } from './bag.js';
+import { wordPrice, type WordPrice } from './wordPrices.js';
 
 /**
- * Sentence Tiles — the placement rules (docs/SENTENCE_TILES_GAME.md § "Rules").
+ * Sentence Tiles — the placement and scoring rules (docs/SENTENCE_TILES_GAME.md § "Rules").
  *
  * Decides whether a set of placements is a geometrically legal play and which LINE it forms.
- * Whether that line is a real sentence is the judge's business, not this file's.
+ * Whether that line is a real sentence is the judges' business, and whether each word is in the
+ * dictionary is SentenceTilesService's (it needs the DB); this file only checks a word's shape.
  *
- *   - Every placed tile comes from the mover's rack (no tile twice) OR is a free grammar word
- *     (SENTENCE_TILES_FREE_WORDS, any number of copies), onto an empty in-bounds cell.
- *   - At least one placed tile is a rack tile: free words alone can't make a play (otherwise
- *     appending 吗 to a long line on the board would re-score the whole line for nothing).
+ *   - Every placed tile goes onto an empty in-bounds cell.
+ *   - At least one placed tile is a bought word: free words alone can't make a play.
  *   - All placements share one row (across) or one column (down).
  *   - The run from the first to the last placement has no gaps: every cell between them is
  *     either being placed or already occupied.
@@ -45,9 +45,9 @@ export class PlayRuleError extends Error {
 }
 
 export interface ResolvedPlay {
-  /** Every tile in the line, in reading order, with whether it was placed this turn. `tileId` null = free grammar tile. */
-  line: { row: number; col: number; word: string; tileId: number | null; isNew: boolean }[];
-  /** The placed tiles, resolved against the rack. */
+  /** Every tile in the line, in reading order, with whether it was placed this turn. */
+  line: { row: number; col: number; word: string; isNew: boolean }[];
+  /** The tiles placed this turn. */
   placed: SentenceTilesBoardTile[];
   /** The line's words in reading order. */
   lineWords: string[];
@@ -56,56 +56,39 @@ export interface ResolvedPlay {
 const cellKey = (row: number, col: number) => `${row},${col}`;
 
 /**
- * Validate `placements` against the board and rack. Returns the line it forms, or throws
- * PlayRuleError. `turn` stamps the placed tiles.
+ * Validate `placements` against the board. Returns the line it forms, or throws
+ * PlayRuleError. `turn` stamps the placed tiles; `size` is the board's side (boardSizeOf).
  */
 export function resolvePlay(
   board: readonly SentenceTilesBoardTile[],
-  rack: readonly SentenceTilesRackTile[],
   placements: readonly SentenceTilesPlacement[],
   direction: SentenceTilesDirection,
   turn: number,
+  size: number,
 ): ResolvedPlay {
   if (!Array.isArray(placements) || placements.length === 0) {
     throw new PlayRuleError('Place at least one tile.');
   }
-  // A rack's worth of tiles plus a free word between every pair is the longest sensible play.
-  if (placements.length > SENTENCE_TILES_RACK_SIZE * 2) throw new PlayRuleError('Too many tiles.');
+  if (placements.length > size) throw new PlayRuleError('Too many tiles.');
   if (direction !== 'across' && direction !== 'down') throw new PlayRuleError('Pick across or down.');
 
   const occupied = new Map(board.map((t) => [cellKey(t.row, t.col), t]));
-  const rackById = new Map(rack.map((t) => [t.id, t]));
-  const seenTiles = new Set<number>();
   const newCells = new Map<string, SentenceTilesBoardTile>();
 
   for (const p of placements) {
-    const { tileId, freeWord, row, col } = p ?? ({} as SentenceTilesPlacement);
+    const { word, row, col } = p ?? ({} as SentenceTilesPlacement);
+    if (typeof word !== 'string' || !isTileShaped(word)) throw new PlayRuleError('That word can\'t be a tile.');
     if (![row, col].every(Number.isInteger)) throw new PlayRuleError('Bad placement.');
-    if (row < 0 || col < 0 || row >= SENTENCE_TILES_BOARD_SIZE || col >= SENTENCE_TILES_BOARD_SIZE) {
+    if (row < 0 || col < 0 || row >= size || col >= size) {
       throw new PlayRuleError('A tile is off the board.');
     }
     const key = cellKey(row, col);
     if (occupied.has(key) || newCells.has(key)) throw new PlayRuleError('That square is taken.');
-
-    if (freeWord !== undefined) {
-      // A free grammar tile: the word must be on the server's own list (no client text
-      // reaches the judge) and must not also claim a rack tile.
-      if (tileId !== undefined || typeof freeWord !== 'string' || !SENTENCE_TILES_FREE_WORD_SET.has(freeWord)) {
-        throw new PlayRuleError('Bad placement.');
-      }
-      newCells.set(key, { row, col, tileId: null, word: freeWord, turn });
-      continue;
-    }
-    if (!Number.isInteger(tileId)) throw new PlayRuleError('Bad placement.');
-    const tile = rackById.get(tileId!);
-    if (!tile) throw new PlayRuleError('That tile is not in your rack.');
-    if (seenTiles.has(tileId!)) throw new PlayRuleError('A tile was placed twice.');
-    seenTiles.add(tileId!);
-    newCells.set(key, { row, col, tileId: tileId!, word: tile.word, turn });
+    newCells.set(key, { row, col, word, turn });
   }
-  if (seenTiles.size === 0) throw new PlayRuleError('Use at least one tile from your rack.');
 
   const placed = [...newCells.values()];
+  if (placed.every((t) => SENTENCE_TILES_FREE_WORD_SET.has(t.word))) throw new PlayRuleError('Use at least one word that isn\'t free.');
   const across = direction === 'across';
   const fixed = across ? placed[0].row : placed[0].col;
   if (!placed.every((t) => (across ? t.row : t.col) === fixed)) {
@@ -122,16 +105,17 @@ export function resolvePlay(
     if (!tileAt(i)) throw new PlayRuleError('The line has a gap.');
   }
   while (start > 0 && tileAt(start - 1)) start--;
-  while (end < SENTENCE_TILES_BOARD_SIZE - 1 && tileAt(end + 1)) end++;
+  while (end < size - 1 && tileAt(end + 1)) end++;
 
   const line: ResolvedPlay['line'] = [];
   for (let i = start; i <= end; i++) {
     const t = tileAt(i)!;
-    line.push({ row: t.row, col: t.col, word: t.word, tileId: t.tileId, isNew: newCells.has(at(i)) });
+    line.push({ row: t.row, col: t.col, word: t.word, isNew: newCells.has(at(i)) });
   }
 
   if (board.length === 0) {
-    const coversCentre = placed.some((t) => t.row === SENTENCE_TILES_CENTRE && t.col === SENTENCE_TILES_CENTRE);
+    const centre = sentenceTilesCentre(size);
+    const coversCentre = placed.some((t) => t.row === centre && t.col === centre);
     if (!coversCentre) throw new PlayRuleError('The first line must cover the centre square.');
     if (line.length < SENTENCE_TILES_MIN_OPENING_TILES) {
       throw new PlayRuleError(`The first line needs at least ${SENTENCE_TILES_MIN_OPENING_TILES} tiles.`);
@@ -143,10 +127,39 @@ export function resolvePlay(
   return { line, placed, lineWords: line.map((t) => t.word) };
 }
 
-/** Points for a judged-legal line: every tile in it (board tiles too), plus the long-line bonus. */
-export function scoreLine(lineWords: readonly string[]): number {
-  const base = lineWords.reduce((total, w) => total + tilePoints(w), 0);
-  return base + (lineWords.length >= SENTENCE_TILES_LONG_LINE_TILES ? SENTENCE_TILES_LONG_LINE_BONUS : 0);
+/**
+ * What the words placed this turn cost and score. Tiles already on the board are free to run
+ * through and score nothing: otherwise one cheap word added to a long line would collect the
+ * whole line's points again.
+ */
+export function pricePlay(placed: readonly Pick<SentenceTilesBoardTile, 'word'>[]): WordPrice {
+  return placed.reduce<WordPrice>(
+    (sum, { word }) => {
+      const price = wordPrice(word);
+      return { cost: sum.cost + price.cost, points: sum.points + price.points };
+    },
+    { cost: 0, points: 0 }
+  );
+}
+
+/** Points kept for a topic rating of 1–5; no rating (a turn without a topic) keeps them all. */
+export function scorePlay(basePoints: number, rating: number | null): number {
+  return rating === null ? basePoints : Math.round(basePoints * topicMultiplier(rating));
+}
+
+/** A solo game: no opponent, and not an open "vs Strangers" seat, which has a match level (migration 223). */
+export function isSoloGame(game: { playerBId: string | null; matchLevel: number | null }): boolean {
+  return game.playerBId === null && game.matchLevel === null;
+}
+
+/** The side of the game's board, in cells. */
+export function boardSizeOf(game: { playerBId: string | null; matchLevel: number | null }): number {
+  return isSoloGame(game) ? SENTENCE_TILES_SOLO_BOARD_SIZE : SENTENCE_TILES_BOARD_SIZE;
+}
+
+/** The game's last turn number. */
+export function turnLimitOf(game: { playerBId: string | null; matchLevel: number | null }): number {
+  return isSoloGame(game) ? SENTENCE_TILES_SOLO_TURNS : SENTENCE_TILES_TURNS_PER_PLAYER * 2;
 }
 
 /** The cache / training-log key for a line: words joined with '|' (tiles are indivisible). */

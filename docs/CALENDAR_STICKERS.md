@@ -101,6 +101,7 @@ scene is up, nothing takes it down.
 | any **MUI modal** (Dialog, Drawer, Popover, Menu) | ambient: `.MuiModal-root` under `<body>` |
 | the td **daily banking run** | `DailyBankingContext` → `acquireStickerSceneLock()` while a run plays |
 | the td **home stage** (owner, 2026-12-14: the home is never a place to get a sticker), from the moment it is up until the descent onto the tower has landed, and again on every return home. A sticker owed at launch therefore plays on the tower, after the learner taps Enter | `DeckTowerPage` → `useLockStickerScene(homeUp)` (docs/HOME_SCREEN.md) |
+| the whole **Launch** page (owner, 2026-12-19), lobby and queue included, because a duel can start at any moment | `src/features/launchDuel/LaunchDuelPage.tsx` → `useLockStickerScene(true)` ([LAUNCH_GAME.md](./LAUNCH_GAME.md)) |
 | the **login / register** screens (any `access: "open"` route), or signed out | `StickerSceneHost` |
 
 Holders bump a counter: `useLockStickerScene(active)`, or `acquireStickerSceneLock()` for a

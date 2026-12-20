@@ -61,7 +61,9 @@ export const MINUTE_POINTS_ELIGIBLE_PAGES = [
   // Imposter (docs/IMPOSTER_GAME.md § 6). Earns ONLY during an active game: ImposterPage holds
   // setMinutePointsPaused(true) in the lobby, queue and open room, and pulses activity
   // (minutePoints/activityPulse) during a game, where a player may only watch and read.
-  '/imposter'
+  '/imposter',
+  // Launch (docs/LAUNCH_GAME.md § 5). Earns only during a duel, by the same pause + pulse.
+  '/launch-duel'
 ];
 
 // Subset of eligible pages that should start accruing time on entry, WITHOUT

@@ -8,8 +8,8 @@ import { TILES_HUE, playerName, sectionLabelSx } from "./sentenceTilesStyles";
 
 /**
  * SentenceTilesGameRows — the game list's rows (docs/SENTENCE_TILES_GAME.md § "Pages" → `/sentence-tiles`),
- * shared by the games page's live groups (SentenceTilesPage) and the Past games sheet
- * (SentenceTilesPastGamesSheet): opponent, a one-line state, and the score.
+ * grouped by the Your games sheet (SentenceTilesGamesSheet): opponent, a one-line state, and the
+ * score. SentenceTilesFriendSheet borrows the row styles.
  *
  * Layer: feature component, presentational.
  */
@@ -30,11 +30,11 @@ export function GameGroup({ label, games, onOpen, userId }: {
                     <Box key={g.id} component="button" type="button" className="sentence-tiles-game-row" onClick={() => onOpen(g.id)} sx={rowSx}>
                         <Box sx={{ width: 10, height: 10, borderRadius: "50%", ...ROUND_CORNERS, flexShrink: 0, backgroundColor: g.isYourTurn ? TILES_HUE.mark : COLORS.card }} />
                         <Box sx={{ flex: 1, textAlign: "left", minWidth: 0 }}>
-                            <Typography sx={rowTitleSx}>{playerName(g.opponent)}</Typography>
+                            <Typography sx={rowTitleSx}>{g.isSolo ? "Solo" : g.opponent.userId ? playerName(g.opponent) : "Open game"}</Typography>
                             <Typography sx={rowMetaSx}>{statusLine(g, userId)}</Typography>
                         </Box>
                         <Typography className="sentence-tiles-game-row__score" sx={{ ...rowTitleSx, fontVariantNumeric: "tabular-nums" }}>
-                            {g.yourScore} – {g.opponent.score}
+                            {g.isSolo ? g.yourScore : `${g.yourScore} – ${g.opponent.score}`}
                         </Typography>
                     </Box>
                 ))}
@@ -49,11 +49,14 @@ function statusLine(g: SentenceTilesGameSummary, userId: string | undefined): st
         // The list never returns a draft (it is scrapped on leave — useDiscardDraftOnLeave);
         // the case stays for the exhaustive switch.
         case "draft": return "Play your opening to send the challenge";
-        case "pending": return g.youAreChallenger ? "Waiting for them to accept" : "Challenged you — play to accept";
+        case "pending":
+            if (!g.opponent.userId) return "Waiting for someone to join";
+            return g.youAreChallenger ? "Waiting for them to accept" : "Challenged you — play to accept";
         case "active": return g.isYourTurn ? "Your turn" : "Their turn";
         case "declined": return "Challenge declined";
         case "cancelled": return "Challenge withdrawn";
         case "finished":
+            if (g.isSolo) return "Finished";
             if (!g.winnerId) return "Draw";
             return g.winnerId === userId ? "You won" : "They won";
     }

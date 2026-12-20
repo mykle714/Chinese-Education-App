@@ -14,7 +14,7 @@ import { shadowInk } from "../../theme/shadows";
  * History rows instead wear the two PLAYER hues (`PLAYER_HUE`, below). Tiles are drawn in the add-cards page's CARD STOCK look (acp,
  * components/miniCardStock.ts): a cream face standing on a solid wall stepped down-right
  * along the iso (1, 1) vector, the hairline rounded edge on top, and — while a tile floats in
- * the rack — a near-solid cast shadow on the ground that reaches further and softens as the
+ * the hand — a near-solid cast shadow on the ground that reaches further and softens as the
  * tile is lifted. A tile set down on the board is GROUNDED: wall only, no cast shadow.
  * Unlike acp's stock, every tile also carries the app's 1px outline (COLORS.border, CLAUDE.md
  * § Buttons & cards) as an INSET ring on the face — the cream face alone lacked contrast
@@ -24,8 +24,8 @@ import { shadowInk } from "../../theme/shadows";
  * (docs/FRONTEND_LAYERING.md § 1); the numbers are acp's, the wall a step thinner (3px, not
  * 4px) because a tile is half a mini card's size. Keep the two in step by hand.
  *
- * Depended on by: TileFace.tsx, DraggableRackTile.tsx, DraggableBoardTile.tsx,
- * GrammarTray.tsx, SentenceTilesBoard.tsx, SentenceTilesPage.tsx,
+ * Depended on by: TileFace.tsx, DraggableHandTile.tsx, DraggableBoardTile.tsx,
+ * SentenceTilesBoard.tsx, SentenceTilesPage.tsx,
  * SentenceTilesGamePage.tsx, SentenceTilesMoveLog.tsx.
  */
 
@@ -41,10 +41,8 @@ export const TILES_HUE = RAMP.moss;
  */
 export const PLAYER_HUE = { you: RAMP.blu, opponent: RAMP.org } as const;
 
-/** Your unsent tiles (rack, placed on the board, dragged out of the Free menu): your plain tint. */
+/** Your unsent tiles (in the hand or placed on the board): your plain tint. */
 export const UNSENT_FACE = PLAYER_HUE.you.tint;
-/** A rack tile picked for a swap: the red ramp at the same pale strength. */
-export const SWAP_PICK_FACE = RAMP.red.tint;
 
 /**
  * PLAY WAVE (owner, 2026-12-09): when a play is sent, its unsent tiles hop once, one after another
@@ -92,7 +90,7 @@ const TILE_SELECTED_RING_PX = 2;
 
 /**
  * A tile's whole box-shadow. `lift` null = grounded (on the board: no cast shadow);
- * 0…1 = floating over the rack, the shadow reaching further as it rises.
+ * 0…1 = floating over the hand, the shadow reaching further as it rises.
  *
  * `selected` adds the ink ring the icon editor's design tray puts round a picked design
  * (components/miniCardStock.ts → cardStockSelectedShadow): a TILE_SELECTED_RING_PX band traced

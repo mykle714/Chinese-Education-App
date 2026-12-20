@@ -31,8 +31,9 @@ interface MobileDemoHeaderProps {
     trailingActions?: ReactNode;
     // Forwarded to PageHeader's `titleColor`. Deck Tower only (white over its sky).
     titleColor?: string;
-    // Forwarded to PageHeader's `showFlame`. Deck Tower only (false).
-    showFlame?: boolean;
+    // Forwarded to PageHeader's `flameKeyline` (faint white glow behind a blue flame). Deck
+    // Tower only (its day sky).
+    flameKeyline?: boolean;
     // Forwarded to PageHeader's `leadingContent` (left, after the back arrow, outside its tap
     // area). Sentence Tiles' game page only (its scores).
     leadingContent?: ReactNode;
@@ -47,7 +48,7 @@ const MobileDemoHeader: React.FC<MobileDemoHeaderProps> = ({
     size,
     trailingActions,
     titleColor,
-    showFlame,
+    flameKeyline,
     leadingContent,
 }) => (
     <PageHeader
@@ -59,7 +60,7 @@ const MobileDemoHeader: React.FC<MobileDemoHeaderProps> = ({
         rightContent={extraActions}
         trailingContent={trailingActions}
         titleColor={titleColor}
-        showFlame={showFlame}
+        flameKeyline={flameKeyline}
         leadingContent={leadingContent}
     />
 );

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
 import { Box, CircularProgress, InputBase } from "@mui/material";
 import Icon from "../../components/Icon";
 import { apiGet } from "../../api/http";
+import { usePagedLookup } from "../../hooks/usePagedLookup";
 import type { DictionaryEntry } from "../../types";
 import { COLORS } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
@@ -19,10 +19,7 @@ import ImposterLookupResults from "./ImposterLookupResults";
  *     (server/contracts/wire.ts → DictionarySearchRanking): the interleaved head shows both the
  *     English and the pinyin reading of the term in the first slots. This tray is that ranking's
  *     planned reader (DEFERRED_WORK § 18 (c)).
- *   - Paging state lives in REFS: `loadMore` is captured by the strip's scroll measurement, so a
- *     state read there would be stale and re-request the page just appended. `termRef` drops a
- *     page that resolves after the player retyped.
- *   - A failed lookup is an empty strip, never an error mid-game.
+ *   - Query + paging state: hooks/usePagedLookup.ts (shared with Sentence Tiles' word sheet).
  *
  * Placement (§ 5): above the word boxes only, never chat. Coexistence with the Beginner Keyboard
  * is the owner's to adjust; the field is an ordinary eligible field.
@@ -31,12 +28,17 @@ import ImposterLookupResults from "./ImposterLookupResults";
  */
 const LOOKUP_PAGE_SIZE = 16;
 const LOOKUP_RANK_BY = "english-first";
-const LOOKUP_DEBOUNCE_MS = 300;
 
-interface LookupPage {
+interface SearchResponse {
     entries: DictionaryEntry[];
     pagination?: { page: number; limit: number; total: number; totalPages: number };
 }
+
+const fetchPage = (term: string, page: number) =>
+    apiGet<SearchResponse>("/api/dictionary/search", {
+        params: { term, language: "zh", limit: LOOKUP_PAGE_SIZE, page, rankBy: LOOKUP_RANK_BY },
+    }).then((data) => ({ items: data.entries ?? [], totalPages: data.pagination?.totalPages ?? 1 }));
+const keyOf = (entry: DictionaryEntry) => entry.id;
 
 export interface ImposterQuickDictionaryProps {
     /** A result was tapped. */
@@ -44,68 +46,7 @@ export interface ImposterQuickDictionaryProps {
 }
 
 export default function ImposterQuickDictionary({ onSelect }: ImposterQuickDictionaryProps) {
-    const [query, setQuery] = useState("");
-    const [results, setResults] = useState<DictionaryEntry[]>([]);
-    const [looking, setLooking] = useState(false);
-    const [loadingMore, setLoadingMore] = useState(false);
-    const pageRef = useRef(1);
-    const totalPagesRef = useRef(1);
-    const loadingMoreRef = useRef(false);
-    const termRef = useRef("");
-
-    useEffect(() => {
-        const term = query.trim();
-        pageRef.current = 1;
-        totalPagesRef.current = 1;
-        loadingMoreRef.current = false;
-        termRef.current = term;
-        setLoadingMore(false);
-        if (!term) {
-            setResults([]);
-            return;
-        }
-        let cancelled = false;
-        setLooking(true);
-        const timer = setTimeout(() => {
-            apiGet<LookupPage>("/api/dictionary/search", {
-                params: { term, language: "zh", limit: LOOKUP_PAGE_SIZE, page: 1, rankBy: LOOKUP_RANK_BY },
-            })
-                .then((data) => {
-                    if (cancelled) return;
-                    setResults(data.entries ?? []);
-                    totalPagesRef.current = data.pagination?.totalPages ?? 1;
-                })
-                .catch(() => { if (!cancelled) setResults([]); })
-                .finally(() => { if (!cancelled) setLooking(false); });
-        }, LOOKUP_DEBOUNCE_MS);
-        return () => { cancelled = true; clearTimeout(timer); };
-    }, [query]);
-
-    /** Append the next page when the strip reaches its right edge. */
-    const loadMore = useCallback(() => {
-        const term = termRef.current;
-        if (!term || loadingMoreRef.current || pageRef.current >= totalPagesRef.current) return;
-        const nextPage = pageRef.current + 1;
-        loadingMoreRef.current = true;
-        setLoadingMore(true);
-        apiGet<LookupPage>("/api/dictionary/search", {
-            params: { term, language: "zh", limit: LOOKUP_PAGE_SIZE, page: nextPage, rankBy: LOOKUP_RANK_BY },
-        })
-            .then((data) => {
-                if (termRef.current !== term) return; // retyped meanwhile: a page of the wrong query
-                pageRef.current = nextPage;
-                totalPagesRef.current = data.pagination?.totalPages ?? nextPage;
-                setResults((prev) => {
-                    const seen = new Set(prev.map((entry) => entry.id));
-                    return [...prev, ...(data.entries ?? []).filter((entry) => !seen.has(entry.id))];
-                });
-            })
-            .catch(() => {})
-            .finally(() => {
-                loadingMoreRef.current = false;
-                setLoadingMore(false);
-            });
-    }, []);
+    const { query, setQuery, results, looking, loadingMore, loadMore } = usePagedLookup(fetchPage, keyOf);
 
     return (
         <Box className="imposter-lookup" sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>

@@ -15,8 +15,12 @@ import type {
     SentenceTilesDirection,
     SentenceTilesGameView,
     SentenceTilesListResponse,
+    SentenceTilesLookupResponse,
+    SentenceTilesMatchResponse,
     SentenceTilesMoveResponse,
     SentenceTilesPlacement,
+    SentenceTilesSegmentResponse,
+    SentenceTilesSuggestResponse,
     SentenceTilesVerdictView,
 } from "../../server/contracts/sentenceTiles";
 
@@ -37,6 +41,21 @@ export function fetchSentenceTilesGames(): Promise<SentenceTilesListResponse> {
 
 export function createSentenceTilesGame(opponentId: string): Promise<SentenceTilesGameView> {
     return apiPost<SentenceTilesGameView>(BASE, { opponentId, tz: deviceTz() });
+}
+
+/** "vs Strangers": join an open game at your level, or start one (SentenceTilesService.matchStranger). */
+export function matchSentenceTilesStranger(): Promise<SentenceTilesMatchResponse> {
+    return apiPost<SentenceTilesMatchResponse>("/api/sentenceTiles/match", { tz: deviceTz() });
+}
+
+/** Solo: your game in progress, or a new one (SentenceTilesService.startSolo). */
+export function startSentenceTilesSolo(): Promise<SentenceTilesGameView> {
+    return apiPost<SentenceTilesGameView>("/api/sentenceTiles/solo", { tz: deviceTz() });
+}
+
+/** Solo's AI button: a line both judges already accepted, not played. Takes one daily check. */
+export function suggestSentenceTilesLine(gameId: string): Promise<SentenceTilesSuggestResponse> {
+    return apiPost<SentenceTilesSuggestResponse>(`${BASE}/${gameId}/suggest`, { tz: deviceTz() });
 }
 
 export function fetchSentenceTilesGame(gameId: string): Promise<SentenceTilesGameView> {
@@ -65,8 +84,14 @@ export function playSentenceTiles(
     return apiPost<SentenceTilesMoveResponse>(`${BASE}/${gameId}/play`, { placements, direction, tz: deviceTz() });
 }
 
-export function exchangeSentenceTiles(gameId: string, tileIds: number[]): Promise<SentenceTilesMoveResponse> {
-    return apiPost<SentenceTilesMoveResponse>(`${BASE}/${gameId}/exchange`, { tileIds, tz: deviceTz() });
+/** The quick dictionary: one page of results for English, pinyin or Chinese, each with its price. */
+export function lookupSentenceTilesWords(term: string, page: number): Promise<SentenceTilesLookupResponse> {
+    return apiGet<SentenceTilesLookupResponse>("/api/sentenceTiles/words", { params: { term, page } });
+}
+
+/** The sentence box: typed text split into tile words (gsa), each with its price. */
+export function segmentSentenceTilesText(text: string): Promise<SentenceTilesSegmentResponse> {
+    return apiGet<SentenceTilesSegmentResponse>("/api/sentenceTiles/segment", { params: { text } });
 }
 
 /** One judged move's verdict popup, reopened from the moves log (plays, and your own rejections). */
@@ -74,8 +99,8 @@ export function fetchSentenceTilesMoveVerdict(gameId: string, moveId: number): P
     return apiGet<SentenceTilesVerdictView>(`${BASE}/${gameId}/moves/${moveId}/verdict`);
 }
 
-/** The four body-less moves. */
-export type SentenceTilesSimpleMove = "pass" | "resign" | "decline" | "cancel";
+/** The body-less moves. `finish` is solo only: call the game done. */
+export type SentenceTilesSimpleMove = "pass" | "resign" | "decline" | "cancel" | "finish";
 
 export function sentenceTilesSimpleMove(gameId: string, move: SentenceTilesSimpleMove): Promise<SentenceTilesMoveResponse> {
     return apiPost<SentenceTilesMoveResponse>(`${BASE}/${gameId}/${move}`, { tz: deviceTz() });

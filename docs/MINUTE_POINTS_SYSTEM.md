@@ -207,8 +207,8 @@ is global except the two rollups listed above.
   that is **not** the signed-in viewer's — a friend's expanded leaderboard row
   (`FollowExpandedDetail`) shows somebody else's banked balance with it.
 - `MinutePointsFireBadge` — the app's earning indicator. Rendered by `PageHeader` itself,
-  last in the right slot, on **every** header but the Deck Tower's own (`showFlame={false}`: its
-  platform floor shows the minute bank, [DECK_TOWER.md](./DECK_TOWER.md) § "The minute bank on the floor"); pages do not pass it. `null` when signed
+  last in the right slot, on **every** page header, the Deck Tower's included (its
+  platform floor also prints the minute bank, which excludes today: [DECK_TOWER.md](./DECK_TOWER.md) § "The minute bank on the floor"); pages do not pass it. `null` when signed
   out. The count always reserves two digit widths (`HEADER_FIRE_COUNT_MIN_CHARS` →
   `FireCount`'s `countMinChars`, left-aligned), so the flame stays where it is when the
   count goes from 9 to 10: the badge sits at the right of a right-aligned cluster, and a
@@ -321,7 +321,8 @@ dispatching a DOM event that refreshes the activity window like a tap. It passes
 same gates as a tap (eligible route, suppression, the pause flag). Current user: the Imposter
 game during an active game, every 10 s while the tab is visible, because a player may only watch
 the board and read chat ([IMPOSTER_GAME.md](./IMPOSTER_GAME.md) § 6). The same page holds
-`setMinutePointsPaused(true)` outside an active game.
+`setMinutePointsPaused(true)` outside an active game. Launch
+([LAUNCH_GAME.md](./LAUNCH_GAME.md) § 5) does both the same way.
 
 ### The cdp, the dictionary, and Compare all earn (2026-09-04)
 
@@ -413,7 +414,8 @@ carries the old name (`keyline`, `flameKeyline`, `skyFlameKeyline`).
 - **Blue only** — `MinutePointsFireBadge` → `isBlueBracket`: the badge passes `keyline` on only
   while its lit flame (or the banking run's flame tier, `BankingFrame.flameMinutes`) is in the `bright` bracket.
 - **Day only** — `DeckTowerPage` → `skyFlameKeyline` (`light.nightShare < 0.5`, the card view's
-  split) goes, through `TowerSkyFlameKeylineContext`
+  split) goes to its own header (`MobileTabScreen` → `headerFlameKeyline` → `PageHeader` →
+  `flameKeyline`) and, through `TowerSkyFlameKeylineContext`
   (`src/features/flashcards/FlashcardsLearnPage/towerSkyFlameKeyline.ts`), to the two flame
   hosts inside a study session: `TowerStudyHeader` and `GameBreakChrome` (whose glow simply
   vanishes once the break's white circle is under it). No other surface sets it.

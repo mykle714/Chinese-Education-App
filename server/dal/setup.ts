@@ -87,6 +87,9 @@ import { SentenceTilesController } from '../controllers/SentenceTilesController.
 import { ImposterQueueUsageDAL } from './implementations/ImposterQueueUsageDAL.js';
 import { ImposterService } from '../services/imposter/ImposterService.js';
 import { ImposterController } from '../controllers/ImposterController.js';
+import { LaunchDuelDAL } from './implementations/LaunchDuelDAL.js';
+import { LaunchDuelService } from '../services/launchDuel/LaunchDuelService.js';
+import { LaunchDuelController } from '../controllers/LaunchDuelController.js';
 import { ArenaDAL } from './implementations/ArenaDAL.js';
 import { FollowsService } from '../services/FollowsService.js';
 import { ArenaService } from '../services/ArenaService.js';
@@ -318,10 +321,11 @@ const arenaController = new ArenaController(arenaService);
 const weatherService = new WeatherService(arenaDAL);
 const weatherController = new WeatherController(weatherService);
 const studyChallengeController = new StudyChallengeController(studyChallengeService);
-// Sentence Tiles (migration 204, docs/SENTENCE_TILES_GAME.md): userBlockDAL refuses a blocked pair (anyone else may play; migration 219) —
-// friends, dictionaryDAL supplies each tile word's pinyin + dd, userDAL the feature-tester gate.
+// Sentence Tiles (migration 204, docs/SENTENCE_TILES_GAME.md): userBlockDAL refuses a blocked pair (anyone else may play; migration 219),
+// dictionaryDAL supplies each tile word's pinyin + dd, userDAL the feature-tester gate,
+// starterPacksService.estimateLevel the level "vs Strangers" matches on (migration 221).
 const sentenceTilesDAL = new SentenceTilesDAL();
-const sentenceTilesService = new SentenceTilesService(sentenceTilesDAL, userBlockDAL, dictionaryDAL, userDAL);
+const sentenceTilesService = new SentenceTilesService(sentenceTilesDAL, userBlockDAL, dictionaryDAL, userDAL, starterPacksService, dictionaryService);
 
 // Follow-graph policy (docs/FOLLOW_FEATURE.md): follow / unfollow / block / search and the
 // velocity leaderboard (each person scored in their own selected language).
@@ -343,8 +347,20 @@ const sentenceTilesController = new SentenceTilesController(sentenceTilesService
 const imposterQueueUsageDAL = new ImposterQueueUsageDAL();
 const imposterService = new ImposterService(userDAL, starterPacksService, dictionaryDAL, imposterQueueUsageDAL);
 const imposterController = new ImposterController(imposterService);
+// Launch (docs/LAUNCH_GAME.md): the live word duel. Duels live in the service's memory; the DAL
+// reads words and makes the hidden card a mark needs. The flag gates its socket in server.ts.
+const launchDuelService = new LaunchDuelService({
+  users: userDAL,
+  levels: starterPacksService,
+  words: new LaunchDuelDAL(),
+  glossGroups: onDeckVocabDAL,
+  blocks: userBlockDAL,
+  marks: flashcardMarkService,
+});
+const launchDuelController = new LaunchDuelController(launchDuelService);
 
 export {
+  launchDuelController,
   imposterController,
   focusModeService,
   focusModeController,

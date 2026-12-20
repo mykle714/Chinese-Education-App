@@ -241,7 +241,7 @@ export function resolveSenseGloss(
 }
 
 // Inline cluster shape (avoids a circular dependency with server/types/index.ts).
-type SenseCluster = {
+export type SenseCluster = {
   sense?: string | null;
   glosses?: string[] | null;
   frequencyScore?: number | null;

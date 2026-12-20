@@ -55,7 +55,19 @@ export const MINI_CARD_HEIGHT = 132;
  *
  * Referenced by docs/SORT_CARDS_REQUIREMENTS.md § 4.5 ("Compact dock").
  */
-export type MiniCardSize = "regular" | "compact" | "large";
+export type MiniCardSize = "regular" | "compact" | "large" | "micro";
+
+/**
+ * The `micro` face, 74×106 (the same ~0.70 ratio): a word and its gloss, nothing else. No
+ * icon slot, so the card is just big enough for a two-character `sm` cpcd (58px wide) with
+ * a two-line gloss set directly under it (`definitionTop`). It is for a
+ * word of at most MICRO_CARD_MAX_CHARS characters; a caller with longer words draws those
+ * on another size (a longer word still renders, smaller and wrapped, but crowds the gloss).
+ *
+ * Only caller: the writing flp's "More" popover (WritingSourceWords.tsx).
+ * Referenced by docs/CARD_LIBRARY.md § "The micro face" and docs/WRITING_PRACTICE_REWORK.md § 3b.
+ */
+export const MICRO_CARD_MAX_CHARS = 2;
 
 /**
  * The `large` face: the BIG PREVIEW card, 146×210 (the same ~0.70 ratio, ~1.59×). Its
@@ -73,6 +85,7 @@ export const MINI_CARD_DIMENSIONS: Record<MiniCardSize, { width: number; height:
     regular: { width: MINI_CARD_WIDTH, height: MINI_CARD_HEIGHT },
     compact: { width: 78, height: 112 },
     large: { width: MINI_CARD_LARGE_WIDTH, height: 210 },
+    micro: { width: 74, height: 106 },
 };
 /**
  * How much bigger the `large` face is than the regular one, by width (146 / 92 ≈ 1.59).
@@ -93,6 +106,7 @@ export const MINI_CARD_RADIUS_PX: Record<MiniCardSize, number> = {
     regular: 8,
     compact: 8,
     large: 8 * LARGE_FACE_SCALE,
+    micro: 8,
 };
 
 /**
@@ -189,6 +203,10 @@ export const MINI_CARD_CONTENT_LAYOUT: Record<MiniCardSize, {
      *  holding a word too wide for the body — see `miniCardDefinitionFontSize`. */
     definitionStepDownSizes: readonly string[];
     definitionMinHeight: number;
+    /** Set the gloss from this y DOWN, right under the word, instead of up from the card's
+     *  bottom: `micro` only, which has no icon to balance the empty middle a short gloss
+     *  would leave. Not mirrored in miniCardSvgLayout (the SVG twin never draws `micro`). */
+    definitionTop?: number;
 }> = {
     regular: { sideInset: 8, iconTop: 14, iconSize: 26, keyTop: 46, cpcdCompact: false, plainFontSize: "14px", definitionFontSize: SIZE.body, definitionStepDownSizes: [SIZE.caption, SIZE.micro], definitionMinHeight: 24 },
     compact: { sideInset: 6, iconTop: 11, iconSize: 22, keyTop: 38, cpcdCompact: true, plainFontSize: "12px", definitionFontSize: SIZE.caption, definitionStepDownSizes: [SIZE.micro], definitionMinHeight: 20 },
@@ -196,6 +214,9 @@ export const MINI_CARD_CONTENT_LAYOUT: Record<MiniCardSize, {
     // (LARGE_WORD_SIZE, below) and the gloss steps UP the type scale to subtitle (18px),
     // stepping back down through bodyLg → body for a word too wide for the 120px body.
     large: { sideInset: 13, iconTop: 26, iconSize: 44, keyTop: 86, cpcdCompact: false, plainFontSize: SIZE.subtitle, definitionFontSize: SIZE.subtitle, definitionStepDownSizes: [SIZE.bodyLg, SIZE.body], definitionMinHeight: 38 },
+    // No icon: the word starts at the card's top. `iconTop` equals `keyTop` because a wrapped
+    // word moves to the icon's top (balancedWordFit); the slot itself has no height.
+    micro: { sideInset: 6, iconTop: 11, iconSize: 0, keyTop: 11, cpcdCompact: false, plainFontSize: "14px", definitionFontSize: SIZE.caption, definitionStepDownSizes: [SIZE.micro], definitionMinHeight: 0, definitionTop: 66 /* keyTop + the 55px `sm` cell */ },
 };
 
 // ── Long words in the definition ─────────────────────────────────────────────────────
@@ -275,11 +296,13 @@ const DEFINITION_FLOOR: Record<MiniCardSize, number> = {
     regular: 8,
     compact: 8,
     large: 8 * LARGE_FACE_SCALE,
+    micro: 8, // unused: its gloss is placed by `definitionTop`
 };
 /** `large` = the regular strip scaled by LARGE_FACE_SCALE, so it sits in the same proportional spot. */
 export const MINI_CARD_BAR_STRIP: Record<MiniCardSize, MiniCardBarStrip> = {
     regular: REGULAR_BAR_STRIP,
     compact: REGULAR_BAR_STRIP,
+    micro: REGULAR_BAR_STRIP,
     large: {
         height: REGULAR_BAR_STRIP.height * LARGE_FACE_SCALE,
         inset: REGULAR_BAR_STRIP.inset * LARGE_FACE_SCALE,
@@ -361,6 +384,8 @@ export interface MiniCardWordFit {
  *  that fits FOUR characters in its 120px body (6 + 4 × 26 = 110px; smd would need 145).
  *  One size for every word (user decision 2026-11-29); 5+ characters wrap, balanced. */
 const LARGE_WORD_SIZE: CPCDSize = "sm";
+/** The size the `micro` face sets its word at (two characters = 58px of its 62px body). */
+const MICRO_WORD_SIZE: CPCDSize = "sm";
 
 /**
  * How the mini card sets its headword (see the block comments above). Read by MiniCard
@@ -384,6 +409,12 @@ export function miniCardWordFit(
     // Big preview: one size for every word, wrapping past four characters.
     if (size === "large") {
         return latin ? { ...faceDefault, cpcdSize: LARGE_WORD_SIZE } : balancedWordFit(charCount, size, LARGE_WORD_SIZE);
+    }
+    // Micro: the writing strip's `sm` word, no icon. Over the cap, the long-word rule.
+    if (size === "micro") {
+        return latin || charCount <= MICRO_CARD_MAX_CHARS
+            ? { ...faceDefault, showIcon: false, cpcdSize: MICRO_WORD_SIZE }
+            : { ...balancedWordFit(charCount, size, SMALL_WORD_SIZE), showIcon: false };
     }
     // Regular face: unchanged (xs, the old greedy wrap, icon kept) — user 2026-11-14.
     if (size !== "compact" || latin || charCount < MINI_CARD_SMALL_WORD_MIN_CHARS) {

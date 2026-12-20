@@ -38,6 +38,7 @@ import metaRoutes from './routes/metaRoutes.js';
 import storyRoutes from './routes/storyRoutes.js';
 import voiceRoutes, { attachVoiceSocket } from './routes/voiceRoutes.js';
 import { attachImposterSocket } from './routes/imposterRoutes.js';
+import { attachLaunchDuelSocket } from './routes/launchDuelRoutes.js';
 import { isFeatureEnabled, isGameEnabled } from './contracts/featureFlags.js';
 import { writeLimiter } from './middleware/rateLimits.js';
 import { isAllowedOrigin } from './middleware/allowedOrigins.js';
@@ -156,6 +157,8 @@ const httpServer = app.listen(PORT, '0.0.0.0', () => {
 });
 // WebSockets, each behind its feature flag, all dispatched by one upgrade listener
 // (routes/socketUpgrade.ts): the voice tutor's session (/api/voice/session, same flag as its
-// router) and the Imposter game (/api/imposter/socket — its only server chokepoint, no REST).
+// router) and the Imposter game (/api/imposter/socket — its only server chokepoint, no REST)
+// and the Launch duel (/api/launchDuel/socket — likewise).
 if (isFeatureEnabled('voiceAssistant')) attachVoiceSocket(httpServer);
 if (isFeatureEnabled('imposter')) attachImposterSocket(httpServer);
+if (isFeatureEnabled('launchDuel')) attachLaunchDuelSocket(httpServer);

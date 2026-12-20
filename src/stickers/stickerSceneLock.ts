@@ -19,6 +19,7 @@ import { useEffect, useSyncExternalStore } from "react";
  *       - the td daily banking run    (minutePoints/dailyBanking/DailyBankingContext)
  *       - the td HOME stage           (features/deckTower/DeckTowerPage → `homeUp`; through
  *                                      the descent onto the tower too)
+ *       - the Launch page            (features/launchDuel/LaunchDuelPage, the whole page)
  *       - the scene host's own routes (login/register — StickerSceneHost)
  *   • AMBIENT locks — read off the document, installed once by the scene host
  *     (`installAmbientStickerLocks`), because they belong to no one component:

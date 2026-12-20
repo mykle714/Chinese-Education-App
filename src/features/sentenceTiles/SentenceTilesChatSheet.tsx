@@ -8,7 +8,7 @@ import { LEADING, SIZE, WEIGHT } from "../../theme/scale";
 import { SENTENCE_TILES_CHAT_MAX_CHARS } from "../../../server/contracts/sentenceTiles";
 import type { SentenceTilesChatMessageView, SentenceTilesGameView } from "../../../server/contracts/sentenceTiles";
 import { sendSentenceTilesMessage, sentenceTilesErrorMessage } from "../../api/sentenceTiles";
-import { mutedTextSx, PLAYER_HUE } from "./sentenceTilesStyles";
+import { mutedTextSx, PLAYER_HUE, playerName } from "./sentenceTilesStyles";
 
 /**
  * SentenceTilesChatSheet — the two players' chat for one game, as a pull-up panel
@@ -73,7 +73,7 @@ export default function SentenceTilesChatSheet({
     const [error, setError] = useState<string | null>(null);
 
     const canPost = game.status === "draft" || game.status === "pending" || game.status === "active";
-    const opponentName = game.opponent.name || game.opponent.username;
+    const opponentName = playerName(game.opponent);
     const youId = game.you.userId;
     const latestId = game.chat.length > 0 ? game.chat[game.chat.length - 1].id : 0;
 
@@ -127,7 +127,7 @@ export default function SentenceTilesChatSheet({
                     {/* A draft is invisible to the opponent until the opening move is sent; say so. */}
                     {game.status === "draft" && (
                         <Typography className="sentence-tiles-chat-sheet__draft-note" sx={{ ...mutedTextSx, textAlign: "center", fontSize: SIZE.caption }}>
-                            {opponentName} will see these messages when you send your opening move. If you don't send it, they're discarded with the challenge.
+                            {opponentName} will see these messages when you send your opening move. If you don't send it, they're discarded with the game.
                         </Typography>
                     )}
                     {game.chat.length === 0 ? (

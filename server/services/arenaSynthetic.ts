@@ -191,7 +191,7 @@ export function elapsedFraction(weekStartsAt: Date, closesAt: Date, now: Date): 
  * part of this feature a user can spot as fake at a glance.
  *
  * Shared filler: Imposter's bots draw from this same pool (ImposterService → `fillerNames`,
- * docs/IMPOSTER_GAME.md § 3b), so a bot is as unremarkable there as here.
+ * docs/IMPOSTER_GAME.md § 3b) and Launch's (LaunchDuelService → `botName`), so a bot is as unremarkable there as here.
  */
 export const SYNTHETIC_NAMES: readonly string[] = [
   'Mira', 'Tobias', 'Yara', 'Nils', 'Priya', 'Ezra', 'Lina', 'Cato',

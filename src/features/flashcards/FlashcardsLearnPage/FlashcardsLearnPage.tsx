@@ -37,7 +37,7 @@ import EipTabStrip from "./EipTabStrip";
 import { useEipOverflowNotice } from "./useEipOverflowNotice";
 import { useNotificationFor } from "../../../components/notifications/useNotify";
 import { useLearningToggle } from "../../../hooks/useLearningToggle";
-import FlashCardSection, { ChineseBlock, EnglishBlock } from "./FlashCardSection";
+import FlashCardSection, { BELOW_CARD_BAND_PX, ChineseBlock, EnglishBlock } from "./FlashCardSection";
 import { useGameBreak } from "./gameBreak/useGameBreak";
 import { useBreakClears } from "./gameBreak/useBreakClears";
 import { useForcedBreak } from "./gameBreak/forcedBreak";
@@ -557,7 +557,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // above the card rather than the card itself. See cardSlotPadding in styled.ts.
     const cardSlotRef = useRef<HTMLDivElement | null>(null);
     const moreInfoPillRef = useRef<HTMLDivElement | null>(null);
-    const cardSlotPad = useCardSlotPadding(cardSlotRef, contentAreaRef, moreInfoPillRef, CARD_SLOT_TOP_STRIP_PX);
+    const cardSlotPad = useCardSlotPadding(cardSlotRef, contentAreaRef, moreInfoPillRef, CARD_SLOT_TOP_STRIP_PX, writingMode ? BELOW_CARD_BAND_PX : 0);
 
     // The card frame goes to the tower (its camera aims at it) AND to the hint pawn, which
     // clips its bubble to the space below it (docs/HINT_PAWN.md).
@@ -1182,6 +1182,9 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     // No gesture handlers: the card's tap and drag are taken by the whole
                     // study area (ContentArea → cardGestureSurface).
                     writingFace={writingMode ? writing.renderFace : undefined}
+                    // Only while a writing card is the one on top: not over a break's card or
+                    // the out-of-ready-cards card.
+                    belowCard={(gameBreak.stackHold === null || gameBreak.stackHold === "due") && !readyOut ? writing.prompt : null}
                     onSpeak={tts.speak}
                     speakingKey={tts.speakingKey}
                     // Persist the learner's definition-cluster sense pick per account (migration 99).

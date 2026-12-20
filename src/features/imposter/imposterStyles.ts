@@ -2,8 +2,7 @@ import type { SxProps, Theme } from "@mui/material";
 import { COLORS, RAMP } from "../../theme/colors";
 import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
-import { roundedEdgeFilletDown, roundedEdgeRimLightTop } from "../../theme/roundedEdge";
-import { shadeHex } from "../../theme/shadeHex";
+import { keyButtonSx, keycapShadow } from "../../theme/keycapButton";
 import { SHADOW } from "../../theme/shadows";
 
 /**
@@ -37,40 +36,8 @@ export const ROLE_HUE = { imposter: RAMP.red, crew: RAMP.blu } as const;
  */
 export const REVEAL_FILL = { crew: RAMP.tea.mid, imposter: COLORS.keywordInk } as const;
 
-/** A keycap's lip depth, px. */
-const LIP_PX = 3;
-
-/** The straight-lip keycap shadow for a face colour; `pressed` sinks it onto its lip. */
-export function keycapShadow(face: string, pressed = false): string {
-    const wall = shadeHex(face, 0.12);
-    const lip = pressed ? 0 : LIP_PX;
-    return [
-        `inset 0 0 0 1px ${COLORS.border}`,
-        roundedEdgeRimLightTop(face, 1),
-        ...(lip ? [roundedEdgeFilletDown(face, wall), `0 ${lip}px 0 ${wall}`] : []),
-    ].join(", ");
-}
-
-/** A keycap button in the game's style. `fill` is the face. */
-export function keyButtonSx(fill: string): SxProps<Theme> {
-    return {
-        minHeight: 40,
-        px: 2,
-        borderRadius: "12px",
-        backgroundColor: fill,
-        boxShadow: keycapShadow(fill),
-        color: COLORS.onSurface,
-        fontFamily: FONTS.sans,
-        fontSize: SIZE.body,
-        fontWeight: WEIGHT.semibold,
-        textTransform: "none",
-        minWidth: 0,
-        mb: `${LIP_PX}px`,
-        "&:hover": { backgroundColor: fill },
-        "&:active": { boxShadow: keycapShadow(fill, true), transform: `translateY(${LIP_PX}px)` },
-        "&.Mui-disabled": { opacity: 0.45, color: COLORS.onSurface },
-    };
-}
+// The keycap button is shared with Launch (theme/keycapButton.ts).
+export { keyButtonSx, keycapShadow };
 
 /** A flat panel (board, chat). */
 export const panelSx: SxProps<Theme> = {

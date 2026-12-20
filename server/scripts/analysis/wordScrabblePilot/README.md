@@ -1,6 +1,7 @@
 # Word-tile Scrabble viability pilot
 
-Analysis scripts for the backlog idea in `docs/BACKLOG.md` § 10. Nothing here is app code.
+Analysis scripts for the backlog idea in `docs/BACKLOG.md` § 10. Nothing here is app code, and the game
+no longer uses these tiles, points or bags (racks were removed 2026-12-19; docs/SENTENCE_TILES_GAME.md § 2).
 Each HSK 1–3 det entry is one tile. An AI agent judges whether a line of tiles is a natural sentence.
 
 | File | Role |
@@ -8,7 +9,6 @@ Each HSK 1–3 det entry is one tile. An AI agent judges whether a line of tiles
 | `connectivity-rubric.md` | Rubric for the 1–5 AI connectivity rating of every candidate tile (round 3+ bag filter) |
 | `judge-rules.md` | Rules the AI judges follow when listing legal plays per rack |
 | `tile-points.py <round>` | Point value (1–10) for every qualifying tile from its estimated rack-11 play rate → `data/<round>-points-all.json` |
-| `export-tile-set.py` | Writes the game's tile set (`data/r3-points-all.json` + `data/tiles.tsv`) to `server/services/sentenceTiles/tileSet.zh.ts`, the module Sentence Tiles deals from (docs/SENTENCE_TILES_GAME.md § 2). Re-run after changing points or the bag recipe |
 | `export-tiles.sql` | Dumps difficulty ≤ 3 zh det rows to `data/tiles.tsv` |
 | `build-samples.py <round> [min-connectivity]` | Builds the 100-tile bag (POS quota + duplicated function words) and the judge sample files |
 | `score.py <round>` | Soft 0–1 quality score per metric, geometric mean, empirical tile points |

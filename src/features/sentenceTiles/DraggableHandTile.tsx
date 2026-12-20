@@ -6,7 +6,7 @@ import TileFace from "./TileFace";
 import { HELD_TILE_SCALE, TILE_RADIUS_PX, tileStockShadow } from "./sentenceTilesStyles";
 
 /**
- * DraggableRackTile — one rack tile, picked up and dropped onto the board
+ * DraggableHandTile — one word of the hand, picked up and dropped onto the board
  * (docs/SENTENCE_TILES_GAME.md § "Pages" → "Placing tiles").
  *
  * The gesture is the add-cards page's (acp, features/discover/AddCardsPage.tsx → DraggableCard):
@@ -16,8 +16,8 @@ import { HELD_TILE_SCALE, TILE_RADIUS_PX, tileStockShadow } from "./sentenceTile
  *     (`onHover` → SentenceTilesBoard's handle — kept in the BOARD's state so the page, and
  *     this tile, never re-render mid-drag);
  *   - release over a free square: `onDrop` places it and the tile unmounts where it was let
- *     go (no fly-home); anywhere else it springs back to its rack slot.
- * A tap (no movement past use-gesture's threshold) is `onTap` — select / inspect / exchange pick.
+ *     go (no fly-home); anywhere else it springs back to its slot in the hand.
+ * A tap (no movement past use-gesture's threshold) is `onTap` — select / inspect.
  *
  * memo is load-bearing (the same reason as acp's DraggableCard): a page re-render on an
  * unrelated state change mid-drag must not hand the live gesture new props. Every prop the
@@ -26,13 +26,13 @@ import { HELD_TILE_SCALE, TILE_RADIUS_PX, tileStockShadow } from "./sentenceTile
  * Layer: feature component. Depended on by SentenceTilesGamePage.tsx.
  */
 
-interface DraggableRackTileProps {
+interface DraggableHandTileProps {
     tileId: number;
     word: string;
     sizePx: number;
     face?: string;
     selected?: boolean;
-    /** False while exchanging or off-turn: taps still work, drags do not. */
+    /** False off-turn: taps still work, drags do not. */
     draggable: boolean;
     onTap: (tileId: number, word: string) => void;
     /** Pointer moved while held: the board lights the free square under it, if any. */
@@ -43,7 +43,7 @@ interface DraggableRackTileProps {
 
 const SPRING = { tension: 400, friction: 30 };
 
-function DraggableRackTile({ tileId, word, sizePx, face = COLORS.cardFace, selected, draggable, onTap, onHover, onDrop }: DraggableRackTileProps) {
+function DraggableHandTile({ tileId, word, sizePx, face = COLORS.cardFace, selected, draggable, onTap, onHover, onDrop }: DraggableHandTileProps) {
     const [{ x, y, scale, lift }, api] = useSpring(() => ({ x: 0, y: 0, scale: 1, lift: 0 }));
 
     const bind = useDrag(
@@ -66,7 +66,7 @@ function DraggableRackTile({ tileId, word, sizePx, face = COLORS.cardFace, selec
     return (
         <animated.div
             {...bind()}
-            className="sentence-tiles-rack__tile"
+            className="sentence-tiles-hand__tile"
             role="button"
             aria-label={word}
             style={{
@@ -87,4 +87,4 @@ function DraggableRackTile({ tileId, word, sizePx, face = COLORS.cardFace, selec
     );
 }
 
-export default memo(DraggableRackTile);
+export default memo(DraggableHandTile);

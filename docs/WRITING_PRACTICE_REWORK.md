@@ -21,7 +21,7 @@ writing bar), [PROVISIONAL_CARDS.md](./PROVISIONAL_CARDS.md) (hidden character r
 | 2a | Personal bests (every game but Memory Map) | `game_personal_bests`, `src/games/shared/usePersonalBest.ts` |
 | 3 | Writing flp (single characters) | `?world=writing`, `FlashcardsLearnPage/useWritingFlashcard.tsx` + `WritingCardFace.tsx` |
 | 3a | Writing mastery lives on characters | migration 170, `FlashcardMarkService.applyWritingResult` |
-| 3b | Source words ("From your words") | `FlashcardsLearnPage/WritingSourceWords.tsx`, `VocabEntryDAL.findWritingSourceWordsForCharacters` |
+| 3b | Source words | `FlashcardsLearnPage/WritingSourceWords.tsx`, `VocabEntryDAL.findWritingSourceWordsForCharacters` |
 | 3d | The writing deck (what the flp deals and counts) | `server/dal/shared/writingDeck.ts` |
 
 ---
@@ -315,27 +315,32 @@ holds its frozen attempt). The word-tools rail stays hidden (`Write it` is redun
 so it opens only after the submit tap.
 - **Level** = `writingLevelForMastery(entry.writingMastery)` = `min(floor(m) + 1, 8)` — the
   character's own writing count.
-- **Header** (both faces) — a row: on the left, level · pinyin · dd stacked and
+- **Header** (both faces) — a row: on the left, "level · name" (`3 · Step-through`) · pinyin · dd stacked and
   left-aligned, the pinyin **tone-coloured per syllable** (`TonedPronunciation`,
   `src/components/TonedPronunciation.tsx`, shared with Memory Map's prompt); on the right,
   the card's **icon** (`WritingCardFace` → `headerIconId`: the largest-scale icon of a saved
   custom arrangement, else `iconId`; omitted when the card has none).
-- **Source words** (both faces) — under the header, the "From your words" strip: up to 3
-  of the learner's words containing the character, masked on the front (unmasked on the
-  back), with "See all N" for the rest (§ 3b).
+- **Source words** (both faces) — under the header, a centred "More" button that opens the
+  learner's words containing the character, masked on the front, unmasked on the back (§ 3b).
+- **Tap prompt** — one white line on the sky, just under the card (2026-12-19; it was the
+  card's bottom row): `useWritingFlashcard` → `prompt`, drawn by `FlashCardSection` →
+  `belowCard` inside the card frame. The slot reserves its height above the More Info pill
+  (`BELOW_CARD_BAND_PX` → `useCardSlotPadding` `bottomBand`), so a short screen's card gives
+  way to it. Hidden under a game break's card and the out-of-ready-cards card. A tap on it
+  is a tap on the study area, so it submits / continues like the card.
 - **Cell size** — ONE cell, as large as the grid area allows on both axes
   (`WritingCardFace` → `useCellSize`), centred. Beside a look-alike notice (back face only)
   it takes the old 2×2 cell size instead — half the area — and the notice the other half
   (§ 3c). The per-character arrays the attempt carries (`inks`, `locked`, `results`, the
   mark's `perChar`) keep their shape and hold one entry.
-- **Front** — the header, the source words, then the cell. The cell PREVIEWS
+- **Front** — the header, the "More" button, then the cell. The cell PREVIEWS
   what the editor first shows at the level (`levelPreview`, `levelBehavior.ts`): the outline
   (looping on Trace) for Walk-through / Trace / Step-through, the first region for Sections,
   nothing for Memorize / Flash / Blank / Timed (Memorize's outline is the editor's study phase, never
   previewed: `levelPreview`, 2026-10-04) — with the learner's ink on top once written. Tap the cell →
   `WritingFocusEditor` in a phone-sized Dialog. On level 8, a character whose clock started
   is **locked** once its editor closes (reopening would reset the clock). There is **no
-  Submit button**: the bottom line reads "Tap the card to submit" followed by a small tap icon on its right
+  Submit button**: the line under the card reads "Tap the card to submit" followed by a small tap icon on its right
   (`TouchApp`; the back's "Tap the card to continue" carries the same icon), and a tap on the card
   body or anywhere else on the study area (`useWritingFlashcard.handleCardClick` via the
   gesture surface's `onTap`) verifies
@@ -349,9 +354,9 @@ so it opens only after the submit tap.
   recognizer request throws — network error, or the proxy's 502 when Google is down
   (docs/HANDWRITING_RECOGNITION.md: there is no fallback recognizer) — the card is **not
   graded**: no flip, no verdict, so no mark is ever written (marks come only from `sendOff`
-  on a graded back). The card stays on its front with the ink kept, and the bottom line
-  turns from "Checking…" to "Couldn't check · tap to try again" (`checkFailed` →
-  `WritingCardFace`), so the same tap retries. The request was already retried quietly
+  on a graded back). The card stays on its front with the ink kept, and the line under
+  the card turns from "Checking…" to "Couldn't check · tap to try again" (`checkFailed` →
+  `prompt`), so the same tap retries. The request was already retried quietly
   (`recognize.ts`, `retry: true`; NOTIFICATIONS.md § 3a); the message clears on the next
   submit, an edited cell or a card change. A drawing the proxy refuses (400 `ERR_BAD_INK`)
   is graded ✗ instead, since a retry would fail the same way.
@@ -375,7 +380,7 @@ so it opens only after the submit tap.
   order looping and **no ink**, a clean look at how the character is written; tapping **anywhere else** on the card
   or the study area around it (the gesture surface's `onTap`) sends it off — right iff the character was correct.
   The learner never drags. A wrong cell read as a listed look-alike gets the
-  **look-alike notice** (§ 3c) in place of the bottom line.
+  **look-alike notice** (§ 3c).
 - The dismissal calls `useWorkingLoop` → `handleCardDismiss(direction, { level, perChar })`,
   which sends `writing` on the mark. Writing marks offer **no undo** (the server refuses it).
 
@@ -392,7 +397,7 @@ names the other character and how to tell them apart.
   tall box with two bars inside instead of one"); a contrast is used only where it holds
   against every other member, so it reads right whichever partner the ink was read as. A character is in at most one group (the module throws on a duplicate).
   `findLookalike(target, recognized)` → `{ target, recognized }` or null. Only listed
-  pairs fire; a miss read as an unrelated character shows the normal bottom line.
+  pairs fire; a miss read as an unrelated character shows no notice.
 - **Detection** — `useWritingFlashcard.handleSubmit` keeps each cell's recognizer top-1
   (`Attempt.recognized`) alongside its verdict; `lookalikeFor` returns the FIRST wrong cell
   (reading order) with a look-alike match. (Until 2026-11-22 only 1–2 character words got
@@ -406,7 +411,7 @@ names the other character and how to tell them apart.
   around it, so it keeps the table's reading.
 - **Presentation** — `LookalikeNotice` (`src/features/flashcards/FlashcardsLearnPage/`)
   takes the bottom half of the grid area, bottom-aligned on the card: its slot reaches
-  past the grid area through the blank hint row to the face's content bottom
+  past the grid area's bottom padding to the face's content bottom
   (`WritingCardFace` → `NOTICE_REACH_PX`). Beside it the cell shrinks to the old 2×2 cell
   size (`useCellSize(true)`: half the area on both axes, so the notice — two cells and a gap
   wide, one cell high — keeps the proportions it was designed at). The cell stays centred
@@ -421,48 +426,41 @@ names the other character and how to tell them apart.
   `COLORS.textFaint` labelled "yours looks like", each with tone-coloured pinyin, then the
   target's tell as one sentence, "<char> <tell>", centred in a column ~60% of the card's inner
   width (`WritingCardFace` → `NOTICE_TELL_WIDTH_FRACTION`), clamped to 3 lines. It fades in after the flip (`CARD_FLIP_MS`, as the ✓/✗ stamps do).
-  The "Tap the card to continue" line is hidden while it shows (the notice draws over its
-  blank row); the row keeps its height so the grid area — and the cell size — matches the front. The notice is not tappable:
+  The notice is not tappable:
   a tap on it dismisses the card like the rest of the back.
 - Tests: `src/__tests__/lookalikes.test.ts` (lookup contract; every listed character has
   `hanzi-writer-data` strokes).
 
-### 3b. Source words ("From your words")
+### 3b. Source words
 
 Every writing card is a single character that is in the deck because it appears in some of
-the learner's sorted words (§ 3d). The card names those words, so the learner knows WHICH
-word the character is from (owner, 2026-11-22; it replaced the hint pawn's used-in hint,
-which the writing world no longer has — [HINT_PAWN.md](./HINT_PAWN.md)).
+the learner's sorted words (§ 3d). The card's centred **"More"** button opens a popover of those words, so
+the learner can see WHICH words the character is from (owner, 2026-11-22; popover-only since
+2026-12-19, when the three words printed on the card were removed. It replaced the hint
+pawn's used-in hint, which the writing world no longer has — [HINT_PAWN.md](./HINT_PAWN.md)).
 
-```
-FROM YOUR WORDS                 (See all 7 ›)
-  ?习          ?生          大?
- xuéxí       xuésheng      dàxué
- to study    student     university
-```
-
-| question | decision (2026-11-22) |
+| question | decision |
 |---|---|
-| which words | **every sorted word of the learner's containing the character** (any length — idioms too — not the character's own 1-character card). No dictionary words: they are the deck's reason for the character |
+| which words | the learner's sorted words containing the character (not its own 1-character card), **up to 2 characters** — the `micro` card's cap. A character whose words are ALL longer shows them on `compact` cards instead (`WritingSourceWords` → `cardsFor`). No dictionary words: they are the deck's reason for the character |
 | order | most frequent first: `frequencyScore DESC NULLS LAST`, then shortest, then `entryKey` |
-| on the card | the first **3** (`WritingSourceWords` → `STRIP_WORDS`), each a `sm` cpcd with pinyin over it and its dd under it, truncated |
-| see all | a **"See all N"** pill, only when there are more than 3. It opens a popover anchored under the pill: the whole list, one row per word (cpcd + dd, two lines), scrolling when long |
-| mask | the character is drawn as `?` (`ForeignText` → `maskChar`) except at levels **1–3** (Walk-through / Trace / Step-through), whose card front already previews the whole character — `levelBehavior.ts` → `previewShowsWholeCharacter(mode)`. **Front face only** — the back is the reveal and always shows the character (`WritingCardFace` → `maskChar`; changed 2026-12-07, was both faces) |
-| none | a character in the deck only as the learner's own 1-character card has no source words; the strip renders nothing |
-| tap | the words are **inert** (the eip is gated until submit on the writing flp). The pill and the popover stop every press from reaching the card, whose click submits / dismisses and whose touch handlers read a slipping press as a swipe attempt (`useWritingFlashcard` → `swipeHandlers`) |
+| layout | pages of 3 × 2 mini cards on td's card stock (`STILL_CARD_STOCKS`), swiped sideways (`useSwipePager`; the arrow keys too), with `PageDots` when there is more than one page |
+| mask | the character is drawn as `?` (`MiniCard` / `ForeignText` → `maskChar`) except at levels **1–3** (Walk-through / Trace / Step-through), whose card front already previews the whole character — `levelBehavior.ts` → `previewShowsWholeCharacter(mode)`. **Front face only** — the back is the reveal and always shows the character (`WritingCardFace` → `maskChar`; changed 2026-12-07, was both faces) |
+| none | a character in the deck only as the learner's own 1-character card has no source words, and no button |
+| tap | the word cards are **inert** (the eip is gated until submit on the writing flp). The button and the popover stop every press from reaching the card, whose click submits / dismisses and whose touch handlers read a slipping press as a swipe attempt (`useWritingFlashcard` → `swipeHandlers`) |
 
 **Popover.** A dim, so it portals to the phone frame (`useScreenOverlayHost`; the scrim
 dims everything, footer included — `src/components/overlayHost.ts` § "THE RULE FOR A DIM").
-It is cut from the flashcard's card stock (`COLORS.cardFace` on a `COLORS.cardWall` lip, the
-MenuPopover look), right-aligned under the pill and clamped inside the frame. Closes on a
-scrim tap or Escape, and when the card stops being interactive. React events bubble through
-a portal to the React parent, so the portal root stops click / mousedown / touch events.
+It is a white sheet (`COLORS.white`, `SHADOW.popover`) so the cream word cards stand out on it,
+under the button and centred in the frame, pulled up when it would not fit
+below (its height is arithmetic: `popoverHeight`). Closes on a scrim tap or Escape, and when
+the card stops being interactive. React events bubble through a portal to the React parent,
+so the portal root stops click / mousedown / touch events.
 
 Data path: the writing bar's loop and refill (`getDistributedWorkingLoop`,
 `getNextLibraryCardWithFallback`) pass `bar` into `enrichMultipleWithUsedIn`. On `writing` it
 attaches `VocabEntry.writingSourceWords` from
 `VocabEntryDAL.findWritingSourceWordsForCharacters` (one query for every single-character
-card in the batch, no limit — the whole list travels with the card, so "See all" needs no
+card in the batch, no limit — the whole list travels with the card, so the popover needs no
 request), alongside the regular `usedIn` the eip still uses after submit. Every other bar
 omits the field.
 
@@ -472,7 +470,9 @@ Code:
 - `server/services/OnDeckVocabService.ts` → `enrichMultipleWithUsedIn`
 - `server/contracts/wire.ts` → `VocabEntry.writingSourceWords`
 - `src/features/flashcards/FlashcardsLearnPage/WritingSourceWords.tsx` → `WritingSourceWords`
-  (the strip), `SourceWordsPopover`; mounted by `WritingCardFace.tsx`
+  (the button), `SourceWordsPopover`; mounted by `WritingCardFace.tsx`
+- `src/components/miniCardFace.ts` → the `micro` size, `MICRO_CARD_MAX_CHARS`
+  ([CARD_LIBRARY.md](./CARD_LIBRARY.md) § "The micro face"); `src/components/PageDots.tsx`
 - `src/components/ForeignText.tsx` → `maskChar` prop (row layout only) →
   `src/components/CPCDRow.tsx` → `CPCDRowItem.masked`, `MaskedCharMark`. The mask is a plain
   `?` in `FONTS.sans` in a 1em-wide box (the advance of the CJK glyph it replaces), so the

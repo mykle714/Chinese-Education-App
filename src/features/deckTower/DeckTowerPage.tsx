@@ -186,7 +186,7 @@ const StudySession = lazy(() =>
  *
  * DAILY BANKING (docs/DAILY_MINUTE_BANKING.md): td carries the once-per-streak-day banking
  * run (moved here from the old Home page on 2026-11-04). `DailyBankingProvider` wraps
- * the whole screen so the floor's minute bank (TowerBankPrint, the embers' launch point), the avatar (DeckTowerAvatar → BankingAvatarButton) and `BankingEmbers` read
+ * the whole screen so the header flame (the embers' launch point), the avatar (DeckTowerAvatar → BankingAvatarButton) and `BankingEmbers` read
  * the one run; the study sessions sit inside `DailyBankingOptOut`, because their own
  * headers' flames would otherwise draw the run and steal the embers' launch anchor.
  *
@@ -734,7 +734,7 @@ const DeckTowerPage: React.FC = () => {
     const skyInk = light.wash(ISO.white);
     // The card view's one night switch (its mastery bar outline): night outweighs day.
     const cardViewNight = light.nightShare >= 0.5;
-    // The study headers' flame: its white glow is a DAYTIME fix (the blue flame vanishes into the
+    // The header flame's white glow (td's and the study headers') is a DAYTIME fix (the blue flame vanishes into the
     // blue sky; the navy night sky sets it off unaided) — towerSkyFlameKeyline.ts. Same
     // day/night split as the card view.
     const skyFlameKeyline = light.nightShare < 0.5;
@@ -1915,14 +1915,15 @@ const DeckTowerPage: React.FC = () => {
                 // top card. White, so it reads on the sky and on space.
                 title={world.title}
                 headerTitleColor={skyInk}
-                // No flame in td's header: the platform's floor carries the minute bank
-                // (TowerBankPrint). A study session's own header still has one.
-                headerShowFlame={false}
+                // The header flame shows TODAY's minutes; the bank printed on the platform's floor
+                // (TowerBankPrint) stops at yesterday, so it does not replace the flame. The
+                // blue flame does not read on the day sky: let it glow.
+                headerFlameKeyline={skyFlameKeyline}
                 headerTrailingActions={<DeckTowerAvatar nightShare={light.nightShare} />}
                 // The menu row's toggle, at the screen's horizontal centre on the header's row
                 // (passed as PageHeader `rightContent`, then absolutely placed — TowerMenuToggle
                 // § PLACEMENT). Only when there is a row to tuck. Then, in flow (so directly
-                // left of the avatar), the tester's "Enable testing features" switch — it
+                // left of the flame), the tester's "Enable testing features" switch — it
                 // renders nothing for a non-tester account (TesterFeaturesToggle).
                 headerExtraActions={
                     <>
@@ -1939,7 +1940,7 @@ const DeckTowerPage: React.FC = () => {
                         <TesterFeaturesToggle color={skyInk} />
                     </>
                 }
-                // Lift the header above the scroller (zIndex 1) so its controls are
+                // Lift the header above the scroller (zIndex 1) so its flame and avatar are
                 // tappable — see the two-layer note below.
                 // While a session is up the session's own header stands here, so this one fades
                 // with the dive and is UNMOUNTED once the camera is down: a minute-earning page
@@ -2021,7 +2022,7 @@ const DeckTowerPage: React.FC = () => {
                         header included — so a tall tower climbs over the header and off the top
                         of the screen;
                       - the HEADER is lifted above the scroller (`wrapHeader`), so its controls
-                        (the menu toggle, the profile picture) stay tappable. The
+                        (the menu toggle, the flame, the profile picture) stay tappable. The
                         trade-off: a drag that starts on the header strip does not scroll the
                         tower, and a tall tower passes under the header's text.
                     ⚠️ The stage is deliberately NOT positioned. The scroller's containing block

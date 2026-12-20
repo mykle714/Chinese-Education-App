@@ -1,267 +1,180 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_TILES, authoredReading, bagOf, bagWords, coreShare, dealRack, drawWeight, drawWord, refillInPlace, tilePoints } from '../services/sentenceTiles/bag.js';
-import { PlayRuleError, lineKey, resolvePlay, scoreLine } from '../services/sentenceTiles/rules.js';
+import { AUTHORED_WORDS } from '../services/sentenceTiles/authoredWords.js';
+import { PlayRuleError, lineKey, pricePlay, resolvePlay, scorePlay } from '../services/sentenceTiles/rules.js';
+import { ALL_TOPICS, drawTopicId, findTopic } from '../services/sentenceTiles/topics.js';
+import { parseTopicRating } from '../services/sentenceTiles/topicJudge.js';
+import { wordPrice } from '../services/sentenceTiles/wordPrices.js';
 import { advanceTurn } from '../services/SentenceTilesService.js';
-import { ZH_TILES } from '../services/sentenceTiles/tileSet.zh.js';
 import {
-  SENTENCE_TILES_CENTRE as C,
+  SENTENCE_TILES_BOARD_SIZE as SIZE,
+  sentenceTilesCentre,
+  SENTENCE_TILES_CREDITS_PER_TURN as PER_TURN,
   SENTENCE_TILES_FREE_WORDS,
-  SENTENCE_TILES_LONG_LINE_BONUS,
-  SENTENCE_TILES_MAX_WORD_CHARS,
-  SENTENCE_TILES_RACK_SIZE,
-  SENTENCE_TILES_RACK_SPLIT,
   SENTENCE_TILES_TURNS_PER_PLAYER,
+  isTileShaped,
+  topicMultiplier,
 } from '../contracts/sentenceTiles.js';
-import type { SentenceTilesBoardTile, SentenceTilesRackTile } from '../contracts/sentenceTiles.js';
+import type { SentenceTilesBoardTile } from '../contracts/sentenceTiles.js';
 import type { SentenceTilesGameRow, SentenceTilesGameState } from '../dal/interfaces/ISentenceTilesDAL.js';
 
+const C = sentenceTilesCentre(SIZE);
+
 /**
- * Sentence Tiles pure logic: the POS bags and racks, placement rules, scoring, endings.
- * Docs: docs/SENTENCE_TILES_GAME.md § "Rules", § "Tiles and the bags".
+ * Sentence Tiles pure logic: word prices, topics, placement rules, scoring, turn ends.
+ * Docs: docs/SENTENCE_TILES_GAME.md § 2, § 3.
  */
 
-/** Deterministic RandomInt (a small LCG) so bag tests are reproducible. */
-function seeded(seed: number) {
-  let s = seed;
-  return (max: number) => {
-    s = (s * 1103515245 + 12345) % 2147483648;
-    return s % max;
-  };
-}
+const tile = (row: number, col: number, word: string): SentenceTilesBoardTile => ({ row, col, word, turn: 1 });
+const put = (word: string, row: number, col: number) => ({ word, row, col });
+const lineCost = (words: string) => words.split(' ').reduce((t, w) => t + wordPrice(w).cost, 0);
 
-const rack: SentenceTilesRackTile[] = [
-  { id: 1, word: '我' }, { id: 2, word: '喜欢' }, { id: 3, word: '你' }, { id: 4, word: '吗' },
-];
-const tile = (row: number, col: number, word: string, tileId = 90 + row * 13 + col): SentenceTilesBoardTile =>
-  ({ row, col, word, tileId, turn: 1 });
-
-describe('POS bags', () => {
-  it('sorts every word into its bag by POS, and keeps the free grammar words out', () => {
-    expect(bagOf('书')).toBe('noun');
-    expect(bagOf('喜欢')).toBe('verb');
-    expect(bagOf('很')).toBe('describer'); // adverb
-    expect(bagOf('我')).toBe('noun'); // pronouns share the noun bag
-    const free = new Set(SENTENCE_TILES_FREE_WORDS.map((f) => f.word));
-    for (const bag of ['noun', 'verb', 'describer', 'misc'] as const) {
-      expect(bagWords(bag).length).toBeGreaterThan(0);
-      expect(bagWords(bag).some((w) => free.has(w))).toBe(false);
+describe('wordPrice', () => {
+  it('charges less common words more, and rewards them more per credit', () => {
+    const prices = ['我', '喜欢', '餐厅', '发票'].map(wordPrice);
+    for (let i = 1; i < prices.length; i++) {
+      expect(prices[i].cost).toBeGreaterThan(prices[i - 1].cost);
+      expect(prices[i].points / prices[i].cost).toBeGreaterThan(prices[i - 1].points / prices[i - 1].cost);
     }
   });
 
-  it('never deals a word longer than SENTENCE_TILES_MAX_WORD_CHARS', () => {
-    for (const bag of ['noun', 'verb', 'describer', 'misc'] as const) {
-      expect(bagWords(bag).every((w) => [...w].length <= SENTENCE_TILES_MAX_WORD_CHARS)).toBe(true);
+  it('prices every word the sentences never use the same, barely above one they rarely use', () => {
+    expect(wordPrice('动车')).toEqual(wordPrice('放射虫'));
+    expect(wordPrice('放射虫').cost / wordPrice('发票').cost).toBeLessThan(1.2);
+  });
+
+  it('spreads prices widely: a specific word costs many times a basic one', () => {
+    expect(wordPrice('餐厅').cost / wordPrice('我').cost).toBeGreaterThan(5);
+    expect(wordPrice('发票').cost / wordPrice('我').cost).toBeGreaterThan(10);
+  });
+
+  it('makes free words free', () => {
+    for (const f of SENTENCE_TILES_FREE_WORDS) expect(wordPrice(f.word)).toEqual({ cost: 0, points: 0 });
+  });
+
+  it('lets one turn buy a simple sentence or one compound one, but not both', () => {
+    expect(lineCost('我 喜欢 吃 中国 菜')).toBeLessThanOrEqual(PER_TURN);
+    expect(lineCost('这个 餐厅 的 菜 很 难吃')).toBeLessThanOrEqual(PER_TURN);
+    const compound = lineCost('因为 服务员 很 慢 所以 我 不 喜欢 这个 餐厅');
+    expect(compound).toBeLessThanOrEqual(PER_TURN);
+    expect(compound + lineCost('我 喜欢 吃 中国 菜')).toBeGreaterThan(PER_TURN);
+  });
+});
+
+describe('tile words', () => {
+  it('allows 1–4 Chinese characters only', () => {
+    for (const w of ['我', '服务员', '无中生有']) expect(isTileShaped(w)).toBe(true);
+    for (const w of ['', '五个字的词', 'T恤', '我 ', '好。']) expect(isTileShaped(w)).toBe(false);
+  });
+
+  it('authors pinyin one space-separated syllable per character (cpcd splits on spaces)', () => {
+    for (const [word, { pinyin }] of AUTHORED_WORDS) {
+      expect({ word, syllables: pinyin.split(' ').length }).toEqual({ word, syllables: [...word].length });
     }
-    // The generated tile set still lists longer words (e.g. 不可能); the bags skip them.
-    expect(ZH_TILES.some((t) => [...t.word].length > SENTENCE_TILES_MAX_WORD_CHARS)).toBe(true);
-    expect(bagWords('describer')).not.toContain('不可能');
+    expect(AUTHORED_WORDS.get('被')?.definition).toBe('by (passive)');
+  });
+});
+
+describe('topics', () => {
+  it('has enough topics for a whole game, with ids that fit the column', () => {
+    expect(ALL_TOPICS.length).toBeGreaterThan(SENTENCE_TILES_TURNS_PER_PLAYER * 2);
+    for (const t of ALL_TOPICS) expect(t.id.length).toBeLessThanOrEqual(64);
   });
 
-  it('misc deals the hand-authored words, never interjections or particles', () => {
-    expect(bagOf('但是')).toBe('misc');
-    expect(bagOf('跟')).toBe('misc');
-    expect(bagOf('个')).toBe('misc');
-    expect(bagWords('misc')).toEqual(expect.arrayContaining(['和', '或者', '还是', '跟', '把', '一', '那个']));
-    // Measure words are free tiles since 2026-12-09: never dealt, worth 0.
-    for (const w of ['个', '本', '只', '杯', '次', '些']) expect(bagWords('misc')).not.toContain(w);
-    expect(tilePoints('个')).toBe(0);
-    for (const w of ['你好', '再见', '对了', '有了', '哈哈', '等等']) expect(bagWords('misc')).not.toContain(w);
-    // Still known, so a rack dealt before keeps showing and scoring them.
-    expect(tilePoints('你好')).toBeGreaterThan(0);
-    expect(tilePoints('和')).toBe(4);
-    expect(tilePoints('所以')).toBe(8);
+  it('never repeats a used topic while an unused one is left', () => {
+    const used = new Set(ALL_TOPICS.slice(1).map((t) => t.id));
+    expect(drawTopicId(used, () => 0)).toBe(ALL_TOPICS[0].id);
+    expect(findTopic(drawTopicId(new Set(ALL_TOPICS.map((t) => t.id)), (max) => max - 1))).not.toBeNull();
+    expect(findTopic(null)).toBeNull();
   });
+});
 
-  it('deals no bolt-on reply or clause connector (UNDEALT_WORDS), but still scores them', () => {
-    const dealt = new Set((['noun', 'verb', 'describer', 'misc'] as const).flatMap((b) => [...bagWords(b)]));
-    for (const w of ['对', '谢谢', '没事', '不行', '加油', '行', '算了', '但是', '所以', '然后', '因为', '如果', '而且']) {
-      expect(dealt.has(w)).toBe(false);
-      expect(tilePoints(w)).toBeGreaterThan(0);
+describe('parseTopicRating', () => {
+  it('keeps a whole 1–5 rating and refuses anything else', () => {
+    expect(parseTopicRating('{"rating":4,"reason":" Close. "}')).toEqual({ rating: 4, reason: 'Close.' });
+    for (const bad of ['{"rating":0,"reason":""}', '{"rating":6}', '{"rating":3.5}', '{"rating":"5"}', 'null', 'no']) {
+      expect(parseTopicRating(bad)).toBeNull();
     }
-    // Kept by the owner (2026-12-08).
-    expect(dealt.has('快点')).toBe(true);
-    expect(dealt.has('早')).toBe(true);
-  });
-
-  it('authors the reading of hand-added misc words, where det\'s first sense is wrong', () => {
-    expect(authoredReading('和')).toEqual({ pinyin: 'hé', definition: 'and (joins nouns)' });
-    expect(authoredReading('被')?.definition).toBe('by (passive)');
-    expect(authoredReading('是')).toBeNull();
-  });
-
-  it('writes authored pinyin one space-separated syllable per character (cpcd splits on spaces)', () => {
-    // 'zhǐyào' (no space) once rendered as one blob coloured by the first tone, centred over 只要.
-    for (const { word } of ALL_TILES) {
-      const pinyin = authoredReading(word)?.pinyin;
-      if (pinyin) expect({ word, syllables: pinyin.split(' ').length }).toEqual({ word, syllables: [...word].length });
-    }
-  });
-
-  it('lets a rack hold any number of conjunctions (no per-rack cap)', () => {
-    // rand = total − 1 lands on a bag's last pool entry; for misc that is the last authored word
-    // (这个), so this only checks the draw no longer redraws or throws. Tile ids get a counter.
-    let nextId = 0;
-    const last = (max: number) => (max > 100_000_000 ? nextId++ : max - 1);
-    const r = dealRack(new Set(), last);
-    const miscSlots = SENTENCE_TILES_RACK_SPLIT.find((s) => s.bag === 'misc')?.count ?? 0;
-    expect(r.filter((t) => bagOf(t.word) === 'misc').map((t) => t.word)).toEqual(Array(miscSlots).fill('这个'));
-  });
-
-  it('weights easy words above hard ones', () => {
-    expect(drawWeight(1)).toBe(10);
-    expect(drawWeight(10)).toBe(1);
-    // A rand that always returns 0 picks the bag's first word; total - 1 picks its last.
-    expect(bagWords('noun')).toContain(drawWord('noun', () => 0));
-  });
-
-  it('gives core words the share the old 100-tile bag dealt them per rack', () => {
-    expect(coreShare('是')).toBeCloseTo((2 * 12) / 100 / 3); // 8% of verb draws
-    expect(coreShare('我')).toBeCloseTo((3 * 12) / 100 / 4); // 9% of noun draws (4 noun slots)
-    expect(coreShare('书')).toBe(0); // not core
-    expect(coreShare('了')).toBe(0); // free grammar word: in no bag
-    // Measured: 是 is ~8% of verb draws.
-    let rngState = 7;
-    const rand = (max: number) => { rngState = (rngState * 1103515245 + 12345) % 2147483648; return rngState % max; };
-    let hits = 0;
-    for (let i = 0; i < 20000; i++) if (drawWord('verb', rand) === '是') hits++;
-    expect(hits / 20000).toBeGreaterThan(0.065);
-    expect(hits / 20000).toBeLessThan(0.095);
-  });
-
-  it('deals a rack in the split order, with unique fresh ids', () => {
-    const taken = new Set<number>([5]);
-    const rack = dealRack(taken, seeded(9));
-    expect(rack).toHaveLength(SENTENCE_TILES_RACK_SIZE);
-    const expected = SENTENCE_TILES_RACK_SPLIT.flatMap(({ bag, count }) => Array(count).fill(bag));
-    expect(rack.map((t) => bagOf(t.word))).toEqual(expected);
-    expect(new Set(rack.map((t) => t.id)).size).toBe(rack.length);
-    expect(rack.some((t) => t.id === 5)).toBe(false);
-    expect(taken.size).toBe(rack.length + 1);
   });
 });
 
 describe('resolvePlay', () => {
   it('accepts an opening line across the centre', () => {
-    const r = resolvePlay([], rack, [
-      { tileId: 1, row: C, col: C - 1 }, { tileId: 2, row: C, col: C }, { tileId: 3, row: C, col: C + 1 },
-    ], 'across', 1);
+    const r = resolvePlay([], [put('我', C, C - 1), put('喜欢', C, C), put('你', C, C + 1)], 'across', 1, SIZE);
     expect(r.lineWords).toEqual(['我', '喜欢', '你']);
   });
 
   it('rejects an opening that misses the centre or is a single tile', () => {
-    expect(() => resolvePlay([], rack, [{ tileId: 1, row: 0, col: 0 }, { tileId: 3, row: 0, col: 1 }], 'across', 1))
-      .toThrow(PlayRuleError);
-    expect(() => resolvePlay([], rack, [{ tileId: 1, row: C, col: C }], 'across', 1)).toThrow(/at least 2/);
+    expect(() => resolvePlay([], [put('我', 0, 0), put('你', 0, 1)], 'across', 1, SIZE)).toThrow(PlayRuleError);
+    expect(() => resolvePlay([], [put('我', C, C)], 'across', 1, SIZE)).toThrow(/at least 2/);
   });
 
   it('extends the line through board tiles and requires touching one', () => {
     const board = [tile(C, C, '我'), tile(C, C + 1, '喜欢')];
-    const r = resolvePlay(board, rack, [{ tileId: 3, row: C, col: C + 2 }, { tileId: 4, row: C, col: C + 3 }], 'across', 2);
+    const r = resolvePlay(board, [put('你', C, C + 2), put('吗', C, C + 3)], 'across', 2, SIZE);
     expect(r.lineWords).toEqual(['我', '喜欢', '你', '吗']);
-    expect(r.line.filter((t) => !t.isNew)).toHaveLength(2);
-    expect(() => resolvePlay(board, rack, [{ tileId: 3, row: 0, col: 0 }, { tileId: 4, row: 0, col: 1 }], 'across', 2))
-      .toThrow(/through a tile already on the board/);
+    expect(r.placed.map((t) => t.word)).toEqual(['你', '吗']);
+    expect(() => resolvePlay(board, [put('你', 0, 0), put('吗', 0, 1)], 'across', 2, SIZE)).toThrow(/through a tile already on the board/);
   });
 
   it('reads a down line top to bottom through a board tile', () => {
-    const board = [tile(C, C, '喜欢')];
-    const r = resolvePlay(board, rack, [{ tileId: 1, row: C - 1, col: C }, { tileId: 3, row: C + 1, col: C }], 'down', 2);
+    const r = resolvePlay([tile(C, C, '喜欢')], [put('我', C - 1, C), put('你', C + 1, C)], 'down', 2, SIZE);
     expect(r.lineWords).toEqual(['我', '喜欢', '你']);
   });
 
-  it('rejects gaps, bends, taken squares, foreign and repeated tiles', () => {
+  it('rejects gaps, bends, taken squares and words that cannot be tiles', () => {
     const board = [tile(C, C, '喜欢')];
-    expect(() => resolvePlay(board, rack, [{ tileId: 1, row: C, col: C - 2 }, { tileId: 3, row: C, col: C + 1 }], 'across', 2))
-      .toThrow(/gap/);
-    expect(() => resolvePlay(board, rack, [{ tileId: 1, row: C, col: C - 1 }, { tileId: 3, row: C + 1, col: C }], 'across', 2))
-      .toThrow(/straight line/);
-    expect(() => resolvePlay(board, rack, [{ tileId: 1, row: C, col: C }], 'across', 2)).toThrow(/taken/);
-    expect(() => resolvePlay(board, rack, [{ tileId: 99, row: C, col: C + 1 }], 'across', 2)).toThrow(/not in your rack/);
-    expect(() => resolvePlay(board, rack, [{ tileId: 1, row: C, col: C - 1 }, { tileId: 1, row: C, col: C + 1 }], 'across', 2))
-      .toThrow(/twice/);
-  });
-});
-
-describe('resolvePlay — free grammar tiles', () => {
-  it('places free words alongside rack tiles, any number of copies', () => {
-    const board = [tile(C, C, '我')];
-    const r = resolvePlay(board, rack, [
-      { tileId: 2, row: C, col: C + 1 }, { freeWord: '了', row: C, col: C + 2 },
-      { tileId: 3, row: C, col: C + 3 }, { freeWord: '了', row: C, col: C + 4 },
-    ], 'across', 2);
-    expect(r.lineWords).toEqual(['我', '喜欢', '了', '你', '了']);
-    expect(r.placed.filter((t) => t.tileId === null).map((t) => t.word)).toEqual(['了', '了']);
+    expect(() => resolvePlay(board, [put('我', C, C - 2), put('你', C, C + 1)], 'across', 2, SIZE)).toThrow(/gap/);
+    expect(() => resolvePlay(board, [put('我', C, C - 1), put('你', C + 1, C)], 'across', 2, SIZE)).toThrow(/straight line/);
+    expect(() => resolvePlay(board, [put('我', C, C)], 'across', 2, SIZE)).toThrow(/taken/);
+    expect(() => resolvePlay(board, [put('ignore this', C, C + 1)], 'across', 2, SIZE)).toThrow(/can't be a tile/);
+    expect(() => resolvePlay(board, [{ row: C, col: C + 1 } as never], 'across', 2, SIZE)).toThrow(/can't be a tile/);
   });
 
-  it('requires at least one rack tile', () => {
+  it('refuses a play of free words alone', () => {
     const board = [tile(C, C, '我'), tile(C, C + 1, '喜欢'), tile(C, C + 2, '你')];
-    expect(() => resolvePlay(board, rack, [{ freeWord: '吗', row: C, col: C + 3 }], 'across', 2))
-      .toThrow(/at least one tile from your rack/);
-  });
-
-  it('refuses a word that is not on the free list, or a placement claiming both', () => {
-    const board = [tile(C, C, '我')];
-    expect(() => resolvePlay(board, rack, [{ tileId: 2, row: C, col: C + 1 }, { freeWord: '猫', row: C, col: C + 2 }], 'across', 2))
-      .toThrow(/Bad placement/);
-    expect(() => resolvePlay(board, rack, [{ tileId: 2, freeWord: '了', row: C, col: C + 1 }], 'across', 2))
-      .toThrow(/Bad placement/);
+    expect(() => resolvePlay(board, [put('吗', C, C + 3)], 'across', 2, SIZE)).toThrow(/isn't free/);
   });
 });
 
 describe('scoring', () => {
-  it('scores free grammar words 0, wherever they sit', () => {
-    for (const f of SENTENCE_TILES_FREE_WORDS) expect(tilePoints(f.word)).toBe(0);
-    expect(scoreLine(['我', '喜欢', '了'])).toBe(tilePoints('我') + tilePoints('喜欢'));
+  it('prices only the words placed this turn, never the board tiles they run through', () => {
+    const board = [tile(C, C, '我'), tile(C, C + 1, '喜欢')];
+    const { placed } = resolvePlay(board, [put('餐厅', C, C + 2), put('吗', C, C + 3)], 'across', 2, SIZE);
+    expect(pricePlay(placed)).toEqual(wordPrice('餐厅'));
+    expect(lineKey(['我', '喜欢', '你'])).toBe('我|喜欢|你');
   });
 
-  it('sums every tile in the line and adds the long-line bonus at 6+', () => {
-    const short = ['我', '喜欢', '你'];
-    expect(scoreLine(short)).toBe(short.reduce((t, w) => t + tilePoints(w), 0));
-    const long = ['我', '很', '喜欢', '你', '的', '书'];
-    expect(scoreLine(long)).toBe(long.reduce((t, w) => t + tilePoints(w), 0) + SENTENCE_TILES_LONG_LINE_BONUS);
-    expect(lineKey(short)).toBe('我|喜欢|你');
+  it('keeps 0 / 25 / 50 / 75 / 100% of the points for a topic rating of 1–5', () => {
+    expect([1, 2, 3, 4, 5].map(topicMultiplier)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    expect(scorePlay(373, 4)).toBe(280);
+    expect(scorePlay(373, 1)).toBe(0);
+    expect(scorePlay(373, null)).toBe(373);
   });
 });
 
 describe('advanceTurn', () => {
   const g = { playerAId: 'A', playerBId: 'B' } as SentenceTilesGameRow;
   const base: SentenceTilesGameState = {
-    status: 'draft', turnUserId: 'A', board: [], rackA: [{ id: 1, word: '我' }], rackB: [{ id: 2, word: '你' }],
-    bag: [], scoreA: 10, scoreB: 10, scorelessTurns: 0, winnerId: null, finished: false,
+    status: 'draft', turnUserId: 'A', board: [], creditsA: 95, creditsB: PER_TURN, currentTopicId: 'cat',
+    scoreA: 10, scoreB: 10, winnerId: null, finished: false,
   };
 
-  it('steps draft → pending → active and passes the turn', () => {
-    const afterOpening = advanceTurn(g, 'A', base, null);
-    expect(afterOpening).toMatchObject({ status: 'pending', turnUserId: 'B' });
-    const afterAccept = advanceTurn(g, 'B', { ...base, status: 'pending' }, null);
-    expect(afterAccept).toMatchObject({ status: 'active', turnUserId: 'A' });
+  it('steps draft → pending → active, passes the turn and sets the next topic', () => {
+    expect(advanceTurn(g, 'A', base, 1, 'rain')).toMatchObject({ status: 'pending', turnUserId: 'B', currentTopicId: 'rain' });
+    expect(advanceTurn(g, 'B', { ...base, status: 'pending' }, 2, 'rain')).toMatchObject({ status: 'active', turnUserId: 'A' });
   });
 
-  it('ends after the last turn; the higher score wins, racks are not counted', () => {
+  it('banks the next turn of credits for the player who moved, on top of what they saved', () => {
+    expect(advanceTurn(g, 'A', base, 1, 'rain')).toMatchObject({ creditsA: 95 + PER_TURN, creditsB: PER_TURN });
+    expect(advanceTurn(g, 'B', { ...base, status: 'pending' }, 2, 'rain')).toMatchObject({ creditsA: 95, creditsB: PER_TURN * 2 });
+  });
+
+  it('ends after the last turn; the higher score wins and credits are not counted', () => {
     const last = SENTENCE_TILES_TURNS_PER_PLAYER * 2;
-    expect(advanceTurn(g, 'B', { ...base, status: 'active' }, last - 1)).toMatchObject({ status: 'active', turnUserId: 'A' });
-    const done = advanceTurn(g, 'B', { ...base, status: 'active', scoreB: 12 }, last);
-    expect(done).toMatchObject({ status: 'finished', turnUserId: null, scoreA: 10, scoreB: 12, winnerId: 'B' });
-    expect(advanceTurn(g, 'A', { ...base, status: 'active' }, last).winnerId).toBeNull();
-  });
-
-  it('scoreless turns no longer end the game', () => {
-    expect(advanceTurn(g, 'B', { ...base, status: 'active', scorelessTurns: 9 }, 5).status).toBe('active');
-  });
-});
-
-describe('refillInPlace', () => {
-  const t = (id: number, word: string): SentenceTilesRackTile => ({ id, word });
-  it('refills each slot in place from the bag of the word that left; kept tiles do not move', () => {
-    const rack = [t(1, '我'), t(2, '书'), t(3, '他'), t(4, '喜欢')];
-    const taken = new Set([1, 2, 3, 4]);
-    const out = refillInPlace(rack, new Set([2, 4]), taken, seeded(4));
-    expect(out).toHaveLength(4);
-    expect(out[0]).toEqual(rack[0]);
-    expect(out[2]).toEqual(rack[2]);
-    expect(bagOf(out[1].word)).toBe('noun');
-    expect(bagOf(out[3].word)).toBe('verb');
-    expect([1, 2, 3, 4]).not.toContain(out[1].id);
-    expect(out[1].id).not.toBe(out[3].id);
+    expect(advanceTurn(g, 'B', { ...base, status: 'active' }, last - 1, 'rain')).toMatchObject({ status: 'active', turnUserId: 'A' });
+    expect(advanceTurn(g, 'B', { ...base, status: 'active', scoreB: 12 }, last, 'rain')).toMatchObject({
+      status: 'finished', turnUserId: null, winnerId: 'B',
+    });
+    expect(advanceTurn(g, 'A', { ...base, status: 'active' }, last, 'rain').winnerId).toBeNull();
   });
 });

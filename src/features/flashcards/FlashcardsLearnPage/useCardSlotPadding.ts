@@ -25,14 +25,17 @@ import { cardSlotPadding, CARD_SLOT_BOTTOM_INSET_FALLBACK, type CardSlotPadding 
  * @param affordanceRef the More Info pill (null on a surface that has none)
  * @param topBand       px kept clear across the TOP of the slot (the flp's
  *                      `CARD_SLOT_TOP_STRIP_PX`); 0 = none
+ * @param bottomBand    px kept clear between the card and the affordance, for a line under
+ *                      the card (the writing flp's `BELOW_CARD_BAND_PX`); 0 = none
  */
 export function useCardSlotPadding(
     slotRef: RefObject<HTMLElement | null>,
     contentRef: RefObject<HTMLElement | null>,
     affordanceRef: RefObject<HTMLElement | null>,
     topBand = 0,
+    bottomBand = 0,
 ): CardSlotPadding {
-    const [pad, setPad] = useState<CardSlotPadding>(() => cardSlotPadding(0, undefined, topBand));
+    const [pad, setPad] = useState<CardSlotPadding>(() => cardSlotPadding(0, CARD_SLOT_BOTTOM_INSET_FALLBACK + bottomBand, topBand));
 
     useLayoutEffect(() => {
         const measure = () => {
@@ -45,7 +48,7 @@ export function useCardSlotPadding(
             const inset = affordance
                 ? Math.max(0, content.clientHeight - affordance.offsetTop)
                 : CARD_SLOT_BOTTOM_INSET_FALLBACK;
-            const next = cardSlotPadding(slot.offsetHeight, inset, topBand);
+            const next = cardSlotPadding(slot.offsetHeight, inset + bottomBand, topBand);
             // Identity-stable when nothing changed, so this never re-renders the card stack
             // on an incidental resize notification.
             setPad((prev) => (prev.top === next.top && prev.bottom === next.bottom ? prev : next));
@@ -64,7 +67,7 @@ export function useCardSlotPadding(
             window.removeEventListener("resize", measure);
         };
         // Stable ref objects and a constant — this effect is mount-scoped.
-    }, [slotRef, contentRef, affordanceRef, topBand]);
+    }, [slotRef, contentRef, affordanceRef, topBand, bottomBand]);
 
     return pad;
 }

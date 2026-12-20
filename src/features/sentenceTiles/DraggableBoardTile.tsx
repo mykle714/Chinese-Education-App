@@ -7,15 +7,15 @@ import { HELD_TILE_SCALE, TILE_RADIUS_PX, tileStockShadow } from "./sentenceTile
 import { usePlayWave } from "./usePlayWave";
 
 /**
- * DraggableBoardTile — one UNSENT tile on the board (placed this turn, from the rack or the
- * Grammar menu), which can be picked up and moved to another free square, or dropped back on
- * the rack to take it off the board (docs/SENTENCE_TILES_GAME.md § "Pages" → "Moving unsent tiles").
+ * DraggableBoardTile — one UNSENT tile on the board (placed this turn, from the hand or by
+ * the solo AI), which can be picked up and moved to another free square, or dropped back on
+ * the hand to take it off the board (docs/SENTENCE_TILES_GAME.md § "Pages" → "Moving unsent tiles").
  *
- * The gesture is DraggableRackTile's (acp's pickup): scale to HELD_TILE_SCALE, the cast shadow
+ * The gesture is DraggableHandTile's (acp's pickup): scale to HELD_TILE_SCALE, the cast shadow
  * eases out from under it, the tile tracks the finger 1:1 and the board lights the free square
- * under it (or, over the rack, the page outlines the slot it would return to). Released on a free square, `onDrop` moves it there
- * (this tile unmounts and a new one mounts in the target cell); released on the rack, `onDrop`
- * removes it from the board (it unmounts; a rack tile reappears in its slot, a free tile is gone);
+ * under it (or, over the hand, the page outlines the slot it would return to). Released on a free square, `onDrop` moves it there
+ * (this tile unmounts and a new one mounts in the target cell); released on the hand, `onDrop`
+ * removes it from the board (it unmounts; a hand word reappears in its slot, an AI-laid tile is gone);
  * anywhere else it springs back to its own square. A tap (no travel past use-gesture's
  * threshold) is `onTap`, which shows the word in the page's info strip and selects the tile
  * (`selected`: the design-tray slab ring, tileStockShadow; raised over its neighbours so they
@@ -38,7 +38,7 @@ import { usePlayWave } from "./usePlayWave";
  * looping until the verdict; the page waits out that one pass, so it is never cut short). It moves `y` + `lift` on the same spring as the drag;
  * nothing can be dragged while judging.
  *
- * memo is load-bearing, as in DraggableRackTile: the board re-renders on every hover change
+ * memo is load-bearing, as in DraggableHandTile: the board re-renders on every hover change
  * mid-drag, and a re-render must not hand the live gesture new props. Every prop is a
  * primitive or a stable callback.
  *
@@ -61,9 +61,9 @@ interface DraggableBoardTileProps {
     /** This tile's place in the line while a play is judged (PLAY WAVE); null = no wave. */
     waveIndex?: number | null;
     onTap: (row: number, col: number) => void;
-    /** Pointer moved while held: light the drop target under it (a free square, or its rack slot), if any. */
+    /** Pointer moved while held: light the drop target under it (a free square, or its slot in the hand), if any. */
     onHover: (row: number, col: number, clientX: number, clientY: number) => void;
-    /** Released: move the tile from (row, col) to the square under the pointer, or return it to the rack. False = it can't land there. */
+    /** Released: move the tile from (row, col) to the square under the pointer, or return it to the hand. False = it can't land there. */
     onDrop: (row: number, col: number, clientX: number, clientY: number) => boolean;
     /** The tile left its square (true: picked up) or is back / gone (false: settled home, or landed elsewhere). */
     onLiftChange: (row: number, col: number, lifted: boolean) => void;
@@ -90,7 +90,7 @@ function DraggableBoardTile({ row, col, word, sizePx, face = COLORS.cardFace, se
                 return;
             }
             // A landed drop unmounts this tile (re-rendered in the target cell, or gone back to
-            // the rack), so its spring is deliberately left where it was let go, and its old
+            // the hand), so its spring is deliberately left where it was let go, and its old
             // square is released at once. A refused drop flies home over the still-empty-looking
             // square, which only reverts to "occupied" once the tile has settled back on it.
             if (onDrop(row, col, px, py)) { onLiftChange(row, col, false); return; }

@@ -2,22 +2,28 @@ import type { PoolClient } from 'pg';
 import {
   SENTENCE_TILES_CHAT_MAX_CHARS,
   SENTENCE_TILES_CHAT_MAX_MESSAGES,
+  SENTENCE_TILES_CREDITS_PER_TURN,
+  SENTENCE_TILES_TEXT_MAX_CHARS,
   SENTENCE_TILES_DAILY_JUDGE_LIMIT,
   SENTENCE_TILES_FREE_WORDS,
+  SENTENCE_TILES_FREE_WORD_SET,
   SENTENCE_TILES_GLOBAL_DAILY_JUDGE_LIMIT,
   SENTENCE_TILES_MAX_ACTIVE_GAMES,
   SENTENCE_TILES_NON_TURN_KINDS,
-  SENTENCE_TILES_TURNS_PER_PLAYER,
+  isTileShaped,
 } from '../contracts/sentenceTiles.js';
 import type {
   SentenceTilesChatMessageView,
   SentenceTilesDirection,
   SentenceTilesGameSummary,
   SentenceTilesGameView,
+  SentenceTilesSegmentResponse,
+  SentenceTilesLookupResponse,
+  SentenceTilesMatchResponse,
   SentenceTilesMoveResponse,
   SentenceTilesMoveView,
   SentenceTilesPlacement,
-  SentenceTilesRackTile,
+  SentenceTilesSuggestResponse,
   SentenceTilesVerdictView,
   SentenceTilesWordInfo,
 } from '../contracts/sentenceTiles.js';
@@ -28,6 +34,7 @@ import type {
   SentenceTilesGameState,
   SentenceTilesMessageRow,
   SentenceTilesMoveRow,
+  SentenceTilesTopicVerdictRow,
   SentenceTilesVerdictRow,
 } from '../dal/interfaces/ISentenceTilesDAL.js';
 import type { IUserBlockDAL } from '../dal/interfaces/IUserBlockDAL.js';
@@ -44,19 +51,31 @@ import {
   type TransactionRunner,
 } from '../types/dal.js';
 import { resolveDisplayDefinition, resolveDisplayPronunciation } from '../utils/definitions.js';
-import { ALL_TILES, authoredReading, bagOf, dealRack, refillInPlace, tilePoints } from './sentenceTiles/bag.js';
-import { PlayRuleError, lineKey, resolvePlay, scoreLine } from './sentenceTiles/rules.js';
+import type { DictionaryEntry } from '../types/index.js';
+import { AUTHORED_WORDS } from './sentenceTiles/authoredWords.js';
+import { proposeLines, type ProposedLine } from './sentenceTiles/lineFinder.js';
+import { findLineSlots, pickLineSlots, placeLine } from './sentenceTiles/lineSlots.js';
+import { PlayRuleError, boardSizeOf, isSoloGame, lineKey, pricePlay, resolvePlay, scorePlay, turnLimitOf } from './sentenceTiles/rules.js';
 import { judgeLine, SENTENCE_JUDGE_VERSION } from './sentenceTiles/sentenceJudge.js';
+import { judgeTopic, TOPIC_JUDGE_VERSION } from './sentenceTiles/topicJudge.js';
+import { drawTopicId, findTopic, type SentenceTilesTopic } from './sentenceTiles/topics.js';
+import { wordPrice } from './sentenceTiles/wordPrices.js';
 
 /**
  * Sentence Tiles — game policy (docs/SENTENCE_TILES_GAME.md).
  *
- * A correspondence game between two friends. playerA (the challenger) creates the game and
+ * A correspondence game between two players. playerA (the challenger) creates the game and
  * plays the opening; the game stays invisible to the opponent until then ('draft'). The
  * opponent's first move of any kind is the accept ('pending' → 'active'); they may decline
- * instead. The server holds both racks; a client only ever sees its own rack. Tiles are drawn
- * from four bottomless POS bags (sentenceTiles/bag.ts), and the game ends after
- * SENTENCE_TILES_TURNS_PER_PLAYER turns each (advanceTurn).
+ * instead. The game ends after SENTENCE_TILES_TURNS_PER_PLAYER turns
+ * each (advanceTurn). A solo game has one player and its own ending (below).
+ *
+ * ── Topics and credits (owner, 2026-12-19; migration 222) ──
+ * There are no racks. Each turn draws a random topic for its player (topics.ts), and the player
+ * buys any dictionary words with credits (wordPrices.ts). A player's balance starts at one turn's
+ * credits and gains another turn's worth whenever they complete a turn (advanceTurn), so a stored
+ * balance is always what they can spend on their current or next turn. A rejected line spends
+ * nothing. An accepted one spends its credits and the turn even if its topic rating zeroes it.
  *
  * ── A draft is not a game ──
  * A game with no move played is not a legal state; the 'draft' row exists only because the
@@ -74,19 +93,36 @@ import { judgeLine, SENTENCE_JUDGE_VERSION } from './sentenceTiles/sentenceJudge
  * at the same time. A draft itself doesn't count (invisible to the opponent, scrapped on leave).
  * assertNoOpenGameBetween; ISentenceTilesDAL → countOpenGamesBetween.
  *
+ * ── "vs Strangers" (owner, 2026-12-19; migration 221) ──
+ * matchStranger seats the caller in the longest-waiting open game at exactly their level (they
+ * play second), or else creates a draft with an OPEN SEAT (playerBId NULL, matchLevel set) and
+ * the caller plays first. The opening makes it 'pending' with nobody's turn (turnUserId NULL)
+ * until someone joins, which makes it 'active' at once: joining is the accept, so a joined
+ * stranger game can be resigned but not declined. One waiting stranger game per player.
+ *
+ * ── Solo (owner, 2026-12-19; migration 223) ──
+ * One player, no opponent (rules.ts → isSoloGame), a smaller board (boardSizeOf): every turn is theirs, each with a new topic and
+ * credits, for the highest score. The opening turns the draft straight to 'active'. It ends after
+ * SENTENCE_TILES_SOLO_TURNS, or when they say so (finishSolo); both count for their best score.
+ * One solo game at a time: startSolo reopens the one in progress. suggestLine, the AI button, finds
+ * a line for them, in solo only.
+ *
  * ── Who may play (testing phase) ──
  * Feature testers only (`users.isFeatureTester`), checked on every endpoint. Both players must
- * be testers and accepted friends.
+ * be testers, and neither may have blocked the other.
  *
  * ── AI spend protection (§ "Abuse protection") ──
- * Only a line never judged before costs a model call; every verdict is cached by line. Before a
+ * Two judges: naturalness (cached by line), then, for an accepted line, topic fit (cached by line
+ * + topic). Only a ruling not in its cache costs a model call, and a play takes ONE check from the
+ * player's daily budget whether it needs one call or both (JudgeTicket). A suggestion takes one
+ * check too, and leaves its rulings cached, so playing it takes none. Before the first
  * call, in order:
- *   1. the line is built server-side from rack + board tiles (no client text reaches the model);
+ *   1. every placed word must be a dictionary headword of ≤ 4 Han characters, and affordable;
  *   2. the rolling 24 h global ceiling has room;
  *   3. the game has no judge call in flight (claimJudge — one atomic UPDATE with a version check);
  *   4. the player's daily budget has room (reserveJudgeCall — one atomic conditional upsert).
  * There is no per-turn rejection cap (removed by the owner 2026-12-09, when the daily budget
- * dropped to 10): a player may retry a turn's line until their daily checks run out.
+ * dropped from 40): a player may retry a turn's line until their daily checks run out.
  * A call that never reached Anthropic is refunded. The global write limiter
  * (middleware/rateLimits.ts → writeLimiter) bounds raw request volume behind all of this.
  *
@@ -97,8 +133,8 @@ import { judgeLine, SENTENCE_JUDGE_VERSION } from './sentenceTiles/sentenceJudge
  * refused with a 409.
  *
  * LAYER: service. Depends on ISentenceTilesDAL, IUserBlockDAL (a block forbids games both
- * ways, migration 219), IDictionaryDAL (word display facts), a user lookup (tester flag), and
- * a TransactionRunner. Implements BlockSeveranceHook: FollowsService.block ends the pair's
+ * ways, migration 219), IDictionaryDAL (word display facts), a user lookup (tester flag), a
+ * level lookup ("vs Strangers"), and a TransactionRunner. Implements BlockSeveranceHook: FollowsService.block ends the pair's
  * open games through it.
  */
 
@@ -107,22 +143,57 @@ export interface SentenceTilesUserLookup {
   findById(userId: string): Promise<{ isFeatureTester?: boolean } | null>;
 }
 
-/** A judge marker older than this is treated as abandoned (server restart mid-call). */
-const JUDGE_STALE_SECONDS = 60;
+/** The player-level estimate "vs Strangers" matches on (StarterPacksService). */
+export interface SentenceTilesLevelLookup {
+  estimateLevel(userId: string, language: string): Promise<number>;
+}
+
+/** The quick dictionary's search (DictionaryService.searchDictionary). */
+export interface SentenceTilesWordSearch {
+  searchDictionary(
+    term: string, language: string, limit: number, offset: number, rankBy: 'english-first'
+  ): Promise<{ entries: DictionaryEntry[]; total: number }>;
+}
+
+/**
+ * One play's claim on the judges. The first model call takes the game's in-flight marker and one
+ * of the player's daily checks; a second call in the same play reuses both.
+ */
+interface JudgeTicket {
+  game: SentenceTilesGameRow;
+  userId: string;
+  usageDate: string;
+  claimed: boolean;
+  billed: boolean;
+}
+
+/** The game's one language (docs/SENTENCE_TILES_GAME.md → Language scope). */
+const LANGUAGE = 'zh';
+/** A judge marker older than this is treated as abandoned (server restart mid-call). Covers two calls in a row. */
+const JUDGE_STALE_SECONDS = 120;
 /** Games returned by the list. */
 const LIST_LIMIT = 50;
+/** Quick-dictionary results per page, and the longest search term accepted. */
+const LOOKUP_PAGE_SIZE = 20;
+const LOOKUP_TERM_MAX_CHARS = 60;
+/** suggestLine: slots offered to the model, proposals judged at most, and the topic rating that ends the search. */
+const SUGGEST_MAX_SLOTS = 30;
+const SUGGEST_MAX_JUDGED = 4;
+const SUGGEST_GOOD_RATING = 3;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class SentenceTilesService implements BlockSeveranceHook {
-  /** word → display facts, loaded once per process for the whole tile set (see wordInfo). */
-  private wordInfoPromise: Promise<Map<string, SentenceTilesWordInfo>> | null = null;
+  /** word → display facts + price, filled as words are seen (see wordInfo). */
+  private wordInfoCache = new Map<string, SentenceTilesWordInfo>();
 
   constructor(
     private dal: ISentenceTilesDAL,
     private blockDAL: IUserBlockDAL,
     private dictionaryDAL: IDictionaryDAL,
     private userDAL: SentenceTilesUserLookup,
+    private levels: SentenceTilesLevelLookup,
+    private wordSearch: SentenceTilesWordSearch,
     private txRunner: TransactionRunner = dbManager
   ) {}
 
@@ -139,6 +210,7 @@ export class SentenceTilesService implements BlockSeveranceHook {
       const isA = game.playerAId === userId;
       return {
         id: game.id,
+        isSolo: isSoloGame(game),
         status: game.status,
         opponent: { ...opponent, score: isA ? game.scoreB : game.scoreA },
         yourScore: isA ? game.scoreA : game.scoreB,
@@ -174,6 +246,47 @@ export class SentenceTilesService implements BlockSeveranceHook {
     return this.buildView(userId, game, usageDate);
   }
 
+  /**
+   * The quick dictionary: any dictionary word, discoverable or not, with its price. English,
+   * pinyin or Chinese in. A word too long for a tile is listed but marked unplayable.
+   */
+  async lookupWords(userId: string, rawTerm: string, page: number): Promise<SentenceTilesLookupResponse> {
+    await this.assertTester(userId);
+    const term = rawTerm.trim().slice(0, LOOKUP_TERM_MAX_CHARS);
+    if (!term) return { words: [], page: 1, totalPages: 0 };
+    const safePage = Math.max(1, page);
+    const { entries, total } = await this.wordSearch.searchDictionary(
+      term, LANGUAGE, LOOKUP_PAGE_SIZE, (safePage - 1) * LOOKUP_PAGE_SIZE, 'english-first'
+    );
+    const seen = new Set<string>();
+    const words = entries.flatMap((e) => {
+      if (seen.has(e.word1)) return []; // two det rows for one headword
+      seen.add(e.word1);
+      return [{ word: e.word1, playable: isTileShaped(e.word1), ...wordFacts(e.word1, e) }];
+    });
+    return { words, page: safePage, totalPages: Math.ceil(total / LOOKUP_PAGE_SIZE) };
+  }
+
+  /**
+   * The sentence box: split text into its tiles with the app's shared gsa
+   * (IDictionaryDAL.segmentTexts), each with its price. Anything that can't be a tile is left out:
+   * punctuation, Latin letters (pinyin still being typed), a character the dictionary doesn't have.
+   */
+  async segmentText(userId: string, rawText: string): Promise<SentenceTilesSegmentResponse> {
+    await this.assertTester(userId);
+    const text = rawText.trim().slice(0, SENTENCE_TILES_TEXT_MAX_CHARS);
+    if (!text) return { words: [] };
+    const [parts] = await this.dictionaryDAL.segmentTexts([text], LANGUAGE);
+    const segments = (parts ?? []).flatMap((p) => (p.type === 'foreign' ? p._segments ?? [] : [])).filter(isTileShaped);
+    const info = await this.wordInfo(segments);
+    return {
+      words: segments.flatMap((word) => {
+        const facts = info.get(word);
+        return facts ? [{ word, playable: true, ...facts }] : [];
+      }),
+    };
+  }
+
   // ───────────────────────────────────────────────────────────────────────────
   // Chat (migration 217, docs/SENTENCE_TILES_GAME.md § "Chat")
   // ───────────────────────────────────────────────────────────────────────────
@@ -192,6 +305,7 @@ export class SentenceTilesService implements BlockSeveranceHook {
   async sendMessage(userId: string, gameId: string, rawBody: unknown): Promise<SentenceTilesChatMessageView[]> {
     await this.assertTester(userId);
     const game = await this.loadParticipantGame(userId, gameId);
+    if (isSoloGame(game)) throw new ValidationError('A solo game has no chat');
     if (!['draft', 'pending', 'active'].includes(game.status)) throw new ValidationError('This game is over');
     const body = typeof rawBody === 'string' ? rawBody.trim() : '';
     if (!body) throw new ValidationError('Message is empty');
@@ -220,7 +334,7 @@ export class SentenceTilesService implements BlockSeveranceHook {
   }
 
   /**
-   * Create a draft against another player and deal both racks. The challenger moves first.
+   * Create a draft against another player. The challenger moves first.
    * Anyone not blocked either way may be challenged (migration 219; it had to be a friend
    * until then). A block answers the same as an unknown account, so it is never disclosed.
    */
@@ -252,17 +366,83 @@ export class SentenceTilesService implements BlockSeveranceHook {
       if ((await this.dal.countUnfinishedGames(opponentId, client)) >= SENTENCE_TILES_MAX_ACTIVE_GAMES) {
         throw new ValidationError('Your friend has too many games going right now.');
       }
-      // Bottomless bags (2026-12-02): nothing to compose up front, so the stored `bag` stays empty
-      // for new games (the column is vestigial — docs/DEFERRED_WORK.md).
-      const taken = new Set<number>();
-      const rackA = dealRack(taken);
-      const rackB = dealRack(taken);
-      return this.dal.insertGame(
-        { language: 'zh', playerAId: userId, playerBId: opponentId, turnUserId: userId, rackA, rackB, bag: [] },
-        client
-      );
+      return this.insertDraft(userId, opponentId, null, client);
     });
     return this.buildView(userId, game, usageDate);
+  }
+
+  /** "vs Strangers" (header): join an open game at the caller's level, else start one. */
+  async matchStranger(userId: string, usageDate: string): Promise<SentenceTilesMatchResponse> {
+    await this.assertTester(userId);
+    const level = await this.levels.estimateLevel(userId, LANGUAGE);
+
+    const { outcome, game } = await this.txRunner.executeInTransaction(
+      async (tx): Promise<{ outcome: SentenceTilesMatchResponse['outcome']; game: SentenceTilesGameRow }> => {
+        const client = tx.getClient();
+        await this.dal.lockMatchmaking(client);
+        await this.dal.lockUsers([userId], client);
+        await this.dal.deleteDrafts(userId, null, JUDGE_STALE_SECONDS, client);
+
+        const atCap = (await this.dal.countUnfinishedGames(userId, client)) >= SENTENCE_TILES_MAX_ACTIVE_GAMES;
+        if (!atCap) {
+          const joined = await this.dal.claimOpenSeat(userId, LANGUAGE, level, client);
+          if (joined) return { outcome: 'joined', game: joined };
+        }
+        const waiting = await this.dal.findOwnOpenSeat(userId, client);
+        if (waiting) return { outcome: 'waiting', game: waiting };
+        if (atCap) {
+          throw new ValidationError(`You already have ${SENTENCE_TILES_MAX_ACTIVE_GAMES} games going. Finish one first.`);
+        }
+        return { outcome: 'created', game: await this.insertDraft(userId, null, level, client) };
+      }
+    );
+    return { outcome, game: await this.buildView(userId, game, usageDate) };
+  }
+
+  /** Solo: reopen the caller's solo game in progress, else start a new one. */
+  async startSolo(userId: string, usageDate: string): Promise<SentenceTilesGameView> {
+    await this.assertTester(userId);
+    const game = await this.txRunner.executeInTransaction(async (tx) => {
+      const client = tx.getClient();
+      await this.dal.lockUsers([userId], client);
+      await this.dal.deleteDrafts(userId, null, JUDGE_STALE_SECONDS, client);
+      const current = await this.dal.findActiveSolo(userId, client);
+      if (current) return current;
+      if ((await this.dal.countUnfinishedGames(userId, client)) >= SENTENCE_TILES_MAX_ACTIVE_GAMES) {
+        throw new ValidationError(`You already have ${SENTENCE_TILES_MAX_ACTIVE_GAMES} games going. Finish one first.`);
+      }
+      return this.insertDraft(userId, null, null, client);
+    });
+    return this.buildView(userId, game, usageDate);
+  }
+
+  /** Solo: the player calls the game done. Its score counts like any finished game's. */
+  async finishSolo(userId: string, gameId: string, usageDate: string): Promise<SentenceTilesMoveResponse> {
+    await this.assertTester(userId);
+    const game = await this.txRunner.executeInTransaction(async (tx) => {
+      const client = tx.getClient();
+      const g = await this.requireGameForUpdate(userId, gameId, client);
+      if (!isSoloGame(g) || g.status !== 'active') throw new ValidationError('Only a solo game in progress can be finished');
+      return this.dal.saveState(g.id, { ...stateOf(g), status: 'finished', turnUserId: null, finished: true }, client);
+    });
+    return { outcome: 'accepted', game: await this.buildView(userId, game, usageDate) };
+  }
+
+  /** Insert a draft; the creator moves first. `opponentId` null = an open stranger seat at `matchLevel`, or solo when that is null too. */
+  private insertDraft(
+    userId: string,
+    opponentId: string | null,
+    matchLevel: number | null,
+    client: PoolClient
+  ): Promise<SentenceTilesGameRow> {
+    return this.dal.insertGame(
+      {
+        language: LANGUAGE, playerAId: userId, playerBId: opponentId, turnUserId: userId, matchLevel,
+        creditsA: SENTENCE_TILES_CREDITS_PER_TURN, creditsB: SENTENCE_TILES_CREDITS_PER_TURN,
+        currentTopicId: drawTopicId(new Set()),
+      },
+      client
+    );
   }
 
   /** The opponent turns down a challenge they have not answered yet. */
@@ -303,7 +483,7 @@ export class SentenceTilesService implements BlockSeveranceHook {
     const game = await this.txRunner.executeInTransaction(async (tx) => {
       const client = tx.getClient();
       const g = await this.requireGameForUpdate(userId, gameId, client);
-      if (g.status !== 'active') throw new ValidationError('Only a game in progress can be resigned');
+      if (g.status !== 'active' || isSoloGame(g)) throw new ValidationError('Only a game in progress against someone can be resigned');
       const turnNumber = (await this.dal.countCompletedTurns(g.id, client)) + 1;
       await this.dal.insertMove(
         { gameId: g.id, userId, turnNumber, kind: 'resign', placements: null, lineWords: null, points: 0 },
@@ -322,7 +502,7 @@ export class SentenceTilesService implements BlockSeveranceHook {
   // Moves
   // ───────────────────────────────────────────────────────────────────────────
 
-  /** Place tiles. The line is judged (cache first), then applied or logged as rejected. */
+  /** Place tiles. The line is judged (cache first), rated against the topic, then applied or logged as rejected. */
   async playTiles(
     userId: string,
     gameId: string,
@@ -336,18 +516,31 @@ export class SentenceTilesService implements BlockSeveranceHook {
     const snapshot = await this.loadParticipantGame(userId, gameId);
     assertYourMove(snapshot, userId);
     // An opening that couldn't be sent anyway shouldn't spend a judge call (re-checked under lock below).
-    if (snapshot.status === 'draft') await this.assertNoOpenGameBetween(snapshot.playerAId, snapshot.playerBId, snapshot.id);
+    if (snapshot.status === 'draft' && snapshot.playerBId) await this.assertNoOpenGameBetween(snapshot.playerAId, snapshot.playerBId, snapshot.id);
     const turnNumber = (await this.dal.countCompletedTurns(snapshot.id)) + 1;
-    const { lineWords } = this.resolveOrThrow(snapshot, userId, placements, direction, turnNumber);
-    const key = lineKey(lineWords);
+    const { lineWords, placed } = resolveOrThrow(snapshot, placements, direction, turnNumber);
+    await this.assertRealWords(placed.map((t) => t.word));
+    const price = pricePlay(placed);
+    const isA = snapshot.playerAId === userId;
+    const credits = isA ? snapshot.creditsA : snapshot.creditsB;
+    if (price.cost > credits) {
+      throw new ValidationError(`That line costs ${price.cost} credits and you have ${credits}.`);
+    }
 
-    // ── Phase 2: the verdict — cached (from the CURRENT judge version only), or one guarded model call ──
-    const verdict =
-      (await this.dal.findVerdict(snapshot.language, key, SENTENCE_JUDGE_VERSION)) ??
-      (await this.judgeFresh(snapshot, userId, lineWords, usageDate));
+    // ── Phase 2: the rulings — each cached (CURRENT judge version only), or a guarded model call ──
+    const ticket: JudgeTicket = { game: snapshot, userId, usageDate, claimed: false, billed: false };
+    const { verdict, topicVerdict } = await this.judgeBoth(ticket, lineWords);
 
     // ── Phase 3: apply against the locked row, if it has not moved on ──
-    let points = 0;
+    const points = verdict.legal ? scorePlay(price.points, topicVerdict?.rating ?? null) : 0;
+    const creditsSpent = verdict.legal ? price.cost : 0;
+    // Each word's price rides along, so a move still adds up after the prices are rebuilt.
+    const loggedPlacements = placed.map(({ row, col, word }) => ({ row, col, word, ...wordPrice(word) }));
+    const move = {
+      userId, turnNumber, kind: verdict.legal ? ('play' as const) : ('rejected' as const),
+      placements: loggedPlacements, lineWords, points, creditsSpent, topicId: snapshot.currentTopicId,
+      verdictId: verdict.id ?? null, topicVerdictId: topicVerdict?.id ?? null,
+    };
     let moveId = 0;
     const game = await this.txRunner.executeInTransaction(async (tx) => {
       const client = tx.getClient();
@@ -356,55 +549,100 @@ export class SentenceTilesService implements BlockSeveranceHook {
         await this.dal.releaseJudge(g.id, client);
         throw new ConflictError('The game changed while your line was being judged. Reload and try again.');
       }
-      const resolved = this.resolveOrThrow(g, userId, placements, direction, turnNumber);
+      // Same version = same board, credits and topic as the snapshot, so phase 1's result still holds.
       // The opening turns a draft 'pending': one open game per pair (header).
       if (g.status === 'draft' && verdict.legal) await this.openDraftOrThrow(g, client);
 
+      moveId = await this.dal.insertMove({ gameId: g.id, ...move }, client);
       if (!verdict.legal) {
-        moveId = await this.dal.insertMove(
-          {
-            gameId: g.id, userId, turnNumber, kind: 'rejected',
-            placements: resolved.placed.map(({ tileId, row, col, word }) => ({ tileId, row, col, word })),
-            lineWords, points: 0, verdictId: verdict.id ?? null,
-          },
-          client
-        );
         await this.dal.releaseJudge(g.id, client);
         return g; // a rejection does not change the game, so no version bump
       }
-
-      points = scoreLine(lineWords);
-      const isA = g.playerAId === userId;
-      // Free grammar tiles (tileId null) came from no rack slot, so they refill nothing.
-      const placedIds = new Set(resolved.placed.flatMap((t) => (t.tileId === null ? [] : [t.tileId])));
-      // Each placed tile's slot gets a new draw from the same POS bag, so the kept tiles stay where they were.
-      const rack = refillInPlace(isA ? g.rackA : g.rackB, placedIds, liveTileIds(g));
-
       const state: SentenceTilesGameState = {
         ...stateOf(g),
-        board: [...g.board, ...resolved.placed],
-        rackA: isA ? rack : g.rackA,
-        rackB: isA ? g.rackB : rack,
+        board: [...g.board, ...placed],
+        creditsA: g.creditsA - (isA ? creditsSpent : 0),
+        creditsB: g.creditsB - (isA ? 0 : creditsSpent),
         scoreA: g.scoreA + (isA ? points : 0),
         scoreB: g.scoreB + (isA ? 0 : points),
-        scorelessTurns: 0,
       };
-      moveId = await this.dal.insertMove(
-        {
-          gameId: g.id, userId, turnNumber, kind: 'play',
-          placements: resolved.placed.map(({ tileId, row, col, word }) => ({ tileId, row, col, word })),
-          lineWords, points, verdictId: verdict.id ?? null,
-        },
-        client
-      );
-      return this.dal.saveState(g.id, advanceTurn(g, userId, state, turnNumber), client);
+      return this.dal.saveState(g.id, await this.nextTurn(g, userId, state, turnNumber, client), client);
     });
 
     const [view, verdictView] = await Promise.all([
       this.buildView(userId, game, usageDate),
-      this.buildVerdictView({ id: moveId, userId, turnNumber, kind: verdict.legal ? 'play' : 'rejected', lineWords, points }, verdict),
+      this.buildVerdictView({ id: moveId, ...move }, verdict, topicVerdict),
     ]);
     return { outcome: verdict.legal ? 'accepted' : 'rejected', verdict: verdictView, game: view };
+  }
+
+  /**
+   * Solo's AI button: find a line the player could lay now, and hand it over unplayed. One model
+   * call proposes lines (lineFinder.ts); those that fit the rules, the dictionary and the credits go
+   * through the same judges as a played line, best first, until one is accepted and on topic. An
+   * accepted but off-topic line is the fallback. Takes one daily check however many calls it makes.
+   */
+  async suggestLine(userId: string, gameId: string, usageDate: string): Promise<SentenceTilesSuggestResponse> {
+    await this.assertTester(userId);
+    const game = await this.loadParticipantGame(userId, gameId);
+    if (!isSoloGame(game)) throw new ValidationError('The AI only finds lines in solo games');
+    assertYourMove(game, userId);
+    const slots = pickLineSlots(findLineSlots(game.board, boardSizeOf(game)), SUGGEST_MAX_SLOTS);
+    if (slots.length === 0) throw new ValidationError('There is no room left for another line.');
+
+    const ticket: JudgeTicket = { game, userId, usageDate, claimed: false, billed: false };
+    await this.claimJudging(ticket);
+    try {
+      const proposed = await proposeLines(slots, findTopic(game.currentTopicId)?.text ?? null, game.creditsA);
+      ticket.billed ||= proposed.kind === 'lines' || proposed.billed;
+      if (proposed.kind === 'unavailable') return await this.failJudging(ticket);
+
+      let best: { placements: SentenceTilesPlacement[]; rating: number } | null = null;
+      for (const { placements, lineWords } of (await this.playableLines(game, proposed.lines)).slice(0, SUGGEST_MAX_JUDGED)) {
+        let rulings: Awaited<ReturnType<typeof this.judgeBoth>>;
+        try {
+          rulings = await this.judgeBoth(ticket, lineWords);
+        } catch (error) {
+          if (best) break; // a judge dropped out, but there is already a line to offer
+          throw error;
+        }
+        if (!rulings.verdict.legal) continue;
+        const rating = rulings.topicVerdict?.rating ?? 5;
+        if (!best || rating > best.rating) best = { placements, rating };
+        if (rating >= SUGGEST_GOOD_RATING) break;
+      }
+      if (!best) throw new ValidationError("The AI couldn't find a line this time. Try again, or play your own.");
+      const [info, judgeUsedToday] = await Promise.all([
+        this.wordInfo(best.placements.map((p) => p.word)),
+        this.dal.getJudgeUsage(userId, usageDate),
+      ]);
+      return { placements: best.placements, words: Object.fromEntries(info), judgeUsedToday };
+    } finally {
+      // Unlike a play, no state change follows to clear the in-flight marker.
+      await this.dal.releaseJudge(game.id);
+    }
+  }
+
+  /** The proposals that could really be played: a legal placement of dictionary words, within the credits. */
+  private async playableLines(
+    game: SentenceTilesGameRow,
+    proposed: ProposedLine[]
+  ): Promise<{ placements: SentenceTilesPlacement[]; lineWords: string[] }[]> {
+    const known = await this.wordInfo(proposed.flatMap((p) => p.words));
+    const seen = new Set<string>();
+    return proposed.flatMap(({ slot, words }) => {
+      const placements = placeLine(slot, words);
+      if (!placements || seen.has(lineKey(words))) return [];
+      seen.add(lineKey(words));
+      if (!placements.every((p) => known.has(p.word))) return [];
+      if (pricePlay(placements).cost > game.creditsA) return [];
+      try {
+        const { lineWords } = resolvePlay(game.board, placements, slot.direction, 0, boardSizeOf(game));
+        return lineKey(lineWords) === lineKey(words) ? [{ placements, lineWords }] : [];
+      } catch {
+        return []; // breaks a placement rule
+      }
+    });
   }
 
   /**
@@ -424,62 +662,11 @@ export class SentenceTilesService implements BlockSeveranceHook {
       (move.verdictId !== null ? await this.dal.findVerdictById(move.verdictId) : null) ??
       (await this.dal.findLatestVerdict(game.language, lineKey(move.lineWords)));
     if (!verdict) throw new NotFoundError('No ruling is stored for this line');
-    return this.buildVerdictView({ ...move, lineWords: move.lineWords }, verdict);
+    const topicVerdict = move.topicVerdictId !== null ? await this.dal.findTopicVerdictById(move.topicVerdictId) : null;
+    return this.buildVerdictView({ ...move, lineWords: move.lineWords }, verdict, topicVerdict);
   }
 
-  /**
-   * The FREE swap (owner, 2026-12-09): trade any rack tiles for fresh draws from the same POS
-   * bags, once per turn, WITHOUT using the turn — the player then plays or passes. Logged as kind
-   * 'swap' (migration 212), which SENTENCE_TILES_NON_TURN_KINDS keeps out of the turn count. A
-   * second swap on the same turn is refused. (Before 2026-12-09 a swap was the turn-ending
-   * 'exchange'; those rows stay in history.) It never changes the game's status, so a swap
-   * alone neither sends a draft challenge nor accepts a pending one.
-   */
-  async exchange(userId: string, gameId: string, tileIds: number[], usageDate: string): Promise<SentenceTilesMoveResponse> {
-    await this.assertTester(userId);
-    if (!Array.isArray(tileIds) || tileIds.length === 0 || !tileIds.every(Number.isInteger)) {
-      throw new ValidationError('Pick at least one tile to exchange');
-    }
-    if (new Set(tileIds).size !== tileIds.length) throw new ValidationError('A tile was picked twice');
-
-    const game = await this.txRunner.executeInTransaction(async (tx) => {
-      const client = tx.getClient();
-      const g = await this.requireGameForUpdate(userId, gameId, client);
-      assertYourMove(g, userId);
-      const isA = g.playerAId === userId;
-      const rack = isA ? g.rackA : g.rackB;
-      const returning = tileIds.map((id) => rack.find((t) => t.id === id));
-      if (returning.some((t) => !t)) throw new ValidationError('That tile is not in your rack');
-      const turnNumber = (await this.dal.countCompletedTurns(g.id, client)) + 1;
-      // One free swap per turn (owner, 2026-12-09); Swap is disabled after it until the next turn.
-      if ((await this.dal.countTurnMoves(g.id, userId, turnNumber, 'swap', client)) > 0) {
-        throw new ValidationError('You already used your free swap this turn. Play or pass.');
-      }
-      // The bags are bottomless, so a swap always succeeds; the returned tiles simply leave the game.
-      const newRack = refillInPlace(rack, new Set(tileIds), liveTileIds(g));
-
-      await this.dal.insertMove(
-        {
-          gameId: g.id, userId, turnNumber, kind: 'swap',
-          placements: (returning as SentenceTilesRackTile[]).map((t) => ({ tileId: t.id, word: t.word })),
-          lineWords: null, points: 0,
-        },
-        client
-      );
-      // The FREE swap does not use the turn: the turn stays with this player (no advanceTurn) and
-      // it is not a scoreless turn. saveState still bumps `version`, so the opponent's heartbeat
-      // picks up the new move-log row.
-      const state: SentenceTilesGameState = {
-        ...stateOf(g),
-        rackA: isA ? newRack : g.rackA,
-        rackB: isA ? g.rackB : newRack,
-      };
-      return this.dal.saveState(g.id, state, client);
-    });
-    return { outcome: 'accepted', game: await this.buildView(userId, game, usageDate) };
-  }
-
-  /** Skip the turn. Scores nothing; uses up the turn. */
+  /** Skip the turn. Scores nothing and uses up the turn, but still earns the next turn's credits. */
   async pass(userId: string, gameId: string, usageDate: string): Promise<SentenceTilesMoveResponse> {
     await this.assertTester(userId);
     const game = await this.txRunner.executeInTransaction(async (tx) => {
@@ -490,11 +677,10 @@ export class SentenceTilesService implements BlockSeveranceHook {
       if (g.status === 'draft') await this.openDraftOrThrow(g, client);
       const turnNumber = (await this.dal.countCompletedTurns(g.id, client)) + 1;
       await this.dal.insertMove(
-        { gameId: g.id, userId, turnNumber, kind: 'pass', placements: null, lineWords: null, points: 0 },
+        { gameId: g.id, userId, turnNumber, kind: 'pass', placements: null, lineWords: null, points: 0, topicId: g.currentTopicId },
         client
       );
-      const state: SentenceTilesGameState = { ...stateOf(g), scorelessTurns: g.scorelessTurns + 1 };
-      return this.dal.saveState(g.id, advanceTurn(g, userId, state, turnNumber), client);
+      return this.dal.saveState(g.id, await this.nextTurn(g, userId, stateOf(g), turnNumber, client), client);
     });
     return { outcome: 'accepted', game: await this.buildView(userId, game, usageDate) };
   }
@@ -503,39 +689,80 @@ export class SentenceTilesService implements BlockSeveranceHook {
   // Internals
   // ───────────────────────────────────────────────────────────────────────────
 
-  /**
-   * One guarded model call for a line with no cached verdict (checks 3–5 of the header).
-   * Returns the stored verdict; throws when a guard refuses or the judge is unavailable.
-   */
-  private async judgeFresh(
-    game: SentenceTilesGameRow,
+  /** advanceTurn, with a fresh topic this game has not used yet. */
+  private async nextTurn(
+    g: SentenceTilesGameRow,
     userId: string,
-    lineWords: string[],
-    usageDate: string
-  ): Promise<SentenceTilesVerdictRow> {
+    state: SentenceTilesGameState,
+    turnNumber: number,
+    client: PoolClient
+  ): Promise<SentenceTilesGameState> {
+    const used = new Set((await this.dal.listMoves(g.id, client)).flatMap((m) => (m.topicId ? [m.topicId] : [])));
+    if (g.currentTopicId) used.add(g.currentTopicId);
+    return advanceTurn(g, userId, state, turnNumber, drawTopicId(used));
+  }
+
+  /** Every word placed must be a dictionary headword (free words are on our own list). */
+  private async assertRealWords(words: string[]): Promise<void> {
+    const bought = words.filter((w) => !SENTENCE_TILES_FREE_WORD_SET.has(w));
+    const info = await this.wordInfo(bought);
+    const unknown = bought.find((w) => !info.has(w));
+    if (unknown) throw new ValidationError(`${unknown} isn't in the dictionary.`);
+  }
+
+  /** Both rulings on a line, each from its cache or a fresh call. The topic is rated only for an accepted line. */
+  private async judgeBoth(
+    ticket: JudgeTicket,
+    lineWords: string[]
+  ): Promise<{ verdict: SentenceTilesVerdictRow; topicVerdict: SentenceTilesTopicVerdictRow | null }> {
+    const { language, currentTopicId } = ticket.game;
+    const key = lineKey(lineWords);
+    const verdict =
+      (await this.dal.findVerdict(language, key, SENTENCE_JUDGE_VERSION)) ?? (await this.judgeFresh(ticket, lineWords));
+    // Null topic: a game row without one, or a topic since removed from the list. It scores in full.
+    const topic = findTopic(currentTopicId);
+    if (!verdict.legal || !topic) return { verdict, topicVerdict: null };
+    const topicVerdict =
+      (await this.dal.findTopicVerdict(language, key, topic.id, TOPIC_JUDGE_VERSION)) ??
+      (await this.judgeTopicFresh(ticket, lineWords, topic));
+    return { verdict, topicVerdict };
+  }
+
+  /** The guards before a play's first model call (header, checks 2–4). A second call reuses the claim. */
+  private async claimJudging(ticket: JudgeTicket): Promise<void> {
+    if (ticket.claimed) return;
+    const { game, userId, usageDate } = ticket;
     if ((await this.dal.countVerdictsLastDay()) >= SENTENCE_TILES_GLOBAL_DAILY_JUDGE_LIMIT) {
-      throw new RateLimitError('Judging is paused for today. Lines that were judged before still work.');
+      throw new RateLimitError('Judging is paused for today. Please try again tomorrow.');
     }
     if (!(await this.dal.claimJudge(game.id, game.version, JUDGE_STALE_SECONDS))) {
       throw new ConflictError('Your last line is still being judged.');
     }
     if (!(await this.dal.reserveJudgeCall(userId, usageDate, SENTENCE_TILES_DAILY_JUDGE_LIMIT))) {
       await this.dal.releaseJudge(game.id);
-      throw new RateLimitError(
-        `You've used today's ${SENTENCE_TILES_DAILY_JUDGE_LIMIT} new-line checks. Lines that were judged before still work.`
-      );
+      throw new RateLimitError(`You've used today's ${SENTENCE_TILES_DAILY_JUDGE_LIMIT} AI checks.`);
     }
+    ticket.claimed = true;
+  }
 
+  /** A judge gave no answer: free the game, refund the check if no call this play was billed, and say so. */
+  private async failJudging(ticket: JudgeTicket): Promise<never> {
+    if (!ticket.billed) await this.dal.refundJudgeCall(ticket.userId, ticket.usageDate);
+    await this.dal.releaseJudge(ticket.game.id);
+    throw new DALError('Judging is unavailable right now. Try again in a minute.', 'ERR_JUDGE_UNAVAILABLE', 503);
+  }
+
+  // In both judge calls below the in-flight marker stays set afterwards, until phase 3's saveState /
+  // releaseJudge clears it, so a second submission cannot slip in between the ruling and the apply.
+
+  /** Ask the naturalness judge about a line with no cached verdict, and store its ruling. */
+  private async judgeFresh(ticket: JudgeTicket, lineWords: string[]): Promise<SentenceTilesVerdictRow> {
+    await this.claimJudging(ticket);
     const result = await judgeLine(lineWords);
-    if (result.kind === 'unavailable') {
-      if (!result.billed) await this.dal.refundJudgeCall(userId, usageDate);
-      await this.dal.releaseJudge(game.id);
-      throw new DALError('Judging is unavailable right now. Try again in a minute.', 'ERR_JUDGE_UNAVAILABLE', 503);
-    }
-    // The judge marker stays set until phase 3's saveState / releaseJudge clears it, so a second
-    // submission cannot slip in between the verdict and the apply.
+    ticket.billed ||= result.kind === 'verdict' || result.billed;
+    if (result.kind === 'unavailable') return this.failJudging(ticket);
     return this.dal.saveVerdict({
-      language: game.language,
+      language: ticket.game.language,
       line: lineKey(lineWords),
       legal: result.legal,
       reason: result.reason,
@@ -543,24 +770,26 @@ export class SentenceTilesService implements BlockSeveranceHook {
       grammarTip: result.grammarTip,
       model: result.model,
       judgeVersion: result.judgeVersion,
-      requestedBy: userId,
+      requestedBy: ticket.userId,
     });
   }
 
-  /** resolvePlay with the mover's rack, translating rule failures to 400s. */
-  private resolveOrThrow(
-    game: SentenceTilesGameRow,
-    userId: string,
-    placements: SentenceTilesPlacement[],
-    direction: SentenceTilesDirection,
-    turnNumber: number
-  ) {
-    try {
-      return resolvePlay(game.board, game.playerAId === userId ? game.rackA : game.rackB, placements, direction, turnNumber);
-    } catch (error) {
-      if (error instanceof PlayRuleError) throw new ValidationError(error.message);
-      throw error;
-    }
+  /** Ask the topic judge about an accepted line with no cached rating, and store it. */
+  private async judgeTopicFresh(ticket: JudgeTicket, lineWords: string[], topic: SentenceTilesTopic): Promise<SentenceTilesTopicVerdictRow> {
+    await this.claimJudging(ticket);
+    const result = await judgeTopic(lineWords, topic.text);
+    ticket.billed ||= result.kind === 'rating' || result.billed;
+    if (result.kind === 'unavailable') return this.failJudging(ticket);
+    return this.dal.saveTopicVerdict({
+      language: ticket.game.language,
+      line: lineKey(lineWords),
+      topicId: topic.id,
+      judgeVersion: result.judgeVersion,
+      rating: result.rating,
+      reason: result.reason,
+      model: result.model,
+      requestedBy: ticket.userId,
+    });
   }
 
   /** Shared body of decline / cancel: end an unaccepted game without a winner. */
@@ -580,7 +809,6 @@ export class SentenceTilesService implements BlockSeveranceHook {
     return { outcome: 'accepted', game: await this.buildView(userId, game, usageDate) };
   }
 
-  /** Testing phase: every endpoint is feature-tester only. */
   /**
    * One open game per pair (header): refuse when the two players already have a pending or
    * active game. `excludeGameId` is the draft being opened. Callers that are about to make a game
@@ -594,10 +822,12 @@ export class SentenceTilesService implements BlockSeveranceHook {
 
   /** A draft's opening move is about to send it: take the pair's lock, then check the pair rule. */
   private async openDraftOrThrow(g: SentenceTilesGameRow, client: any): Promise<void> {
+    if (!g.playerBId) return; // open stranger seat: no pair yet (claimOpenSeat checks the pair on joining)
     await this.dal.lockUsers([g.playerAId, g.playerBId], client);
     await this.assertNoOpenGameBetween(g.playerAId, g.playerBId, g.id, client);
   }
 
+  /** Testing phase: every endpoint is feature-tester only. */
   private async assertTester(userId: string): Promise<void> {
     const user = await this.userDAL.findById(userId);
     if (!user?.isFeatureTester) throw new ForbiddenError('Sentence Tiles is only open to feature testers right now');
@@ -619,60 +849,53 @@ export class SentenceTilesService implements BlockSeveranceHook {
   }
 
   /**
-   * Pinyin + dd for every tile word, read from det once per process. The free grammar words
-   * (SENTENCE_TILES_FREE_WORDS) and the hand-authored misc words (bag.ts → MISC_EXTRA_TILES) use
-   * their authored reading instead of det's default sense, which for 得 / 过 / 地 is the content
-   * word (dé "to get", …) and for 被 / 跟 is "quilt" / "heel".
+   * Display facts + price for these words, from det (any row, discoverable or not). A word the
+   * dictionary doesn't have is absent from the map. Cached for the life of the process, so a
+   * heartbeat costs no det read; the cache only ever holds real words that were on a board, played or typed.
    */
-  private wordInfo(): Promise<Map<string, SentenceTilesWordInfo>> {
-    if (!this.wordInfoPromise) {
-      this.wordInfoPromise = this.dictionaryDAL
-        .findMultipleByWord1(ALL_TILES.map((t) => t.word), 'zh')
-        .then((entries) => {
-          const map = new Map<string, SentenceTilesWordInfo>();
-          for (const e of entries) {
-            if (map.has(e.word1)) continue; // first row per headword (the DAL's relevance order)
-            map.set(e.word1, {
-              pinyin: resolveDisplayPronunciation(e) ?? e.pronunciation ?? '',
-              definition: resolveDisplayDefinition({ definition: e.definitions?.[0], definitionClusters: e.definitionClusters }),
-              points: tilePoints(e.word1),
-            });
-          }
-          // Authored misc words win over det, and need no det row at all.
-          for (const t of ALL_TILES) {
-            const authored = authoredReading(t.word);
-            if (authored) map.set(t.word, { ...authored, points: tilePoints(t.word) });
-          }
-          for (const f of SENTENCE_TILES_FREE_WORDS) map.set(f.word, { pinyin: f.pinyin, definition: f.definition, points: 0 });
-          return map;
-        })
-        .catch((error) => {
-          this.wordInfoPromise = null; // retry on the next read rather than caching a failure
-          throw error;
-        });
+  private async wordInfo(words: Iterable<string>): Promise<Map<string, SentenceTilesWordInfo>> {
+    const wanted = [...new Set(words)];
+    const missing = wanted.filter((w) => !this.wordInfoCache.has(w));
+    if (missing.length > 0) {
+      const entries = await this.dictionaryDAL.findMultipleByWord1(missing, LANGUAGE);
+      // First row per headword wins (the DAL's relevance order).
+      const byWord = new Map<string, DictionaryEntry>();
+      for (const e of entries) if (!byWord.has(e.word1)) byWord.set(e.word1, e);
+      for (const w of missing) {
+        const known = byWord.has(w) || SENTENCE_TILES_FREE_WORD_SET.has(w) || AUTHORED_WORDS.has(w);
+        // Misses are not cached: they are client-sent text, and would grow the cache without bound.
+        if (known) this.wordInfoCache.set(w, wordFacts(w, byWord.get(w)));
+      }
     }
-    return this.wordInfoPromise;
+    const out = new Map<string, SentenceTilesWordInfo>();
+    for (const w of wanted) {
+      const info = this.wordInfoCache.get(w);
+      if (info) out.set(w, info);
+    }
+    return out;
   }
 
   /**
    * The verdict popup's contents for one judged move. The line is one foreign part whose segments
    * are its TILES (pinyin + dd from wordInfo), so the popup shows the same word boundaries as the
-   * board. The judge's three texts go through the shared mixed English/Chinese segmenter
+   * board. The judges' texts go through the shared mixed English/Chinese segmenter
    * (IDictionaryDAL.segmentTexts — the Compare panel's and Voice's path) so their Chinese renders
    * as inline cpcd; if it fails the popup still opens, with the plain strings.
    */
   private async buildVerdictView(
-    move: Pick<SentenceTilesMoveRow, 'id' | 'userId' | 'turnNumber' | 'kind' | 'points'> & { lineWords: string[] },
-    verdict: SentenceTilesVerdictRow
+    move: Pick<SentenceTilesMoveRow, 'id' | 'userId' | 'turnNumber' | 'kind' | 'points' | 'placements' | 'creditsSpent' | 'topicId'> & { lineWords: string[] },
+    verdict: SentenceTilesVerdictRow,
+    topicVerdict: SentenceTilesTopicVerdictRow | null
   ): Promise<SentenceTilesVerdictView> {
     const reason = verdict.reason ?? '';
-    const texts = [reason, verdict.naturalPhrasing ?? '', verdict.grammarTip ?? ''];
+    const texts = [reason, verdict.naturalPhrasing ?? '', verdict.grammarTip ?? '', topicVerdict?.reason ?? ''];
+    const topic = findTopic(move.topicId);
     const [segmented, info] = await Promise.all([
       this.dictionaryDAL.segmentTexts(texts, 'zh').catch((error) => {
         console.warn('[sentence-tiles] verdict segmentation failed:', error?.message ?? error);
         return texts.map(() => null);
       }),
-      this.wordInfo().catch(() => new Map<string, SentenceTilesWordInfo>()),
+      this.wordInfo(move.lineWords).catch(() => new Map<string, SentenceTilesWordInfo>()),
     ]);
     const lineMetadata: Record<string, { pronunciation?: string; definition?: string }> = {};
     for (const w of move.lineWords) {
@@ -690,6 +913,11 @@ export class SentenceTilesService implements BlockSeveranceHook {
       // judge version that ruled the other way, and the board reflects what actually happened.
       legal: move.kind === 'play',
       points: move.points,
+      basePoints: placedPoints(move.placements) ?? move.points,
+      creditsSpent: move.creditsSpent,
+      topicRating: topic && topicVerdict
+        ? { topic: topic.text, rating: topicVerdict.rating, reason: topicVerdict.reason ?? '', reasonParts: segmented[3] ?? null }
+        : null,
       lineWords: move.lineWords,
       lineParts,
       reason,
@@ -704,23 +932,24 @@ export class SentenceTilesService implements BlockSeveranceHook {
   private async buildView(userId: string, game: SentenceTilesGameRow, usageDate: string): Promise<SentenceTilesGameView> {
     const isA = game.playerAId === userId;
     const opponentId = isA ? game.playerBId : game.playerAId;
-    const [identities, moves, judgeUsedToday, messages, info] = await Promise.all([
-      this.dal.getPlayerIdentities([userId, opponentId]),
+    const isSolo = isSoloGame(game);
+    const [identities, moves, judgeUsedToday, messages, soloBest] = await Promise.all([
+      this.dal.getPlayerIdentities(opponentId ? [userId, opponentId] : [userId]),
       this.dal.listMoves(game.id),
       this.dal.getJudgeUsage(userId, usageDate),
       this.dal.listMessages(game.id),
-      this.wordInfo().catch(() => new Map<string, SentenceTilesWordInfo>()),
+      isSolo ? this.dal.bestSoloScore(userId, game.id) : null,
     ]);
     const identity = (id: string) => identities.find((p) => p.userId === id) ?? { userId: id, name: null, username: '' };
-    const rack = isA ? game.rackA : game.rackB;
     const completedTurns = moves.filter((m) => !SENTENCE_TILES_NON_TURN_KINDS.has(m.kind)).length;
-    const finished = game.turnUserId === null;
+    // By status, not `turnUserId === null`: a game waiting for a stranger has no turn either.
+    const finished = !['draft', 'pending', 'active'].includes(game.status);
     const turnNumber = finished ? Math.max(1, completedTurns) : completedTurns + 1;
 
+    const shown = new Set([...game.board.map((t) => t.word), ...moves.flatMap((m) => m.lineWords ?? [])]);
+    const info = await this.wordInfo(shown).catch(() => new Map<string, SentenceTilesWordInfo>());
     const words: Record<string, SentenceTilesWordInfo> = {};
-    const fallback = (word: string): SentenceTilesWordInfo => ({ pinyin: '', definition: '', points: tilePoints(word) });
-    for (const t of [...rack, ...game.board]) words[t.word] = info.get(t.word) ?? fallback(t.word);
-    for (const m of moves) for (const w of m.lineWords ?? []) words[w] ??= info.get(w) ?? fallback(w);
+    for (const w of shown) words[w] = info.get(w) ?? { pinyin: '', definition: '', ...wordPrice(w) };
 
     const moveViews: SentenceTilesMoveView[] = moves
       // The opponent's rejected attempts are private; your own show in your log.
@@ -732,25 +961,29 @@ export class SentenceTilesService implements BlockSeveranceHook {
         kind: m.kind,
         lineWords: m.lineWords,
         points: m.points,
+        topic: findTopic(m.topicId)?.text ?? null,
         tileCount: m.kind === 'exchange' || m.kind === 'swap' ? (m.placements?.length ?? 0) : 0,
         createdAt: new Date(m.createdAt).toISOString(),
       }));
 
     return {
       id: game.id,
+      isSolo,
+      soloBest,
       status: game.status,
       version: game.version,
       language: game.language,
       you: { ...identity(userId), score: isA ? game.scoreA : game.scoreB },
-      opponent: { ...identity(opponentId), score: isA ? game.scoreB : game.scoreA, rackCount: (isA ? game.rackB : game.rackA).length },
+      opponent: { ...(opponentId ? identity(opponentId) : { userId: null, name: null, username: '' }), score: isA ? game.scoreB : game.scoreA },
       youAreChallenger: isA,
       isYourTurn: game.turnUserId === userId,
       turnNumber,
-      // Each slot's bag rides along so the client can colour the rack's zones.
-      rack: rack.map((t) => ({ ...t, bag: bagOf(t.word) })),
+      // Only the player on turn sees the topic: the opponent reads it in the move log once played.
+      topic: game.turnUserId === userId ? (findTopic(game.currentTopicId)?.text ?? null) : null,
+      credits: isA ? game.creditsA : game.creditsB,
       board: game.board,
-      turnLimit: SENTENCE_TILES_TURNS_PER_PLAYER * 2,
-      freeSwapUsed: moves.some((m) => m.kind === 'swap' && m.userId === userId && m.turnNumber === completedTurns + 1),
+      boardSize: boardSizeOf(game),
+      turnLimit: turnLimitOf(game),
       judgeUsedToday,
       moves: moveViews,
       winnerId: game.winnerId,
@@ -764,11 +997,46 @@ export class SentenceTilesService implements BlockSeveranceHook {
 
 // ── Pure helpers ──────────────────────────────────────────────────────────────
 
+/** A word's display facts and price. An authored reading (free words, AUTHORED_WORDS) wins over det's. */
+function wordFacts(word: string, entry: DictionaryEntry | undefined): SentenceTilesWordInfo {
+  const authored =
+    SENTENCE_TILES_FREE_WORDS.find((f) => f.word === word) ?? AUTHORED_WORDS.get(word);
+  return {
+    pinyin: authored?.pinyin ?? (entry ? (resolveDisplayPronunciation(entry) ?? entry.pronunciation ?? '') : ''),
+    definition:
+      authored?.definition ??
+      (entry ? resolveDisplayDefinition({ definition: entry.definitions?.[0], definitionClusters: entry.definitionClusters }) : ''),
+    ...wordPrice(word),
+  };
+}
+
+/** What a move's words were worth when played, or null for a move logged before prices existed. */
+function placedPoints(placements: unknown[] | null): number | null {
+  const points = (placements ?? []).map((p) => (p as { points?: unknown } | null)?.points);
+  return points.length > 0 && points.every((n): n is number => typeof n === 'number') ? points.reduce((a, b) => a + b, 0) : null;
+}
+
+/** resolvePlay, translating rule failures to 400s. */
+function resolveOrThrow(
+  game: SentenceTilesGameRow,
+  placements: SentenceTilesPlacement[],
+  direction: SentenceTilesDirection,
+  turnNumber: number
+) {
+  try {
+    return resolvePlay(game.board, placements, direction, turnNumber, boardSizeOf(game));
+  } catch (error) {
+    if (error instanceof PlayRuleError) throw new ValidationError(error.message);
+    throw error;
+  }
+}
+
 function chatMessageView(m: SentenceTilesMessageRow): SentenceTilesChatMessageView {
   return { id: m.id, userId: m.userId, body: m.body, createdAt: new Date(m.createdAt).toISOString() };
 }
 
-function otherPlayer(game: SentenceTilesGameRow, userId: string): string {
+/** The other player, or null while a stranger game's seat is open and in a solo game. */
+function otherPlayer(game: SentenceTilesGameRow, userId: string): string | null {
   return game.playerAId === userId ? game.playerBId : game.playerAId;
 }
 
@@ -786,45 +1054,46 @@ function assertYourMove(game: SentenceTilesGameRow, userId: string): void {
 
 function stateOf(g: SentenceTilesGameRow): SentenceTilesGameState {
   return {
-    status: g.status, turnUserId: g.turnUserId, board: g.board, rackA: g.rackA, rackB: g.rackB, bag: g.bag,
-    scoreA: g.scoreA, scoreB: g.scoreB, scorelessTurns: g.scorelessTurns, winnerId: g.winnerId, finished: false,
+    status: g.status, turnUserId: g.turnUserId, board: g.board, creditsA: g.creditsA, creditsB: g.creditsB,
+    currentTopicId: g.currentTopicId, scoreA: g.scoreA, scoreB: g.scoreB, winnerId: g.winnerId, finished: false,
   };
 }
 
-/** Every tile id live in the game (both racks + the board), so a new draw never reuses one. */
-function liveTileIds(g: SentenceTilesGameRow): Set<number> {
-  const ids = new Set<number>();
-  for (const t of [...g.rackA, ...g.rackB]) ids.add(t.id);
-  for (const t of g.board) if (t.tileId !== null) ids.add(t.tileId);
-  return ids;
-}
-
 /**
- * After a completed move by `userId` (turn `turnNumber`: a play, swap or pass): step the
- * challenge lifecycle (draft → pending on the challenger's opening, pending → active on the
- * opponent's first move — the accept), then either end the game or pass the turn.
+ * After a completed move by `userId` (turn `turnNumber`: a play or pass): step the challenge
+ * lifecycle (draft → pending on the challenger's opening, pending → active on the opponent's first
+ * move — the accept), then either end the game or pass the turn. Passing it banks the next turn's
+ * credits for the player who just moved, and sets `nextTopicId` as the other player's topic.
  *
- * Ending (§ "Ending", owner 2026-12-02): the game ends once turn 2 × TURNS_PER_PLAYER has been
- * played, and the higher score wins (equal = draw). Nothing is added or taken for the tiles left
- * in a rack. This replaced the finite-bag endings (going out, and 4 scoreless turns in a row):
- * with bottomless bags a rack never empties, and the turn limit already bounds a stalled game.
- * A game dealt earlier that is already past the limit ends on its next completed move.
- * `scorelessTurns` is still counted but no longer ends anything.
+ * In a solo game the next turn is the same player's, and the opening makes it 'active' at once.
+ *
+ * Ending (§ "Ending"): the game ends once its last turn (rules.ts → turnLimitOf) has been played, and
+ * the higher score wins (equal = draw; a solo game has no winner). Unspent credits count for nothing.
  */
 export function advanceTurn(
   g: SentenceTilesGameRow,
   userId: string,
   state: SentenceTilesGameState,
-  turnNumber: number
+  turnNumber: number,
+  nextTopicId: string
 ): SentenceTilesGameState {
+  const solo = isSoloGame(g);
   let status = state.status;
-  if (status === 'draft') status = 'pending';
+  if (status === 'draft') status = solo ? 'active' : 'pending';
   else if (status === 'pending' && userId === g.playerBId) status = 'active';
 
-  if (turnNumber < SENTENCE_TILES_TURNS_PER_PLAYER * 2) {
-    return { ...state, status, turnUserId: otherPlayer(g, userId) };
+  if (turnNumber < turnLimitOf(g)) {
+    const movedA = userId === g.playerAId;
+    return {
+      ...state,
+      status,
+      turnUserId: solo ? userId : otherPlayer(g, userId),
+      currentTopicId: nextTopicId,
+      creditsA: state.creditsA + (movedA ? SENTENCE_TILES_CREDITS_PER_TURN : 0),
+      creditsB: state.creditsB + (movedA ? 0 : SENTENCE_TILES_CREDITS_PER_TURN),
+    };
   }
   const { scoreA, scoreB } = state;
-  const winnerId = scoreA === scoreB ? null : scoreA > scoreB ? g.playerAId : g.playerBId;
+  const winnerId = solo || scoreA === scoreB ? null : scoreA > scoreB ? g.playerAId : g.playerBId;
   return { ...state, status: 'finished', turnUserId: null, winnerId, finished: true };
 }

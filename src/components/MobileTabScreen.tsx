@@ -181,9 +181,9 @@ interface MobileTabScreenProps {
     headerTrailingActions?: ReactNode;
     // Header title ink, forwarded to PageHeader's `titleColor`. The Deck Tower, and acp (via NodePage).
     headerTitleColor?: string;
-    // False drops the header's minute-points flame (PageHeader `showFlame`). The Deck Tower
-    // only: its platform's floor shows the minute bank instead.
-    headerShowFlame?: boolean;
+    // Allow the header's minute-points flame its faint white glow (PageHeader `flameKeyline`),
+    // for a header over a coloured scene. The Deck Tower only (its day sky).
+    headerFlameKeyline?: boolean;
     // Left-side header node after the back arrow (PageHeader `leadingContent`). Sentence
     // Tiles' game page only (via NodePage).
     headerLeadingContent?: ReactNode;
@@ -250,7 +250,7 @@ const MobileTabScreen: React.FC<MobileTabScreenProps> = ({
     headerExtraActions,
     headerTrailingActions,
     headerTitleColor,
-    headerShowFlame,
+    headerFlameKeyline,
     headerLeadingContent,
     headerSize,
     surfaceColor = COLORS.background,
@@ -298,7 +298,7 @@ const MobileTabScreen: React.FC<MobileTabScreenProps> = ({
                         extraActions={headerExtraActions}
                         trailingActions={headerTrailingActions}
                         titleColor={headerTitleColor}
-                        showFlame={headerShowFlame}
+                        flameKeyline={headerFlameKeyline}
                         leadingContent={headerLeadingContent}
                     />
                 );

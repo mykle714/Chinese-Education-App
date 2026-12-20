@@ -36,7 +36,7 @@ describe('parseVerdictText', () => {
 
   it('caps runaway lengths', () => {
     const v = parseVerdictText(json({ legal: true, reason: 'r'.repeat(999), natural: '好'.repeat(999), tip: '了' + 't'.repeat(999), tipWord: '了' }));
-    expect(v?.reason).toHaveLength(300);
+    expect(v?.reason).toHaveLength(600);
     expect(v?.naturalPhrasing).toHaveLength(60);
     expect(v?.grammarTip).toHaveLength(200);
   });

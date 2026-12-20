@@ -60,7 +60,7 @@ kind — a case in `PawnHintBody` → `CpcdRowContent`.
 
 | World | Kind | Content |
 |---|---|---|
-| writing | — | **No card hint** (`pawnHintFor` returns null). The `used-in` kind it had — up to 2 words containing the card's character — was removed on 2026-11-22: the writing card now names the learner's words containing its character itself, up to 3 plus "See all" (WRITING_PRACTICE_REWORK.md § 3b). The pawn stays mounted and still says the deck-review line |
+| writing | — | **No card hint** (`pawnHintFor` returns null). The `used-in` kind it had — up to 2 words containing the card's character — was removed on 2026-11-22: the writing card lists the learner's words containing its character itself, in its "More" popover (WRITING_PRACTICE_REWORK.md § 3b). The pawn stays mounted and still says the deck-review line |
 | core, reading | `wrong-streak` (text variant) | One study tip from `WRONG_STREAK_LINES`, line only (§ Wrong-streak). Null unless the card is on a wrong streak |
 | all three | `deck-review` (text variant) | The `DECK_REVIEW_LINES` reassurance, line only (§ Deck review). Only on a review-heavy dive's first card, where it **outranks** the card's own hint |
 

@@ -4,38 +4,35 @@ import type { CPCDSize } from "../../components/cpcdLayout";
 import { COLORS } from "../../theme/colors";
 import { tileFaceSx, tileStockShadow } from "./sentenceTilesStyles";
 import { useTilePinyin } from "./TilePinyinContext";
-import { SENTENCE_TILES_MAX_WORD_CHARS } from "../../../server/contracts/sentenceTiles";
+import { SENTENCE_TILES_ROW_WORD_CHARS } from "../../../server/contracts/sentenceTiles";
 
 /**
  * TileFace — one word tile: the word with its pinyin on a card-stock face
- * (docs/SENTENCE_TILES_GAME.md § "Pages"). Used on the board, in the rack, on unsent tiles and
- * in the Grammar tray.
+ * (docs/SENTENCE_TILES_GAME.md § "Pages"). Used on the board, in the hand and on unsent tiles.
  *
- * No point value is printed: scoring is provisional while the AI judges lines, and a printed
- * number would promise a rigid value the game does not have yet.
+ * No point value is printed: a tile's price is in the info strip, the dictionary results and the turn bar.
  *
  * The word is set in cpcd's ROW layout (ForeignText `layout="row"`, CPCDRow) with its pinyin
- * over each character, inside the tile (owner, 2026-12-02). The bags deal only 1–2-character
- * words (SENTENCE_TILES_MAX_WORD_CHARS) because a row of two `xs` columns (2 × 22 px) is what
- * fits the square. A longer word dealt before that cap (an older game's rack or board) falls
- * back to the BLOCK layout (triangle / 2×2) with pinyin hidden, which still fits the square.
+ * over each character, inside the tile (owner, 2026-12-02). A row of two
+ * `xs` columns (2 × 22 px) is what fits the square, so a 3–4-character word uses the BLOCK
+ * layout (triangle / 2×2) with pinyin hidden; tapping the tile shows its pinyin in the info strip.
  * Pinyin comes from TilePinyinContext (the game view's `words`, or a free word's authored
  * reading); with none known the glyphs are centred alone. Tone colour follows the learner's
  * `showPinyinColor` setting (also from the context). Every tile reads at `xs`, so glyphs are
  * one size everywhere.
  *
  * `stock`: "grounded" draws the tile's wall here (board tiles, set down); "none" draws the
- * face only, for a host that animates the stock itself (DraggableRackTile's lifting shadow).
+ * face only, for a host that animates the stock itself (DraggableHandTile's lifting shadow).
  */
 
 interface TileFaceProps {
     word: string;
     /** Square side in px (the face; the wall adds TILE_WALL_ALLOWANCE_PX right and below). */
     sizePx: number;
-    /** Fill override (the owner's player hue, exchange picks). Defaults to the cream face. */
+    /** Fill override (the owner's player hue). Defaults to the cream face. */
     face?: string;
     /** The slab-tracing ink ring (tileStockShadow `selected`). Only drawn here for a "grounded"
-     *  tile; a "none" host draws the stock — and so the ring — itself (DraggableRackTile). */
+     *  tile; a "none" host draws the stock — and so the ring — itself (DraggableHandTile). */
     selected?: boolean;
     stock?: "grounded" | "none";
     className?: string;
@@ -46,8 +43,8 @@ const TILE_WORD_SIZE: CPCDSize = "xs";
 
 export default function TileFace({ word, sizePx, face = COLORS.cardFace, selected, stock = "grounded", className }: TileFaceProps) {
     const { pinyin, toneColor } = useTilePinyin(word);
-    // Row layout only for words the row fits (see the header); longer legacy words use the block.
-    const fitsRow = [...word].length <= SENTENCE_TILES_MAX_WORD_CHARS;
+    // Row layout only for words the row fits (see the header); longer words use the block.
+    const fitsRow = [...word].length <= SENTENCE_TILES_ROW_WORD_CHARS;
     const showPinyin = fitsRow && !!pinyin;
     return (
         <Box

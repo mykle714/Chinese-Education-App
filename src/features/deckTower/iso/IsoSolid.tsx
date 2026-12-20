@@ -30,6 +30,10 @@ import { RIM_LIGHT_PX, RIM_LIGHT_WHITE_PCT, ROUNDED_EDGE_FILLET_PX } from "../..
  *    floor plate prints a face that covers its whole top (IsoFloorLabel), and every other
  *    caller's print stays inset from the edge.
  *
+ * Both edges stop a pixel inside the silhouette's side corners, and the walls are filled as
+ * `geometry.walls`, not the hull: layers that share a silhouette add up in its antialiased
+ * pixels, which made the top look wider than the walls (geometry.ts → `trimChainEnds`).
+ *
  * Widths are viewBox px, which the scenes keep ≈ screen px (like the 1px wall seams).
  *
  * A primitive: it takes ready-made geometry and colours, so it needs no scene context. Used
@@ -78,7 +82,7 @@ const IsoSolid: React.FC<IsoSolidProps> = ({ geometry, material, className, roun
                     </>
                 )}
             </defs>
-            <path className="iso-solid__walls" d={geometry.hull} fill={`url(#${gradientId})`} />
+            <path className="iso-solid__walls" d={geometry.walls} fill={`url(#${gradientId})`} />
             {edge && (
                 <path
                     className="iso-solid__fillet"

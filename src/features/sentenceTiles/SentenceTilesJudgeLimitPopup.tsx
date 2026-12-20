@@ -157,10 +157,11 @@ export default function SentenceTilesJudgeLimitPopup({ open, onClose, originRef,
 
                 <Box component="ul" className="sentence-tiles-judge-limit__rules" sx={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "8px" }}>
                     <Rule>An AI judge reads every new line you play and decides whether it is a real, grammatical sentence.</Rule>
-                    <Rule>You get {limit} checks a day, in all your games. They reset at 4 am.</Rule>
-                    <Rule>A line that has been judged before is free: it doesn't use a check.</Rule>
+                    <Rule>If it is, a second judge rates how well it fits your topic, from 1 to 5. You keep 0, 25, 50, 75 or 100% of the points.</Rule>
+                    <Rule>You get {limit} checks a day, in all your games. One play uses one check, and so does asking the AI for a line. They reset at 4 am.</Rule>
+                    <Rule>A line that has been judged before on the same topic doesn't use a check.</Rule>
                     {/* The per-turn rejection rule left with its cap (owner, 2026-12-09). */}
-                    <Rule>A rejected line doesn't end your turn: fix it and try again, while you have checks left.</Rule>
+                    <Rule>A rejected line costs no credits and doesn't end your turn: fix it and try again, while you have checks left.</Rule>
                 </Box>
 
                 <Button className="sentence-tiles-judge-limit__close" onClick={onClose} sx={pillButtonSx(TILES_HUE.mid)}>

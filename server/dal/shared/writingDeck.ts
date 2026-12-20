@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { vetSortedClause, VET_TRACKED_BUCKET } from './vetTable.js';
+import { ensureTrackedRows } from './trackedRows.js';
 
 /**
  * The WRITING DECK — what the Deck Tower's writing world studies
@@ -102,20 +103,7 @@ function charOfVirtualId(id: number): string {
 export async function ensureCharacterRows(
   client: PoolClient, userId: string, chars: string[]
 ): Promise<Map<string, number>> {
-  const unique = [...new Set(chars)];
-  if (unique.length === 0) return new Map();
-  await client.query(
-    `INSERT INTO vocabentries_zh ("userId", "entryKey", language, "starterPackBucket")
-     SELECT $1, ch, 'zh', $3 FROM unnest($2::text[]) AS ch
-     ON CONFLICT ("userId", "entryKey", language) DO NOTHING`,
-    [userId, unique, VET_TRACKED_BUCKET]
-  );
-  const found = await client.query<{ id: number; entryKey: string }>(
-    `SELECT id, "entryKey" FROM vocabentries_zh
-      WHERE "userId" = $1 AND language = 'zh' AND "entryKey" = ANY($2::text[])`,
-    [userId, unique]
-  );
-  return new Map(found.rows.map((row) => [row.entryKey, row.id]));
+  return ensureTrackedRows(client, userId, chars);
 }
 
 /**

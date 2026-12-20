@@ -67,6 +67,7 @@ that holds progress without being in the learner's deck, writes **`'tracked'`**
 |---|---|
 | `VocabEntryDAL.ensureCharacterMarkStates` | a word's writing mark fans out to its characters (WRITING_PRACTICE_REWORK.md § 3a) |
 | `server/dal/shared/writingDeck.ts` → `ensureCharacterRows` | Writing Grid / Superposition deals, and the writing deck's materialization (§ 3d there) |
+| `LaunchDuelDAL.ensureWordCard` → `server/dal/shared/trackedRows.ts` → `ensureTrackedRows` | a word matched in a Launch duel that the learner has no card for ([LAUNCH_GAME.md](./LAUNCH_GAME.md) § 5) |
 | `VocabEntryDAL.undoSortedRow` | an undone sort whose card already carries marks (§ 7) |
 | `VocabEntryDAL.demoteLibraryRowToTracked` | "Remove from Learning" (§ 7) |
 

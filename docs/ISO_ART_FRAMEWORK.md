@@ -293,6 +293,11 @@ split at its leftmost and rightmost screen points (`splitChains`):
   inset shadow, which sits under content), because a raised floor plate's face covers its
   whole top. Every other print stays inset from the edge.
 
+**Nothing but the fill touches the silhouette.** Layers that share an antialiased edge add up
+in its partly covered pixels, so the top looked wider than the walls. Both edge strokes
+therefore stop 1px inside the side corners (`geometry.ts` → `trimChainEnds`, butt caps), and
+the walls are filled as `PrismGeometry.walls` (the hull minus the part only the top covers).
+
 Widths are viewBox px, which the scenes keep at about screen px (like the 1px wall seams).
 On a white or cream top (the notebook, card stock) the rim light is barely visible, as on
 the HTML card stock.
@@ -514,7 +519,8 @@ palette `ISO.paper`, `paperSeam`, `paperRule`, `paperMargin`.
 `{ rect, sheets, surface, progress? }`. A stack of notebook paper: IsoCardStack's construction at
 paper scale. It is ONE body solid in `ISO.paper` (white top, walls shaded off white like the
 clouds'), never a solid per sheet, with the hairline rounded edge (§ The rounded edge). Its sheets are suggested by a seam every 5 sheets, drawn
-as one path. Every sheet is `PAPER_SHEET_THICKNESS` (0.06 units, ~1px), so the height is the
+as one path, each cut back 1px inside the silhouette (`trimChainEnds`) so it does not poke
+out of the stack's sides as a grey nub. Every sheet is `PAPER_SHEET_THICKNESS` (0.06 units, ~1px), so the height is the
 count. The top face is printed as ruled paper: sky-blue rules (`bluMk`) run along world x
 (the page's head is its low-y edge, like IsoCard's), and a red margin line (`redMk`) runs
 down its low-x side. The rule ends are projected straight onto the face, because both are
@@ -1356,8 +1362,9 @@ snowy. While the snow is being brushed off, it carries `shed: { id, delayMs }`.
   while eight flakes spray out from `burstAt`. Under reduced motion a shedding cover
   draws nothing.
 - **`SnowSlab`** `{ rect, z, depth, className, trail?, channelFloorZ?, holes?, children? }`: the base of every
-  flat cover. A slab of snow with thickness: an `IsoSolid` in `snowMaterial` (palette.ts:
-  the washed `snow` on top, walls stepped 0.07 / 0.15 like the platform's), with the
+  flat cover. A slab of snow with thickness: an `IsoSolid` in `ISO.snowSlab` (palette.ts:
+  white on top, walls stepped 0.07 / 0.15 like the platform's, shaded before the wash so
+  night does not turn them blue), with the
   rounded edge. `trail` (a `SnowTrail`) ploughs the pawns' channel through it
   (`snowChannel.ts` → `useSnowChannel`), drawn over the slab and clipped to its top face:
   the channel's outline projected at the snow's top, in the lit wall tone, is the far wall,

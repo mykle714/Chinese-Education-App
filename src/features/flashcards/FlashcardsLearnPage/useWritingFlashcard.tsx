@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Box, Dialog } from "@mui/material";
+import { TouchApp } from "@mui/icons-material";
 import WritingStage from "../../../components/handwriting/WritingStage";
 import WritingFocusEditor from "../../../components/handwriting/WritingFocusEditor";
 import { WRITING_FOCUS_SIZE } from "../../../components/handwriting/levelBehavior";
@@ -12,6 +13,8 @@ import type { VocabEntry } from "../../../types";
 import { swallowNextClick } from "../../../utils/swallowNextClick";
 import { resolveDisplayPronunciation } from "../../../utils/definitionUtils";
 import { COLORS } from "../../../theme";
+import { SIZE } from "../../../theme/scale";
+import { TOWER_STUDY_FONT } from "../../../theme/towerPlate";
 import PawnLoader from "../../../components/PawnLoader";
 import WritingCardFace from "./WritingCardFace";
 import type { WritingFaceRenderer } from "./FlashCardSection";
@@ -122,7 +125,8 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
     const [attempt, setAttempt] = useState<Attempt>(() => blankAttempt(entry));
     const [outgoing, setOutgoing] = useState<Attempt | null>(null);
     const [checking, setChecking] = useState(false);
-    // The last submit's check could not run (after its quiet retries) — the bottom line
+    // The last submit's check could not run (after its quiet retries) — the line
+    // under the card
     // then reads "Couldn't check · tap to try again" instead of the plain submit prompt
     // (docs/NOTIFICATIONS.md § 3a "Failures": said in place, not as a banner). Cleared by the
     // next submit, an edited cell, and every card change.
@@ -211,7 +215,7 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
             // says nothing about the learner's writing, so it must not grade the card:
             // no flip, no verdict, and therefore no mark (marks are only written by
             // `sendOff` from a graded back face). The card stays on its front with the
-            // ink kept, and the bottom line turns from "Checking…" to "Couldn't check ·
+            // ink kept, and the line under the card turns from "Checking…" to "Couldn't check ·
             // tap to try again" (`checkFailed`) — the existing submit tap IS the retry.
             // It only gets here after recognizeHandwriting's quiet retries
             // (src/api/http.ts `retry`). (Before 2026-11-23 a failed check graded the
@@ -331,7 +335,6 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
                 locked={state.locked}
                 results={state.results}
                 checking={role === "front" && checking}
-                checkFailed={role === "front" && checkFailed}
                 interactive={role === "front" && !isAnimating}
                 onOpenCell={(index, el) => {
                     setEditingOrigin(el);
@@ -348,6 +351,24 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
             />
         );
     };
+
+    // What a tap on the card does now, for the line under it (FlashCardSection `belowCard`).
+    // White, the study header's ink on the sky (TowerStudyHeader → ON_SKY_INK).
+    const prompt = enabled && entry ? (
+        <Box
+            className="writing-flashcard__prompt"
+            sx={{ display: "flex", alignItems: "center", gap: 0.5, fontFamily: TOWER_STUDY_FONT, fontSize: SIZE.body, lineHeight: 1.2, color: COLORS.white, whiteSpace: "nowrap" }}
+        >
+            {isFlipped
+                ? "Tap the card to continue"
+                : checking
+                  ? "Checking…"
+                  : checkFailed
+                    ? "Couldn't check · tap to try again"
+                    : "Tap the card to submit"}
+            {(isFlipped || !checking) && <TouchApp className="writing-flashcard__prompt-icon" sx={{ fontSize: 16 }} />}
+        </Box>
+    ) : null;
 
     const chars = entry ? [...entry.entryKey] : [];
     const overlays = enabled ? (
@@ -414,5 +435,5 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
         </>
     ) : null;
 
-    return { renderFace, handleCardClick, swipeHandlers, cancelPress, shakeNonce, overlays, resetAttempt };
+    return { renderFace, handleCardClick, swipeHandlers, cancelPress, shakeNonce, prompt, overlays, resetAttempt };
 }

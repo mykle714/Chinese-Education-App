@@ -90,17 +90,6 @@ export function holeTone(floor: string, inside?: Material): string {
     return insideMaterial(floor, inside).right;
 }
 
-/**
- * Settled snow (IsoSnowCap and the Deck Tower's floor snow, docs/TOWER_SNOW.md): the scene's
- * washed `snow` white on top, its walls stepped down by the platform's own 0.07 / 0.15, so
- * a cap reads as a slab with thickness (the owner asked for thickness; at half steps the
- * walls vanished into the white top). ⚠️ Derived from `ISO.snow` (`COLORS.white`) by `shadeHex`, like
- * every wall tone in the framework; there is no snow token.
- */
-export function snowMaterial(snow: string): Material {
-    return material(snow, 0.07, 0.15);
-}
-
 /** A floating platform's colours: its three-tone slab and the light bevel round its top edge. */
 export interface PlatformTone {
     material: Material;
@@ -144,6 +133,15 @@ export const ISO = {
     paperSeam: shadeHex(COLORS.white, 0.2),
     paperRule: COLORS.bluMk,
     paperMargin: COLORS.redMk,
+    /**
+     * Settled snow (IsoSnowCap, IsoSnowFloor; docs/TOWER_SNOW.md): white on top, its walls
+     * stepped down by the platform's own 0.07 / 0.15, so a cap reads as a slab with thickness
+     * (at half steps the walls vanished into the white top). The same flagged `shadeHex`
+     * divergence as `paper`. An entry here, so the walls are shaded off pure white and THEN
+     * washed: shading the already-washed `snow` amplified night's faint blue into saturated
+     * blue walls. Its top equals `snow`.
+     */
+    snowSlab: material(COLORS.white, 0.07, 0.15),
     /**
      * The white an iso solid's rounded-edge RIM LIGHT mixes into its top (IsoSolid →
      * `roundedEdge`, theme/roundedEdge.ts). A palette entry rather than a bare

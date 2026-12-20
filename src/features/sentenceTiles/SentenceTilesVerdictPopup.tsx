@@ -9,6 +9,7 @@ import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import type { LongDefinitionPart } from "../../../server/contracts/wire";
 import type { SentenceTilesVerdictView } from "../../../server/contracts/sentenceTiles";
+import { topicMultiplier } from "../../../server/contracts/sentenceTiles";
 import { TILES_HUE, pillButtonSx } from "./sentenceTilesStyles";
 
 /**
@@ -21,10 +22,10 @@ import { TILES_HUE, pillButtonSx } from "./sentenceTilesStyles";
  *   1. the outcome (Accepted +N / Not a sentence) and who laid it, on which turn
  *   2. the line itself as a cpcd row, one segment per TILE (tap a word for its dd)
  *   3. the judge's sentence: a translation, or what is wrong
- *   4. MORE NATURAL — how a native speaker would say it, with any words. Tiles are dealt at
- *      random, so the player may not have had those words: the caption says so, and an accepted
- *      line is told it still counts. Hidden when the judge found the line natural already.
- *   5. GRAMMAR TIP — one free particle (了 的 吗 …) the player could always have added.
+ *   4. TOPIC — the topic, its 1–5 rating, why, and the sum that gave the score (accepted lines)
+ *   5. MORE NATURAL — how a native speaker would say it, with any words. An accepted line is told
+ *      it still counts. Hidden when the judge found the line natural already.
+ *   6. GRAMMAR TIP — one free particle (了 的 吗 …) the player could always have added.
  * Every Chinese run is inline cpcd, segmented on the server (`*Parts`); a null `*Parts` falls
  * back to the plain string.
  *
@@ -48,7 +49,7 @@ export default function SentenceTilesVerdictPopup({
 }) {
     const { settings: { showPinyinColor } } = useFlashcardLearnSettings();
     const playerLabel = byYou ? "You" : opponentLabel;
-    const whose = byYou ? "Your" : "Their";
+    const rated = verdict.topicRating;
 
     return (
         // zIndex 1210: above SheetPanel's scrim/sheet (1200/1201, both on the same frame host), so a
@@ -83,19 +84,41 @@ export default function SentenceTilesVerdictPopup({
                 />
             )}
 
-            {/* ── 4. More natural (any words — the rack may not have allowed it) ── */}
+            {/* ── 4. Topic ── */}
+            {rated && (
+                <Section className="sentence-tiles-verdict__topic" label="Topic">
+                    <Typography className="sentence-tiles-verdict__topic-text" sx={{ ...proseSx, fontWeight: WEIGHT.semibold, textAlign: "center" }}>
+                        {rated.topic} · {rated.rating}/5
+                    </Typography>
+                    {rated.reason && (
+                        <LongDefinitionDisplay
+                            className="sentence-tiles-verdict__topic-reason"
+                            longDefinition={rated.reason}
+                            longDefinitionParts={rated.reasonParts}
+                            showPinyin
+                            showPinyinColor={showPinyinColor}
+                            sx={proseSx}
+                        />
+                    )}
+                    <Typography className="sentence-tiles-verdict__topic-sum" sx={{ ...proseSx, fontSize: SIZE.caption, color: COLORS.textSecondary, fontVariantNumeric: "tabular-nums" }}>
+                        {verdict.basePoints} points × {Math.round(topicMultiplier(rated.rating) * 100)}% = {verdict.points} · {verdict.creditsSpent} credits spent
+                    </Typography>
+                </Section>
+            )}
+
+            {/* ── 5. More natural (any words) ── */}
             {verdict.naturalPhrasing && (
                 <Section className="sentence-tiles-verdict__natural" label="More natural">
                     <CpcdParts className="sentence-tiles-verdict__natural-line" parts={verdict.naturalParts} fallback={verdict.naturalPhrasing} toneColor={showPinyinColor} />
                     <Typography className="sentence-tiles-verdict__natural-note" sx={{ ...proseSx, fontSize: SIZE.caption, color: COLORS.textSecondary }}>
                         {verdict.legal
-                            ? `${whose} tiles may not have allowed this. The line still counts.`
-                            : `How it would usually be said. ${whose} tiles may not have held these words.`}
+                            ? "Another way to say it. The line still counts."
+                            : "How it would usually be said."}
                     </Typography>
                 </Section>
             )}
 
-            {/* ── 5. Grammar tip (a free particle — always available) ── */}
+            {/* ── 6. Grammar tip (a free particle — always available) ── */}
             {verdict.grammarTip && (
                 <Section className="sentence-tiles-verdict__tip" label="Grammar tip">
                     <LongDefinitionDisplay

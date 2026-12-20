@@ -128,6 +128,12 @@ interface FlashCardSectionProps {
     // empty); on the back it is the "tap anywhere to continue".
     writingFace?: WritingFaceRenderer;
     /**
+     * A line drawn just under the card, on the sky (the writing flp's tap prompt). Inside the
+     * card frame, so it follows the card's size and goes with it when the tower covers the
+     * stack or a pull takes the frame away. The page reserves its height (`BELOW_CARD_BAND_PX`).
+     */
+    belowCard?: React.ReactNode;
+    /**
      * The flp game break's hold on the stack (docs/FLP_GAME_BREAKS.md § 1–2):
      *   due      — the front card is the last before a break. The page passes
      *              `nextEntry: null`: the back position belongs to `breakCard`, and the
@@ -178,6 +184,11 @@ interface FlashCardSectionProps {
 
 export type WritingFaceRenderer = (entry: VocabEntry, side: "front" | "back", role: "front" | "peek" | "flying") => React.ReactNode;
 
+
+/** Gap between the card's bottom edge (past its wall) and the `belowCard` line, px. */
+const BELOW_CARD_GAP_PX = 12;
+/** What the page reserves under the card for a `belowCard` line: the gap and one line, px. */
+export const BELOW_CARD_BAND_PX = BELOW_CARD_GAP_PX + 18;
 
 // Fallback slot padding for callers that don't measure (no More Info pill on the surface).
 // Uses the unmeasured-slot branch: resting top pad + the default affordance reservation.
@@ -566,6 +577,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
     pad,
     slotRef,
     writingFace,
+    belowCard = null,
     gameBreak = null,
     breakCard = null,
     onBreakCardGone,
@@ -726,6 +738,16 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                         },
                     }}
                 >
+                    {belowCard && (
+                        // First in the DOM, so a card flying off passes over it. Taps fall
+                        // through to the study area, which reads them as the card's tap.
+                        <Box
+                            className="mobile-demo-below-card"
+                            sx={{ position: "absolute", top: `calc(100% + ${BELOW_CARD_GAP_PX}px)`, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}
+                        >
+                            {belowCard}
+                        </Box>
+                    )}
                     {readyOutBacking && (
                         // Before the slots in the DOM, at z-index 0: every card draws over it.
                         <ReadyOutCardLayer key="backing" kind={readyOutBacking} another={readyOutAnother} backing onGone={noop} />

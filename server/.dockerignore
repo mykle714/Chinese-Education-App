@@ -25,8 +25,15 @@ cache
 
 # Non-runtime files
 tests
-*.test.ts
-*.test.js
+# Unanchored patterns in .dockerignore match only at the context root, so the
+# `**/` prefix and the `__tests__` dir are needed to keep the suites out of the
+# image. They must stay out: the property tests import `fast-check`, which is a
+# ROOT devDependency (resolved via the parent node_modules on a dev box) and is
+# absent from this context, so `npm run build` (tsc over ./**/*.ts) fails on them.
+__tests__
+vitest*.config.ts
+**/*.test.ts
+**/*.test.js
 README.md
 CONTRIBUTING.md
 auth-setup-guide.md

@@ -13,7 +13,7 @@ table, no cron step. Start from the archive branch's `archive/REVIVAL.md`, not f
 | **Revival guide** | `archive/REVIVAL.md` on that branch: what it was, every file deleted, every wiring point in shared files (server, client, ~30 backfill scripts, skills), the schema, the revival checklist, known debt |
 | **Schema** | `archive/schema.sql` on that branch: `pg_dump --schema-only -t validations` from dev (no data kept, by decision) |
 | **Docs** | `docs/DATA_VALIDATION_SYSTEM.md` lives only on the branch |
-| **Drop migration** | `database/migrations/226-drop-data-validation.sql` — **held back** until the new code is live on PPE |
+| **Drop migration** | `database/migrations/226-drop-data-validation.sql` — applied on PPE 2026-12-21 after the new code was verified; the table's 42 rows are dumped at `server/backups/validations-pre-226-20261221.dump` on PPE |
 | **Deploy** | [DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md](./DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md) (temporary) |
 
 ```bash

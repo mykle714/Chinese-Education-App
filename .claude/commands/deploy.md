@@ -9,23 +9,23 @@ Before doing anything else, read [machineEnvironment.md](../../machineEnvironmen
 depends on the answer:
 
 - **If this is the PPE machine** — you have direct Docker + repo access to PPE, so
-  **run the deploy commands yourself** (`git pull`, `docker-compose ... down`,
-  `up --build -d`, migrations, verification). Do not hand them off as a copy-paste
+  **run the deploy commands yourself** (`git pull`, `docker-compose ... build`,
+  `down`, `up -d`, migrations, verification). Do not hand them off as a copy-paste
   block; execute them. The only exceptions are commands that need an interactive
   `sudo` password — you cannot supply the password non-interactively, so ask the
   user to run just those. (The maintenance-schedule install is **no longer** one of
   them: it is a systemd *user* timer and needs no privilege. See Step 3.) Asking for a
-  deployment **is** the go-ahead: the user knows the `down`/`up --build` step briefly
+  deployment **is** the go-ahead: the user knows the `down`/`up` step briefly
   takes the live site down and wants it done now, so do not stop to confirm it.
 
 - **If this is the DEV machine** — prepare the code first: run the **Step 1 deploy gate**
-  (build, server type-check, unit + integration tests), then commit and push to `origin main`. Then **run the deploy yourself over SSH**
+  (build, server type-check, unit + integration tests, the PPE image builds), then commit and push to `origin main`. Then **run the deploy yourself over SSH**
   — see [`/ssh-ppe`](./ssh-ppe.md). PPE is a separate machine, but it is reachable from
   the dev box at `michael@174.127.171.187` with `~/.ssh/id_ed25519_cow_ppe`, so there is
   no need to hand the user a copy-paste block.
 
   The same go-ahead applies here: asking for a deployment covers the brief outage from
-  `down`/`up --build`, so run it without confirming. A nonstandard deploy
+  `down`/`up`, so run it without confirming. A nonstandard deploy
   (a runbook-held migration, a failed check) still follows its runbook and stops where
   the runbook says to. Everything else in this skill
   still applies verbatim — never `down -v`, derive pending migrations from
@@ -191,7 +191,18 @@ npm run build                                   # eslint + client tsc (tsc -b) +
 (cd server && npx tsc --noEmit -p .)            # server type-check — "strict": true since 2026-12-20
 npm run test:all                                # client + server unit/property suites (vitest)
 npm run test:integration                        # real-Postgres suite in cow_test (docs/INTEGRATION_TESTS.md)
+# The PPE images themselves (same contexts + targets as docker-compose.ppe.yml):
+docker build --target production -t cow-gate-backend server/ && docker rmi cow-gate-backend
+docker build --target production -t cow-gate-frontend .      && docker rmi cow-gate-frontend
 ```
+
+**Why the image builds are in the gate.** Each image compiles in its own build
+context, which is not the dev checkout: the backend context is `server/` alone, filtered
+by `server/.dockerignore`, and it has no parent `node_modules` to fall back on. A server
+type-check can pass on dev while the image's `npm run build` fails. On 2026-12-21 the
+server property tests (which import `fast-check`, a ROOT devDependency) leaked into the
+backend context through an unanchored `*.test.ts` pattern. The image build failed on PPE
+*after* `down`, which took the site offline until the old images were brought back.
 
 `test:integration` needs the dev `cow-postgres` container. If it is down, the suite
 **skips with a message**. That is not a pass: start the container and re-run it.
@@ -239,8 +250,12 @@ with two pending migrations (87 and 88) already substituted:
 cd ~/vocabulary-app
 sudo systemctl stop nginx   # only needed if host nginx is running — frees port 80 for PPE container
 git pull origin main
+# Build BEFORE down: a failed build then leaves the old containers serving, and the
+# outage shrinks to the container restart (2026-12-21: building after down took the
+# site offline when the backend image failed to compile).
+docker-compose -f docker-compose.ppe.yml build
 docker-compose -f docker-compose.ppe.yml down
-docker-compose -f docker-compose.ppe.yml up --build -d
+docker-compose -f docker-compose.ppe.yml up -d
 
 # Schedules (PPE only) — idempotent; installs/refreshes BOTH hourly systemd USER
 # timers from the git-tracked unit templates in database/cron/:

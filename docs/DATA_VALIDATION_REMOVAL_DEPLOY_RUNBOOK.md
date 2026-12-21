@@ -3,9 +3,11 @@
 > **Delete this file once verified on PPE** (and move its row in
 > [DEPLOY_RUNBOOKS.md](./DEPLOY_RUNBOOKS.md) to the history).
 >
-> **Status: NOT YET DEPLOYED.** Built and tested on dev 2026-12-20. Migration **226** is not
-> applied anywhere, dev included (the integration suite replays it into `cow_test` on every
-> run).
+> **Status: DEPLOYED 2026-12-21** (`8d0f044`). Steps 1–5 done: 224 + 225 by hand before the
+> rebuild, step 3 passed (404, 0 `FROM validations` in `dist/`), the old oracle rounds were
+> waited out, the 42-row table dumped to `server/backups/validations-pre-226-20261221.dump`
+> on PPE, 226 applied + recorded. V1–V5 passed (V3 = 4). **Still open: V6** (the first oracle
+> round on the new scripts succeeds). Not yet applied on dev.
 
 Context: [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md) § "Data Validation". The code and
 the old design doc are frozen on the `archive/data-validation` branch.

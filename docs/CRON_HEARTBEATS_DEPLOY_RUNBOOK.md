@@ -3,8 +3,10 @@
 > **Delete this file once verified on PPE** (and move its row in
 > [DEPLOY_RUNBOOKS.md](./DEPLOY_RUNBOOKS.md) to the history).
 >
-> **Status: NOT YET DEPLOYED.** Built and tested on dev 2026-12-20. Migration **225** is not
-> on PPE.
+> **Status: DEPLOYED 2026-12-21** (`8d0f044`; 225 applied by hand before the rebuild,
+> `install-timers.sh` re-run). V1, V2, V5 passed; V3/V4 passed for `arena`, `guest-cleanup`,
+> `inactivity-penalty`, `study-challenge-expiry`. **Still open:** the `oracle-backfill.shard-…`
+> rows (MISSING until each shard starts a round on the new `oracle-cron.sh`).
 
 Design: [CRON_HEARTBEATS.md](./CRON_HEARTBEATS.md). Ships migration **225**
 (`cron_heartbeats`), the bash helper `database/cron/heartbeat.sh` + wrapper
@@ -56,9 +58,10 @@ Expected: `t|t`
 
 **V2: the rendered unit uses the wrapper.**
 ```bash
-grep -c 'run-sql-job.sh' ~/.config/systemd/user/cow-maintenance.service
+grep -c '^ExecStart=.*run-sql-job.sh' ~/.config/systemd/user/cow-maintenance.service
 ```
-Expected: `3`
+Expected: `3` (anchor on `ExecStart=`: the unit's comment block also names `run-sql-job.sh`,
+so an unanchored grep counts 4)
 
 **V3: after one maintenance + arena tick, every job has a clean row.**
 ```bash

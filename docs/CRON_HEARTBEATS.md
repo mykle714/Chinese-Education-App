@@ -110,7 +110,7 @@ One read-only `SELECT`. One line per job:
 | State | Meaning | Unhealthy? |
 |---|---|---|
 | OK | last success within the stale threshold | no |
-| RUNNING | started since the last success, not finished, still within the threshold | no |
+| RUNNING | started since the last success, not finished, still within the threshold. A job that has never succeeded is measured from its latest start, so a first run reads RUNNING, not STALE | no |
 | FAILED | `"lastError"` is set | **yes** |
 | STALE | no success within `interval × STALE_SLACK_FACTOR (2) + STALE_GRACE_MINUTES (10)` = 2 h 10 m for hourly jobs | **yes** |
 | MISSING | a registered job has no row (never ran since migration 225). Every job on dev, which installs no timers | **yes** |

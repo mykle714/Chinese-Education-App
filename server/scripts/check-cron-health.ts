@@ -86,8 +86,13 @@ function judge(row: CronHeartbeatRow, spec: CronJobSpec | undefined, now: Date):
   if (row.lastError) {
     return { job: row.job, state: 'FAILED', lastSuccessAge, staleAfter, detail: errorSummary(row.lastError) };
   }
-  if (successAge === null || successAge > limit) {
-    const startAge = minutesSince(row.lastStartedAt, now);
+  const startAge = minutesSince(row.lastStartedAt, now);
+  // A job that has never succeeded is judged from its latest start instead: without
+  // this, every job's first run (right after a deploy, or a new oracle shard) reads
+  // STALE "never finished" seconds after it starts. Once that start is older than
+  // the limit with still no success, it is STALE as usual.
+  const ageForStaleness = successAge ?? startAge;
+  if (ageForStaleness === null || ageForStaleness > limit) {
     const detail = running
       ? `started ${formatMinutes(startAge ?? 0)} ago and never finished (hung or killed?)`
       : `no success within ${staleAfter} (${spec.schedule})`;
@@ -98,7 +103,7 @@ function judge(row: CronHeartbeatRow, spec: CronJobSpec | undefined, now: Date):
     state: running ? 'RUNNING' : 'OK',
     lastSuccessAge,
     staleAfter,
-    detail: running ? `in progress (started ${formatMinutes(minutesSince(row.lastStartedAt, now) ?? 0)} ago)` : '',
+    detail: running ? `in progress (started ${formatMinutes(startAge ?? 0)} ago)` : '',
   };
 }
 

@@ -570,6 +570,16 @@
       "word1": "精尽人亡",
       "reason": "explicit-sexual: only sense is 'to die from excessive ejaculation'",
       "droppedAt": "2026-12-18T23:28:03Z"
+    },
+    {
+      "word1": "狗娘养的",
+      "reason": "derogatory epithet: only sense is the vulgar insult 'son of a bitch' (cf. 狗杂种)",
+      "droppedAt": "2026-12-19T05:59:06Z"
+    },
+    {
+      "word1": "鬼婆",
+      "reason": "slur — Cantonese ethnic epithet for a white woman (gweipo) as only sense; cf. 白鬼/鬼子",
+      "droppedAt": "2026-12-21T11:48:34Z"
     }
   ],
   "es": []

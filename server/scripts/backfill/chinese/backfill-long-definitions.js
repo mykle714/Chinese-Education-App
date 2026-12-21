@@ -89,10 +89,9 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const CITATIONS_SCRIPT_ID = 'chinese/backfill-longdef-citations';
 
 // run-log: track duration, version, words/mode, and token usage/cost
-const { stampEntries, validatedClause, staleClause } = initRunLog({ script: 'chinese/backfill-long-definitions', version: SCRIPT_VERSION, anthropic: anthropic });
-// Never regenerate a longDefinition that a validator has approved/flagged as part
-// of the definitions bundle (migration 104, docs/DATA_VALIDATION_SYSTEM.md).
-const validatedFilter = `AND ${validatedClause(['definitions'], 'dictionaryentries_zh')}`;
+// The validator guard (validatedClause) was removed with Data Validation (commit a00f35de,
+// held-back migration 226 drops `validations`); this caller was missed by that sweep.
+const { stampEntries, staleClause } = initRunLog({ script: 'chinese/backfill-long-definitions', version: SCRIPT_VERSION, anthropic: anthropic });
 const isSpotCheck = process.argv.includes('--spot-check');
 const isStale = process.argv.includes('--stale');
 // --dry-run: run the full pipeline but write NOTHING (no UPDATE, no version stamp). Prints the
@@ -111,8 +110,7 @@ const wordsFilter = targetWords?.length
 // spot-checking / previewing prompt changes), so it bypasses the two "needs backfill"
 // guards a full run applies: the discoverable gate and the longDefinition-IS-NULL gate.
 // Without this, a --words run silently matches nothing once the words already have a
-// definition (or aren't discoverable yet). The validated-field guard still applies —
-// we never overwrite a human-reviewed definition.
+// definition (or aren't discoverable yet).
 const isTargeted = !!targetWords?.length;
 const discoverableFilter = isTargeted ? '' : 'AND discoverable = TRUE';
 // --stale (untargeted): also revisit rows stamped below SCRIPT_VERSION or never stamped.
@@ -898,7 +896,6 @@ async function run() {
       FROM dictionaryentries_zh
       WHERE language = 'zh'
         ${discoverableFilter}
-        ${validatedFilter}
         ${needsBackfillFilter}
         AND "partsOfSpeech" IS NOT NULL
         AND jsonb_array_length("partsOfSpeech") > 0

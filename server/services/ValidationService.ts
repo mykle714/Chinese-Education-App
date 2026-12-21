@@ -98,7 +98,9 @@ export class ValidationService {
 
     const record = await this.validationDAL.upsertVote(
       { entryId: entry.id, language, field, senseLabel: sense, validatorUserId: userId },
-      { validatorName: user.name, action, content }
+      // `validations."validatorName"` is NOT NULL but `users.name` is optional (phone and
+      // guest accounts have none), so fall back to the always-present username.
+      { validatorName: user.name ?? user.username, action, content }
     );
 
     console.log(`[VALIDATION-SERVICE] ✅ Recorded inline ${action}:`, {

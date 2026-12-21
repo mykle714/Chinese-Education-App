@@ -120,7 +120,9 @@ async function importKEngDic() {
     for (let i = 0; i < lines.length; i++) {
         const entry = parseKEngDicLine(lines[i], i + 1);
         if (entry) {
-            entries.push(entry);
+            // Cast: this loop sits after main()'s deliberate startup throw, so TS treats it as
+            // unreachable and does not narrow `entry` (the script is intentionally disabled).
+            entries.push(entry as KEngDicEntry);
         }
     }
 

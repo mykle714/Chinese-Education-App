@@ -190,8 +190,7 @@ became the hub menu (later `/menu`, now the Menu popover); `/` is the Deck Tower
 
 **Feature-tester- or admin-gated.** The surface is for testers, not ordinary
 learners, so it is gated on `users.isFeatureTester` (migration 178 — it rode
-`users.isValidator` until that data-validation flag was split from feature testing, see
-[DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md)) **or** `users.isAdmin`
+`users.isValidator` until that data-validation flag was split from feature testing) **or** `users.isAdmin`
 (migration 168) in two places:
 
 - `src/components/menuPopover/menuDestinations.ts` → `useMenuDestinations` (`gated`) —

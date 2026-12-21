@@ -519,14 +519,12 @@ export function resolveSearchRowView(
  *   2. otherwise → the entry-level `frequencyScore`, with a null label.
  *
  * `senseLabel` is what tells the caller which of the two it got: non-null means the number
- * is per-sense, which decides both the validation target (`senseFrequencyScore` +
- * `senseLabel`, migration 139) and which approval flag applies. See
- * docs/DATA_VALIDATION_SYSTEM.md.
+ * is per-sense (that cluster's `sense` label).
  */
 export function resolveCommonality(
-  entry: Pick<VocabEntry, 'frequencyScore' | 'frequencyScoreApproved' | 'definitionClusters' | 'selectedSense' | 'approvedSenseFrequencyLabels'>,
+  entry: Pick<VocabEntry, 'frequencyScore' | 'definitionClusters' | 'selectedSense'>,
   senseIndexOverride?: number,
-): { score: number | null; senseLabel: string | null; approved: boolean } {
+): { score: number | null; senseLabel: string | null } {
   const sorted = sortedSenseClusters(entry);
   if (sorted) {
     const index = senseIndexOverride ?? resolveSelectedSenseIndex(entry);
@@ -534,18 +532,10 @@ export function resolveCommonality(
     // A cluster whose scoring pass failed (frequencyScore null) has nothing to show, so
     // fall through to the entry-level number rather than rendering an empty meter.
     if (cluster?.frequencyScore != null) {
-      return {
-        score: cluster.frequencyScore,
-        senseLabel: cluster.sense,
-        approved: !!entry.approvedSenseFrequencyLabels?.includes(cluster.sense),
-      };
+      return { score: cluster.frequencyScore, senseLabel: cluster.sense };
     }
   }
-  return {
-    score: entry.frequencyScore ?? null,
-    senseLabel: null,
-    approved: !!entry.frequencyScoreApproved,
-  };
+  return { score: entry.frequencyScore ?? null, senseLabel: null };
 }
 
 /**

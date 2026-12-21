@@ -12,9 +12,6 @@
  * than being copy-pasted into chinese/ and spanish/. It makes NO API calls.
  *
  * SAFETY
- *   - Skips any entry a validator has approved/flagged on `frequencyScore` or
- *     `senseFrequencyScore` (docs/DATA_VALIDATION_SYSTEM.md) — a human decision
- *     outranks the invariant.
  *   - Only ever RAISES a score, so it cannot demote a sense out of view.
  *   - Never changes which cluster is the default sense: when the clusters need
  *     lifting it lifts the one that is already the default.
@@ -44,7 +41,7 @@ import { reconcileFrequencyScore } from './lib/senseClusters.js';
 const SCRIPT_VERSION = 1; // bump when this script's logic changes
 
 // No Anthropic client: this pass is deterministic arithmetic, not a model call.
-const { validatedClause } = initRunLog({ script: 'shared/repair-frequency-score-drift', version: SCRIPT_VERSION });
+initRunLog({ script: 'shared/repair-frequency-score-drift', version: SCRIPT_VERSION });
 
 const { targetWords } = parseBackfillArgs();
 const DRY_RUN = process.argv.includes('--dry-run');
@@ -60,8 +57,6 @@ async function repairLanguage(client, language) {
   const table = TABLES[language];
   if (!table) throw new Error(`Unknown language '${language}' — expected zh or es`);
 
-  // Both fields are guarded: the pass may write either side of the invariant.
-  const validatedFilter = `AND ${validatedClause(['frequencyScore', 'senseFrequencyScore'], table)}`;
   const params = [];
   const wordsFilter = wordsWhereClause('word1', targetWords, params);
 
@@ -72,7 +67,6 @@ async function repairLanguage(client, language) {
         AND "definitionClusters" IS NOT NULL
         AND jsonb_array_length("definitionClusters") > 0
         ${DISCOVERABLE_ONLY ? 'AND discoverable = TRUE' : ''}
-        ${validatedFilter}
         ${wordsFilter}
       ORDER BY id ASC
       ${LIMIT ? `LIMIT ${LIMIT}` : ''}`,

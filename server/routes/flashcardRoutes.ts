@@ -57,7 +57,7 @@ router.post('/api/flashcards/mark', authenticateToken, handle(async (req, res) =
   const userId = (req as any).user?.userId;
   const {
     cardId, isCorrect, type: rawType, excludeIds: rawExcludeIds,
-    surface: rawSurface, writing: rawWriting, tz: rawTz,
+    surface: rawSurface, writing: rawWriting, tz: rawTz, requestId: rawRequestId,
   } = req.body || {};
 
   if (!userId) {
@@ -80,6 +80,9 @@ router.post('/api/flashcards/mark', authenticateToken, handle(async (req, res) =
       isCorrect,
       markType,
       surface: typeof rawSurface === 'string' ? rawSurface : undefined,
+      // The retry key: a retry of a committed mark replays its first response
+      // (migration 224). The service rejects a non-UUID; absent means "no replay".
+      requestId: rawRequestId === undefined || rawRequestId === null ? undefined : rawRequestId,
       // Writing marks carry { level, perChar }; the service validates the shape.
       writing: rawWriting && typeof rawWriting === 'object'
         ? { level: Number(rawWriting.level), perChar: rawWriting.perChar }
@@ -134,10 +137,19 @@ router.post('/api/flashcards/mark', authenticateToken, handle(async (req, res) =
   // from today's remaining set — resolved AFTER the mark committed, so a card just
   // marked correct is already out of it. Same rule as
   // OnDeckVocabController.applyFocus, which builds the loop being refilled here.
+  //
+  // DEGRADES TO NO REFILL, like the picker below: the mark has committed, and a 500
+  // here is what the flp retries (it used to re-post the committed mark; the requestId
+  // replay now absorbs that, but a 500 still costs the learner an error and a retry).
   let collection: CollectionFilter | undefined;
-  const focus = await focusModeService.resolveWorld(userId, markResult.language, refillWorld);
-  if (focus.active) collection = { kind: 'focus', ids: focus.ids };
-  else if ('ended' in focus && focus.ended) res.setHeader(FOCUS_ENDED_HEADER, refillWorld);
+  try {
+    const focus = await focusModeService.resolveWorld(userId, markResult.language, refillWorld);
+    if (focus.active) collection = { kind: 'focus', ids: focus.ids };
+    else if ('ended' in focus && focus.ended) res.setHeader(FOCUS_ENDED_HEADER, refillWorld);
+  } catch (focusError) {
+    console.error(`Focus resolve failed after a committed mark (card ${cardId}):`, focusError);
+    return reply(response);
+  }
 
   // excludeIds is the list of card ids currently in the client's working loop, so the
   // replacement picker avoids handing back a duplicate.
@@ -157,7 +169,7 @@ router.post('/api/flashcards/mark', authenticateToken, handle(async (req, res) =
   // save progress" — the client's markFlashcard throws on a non-200 and the flp
   // treats that as a retryable mark, which would re-post a mark that already landed.
   // `newCard: null` is a state every caller already handles (see below).
-  let newCard = null;
+  let newCard: Awaited<ReturnType<typeof onDeckVocabService.getNextLibraryCardWithFallback>> = null;
   try {
     newCard = await onDeckVocabService.getNextLibraryCardWithFallback(
       userId, preferredCategory, markResult.language,

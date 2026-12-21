@@ -38,7 +38,8 @@ import {
 export interface ArenaUserLookup {
   findById(id: string): Promise<{
     id: string;
-    name?: string;
+    // Nullable, as on `users.name` (phone and guest accounts have none); readers fall back.
+    name?: string | null;
     timezone?: string;
     avatarIconId?: string | null;
     arenaMessage?: string | null;

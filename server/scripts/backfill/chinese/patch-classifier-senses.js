@@ -41,8 +41,7 @@
  *
  * SAFETY: idempotent (a split sense has no classifier gloss left to move; pos fixes are
  * no-ops once applied); optimistic write (skips a row whose clusters changed since
- * read); skips rows a validator reviewed on `definitions` or `senseFrequencyScore`;
- * enforces det."frequencyScore" == MAX(cluster score) in the same UPDATE, like the
+ * read); enforces det."frequencyScore" == MAX(cluster score) in the same UPDATE, like the
  * clusterer. One Sonnet call per new sense (its frequency score). No SCRIPT_VERSION
  * bump anywhere: this touches ~25 rows (see the patch-not-bump rule).
  *
@@ -73,7 +72,7 @@ const TABLE = 'dictionaryentries_zh';
 const DRY_RUN = process.argv.includes('--dry-run');
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-const { stampEntries, validatedClause, finalize } = initRunLog({
+const { stampEntries, finalize } = initRunLog({
   script: 'chinese/patch-classifier-senses', version: SCRIPT_VERSION, anthropic,
 });
 const { scoreFrequency } = createFrequencyScorer({ anthropic });
@@ -153,7 +152,6 @@ async function run() {
       `SELECT id, word1, "frequencyScore", "definitionClusters" FROM ${TABLE}
         WHERE language = 'zh' AND discoverable = TRUE
           AND jsonb_typeof("definitionClusters") = 'array'
-          AND ${validatedClause(['definitions', 'senseFrequencyScore'], TABLE)}
           AND (EXISTS (SELECT 1 FROM jsonb_array_elements("definitionClusters") c
                         WHERE jsonb_typeof(c->'pos') = 'array'
                           AND (c->'pos' ? 'measure word'
@@ -172,14 +170,12 @@ async function run() {
         if (plan.newSenses.length) splitWords.push(row.word1);
         for (const n of plan.notes) console.log(`  ${row.word1} (id=${row.id}): ${n}`);
         if (DRY_RUN) continue;
-        // Same invariant as the clusterer's write: word score == MAX(cluster score),
-        // with a validator-approved word score left alone.
+        // Same invariant as the clusterer's write: word score == MAX(cluster score).
         const reconciled = reconcileFrequencyScore(row.frequencyScore, plan.clusters);
         const res = await client.query(
           `UPDATE ${TABLE}
               SET "definitionClusters" = $1::jsonb,
-                  "frequencyScore" = CASE WHEN ${validatedClause(['frequencyScore'], TABLE)}
-                                          THEN $3::int ELSE "frequencyScore" END
+                  "frequencyScore" = $3::int
             WHERE id = $2 AND "definitionClusters" = $4::jsonb`,
           [JSON.stringify(reconciled.clusters ?? plan.clusters), row.id, reconciled.wordScore,
            JSON.stringify(row.definitionClusters)]

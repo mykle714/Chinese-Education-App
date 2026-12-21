@@ -13,7 +13,6 @@ import { hasSynonymsOrRelated } from "../../../utils/definitionUtils";
 import SynonymsRelatedSection from "../SynonymsRelatedSection";
 import EipSectionLabel from "../EipSectionLabel";
 import EipSenseList from "./EipSenseList";
-import { useEipColors } from "./useEipPalette";
 
 // Empty run-out at the bottom of a tab pane, so its last row can be scrolled up off the
 // pane's bottom edge instead of ending flush against it — that edge is exactly where a
@@ -48,7 +47,7 @@ const PaneScrollSpacer: React.FC<{ className: string }> = ({ className }) => (
  * how the strip and the body drift apart. The strip no longer dims empty tabs.
  *
  * Referenced by docs/EXAMPLE_SENTENCES.md (est tab), docs/BREAKDOWN_FEATURE_IMPLEMENTATION.md
- * (bt tab), docs/DATA_VALIDATION_SYSTEM.md (the AI-generated chip treatment).
+ * (bt tab), docs/SHELF_REDESIGN.md (the grouped AI-generated definition block, artboard 20b).
  */
 
 export interface InfoCardTabContentProps {
@@ -113,7 +112,6 @@ const InfoCardTabContent: React.FC<InfoCardTabContentProps> = ({
 }) => {
     const theme = useTheme();
     const fc = theme.palette.flashcard;
-    const eipColors = useEipColors();
     // Commonality moved into DefinitionFacts, which resolves it per SENSE from the
     // `selectedSenseIndex` threaded below — see that component and
     // docs/DEFINITION_CLUSTERS.md.
@@ -132,12 +130,11 @@ const InfoCardTabContent: React.FC<InfoCardTabContentProps> = ({
             // icon beside the eip's speaker (EipCompareButton), acting on the showing word;
             // Practice Writing is the host's `definitionFooter`.
 
-            // The definition paragraph. Handed to DefinitionFacts as a renderer so ONE
-            // AI treatment can wrap the paragraph and the facts together when nothing in
-            // the block is human-approved (artboard 20b) — `grouped` tells the paragraph
-            // to stand down its own orange box in that case, or the panel shows two.
+            // The definition paragraph. Handed to DefinitionFacts so its ONE grouped AI
+            // card covers the paragraph and the facts together (artboard 20b); the
+            // paragraph therefore draws no AI treatment of its own.
             const paragraph = (longDefinition || longDefinitionParts?.length)
-                ? ({ grouped }: { grouped: boolean }) => (
+                ? (
                     <LongDefinitionDisplay
                         className="mobile-demo-long-definition-text"
                         longDefinition={longDefinition}
@@ -145,11 +142,6 @@ const InfoCardTabContent: React.FC<InfoCardTabContentProps> = ({
                         showPinyin
                         showPinyinColor={showPinyinColor}
                         onSegmentOpen={onExampleSegmentClick}
-                        aiGenerated={!grouped && !currentEntry?.definitionsApproved}
-                        // The est's AI card look (ExampleSentenceList), on the eip palette.
-                        aiCard={{ face: eipColors.card, ink: eipColors.ink }}
-                        word1={currentEntry?.entryKey}
-                        language={currentEntry?.language}
                         sx={{
                             fontSize: SIZE.body,
                             color: fc.onSurface,
@@ -217,7 +209,6 @@ const InfoCardTabContent: React.FC<InfoCardTabContentProps> = ({
                         entry={currentEntry}
                         selectedSenseIndex={selectedSenseIndex}
                         paragraph={paragraph}
-                        paragraphApproved={currentEntry.definitionsApproved}
                         classPrefix="mobile-demo"
                     />
                     {synonymsSection}

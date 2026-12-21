@@ -844,9 +844,9 @@ currently answered.
    action 8.
 2. **Does the RN target include tablets/desktop?** `MobileDemoFrame` has a desktop
    phone-card mode; RN would drop it.
-3. **Do validators do their Reader-based validation on desktop?** If so, an
-   RN-only build deletes that workflow. See
-   [DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md).
+3. ~~**Do validators do their Reader-based validation on desktop?**~~ Moot: the
+   Data Validation (Approve/Flag) system was removed 2026-12-20
+   ([ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)).
 4. **Is the web app retired, kept via react-native-web, or maintained separately?**
    The third option is the worst outcome and must be ruled out explicitly.
 4a. **Does the accumulating demand for native permissions (location, notifications)

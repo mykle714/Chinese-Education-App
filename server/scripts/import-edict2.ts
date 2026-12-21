@@ -171,7 +171,9 @@ async function importEdict2() {
     for (const line of lines) {
         const entry = parseEdictLine(line);
         if (entry) {
-            entries.push(entry);
+            // Cast: this loop sits after main()'s deliberate startup throw, so TS treats it as
+            // unreachable and does not narrow `entry` (the script is intentionally disabled).
+            entries.push(entry as EdictEntry);
         }
     }
 

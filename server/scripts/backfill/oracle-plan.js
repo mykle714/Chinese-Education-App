@@ -18,8 +18,6 @@
  *     change to ANOTHER row. Neither the stamp nor the script's own doneGate can see
  *     this, so each probe runs as its own set query and its ids are OR-ed into the
  *     candidate scope — see runDriftProbes() and DRIFT_PROBES in the manifest.
- *   - approval protection: a step whose validation field a validator approved/flagged
- *     is never pending (mirrors validatedClause in the scripts themselves).
  *
  * USAGE (via the PPE shim so it reaches cow-postgres):
  *   scripts/backfill/run-ppe.sh scripts/backfill/oracle-plan.js --limit=25
@@ -73,7 +71,6 @@ dotenv.config({ path: path.join(__dirname, '../../.env.docker') });
 
 import db from '../../db.js';
 import {
-  VALIDATION_FIELDS,
   pendingSteps,
   buildIncompletePredicate,
   scriptsForLanguage,
@@ -273,9 +270,9 @@ async function main() {
     const { idsByStep, wordsById } = await runDriftProbes(client, steps, DET_TABLE);
     const driftedIds = [...new Set([...idsByStep.values()].flatMap((set) => [...set]))];
 
-    // buildIncompletePredicate encodes applicability + version-staleness + approval
-    // protection. A --words run skips it: an explicit word list is an instruction to
-    // look at those rows, and the per-row pendingSteps below still reports honestly.
+    // buildIncompletePredicate encodes applicability + version-staleness. A --words
+    // run skips it: an explicit word list is an instruction to look at those rows,
+    // and the per-row pendingSteps below still reports honestly.
     // A drifted row is fully stamped and would fail that predicate, so it is OR-ed in
     // explicitly — this is the whole point of the third axis.
     let incomplete = WORDS.length ? 'TRUE' : buildIncompletePredicate('d', steps);
@@ -318,33 +315,17 @@ async function main() {
       return;
     }
 
-    // Validator approvals/flags for exactly these rows, so pendingSteps can honor them.
-    const { rows: vRows } = await client.query(
-      `SELECT "entryId", field FROM validations
-        WHERE language = '${LANG}' AND action IN ('approve','flag')
-          AND field = ANY($1::text[]) AND "entryId" = ANY($2::int[])`,
-      [VALIDATION_FIELDS, rows.map((r) => r.id)]
-    );
-    const approvedByRow = new Map();
-    for (const v of vRows) {
-      if (!approvedByRow.has(v.entryId)) approvedByRow.set(v.entryId, new Set());
-      approvedByRow.get(v.entryId).add(v.field);
-    }
-
     // Aggregate: script id → the words needing it.
     const byScript = new Map(steps.map((s) => [s.id, []]));
-    const protectedCount = new Map();
-    // Which steps THIS row has drifted on — the 4th argument to pendingSteps.
+    // Which steps THIS row has drifted on — the 3rd argument to pendingSteps.
     const driftedStepsFor = (id) =>
       new Set([...idsByStep].filter(([, ids]) => ids.has(id)).map(([stepId]) => stepId));
 
     let driftPlanned = 0;
     for (const row of rows) {
-      const approved = approvedByRow.get(row.id) || new Set();
-      for (const f of approved) protectedCount.set(f, (protectedCount.get(f) || 0) + 1);
       const drifted = driftedStepsFor(row.id);
       if (drifted.size) driftPlanned++;
-      for (const step of pendingSteps(row, approved, steps, drifted)) byScript.get(step.id).push(row.word1);
+      for (const step of pendingSteps(row, steps, drifted)) byScript.get(step.id).push(row.word1);
     }
 
     if (AS_JSON) {
@@ -418,10 +399,6 @@ async function main() {
         console.log(`      ${stepId.replace(/^(chinese|spanish)\//, '')}: `
           + `${driftPlanned} in this batch, ${ids.size} corpus-wide`);
       }
-    }
-    if (protectedCount.size) {
-      console.log('\n  🛡 validator-protected (these steps are skipped, content is authoritative):');
-      for (const [field, n] of protectedCount) console.log(`      ${field}: ${n} row(s)`);
     }
     console.log('');
   } finally {

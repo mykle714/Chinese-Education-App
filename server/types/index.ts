@@ -26,7 +26,6 @@ import type {
   TextKind,
   UserGender,
   UserProfile,
-  ValidationField,
   VocabEntryBase,
 } from '../contracts/wire.js';
 
@@ -50,7 +49,6 @@ export type {
   DiscoverNextPackResponse,
   DiscoverSortBucket,
   DiscoverSortResponse,
-  EntryApprovalFlags,
   ExampleSentence,
   ExampleSentenceDefinitionPronunciationOverride,
   FlashcardCategory,
@@ -77,7 +75,6 @@ export type {
   TypedMarkHistory,
   UsedInItem,
   UserProfile,
-  ValidationField,
   VoteResult,
   VotedDesignKey,
   WordComparisonResult,
@@ -86,7 +83,6 @@ export type {
 export {
   CARD_COLOR_VALUES,
   DICTIONARY_SEARCH_RANKINGS,
-  ENTRY_LEVEL_VALIDATION_FIELDS,
   FLASHCARD_CATEGORY,
   FLASHCARD_CATEGORIES,
   ICON_LAYOUT_MAX_ITEMS,
@@ -94,9 +90,6 @@ export {
   LANGUAGE_NAMES,
   MARK_TYPES,
   MARK_WINDOW_SIZE,
-  NO_APPROVALS,
-  PER_SENSE_VALIDATION_FIELDS,
-  isPerSenseValidationField,
 } from '../contracts/wire.js';
 
 // ─── Server-only: infrastructure ────────────────────────────────────────────────
@@ -270,31 +263,6 @@ export interface ParticleClassifierEntry {
   type: 'particle' | 'classifier';
   definition: string;
   createdAt: string;
-}
-
-/**
- * One row of the `validations` table (migration 104/106) — a human review record for
- * a single (entry, field). Kept OFF the det tables so PPE data deploys (which
- * TRUNCATE+restore dictionaryentries_*) never wipe review data. `content` is the data
- * version approved, copied verbatim from the doc the validator read; NULL for a flag.
- * `entryId` is dictionaryentries_<language>.id. See docs/DATA_VALIDATION_SYSTEM.md.
- */
-export interface ValidationRecord {
-  id?: string;
-  entryId: number;
-  language: Language;
-  field: ValidationField;
-  /**
-   * Which sense cluster this record reviews (`definitionClusters[].sense`), or '' for
-   * an entry-level field — migration 139. Part of the uniqueness key, so one validator
-   * can review each sense of a polyseme independently.
-   */
-  senseLabel: string;
-  validatorUserId: string;
-  validatorName: string;
-  action: 'approve' | 'flag';
-  content: string | null;
-  createdAt?: string;
 }
 
 /**

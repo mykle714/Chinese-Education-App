@@ -236,12 +236,6 @@ export interface ExampleSentence {
    * instead of `segmentMetadata[segment]`.
    */
   segmentMetadataByIndex?: Record<string, SegmentMetadata[string]>;
-  /**
-   * Read-time: TRUE iff an approving `validations` row still matches this sentence's
-   * current foreignText+english. Falsy ⇒ the client renders the AI-generated styling.
-   * See docs/DATA_VALIDATION_SYSTEM.md.
-   */
-  humanApproved?: boolean;
 }
 
 /**
@@ -421,99 +415,6 @@ export interface ExampleSentenceDefinitionPronunciationOverride {
   /** Shown verbatim in the segment popup instead of the stored pronunciation. */
   pronunciation?: string | null;
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Validation (docs/DATA_VALIDATION_SYSTEM.md)
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Which field of a dictionary entry a validation targets.
- * 'definitions'      = the definitions[] + longDefinition bundle;
- * 'exampleSentenceN' = exampleSentences[N] (foreignText + english);
- * 'partsOfSpeech'    = the POS tag list (split out of the definitions bundle by
- *                      migration 132);
- * 'difficulty'       = the 1–6 difficulty level (HSK level for zh);
- * 'frequencyScore'   = the 1–5 conversational-commonality score ("Commonality") of the
- *                      ENTRY — shown only on a word with no sense choice to make;
- * 'senseFrequencyScore' = the 1–5 score of ONE definitionCluster (migration 139).
- *                      This is the number the eip/cdp Commonality chip shows on a
- *                      CLUSTERED word, because a polyseme's entry-level score is a
- *                      lie (干 "to do" = 5, 干 "shield" = 1).
- * All are reviewed through the inline Approve/Flag buttons (ValidateFlagButtons);
- * the Reader-document queue that also handed out the first four was removed 2026-11-05.
- */
-export type ValidationField =
-  | 'definitions'
-  | 'exampleSentence0'
-  | 'exampleSentence1'
-  | 'exampleSentence2'
-  | 'partsOfSpeech'
-  | 'difficulty'
-  | 'frequencyScore'
-  | 'senseFrequencyScore';
-
-/**
- * The validation fields addressed by a `senseLabel` (a `definitionClusters[].sense`)
- * rather than by the entry alone — migration 139. Everything NOT listed here is an
- * entry-level field whose `validations."senseLabel"` is the empty string.
- *
- * The controller uses this to decide whether `senseLabel` is REQUIRED on a request,
- * and ValidationService to decide whether to compose a per-sense body.
- */
-export const PER_SENSE_VALIDATION_FIELDS = [
-  'senseFrequencyScore',
-] as const satisfies readonly ValidationField[];
-
-/** Narrowing helper — keeps the "is this field addressed by a sense?" test in one place. */
-export function isPerSenseValidationField(field: ValidationField): boolean {
-  return (PER_SENSE_VALIDATION_FIELDS as readonly ValidationField[]).includes(field);
-}
-
-/**
- * The validation fields that describe the ENTRY AS A WHOLE (as opposed to
- * `exampleSentenceN`, which is per-sentence). These are exactly the fields
- * `DictionaryDAL.enrichFieldApprovalsBatch` resolves in one pass into
- * `EntryApprovalFlags`, so the two must always list the same set.
- */
-export const ENTRY_LEVEL_VALIDATION_FIELDS = [
-  'definitions',
-  'partsOfSpeech',
-  'difficulty',
-  'frequencyScore',
-] as const satisfies readonly ValidationField[];
-
-/**
- * Read-time approval flags attached to every entry the client renders. TRUE means a
- * validator approved that field AND the approval still matches the current det data;
- * falsy means the surface renders the AI-generated treatment.
- */
-export interface EntryApprovalFlags {
-  definitionsApproved: boolean;
-  partsOfSpeechApproved: boolean;
-  difficultyApproved: boolean;
-  frequencyScoreApproved: boolean;
-  /**
-   * Per-SENSE commonality approvals (migration 139) — the `definitionClusters[].sense`
-   * labels whose cluster `frequencyScore` a validator approved AND whose approval still
-   * matches today's cluster data. A LIST rather than a boolean because the granularity
-   * is one cluster, not the entry: 会 hui4 may be reviewed while 会 kuai4 is not.
-   *
-   * Resolved in the same pass as the four booleans (one join, one batch), which is why
-   * it rides on this interface despite not being entry-level.
-   */
-  approvedSenseFrequencyLabels: readonly string[];
-}
-
-/** All-false EntryApprovalFlags — the shape used whenever there is nothing to look up. */
-export const NO_APPROVALS: EntryApprovalFlags = {
-  definitionsApproved: false,
-  partsOfSpeechApproved: false,
-  difficultyApproved: false,
-  frequencyScoreApproved: false,
-  // Frozen: NO_APPROVALS is SPREAD onto many entries, so all of them would otherwise
-  // share this one array instance.
-  approvedSenseFrequencyLabels: Object.freeze([]),
-};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Mastery (docs/MASTERY_REWORK.md) — the type vocabulary; the FORMULA is in
@@ -879,20 +780,16 @@ export interface UserProfile {
   isGuest?: boolean;
   selectedLanguage?: Language;
   /**
-   * May download/validate dictionary entries (migration 104, docs/DATA_VALIDATION_SYSTEM.md).
-   * DATA VALIDATION only — feature-testing tools ride `isFeatureTester`.
-   */
-  isValidator?: boolean;
-  /**
    * May use feature-testing tools — Study Challenge "Allow anytime", soft-intro override,
    * banking always-play, the tester dashboard, the arena manual tick (migration 178).
-   * Distinct from isValidator and isAdmin. Also gates the Beginner Keyboard recognizer
-   * debug dump (docs/BEGINNER_KEYBOARD.md).
+   * Distinct from isAdmin. Also gates the Beginner Keyboard recognizer debug dump
+   * (docs/BEGINNER_KEYBOARD.md), and — with isAdmin — request-time lazy AI enrichment
+   * (LazyEnrichmentService → canUserTriggerEnrichment, docs/DISCOVER_LAZY_ENRICHMENT.md § 5).
    */
   isFeatureTester?: boolean;
   /**
    * May open cross-user operator views — the User Usage section of the tester dashboard
-   * (migration 168, docs/USAGE_DASHBOARD.md). Distinct from isValidator.
+   * (migration 168, docs/USAGE_DASHBOARD.md). Distinct from isFeatureTester.
    */
   isAdmin?: boolean;
   /** FK to icons8("icons8Id") — the icon chosen as profile avatar (migration 77). */
@@ -1015,24 +912,6 @@ export interface DictionaryEntryBase {
    * follow the sense picker without a refetch. NULL for es/legacy per-POS rows.
    */
   longDefinitionSenses?: LongDefinitionSenseView[] | null;
-
-  /**
-   * Computed at read time (DictionaryDAL.enrichFieldApprovalsBatch): each is TRUE iff
-   * an approving `validations` row matches the entry's CURRENT raw det columns.
-   * `definitionsApproved` covers the definitions[] + longDefinition bundle; the other
-   * three each cover a single column. Falsy ⇒ AI-generated styling.
-   * See docs/DATA_VALIDATION_SYSTEM.md.
-   */
-  definitionsApproved?: boolean;
-  partsOfSpeechApproved?: boolean;
-  difficultyApproved?: boolean;
-  frequencyScoreApproved?: boolean;
-  /**
-   * Per-SENSE commonality approvals — the `definitionClusters[].sense` labels whose own
-   * frequencyScore is human-approved AND still current (migration 139). Absent/empty ⇒
-   * every sense renders the AI-generated styling.
-   */
-  approvedSenseFrequencyLabels?: readonly string[];
 
   // ── AI-enriched content ──
   breakdown?: BreakdownMap | null;
@@ -1701,17 +1580,6 @@ export interface VocabEntryBase {
   maxCharStrokeCount?: number | null;
   /** POS tags from the det row (e.g. ["noun", "verb"]). */
   partsOfSpeech?: string[] | null;
-
-  /**
-   * Read-time approval flags (enrichFieldApprovalsBatch), same semantics as on
-   * DictionaryEntryBase. See docs/DATA_VALIDATION_SYSTEM.md.
-   */
-  definitionsApproved?: boolean;
-  partsOfSpeechApproved?: boolean;
-  difficultyApproved?: boolean;
-  frequencyScoreApproved?: boolean;
-  /** Per-SENSE commonality approvals; see DictionaryEntryBase. */
-  approvedSenseFrequencyLabels?: readonly string[];
 
   /** 1 = would stop the conversation … 5 = everyday (from the det row). */
   frequencyScore?: number | null;

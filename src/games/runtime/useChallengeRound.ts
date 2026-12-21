@@ -166,7 +166,7 @@ export function useChallengeRound(opts: {
     const active = !!challengeId && (!urlGameId || urlGameId === opts.gameId);
 
     // Mounted for its side effect, not its value: `useChallengeAnytime` is what feeds
-    // the validator latch that `anytimeQuerySuffix()` reads (docs/STUDY_CHALLENGE.md
+    // the feature-tester latch that `anytimeQuerySuffix()` reads (docs/STUDY_CHALLENGE.md
     // § 2a). Without it a game opened by direct URL — rather than by walking through
     // the challenge list — would drop the hatch and be refused its board.
     const [anytime] = useChallengeAnytime();
@@ -467,7 +467,7 @@ export function useChallengeRound(opts: {
         // (docs/STUDY_CHALLENGE.md § 2a). Read at build time rather than captured, so
         // toggling it between rounds takes effect on the next board.
         return `&${query.toString()}${anytimeQuerySuffix()}`;
-        // `anytime` is a dependency, not decoration: it is the effective (validator-
+        // `anytime` is a dependency, not decoration: it is the effective (feature-tester-
         // gated) value, and it changing is what makes the suffix change.
     }, [active, challengeId, opts.gameId, mode, anytime]);
 

@@ -128,7 +128,7 @@ both clean.
 > folded the AI-generated highlight into `COLORS.warnInk` (`--orgA` `#A46400`) on the
 > reasoning that both were "the orange one". Two things were wrong with that.
 > `warnInk` means *caution* — it says something is wrong with the content, where the
-> AI mark only says a machine wrote it and no human has approved it yet. And `--orgA`
+> AI mark only says a machine wrote it. And `--orgA`
 > is a dark gold, so the treatment went muddy. The colour is now
 > **`COLORS.aiGenerated` `#FF9E5A`** — the app's original AI orange, restored
 > unchanged — sitting deliberately **outside the ramp** beside `fireActive`. Its hue
@@ -137,8 +137,9 @@ both clean.
 > Target band when the two appear together; snapping it onto the hue-70 axis (which
 > would give `#F3A744`) would lose that. Call sites: `theme/aiGeneratedStyling.ts`
 > (border + 8% tint), `components/AiGeneratedBadge.tsx`, and the Dictionary page's AI
-> chip + "Asking AI…" loader. `warnInk` keeps the genuinely cautionary users — the
-> Validate/Flag button and Memory Map's green/orange/red outcome triad.
+> chip + "Asking AI…" loader. `warnInk` keeps the genuinely cautionary users, such as
+> Memory Map's green/orange/red outcome triad (the Validate/Flag button that also used it
+> was removed 2026-12-20).
 >
 > ⚠️ One known consequence, unchanged from before the redesign: `#FF9E5A` as **text**
 > on paper is about 2:1, which is below AA. It is fine as a border and as an 8% tint,
@@ -177,8 +178,8 @@ both clean.
 
 **Notes for whoever picks up A2**
 - **Hex, not `oklch()`.** MUI's `alpha()` cannot parse an `oklch()` string and throws;
-  it is called on `COLORS.successInk` / `COLORS.warnInk` in `ValidateFlagButtonsView`
-  and on tone colors in the flp. Values are authored in oklch (noted per line in
+  it is called on `COLORS.successInk` / `COLORS.dangerInk` in
+  `src/features/studyChallenge/ChallengeResults.tsx` and on tone colors in the flp. Values are authored in oklch (noted per line in
   `colors.ts`) and shipped as the exact sRGB hex. The conversion script is below —
   **use its `gamut_map`, not a per-channel clamp**, or an out-of-sRGB value lands on the
   wrong hue.
@@ -2135,7 +2136,8 @@ come from `getToneColor` inside cpcd, never the artboard's inlined hexes.
   ⚠️ This departs from `src/theme/fonts.ts`, which names `FONTS.label` (Public Sans) for
   section labels. The AI-provenance badge beside these sections reads just **"AI"** (was
   "AI GENERATED").
-  **Code:** `src/features/flashcards/EipSectionLabel.tsx`; `MetaChipLabel.tsx` (facts captions);
+  **Code:** `src/features/flashcards/EipSectionLabel.tsx` (also draws the facts strip's captions
+  directly in `DefinitionFacts.tsx`; the `MetaChipLabel` wrapper was deleted 2026-12-20);
   `FlashcardsLearnPage/EipSenseList.tsx`; `FlashcardsLearnPage/InfoCardTabContent.tsx`
   (`renderLabel`); `src/components/AiGeneratedBadge.tsx` (callers pass `label="AI"`).
 
@@ -3259,14 +3261,16 @@ that card's rail).
   each, down to the comments. Parts of speech split into terms delimited by a middle dot (the per-POS sense counts
   the artboard shows were dropped 2026-10-10);
   commonality and difficulty share a two-column row, since those are the two measures
-  words get compared by. **20b's grouped AI treatment is a RULE, not a prop**: when every
-  provenance-bearing value present (including the paragraph) is unapproved, the block
-  takes ONE orange border, ONE tint and ONE badge; if ANY value is human-approved it
-  falls back to per-field boxes, because losing the approved/unapproved distinction is
-  the one thing the grouped treatment must never do.
+  words get compared by. **20b's grouped AI treatment is unconditional**: every value is
+  AI-written, so the block (paragraph included, when the host hands it in) always takes ONE
+  orange border and ONE "AI" tag. (Until 2026-12-20 a human-approved value made it fall back
+  to per-field boxes; that Approve/Flag system was removed, and the per-field rendering
+  with it.) (⚠️ "commonality and difficulty share a row" is stale: the Difficulty chip
+  was removed 2026-11-21, leaving Parts of Speech and Usefulness.)
 - **24 · examples.** `.esl` numbers, a `.shelfhd` caption naming WHICH SENSE the
   sentences illustrate, and a transparent border on approved cards so the list does not
-  reflow as sentences are approved. The AI treatment and the underlines already shipped.
+  reflow as sentences are approved (moot since 2026-12-20: every sentence card takes the AI
+  ring — EXAMPLE_SENTENCES.md § AI-generated styling). The AI treatment and the underlines already shipped.
 - **25 · breakdown.** `BreakdownRow` (`.bkr`) replaces the wrapping grid of 1:1 block
   buttons — a square sized to the character clips the GLOSS, which is the part being
   read, and a grid destroys the word's own order the moment it wraps. Rendered by the
@@ -3308,7 +3312,7 @@ that card's rail).
 `src/features/discover/AddCardsPage.tsx` (drops the removed `onOpenCompare`).
 **Deleted:** `FlashcardsLearnPage/InfoCardActionBar.tsx`,
 `FlashcardsLearnPage/InfoCardBlockButton.tsx`.
-**Docs:** `docs/DEFINITION_CLUSTERS.md`, `docs/DATA_VALIDATION_SYSTEM.md`,
+**Docs:** `docs/DEFINITION_CLUSTERS.md`,
 `docs/BREAKDOWN_FEATURE_IMPLEMENTATION.md`, `docs/EXAMPLE_SENTENCES.md`,
 `docs/CARD_ICON_LAYOUT.md`, `docs/PRACTICE_WRITING.md`,
 `docs/HANDWRITING_RECOGNITION.md`, `docs/WORD_COMPARE_FEATURE.md`,

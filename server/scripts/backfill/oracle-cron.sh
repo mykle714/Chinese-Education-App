@@ -258,6 +258,32 @@ if ! flock -n 9; then
   exit 0
 fi
 
+# ── cron heartbeat (migration 225, docs/CRON_HEARTBEATS.md) ──────────────────
+# One cron_heartbeats row per worker: oracle-backfill.<slug>. Written only by a tick
+# that HOLDS the lock — a tick skipped above leaves the row to the round that is
+# running. Every lock-holding tick counts: "lastSucceededAt" advances on a finished
+# round AND on a deliberate budget park/skip (both exit 0 — the worker is healthy and
+# doing what it should), so it measures "this worker is alive", not "a round shipped".
+# Recorded from an EXIT trap so every exit path below — ABORTs, `set -e` deaths, the
+# round's own exit code — lands in the row; the trap does not alter the exit status.
+# HB_ERROR lets an exit-0 path still count as a failure (the gate escalation below).
+# DRY_RUN writes nothing. heartbeat.sh never fails the tick (it only warns).
+HB_JOB="oracle-backfill.$SLUG"
+HB_ERROR=""
+if [[ -z "${DRY_RUN:-}" ]]; then
+  . "$REPO_ROOT/database/cron/heartbeat.sh"
+  hb_start "$HB_JOB"
+  trap 'oracle_hb_exit $?' EXIT
+fi
+oracle_hb_exit() {
+  local rc="$1"
+  if [[ "$rc" -eq 0 && -z "$HB_ERROR" ]]; then
+    hb_success "$HB_JOB"
+  else
+    hb_failure "$HB_JOB" "${HB_ERROR:-exit $rc — see $RUN_LOG; last lines: $(tail -n 3 "$RUN_LOG" 2>/dev/null)}"
+  fi
+}
+
 # ── preflight the toolchain ──────────────────────────────────────────────────
 # Fail loudly and early. Without this a missing binary surfaces as an opaque
 # "command not found" buried in a round that already took a PPE backup.
@@ -620,6 +646,7 @@ if [[ "$BUDGET" != OK* ]]; then
       # stderr so cron surfaces it (mail/journal) instead of burying it in RUN_LOG.
       echo "⚠️  oracle-cron ($SLUG): budget gate has failed $FAILS ticks in a row — the backfill is parked and is NOT budget-limited. Last: $REASON" >&2
       echo "[$(date -uIs)] $SLUG: ⚠️ ESCALATION — $FAILS consecutive gate failures" >> "$RUN_LOG"
+      HB_ERROR="budget gate failed $FAILS ticks in a row (parked, NOT budget-limited): $REASON"
       discord_notify "🔴 oracle-cron ($SLUG): budget gate has failed $FAILS ticks in a row — parked, and NOT actually budget-limited. Last: $REASON"
     fi
   fi
@@ -674,9 +701,9 @@ CONCERNS_BEFORE=$(wc -l < "$CONCERNS_FILE" 2>/dev/null || echo 0)
 # ── run the round ────────────────────────────────────────────────────────────
 # --permission-mode bypassPermissions: cron has no TTY to approve tool calls, and the
 # skill is explicitly written for autonomous operation ("Do not confirm the word batch
-# with the user"). The pipeline's own guardrails are what hold here: validators must
-# pass, validatedClause protects human-reviewed fields, promote-discoverable re-asserts
-# the completeness bar inside its UPDATE, and backup-det.sh dumps det every round.
+# with the user"). The pipeline's own guardrails are what hold here: each script's AI
+# validators must pass, promote-discoverable re-asserts the completeness bar inside its
+# UPDATE, and backup-det.sh dumps det every round.
 cd "$REPO_ROOT"
 claude -p "/oracle-backfill
 
@@ -712,7 +739,7 @@ fi
 # Per-word clustering-backfill results written THIS round (both languages), read
 # straight from the DB rather than parsed out of the session's own prose — the
 # `enrichmentLog` timestamp is the authoritative "did cluster-definitions touch
-# this row" signal (see the skill's §5 validatedClause check for the same pattern).
+# this row" signal.
 # 127.0.0.1: the host cannot resolve the docker-network hostname "postgres" that
 # $DB_HOST holds after sourcing .env — same override run-ppe.sh applies.
 CLUSTER_RESULTS=""

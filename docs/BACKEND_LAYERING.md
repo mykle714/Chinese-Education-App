@@ -130,7 +130,7 @@ Where the last non-conforming services' SQL went (all 2026-11-09):
 | `StarterPacksService` (24 sites) | `StarterPacksDAL` (supply, skips, `seenPacks`) + `IVocabEntryDAL` (`insertLibraryRow`, `promoteRowToLibrary`, `insertLibraryRowIfAbsent`, `undoSortedRow`) |
 | `OnDeckVocabService` (15) | `OnDeckVocabDAL` |
 | `TextService` (7) | `TextDAL` |
-| `ValidationService` (4) | `ValidationDAL` |
+| `ValidationService` (4) | `ValidationDAL` (both deleted 2026-12-20 with the Approve/Flag system) |
 | `LazyEnrichmentService` (1) | `IDictionaryDAL.isLazyEnrichmentCandidate` |
 
 `services/wordSearchGrid.ts` matches a naive `pool.` grep but issues no SQL — its

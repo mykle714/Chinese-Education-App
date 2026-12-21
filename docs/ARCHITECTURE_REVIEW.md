@@ -7,6 +7,7 @@ regressed — that is the point of this document, not the history of the fix.
 **Date of survey:** 2026-07-28 (branch `main`, at commit `429894b`)
 **Night Market / Immersive World** paths cited below (`src/engine/market`, `features/nightmarket`, the `NightMarket*` services, `/api/nightMarket*`) were deleted on 2026-11-09 — [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md); those findings are history only.
 **The read-only dictionary cdp** (`src/features/dictionary/DictionaryCardDetailPage.tsx`) and `src/features/flashcards/VocabCardDetailBody.tsx`, cited in the encapsulation finding, were deleted on 2026-11-10 (a dictionary word is shown only in the eip sheet); those citations are history only.
+**The Data Validation (Approve/Flag) system** (`src/components/ValidateFlagButtons.tsx`, the client's `isValidator` field) was removed on 2026-12-20 — [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md); those citations are history only.
 **Note on citations:** this document (like the rest of `docs/`) cites files by **path and
 symbol name only**. The `file.ts:NNN` line numbers it used to carry had drifted — several
 pointed past the end of the file — so they were removed rather than re-pinned; line numbers
@@ -453,6 +454,43 @@ blocker to starting here.
 Add `"test": "vitest run"` to `server/package.json` and start with the three
 highest-consequence pure functions, which need no database:
 `masteryCompute`, `segmentString` (gsa), and the token rotation logic.
+
+### Property-based tests (fast-check)
+
+Beside the example suites, the pure algorithms with many edge cases carry
+**property-based** tests: `*.property.test.ts`, written with `fast-check` (a root
+devDependency; `server/` resolves it from the root `node_modules`) and run by the
+normal `npm test` in each half — the include globs (`src/**/*.test.{ts,tsx}`,
+`server/__tests__/**/*.test.ts`) already match them. Each property states a rule
+the module's JSDoc or its feature doc promises, over random inputs.
+
+| Module | Property file | What the properties pin |
+|---|---|---|
+| `server/dal/shared/segmentString.ts` → `segmentWithDict`, `getAllSubstrings`, `splitHanRuns` | `server/__tests__/segmentString.property.test.ts` | pieces tile the input; multi-char pieces are non-excluded dict words ≤ 4 chars; longest piece = longest matchable word; Map-order independence; classifier and priority passes |
+| `server/utils/pinyinSegment.ts` → `segmentPinyin` | `server/__tests__/pinyinSegment.property.test.ts` | a syllable sequence's own split is among the tilings; tilings re-spell the input, are distinct, ≤ 50; whitespace/case insensitivity; tone marks lift to the same digits |
+| `server/contracts/mastery.ts` (pbh / utcm) | `server/__tests__/mastery.property.test.ts` | pbh bounds and rec↔pro symmetry; Mastered ⇔ weaker core track ≥ 6; banding monotone on `PBH_BAND`; `appendTypedMark` window; a correct review mark never lowers a bar |
+| `server/services/arenaClustering.ts` | `server/__tests__/arenaClustering.property.test.ts` | (timezone, division) partition; every membership seated once; fill-to-25; input-order independence; Q18 whenever it is satisfiable |
+| `server/shared/arenaWeek.ts`, `server/shared/challengeWeek.ts` | `server/__tests__/weekBoundaries.property.test.ts` | over 20 awkward IANA zones: the instant lies in its week, boundaries sit on the promised local wall clock, consecutive weeks abut across DST |
+| `server/contracts/cooldown.ts`, `server/services/cardQueueRanking.ts` | `server/__tests__/cardQueueRanking.property.test.ts` | clock bounds and run-down; know merge; rested/cooled queues partition the cards; tier and tie ordering; sort-seed readiness |
+| `src/components/cpcdLayout.ts` | `src/__tests__/cpcdPinyinShift.property.test.ts` | cpcd pinyin shift ([CPCD_PINYIN_SHIFT.md](./CPCD_PINYIN_SHIFT.md)) |
+| `src/reading/documentSegmentation.ts` | `src/__tests__/documentSegmentation.property.test.ts` | the Reader's client gsa port |
+
+Not covered: the inactivity-penalty escalation, which exists only in SQL
+(`database/cron/expire-stale-streaks.sql`; the `STREAK_CONFIG` TS copies are documentation).
+
+**Conventions.**
+- `await fc.assert(...)` inside an `async` test. fast-check 5's `assert` reports a failure
+  through a rejected promise, so an un-awaited call lets vitest mark the test PASSED and
+  print the failure only as an "Unhandled Rejection".
+- Keep `numRuns` modest (100–500); the whole server suite should stay around 10 s.
+- **A property that finds a real bug is kept as `it.fails(...)`**, with a comment naming
+  the bug and its shrunk minimal counterexample, plus (where useful) a plain example test
+  pinning the current behaviour. Production code is fixed separately; when it is, flip
+  `it.fails` back to `it` and update the pinned example. Current `it.fails`:
+  `arenaClustering.property.test.ts` → "Q18 (unconditional)" — § 5.4's fill-to-25 and Q18
+  collide when the last arena has fewer seats than the bucket has bilingual users
+  (see [ARENA_FEATURE.md](./ARENA_FEATURE.md) § 5.1).
+- A property that fails because it misread the rule is fixed, not marked.
 
 ---
 

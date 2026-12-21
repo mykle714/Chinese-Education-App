@@ -181,7 +181,7 @@ export class UserDAL extends BaseDAL<User, UserCreateData, UserUpdateData> imple
     const result = await this.dbManager.executeQuery<User>(async (client) => {
       // `username`, `phone`, the two verified-at stamps and the derived `hasPassword` were added
       // with migration 188 (docs/LOGIN_REWORK.md § 4d); `password` itself never leaves this query.
-      return await client.query('SELECT id, email, name, username, phone, "emailVerifiedAt", "phoneVerifiedAt", (password IS NOT NULL) AS "hasPassword", "isValidator", "isFeatureTester", "isAdmin", "avatarIconId", "selectedLanguage", "readingGoal", "writingGoal", "showSegmentSpaces", "chineseFont", "gender", "birthDate", "arenaMessage", "timezone", "lastMinutePointIncrement", "createdAt", ("claimedAt" IS NULL) AS "isGuest" FROM Users WHERE id = $1', [id]);
+      return await client.query('SELECT id, email, name, username, phone, "emailVerifiedAt", "phoneVerifiedAt", (password IS NOT NULL) AS "hasPassword", "isFeatureTester", "isAdmin", "avatarIconId", "selectedLanguage", "readingGoal", "writingGoal", "showSegmentSpaces", "chineseFont", "gender", "birthDate", "arenaMessage", "timezone", "lastMinutePointIncrement", "createdAt", ("claimedAt" IS NULL) AS "isGuest" FROM Users WHERE id = $1', [id]);
     });
 
     // ⚠️ "gender" and "birthDate" (migration 164) are PRIVATE to the account, as are email and

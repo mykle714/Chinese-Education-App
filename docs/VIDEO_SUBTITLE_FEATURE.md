@@ -323,8 +323,7 @@ practice, the fix is a sub-cue boundary list on the cue, not un-merging.
 
 Normalization ends with a per-video **confidence score** (driven mostly by the § 3.1
 tier). When it is low, the video lands in `needs_review` rather than silently serving
-garbage cues — mirroring the human-in-the-loop posture of
-[DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md). An editable cue track (fix
+garbage cues — a human-in-the-loop posture. An editable cue track (fix
 a line, nudge a boundary) is the natural v2 of this gate, and is worth more here than
 it was in the OCR design, because `auto` tracks are common and reliably imperfect.
 
@@ -804,5 +803,4 @@ bind-mount fragility recorded for this machine is not in play.
 - [DISCOVER_LAZY_ENRICHMENT.md](./DISCOVER_LAZY_ENRICHMENT.md) — enriching words the video introduces
 - [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md) — Node-page archetype, touch/scroll rules
 - [FRONTEND_LAYERING.md](./FRONTEND_LAYERING.md) / [BACKEND_LAYERING.md](./BACKEND_LAYERING.md) — layer placement rules cited in § 9
-- [DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md) — model for a human cue-correction pass
 - [MINUTE_POINTS_SYSTEM.md](./MINUTE_POINTS_SYSTEM.md) — the accrual clock question in § 6.4

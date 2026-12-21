@@ -107,7 +107,7 @@ is otherwise underused. Reading is a tracked mastery bar with no dedicated teach
 **Open questions.**
 - Scope: reading (pronunciation) only, or shape → meaning too?
 - Generated **offline into a det column** (like every other enrichment — cacheable,
-  reviewable via the [validations](./DATA_VALIDATION_SYSTEM.md) flow) or **per learner at
+  inspectable before it ships) or **per learner at
   runtime** (personal, expensive, unreviewable)? *The rest of the app's enrichment is
   offline; deviating needs a reason.*
 - If offline: new column on `dictionaryentries_zh`, and does it join the discoverable

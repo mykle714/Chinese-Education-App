@@ -3,6 +3,7 @@ import { FlashcardMarkService } from '../services/FlashcardMarkService.js';
 import { DALError } from '../types/dal.js';
 import type { IVocabEntryDAL, VetMarkState, MasteredAtWrite, CharacterMarkState } from '../dal/interfaces/IVocabEntryDAL.js';
 import type { ICategoryPromotionDAL } from '../dal/interfaces/ICategoryPromotionDAL.js';
+import type { IMarkRequestDAL } from '../dal/interfaces/IMarkRequestDAL.js';
 import type { ReviewMark, TypedMarkHistory } from '../types/index.js';
 
 /**
@@ -74,6 +75,9 @@ function makeVetDAL(input: StateInput | null, characterRows: CharacterMarkState[
             history: TypedMarkHistory, masteredAt?: MasteredAtWrite | null, client?: any
         ) {
             writes.push({ cardId: _cardId, history, masteredAt, client });
+            // Stateful for the main card, so a SECOND applyMark on the same service sees
+            // the first one's write (the retry-replay tests depend on it).
+            if (state && _cardId === CARD) state.typedMarkHistory = history;
             return true;
         },
         async ensureCharacterMarkStates() {
@@ -97,6 +101,25 @@ function makePromotionDAL(overrides: Partial<ICategoryPromotionDAL> = {}) {
     return { dal, recorded, deleted };
 }
 
+/** An in-memory `mark_requests`: first response per (user, requestId). */
+function makeMarkRequestDAL() {
+    const rows = new Map<string, { vocabEntryId: number; response: unknown }>();
+    const saves: Array<{ requestId: string; retentionHours: number; client: any }> = [];
+    const dal: IMarkRequestDAL = {
+        async findResponse<T>(userId: string, requestId: string) {
+            const row = rows.get(`${userId}:${requestId}`);
+            // Round-trip through JSON like the jsonb column does.
+            return row ? { vocabEntryId: row.vocabEntryId, response: JSON.parse(JSON.stringify(row.response)) as T } : null;
+        },
+        async saveResponse(userId, requestId, vocabEntryId, response, retentionHours, client) {
+            saves.push({ requestId, retentionHours, client });
+            const key = `${userId}:${requestId}`;
+            if (!rows.has(key)) rows.set(key, { vocabEntryId, response });
+        },
+    };
+    return { dal, rows, saves };
+}
+
 function mark(timestamp: string, isCorrect = true): ReviewMark {
     return { timestamp, isCorrect };
 }
@@ -115,8 +138,9 @@ function makeService(
     const vet = makeVetDAL(state, characterRows);
     const promotions = makePromotionDAL(promotionOverrides);
     const tx = makeTxRunner();
-    const service = new FlashcardMarkService(vet.dal, promotions.dal, tx.runner);
-    return { service, vet, promotions, tx };
+    const requests = makeMarkRequestDAL();
+    const service = new FlashcardMarkService(vet.dal, promotions.dal, requests.dal, tx.runner);
+    return { service, vet, promotions, tx, requests };
 }
 
 describe('FlashcardMarkService.applyMark', () => {
@@ -386,6 +410,88 @@ describe('FlashcardMarkService.applyMark — silent acceleration', () => {
         await service.applyMark({ userId: USER, cardId: CARD, isCorrect: true, markType: 'reading' });
         expect(promotions.recorded).toHaveLength(1);
         expect(promotions.recorded[0]).toMatchObject({ fromCategory: 'Target', toCategory: 'Comfortable' });
+    });
+});
+
+describe('FlashcardMarkService.applyMark — retry replay (requestId)', () => {
+    // docs/FLASHCARD_REVIEW_HISTORY_IMPLEMENTATION.md § "Retried marks are idempotent";
+    // the TLC model these mirror is docs/formal/MarkUndo.tla.
+    const REQUEST = '22222222-2222-4222-8222-222222222222';
+
+    it('a retried WRONG mark is not written twice', async () => {
+        const { service, vet } = makeService({ language: 'zh', typedMarkHistory: {}, masteredAt: null });
+        const input = { userId: USER, cardId: CARD, isCorrect: false, markType: 'recognition' as const, requestId: REQUEST };
+
+        const first = await service.applyMark(input);
+        const retry = await service.applyMark(input);
+
+        expect(vet.writes).toHaveLength(1);
+        expect(retry).toEqual(first);
+    });
+
+    it('a retried CORRECT mark replays the original instead of coming back suppressed', async () => {
+        const { service } = makeService({ language: 'zh', typedMarkHistory: {}, masteredAt: null });
+        const input = { userId: USER, cardId: CARD, isCorrect: true, markType: 'recognition' as const, requestId: REQUEST };
+
+        const first = await service.applyMark(input);
+        const retry = await service.applyMark(input);
+
+        // Without the replay the retry hits the cooldown the first mark started, and
+        // the client's undo becomes local-only while the server keeps the mark.
+        expect(first.suppressed).toBe(false);
+        expect(retry.suppressed).toBe(false);
+        expect(retry.markTimestamp).toBe(first.markTimestamp);
+    });
+
+    it('replays the DISPLACED marks too, so undo after a retry still restores them', async () => {
+        // The case the naive fix (replay the stored mark) gets wrong: by the retry, the
+        // two marks a doubled review pushed out are gone from the history.
+        const reading = oldCorrectMarks(8);
+        const { service } = makeService({ language: 'zh', typedMarkHistory: { reading }, masteredAt: null });
+        const input = { userId: USER, cardId: CARD, isCorrect: true, markType: 'reading' as const, requestId: REQUEST };
+
+        await service.applyMark(input);
+        const retry = await service.applyMark(input);
+
+        expect(retry.displacedMarks).toEqual([reading[0], reading[1]]);
+    });
+
+    it('logs velocity once, on the original only', async () => {
+        const { service, promotions } = makeService({
+            language: 'zh', typedMarkHistory: { reading: oldCorrectMarks(5) }, masteredAt: null,
+        });
+        const input = { userId: USER, cardId: CARD, isCorrect: true, markType: 'reading' as const, requestId: REQUEST };
+        await service.applyMark(input);
+        await service.applyMark(input);
+        expect(promotions.recorded).toHaveLength(1);
+    });
+
+    it('stores the response inside the mark transaction, suppressed ones included', async () => {
+        const { service, requests } = makeService({
+            language: 'zh', typedMarkHistory: { recognition: [mark(new Date().toISOString())] }, masteredAt: null,
+        });
+        const result = await service.applyMark({
+            userId: USER, cardId: CARD, isCorrect: true, markType: 'recognition', requestId: REQUEST,
+        });
+        expect(result.suppressed).toBe(true);
+        expect(requests.saves).toEqual([{ requestId: REQUEST, retentionHours: 24, client: FAKE_CLIENT }]);
+    });
+
+    it('refuses a requestId reused on another card', async () => {
+        const { service, requests } = makeService({ language: 'zh', typedMarkHistory: {}, masteredAt: null });
+        requests.rows.set(`${USER}:${REQUEST}`, { vocabEntryId: CARD + 1, response: {} });
+        await expect(
+            service.applyMark({ userId: USER, cardId: CARD, isCorrect: true, markType: 'recognition', requestId: REQUEST })
+        ).rejects.toMatchObject({ code: 'ERR_MARK_REQUEST_MISMATCH' });
+    });
+
+    it('rejects a malformed requestId and ignores an absent one', async () => {
+        const { service, requests } = makeService({ language: 'zh', typedMarkHistory: {}, masteredAt: null });
+        await expect(
+            service.applyMark({ userId: USER, cardId: CARD, isCorrect: true, markType: 'recognition', requestId: 'nope' })
+        ).rejects.toThrow('requestId must be a UUID');
+        await service.applyMark({ userId: USER, cardId: CARD, isCorrect: false, markType: 'recognition' });
+        expect(requests.saves).toHaveLength(0);
     });
 });
 

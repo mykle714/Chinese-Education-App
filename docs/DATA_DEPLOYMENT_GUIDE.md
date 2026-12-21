@@ -6,7 +6,7 @@
 >
 > - **To refresh a dev box:** [`/data-ppe-to-dev`](../.claude/commands/data-ppe-to-dev.md)
 >   (PPE → local), covering `icons8`, `dictionaryentries_zh`, `dictionaryentries_es`,
->   `particlesandclassifiers`, `validations`.
+>   `particlesandclassifiers`, `sort_packs`.
 > - **To change det data:** run the enrichment pipeline against PPE directly —
 >   `/mark-discoverable` or `/oracle-backfill`, both of which back up first.
 >
@@ -26,7 +26,8 @@ The transfer uses **Git LFS** — the binary dump is committed to the repo, push
 These were the only tables the push was ever allowed to touch. All others contain live user data. (Kept because the list explains *why* each table is or isn't carried by the surviving PPE → dev skill.)
 
 > ⚠️ In particular, **never** truncate/restore `validations` (the data-validation
-> review records, migration 104 — see [DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md)).
+> review records, migration 104; the Approve/Flag system was removed 2026-12-20 and the
+> table is dropped by held-back migration 226 — see [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)).
 > It is deliberately kept off this list and keyed by det `id` precisely so that
 > `dictionaryentries_{zh,es}` deploys leave human review data intact.
 

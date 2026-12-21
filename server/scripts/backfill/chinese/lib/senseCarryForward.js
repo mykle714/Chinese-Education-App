@@ -31,14 +31,6 @@
 import { deterministicRemap } from './sentenceSenseOrphans.js';
 
 /**
- * SQL guard (det alias `d`): no validator has approved or flagged this row's `definitions`.
- * Mirrors run-log.js → validatedClause(['definitions']) for callers without a run-log handle.
- */
-export const DEFINITIONS_NOT_REVIEWED = `NOT EXISTS (SELECT 1 FROM validations val
-  WHERE val."entryId" = d.id AND val.language = d.language
-    AND val.field = 'definitions' AND val.action IN ('approve','flag'))`;
-
-/**
  * @param {{sense: string, glosses?: string[]}[]|null} oldClusters - as stored before the write
  * @param {{sense: string, glosses?: string[]}[]} newClusters - about to be written
  * @returns {{ renames: Map<string, string>, splits: string[] }} old label → new label for
@@ -116,13 +108,9 @@ export async function carryForwardSenseRenames(client, { word, rowId, renames })
   //    pair (backfill-long-definitions.js v15) — a sense may legitimately own several. If a
   //    rename MERGES two old senses into one, two entries can collide on the same
   //    (sense, POS); keep the first so the array stays one-per-pair.
-  //    Skipped when a validator approved/flagged `definitions`: that review covers the
-  //    composed longDefinition (ValidationService → composeDefinitionsBody), so re-keying it
-  //    would void the approval — the same guard every longDefinition writer carries
-  //    (run-log.js → validatedClause). The orphaned key then waits for a human.
   const { rows: own } = await client.query(
     `SELECT d."longDefinition" ld FROM dictionaryentries_zh d
-      WHERE d.id = $1 AND ${DEFINITIONS_NOT_REVIEWED}`, [rowId]);
+      WHERE d.id = $1`, [rowId]);
   const ld = own[0]?.ld;
   if (Array.isArray(ld)) {
     const seen = new Set();

@@ -17,50 +17,6 @@ import { dictTableForLanguage, discoverSupplyGate } from '../shared/dictTable.js
 // @ts-ignore — untyped JS module (scripts/backfill utility layer)
 import { buildIncompletePredicate } from '../../scripts/backfill/shared/lib/requiredScripts.js';
 import { AiDictionaryCacheRow, WordComparisonRow } from '../../types/index.js';
-import { sanitizeDocumentContent } from '../../utils/sanitizeContent.js';
-import {
-  composeDefinitionsBody,
-  composeDifficultyBody,
-  composeExampleSentenceBody,
-  composeFrequencyScoreBody,
-  composePartsOfSpeechBody,
-  composeSenseFrequencyScoreBody,
-} from '../../utils/validationBodyFormat.js';
-import {
-  ENTRY_LEVEL_VALIDATION_FIELDS,
-  NO_APPROVALS,
-  PER_SENSE_VALIDATION_FIELDS,
-  type EntryApprovalFlags,
-  type ValidationField,
-} from '../../types/index.js';
-
-/**
- * Every field `enrichFieldApprovalsBatch` resolves in its single pass: the four
- * entry-level ones plus the per-sense ones (migration 139). One list so the fetch
- * and the per-field comparisons below can never fall out of step.
- */
-const APPROVAL_FIELDS: readonly ValidationField[] = [
-  ...ENTRY_LEVEL_VALIDATION_FIELDS,
-  ...PER_SENSE_VALIDATION_FIELDS,
-];
-
-/**
- * The raw det columns enrichFieldApprovalsBatch must read fresh to rebuild each
- * entry-level field's approval body. Kept next to the enricher's SELECT so the two
- * stay in step.
- */
-interface EntryApprovalRawColumns {
-  word1: string;
-  partsOfSpeech: string[] | null;
-  definitions: string[] | null;
-  longDefinition: string | null;
-  difficulty: number | null;
-  frequencyScore: number | null;
-  // Per-sense commonality lives here, not in a column — one approval per cluster
-  // (migration 139). Read raw so the freshness rebuild sees today's scores.
-  definitionClusters: DefinitionCluster[] | null;
-}
-
 // Standard column list for all dictionary SELECT queries
 const DICTIONARY_COLUMNS = `
   id, language, script, discoverable, "createdAt",
@@ -1295,15 +1251,9 @@ export class DictionaryDAL implements IDictionaryDAL {
     );
     const pacMap = await this.fetchParticlesAndClassifiers(singleCharCandidates, language);
 
-    // 3b. Batch-fetch human approvals (validations table) so each sentence can carry
-    //     `humanApproved` — sentences without a valid approval render with the
-    //     AI-generated styling on the client (docs/DATA_VALIDATION_SYSTEM.md).
-    const approvedByWord = await this.fetchApprovedSentenceContents(withSentences, language);
-
-    // 4. Enrich each sentence object with _segments, segmentMetadata, and humanApproved
+    // 4. Enrich each sentence object with _segments and segmentMetadata
     return entries.map(entry => {
       if (!entry.exampleSentences?.length) return entry;
-      const approvedContents = approvedByWord.get(entry.word1 ?? entry.entryKey ?? '');
 
       return {
         ...entry,
@@ -1355,221 +1305,10 @@ export class DictionaryDAL implements IDictionaryDAL {
             _segments: segments,
             segmentMetadata,
             ...(Object.keys(segmentMetadataByIndex).length > 0 ? { segmentMetadataByIndex } : {}),
-            humanApproved: this.isSentenceHumanApproved(approvedContents, sentence),
           };
         }),
       };
     });
-  }
-
-  /**
-   * Batch-fetch the human-APPROVED example-sentence bodies for a set of entries,
-   * keyed by headword (`word1`). One query regardless of batch size.
-   *
-   * A validation row counts here only with the approval stamp (`action = 'approve'`);
-   * flags are suggestions, not endorsements. The rows are joined back to the det
-   * table by `entryId` (validations are keyed by the det surrogate id, which is
-   * stable across data deploys — docs/DATA_VALIDATION_SYSTEM.md) so we can key the
-   * result by word1, the identity the enrichment batch actually carries (vet-joined
-   * entries expose `entryKey` = det `word1`, not the det id).
-   *
-   * Whether the approved content still matches the CURRENT det data is decided
-   * per-sentence in isSentenceHumanApproved — an approval of since-regenerated text
-   * must not keep blessing the new text.
-   */
-  private async fetchApprovedSentenceContents(
-    entries: Array<{ word1?: string; entryKey?: string }>,
-    language: string
-  ): Promise<Map<string, Set<string>>> {
-    const words = [...new Set(
-      entries.map(e => e.word1 ?? e.entryKey).filter((w): w is string => !!w)
-    )];
-    const approvedByWord = new Map<string, Set<string>>();
-    if (words.length === 0) return approvedByWord;
-
-    const table = dictTableForLanguage(language);
-    const result = await this.dbManager.executeQuery<{ word1: string; content: string | null }>(
-      async (client) =>
-        client.query(
-          `SELECT d.word1, val.content
-             FROM validations val
-             JOIN ${table} d ON d.id = val."entryId" AND d.language = val.language
-            WHERE val.language = $1
-              AND val.action = 'approve'
-              AND val.field IN ('exampleSentence0', 'exampleSentence1', 'exampleSentence2')
-              AND d.word1 = ANY($2)`,
-          [language, words]
-        )
-    );
-
-    for (const row of result.recordset) {
-      if (row.content == null) continue; // flags carry no content
-      let contents = approvedByWord.get(row.word1);
-      if (!contents) {
-        contents = new Set<string>();
-        approvedByWord.set(row.word1, contents);
-      }
-      // No label/index in the pretty body (composeExampleSentenceBody), so the
-      // per-sentence match is naturally index-agnostic — a reorder of
-      // exampleSentences doesn't orphan an exact approval.
-      contents.add(row.content);
-    }
-    return approvedByWord;
-  }
-
-  /**
-   * An approval is valid for THIS sentence only if the approved content matches the
-   * current det data — an approval recorded before the sentence was regenerated,
-   * re-tagged, or edited must not carry over to data no human reviewed.
-   *
-   * The comparison rebuilds `composeExampleSentenceBody` (the same formatter
-   * ValidationService uses to compose the doc a validator reads) from the
-   * sentence's CURRENT `foreignText`/`english` — the only two fields the validator
-   * ever sees or approves. The sentence passed in must be the UN-enriched object
-   * (before `_segments`/`segmentMetadata`/`humanApproved` are spread on), exactly
-   * as stored in the det column.
-   */
-  private isSentenceHumanApproved(
-    approvedContents: Set<string> | undefined,
-    sentence: Record<string, unknown>
-  ): boolean {
-    if (!approvedContents || approvedContents.size === 0) return false;
-    const body = composeExampleSentenceBody({
-      foreignText: sentence?.foreignText,
-      english: sentence?.english,
-    });
-    return approvedContents.has(sanitizeDocumentContent(body));
-  }
-
-  /**
-   * Attach the four ENTRY-LEVEL approval flags to each entry — `definitionsApproved`,
-   * `partsOfSpeechApproved`, `difficultyApproved`, `frequencyScoreApproved` — each TRUE
-   * iff a validator approved that `validations` field (docs/DATA_VALIDATION_SYSTEM.md)
-   * AND the approval still matches the entry's CURRENT raw det data. Falsy ⇒ the client
-   * renders that surface with the AI-generated treatment.
-   *
-   * "Entry-level" distinguishes these from the per-sentence `humanApproved` flag: they
-   * describe the entry as a whole, so they can all be resolved from one raw-column read
-   * plus one `validations` read, regardless of batch size.
-   *
-   * `definitions` stays a BUNDLE of two columns (`definitions` + `longDefinition`,
-   * mirroring ValidationService.composeBody) — regenerating either invalidates the whole
-   * approval. `partsOfSpeech` used to be a third column in that bundle; migration 132
-   * split it into its own field so POS churn no longer invalidates a definitions review
-   * (and vice versa).
-   *
-   * `approvedSenseFrequencyLabels` rides along in the same pass but is NOT entry-level:
-   * it lists the `definitionClusters[].sense` labels whose per-sense commonality still
-   * carries a valid approval (migration 139). One extra bucket in the same query — no
-   * extra round trip — because the eip/cdp Commonality chip shows the SELECTED SENSE's
-   * score on a clustered word, so that chip needs a per-sense answer.
-   *
-   * Independent of enrichExampleSentencesMetadataBatch (no exampleSentences
-   * precondition) — callers chain it alongside enrichLongDefinitionMetadataBatch.
-   * Reads the RAW det columns fresh (not the caller's already-transformed
-   * `longDefinition` display string) so the comparison matches composeBody exactly.
-   */
-  async enrichFieldApprovalsBatch<T extends {
-    word1?: string;
-    entryKey?: string;
-  }>(entries: T[], language: string = 'zh'): Promise<Array<T & EntryApprovalFlags>> {
-    const words = [...new Set(
-      entries.map(e => e.word1 ?? e.entryKey).filter((w): w is string => !!w)
-    )];
-    if (words.length === 0) return entries.map(e => ({ ...e, ...NO_APPROVALS }));
-
-    const table = dictTableForLanguage(language);
-    const rawResult = await this.dbManager.executeQuery<EntryApprovalRawColumns>(
-      async (client) =>
-        client.query(
-          `SELECT word1, "partsOfSpeech", definitions, "longDefinition", difficulty,
-                  "frequencyScore", "definitionClusters"
-             FROM ${table} WHERE word1 = ANY($1) AND language = $2`,
-          [words, language]
-        )
-    );
-    const rawByWord = new Map(rawResult.recordset.map(r => [r.word1, r]));
-    const approvedByWord = await this.fetchApprovedEntryFieldContents(words, language);
-
-    return entries.map(entry => {
-      const word = entry.word1 ?? entry.entryKey;
-      const raw = word ? rawByWord.get(word) : undefined;
-      if (!raw) return { ...entry, ...NO_APPROVALS };
-      const approved = approvedByWord.get(word!);
-      // One rebuild-and-compare per field: the stored approval is only still valid if
-      // the formatter run over TODAY's column value reproduces it byte-for-byte.
-      const matches = (field: ValidationField, body: string) =>
-        !!approved?.get(field)?.has(sanitizeDocumentContent(body));
-      return {
-        ...entry,
-        definitionsApproved: matches('definitions', composeDefinitionsBody(raw)),
-        partsOfSpeechApproved: matches('partsOfSpeech', composePartsOfSpeechBody(raw.partsOfSpeech)),
-        difficultyApproved: matches('difficulty', composeDifficultyBody(raw.difficulty)),
-        frequencyScoreApproved: matches('frequencyScore', composeFrequencyScoreBody(raw.frequencyScore)),
-        // Per-SENSE commonality: same rebuild-and-compare, once per cluster. The sense
-        // label is inside the body, so a cluster whose label survived but whose score
-        // was re-scored drops out, and so does one that was renamed away entirely.
-        approvedSenseFrequencyLabels: (raw.definitionClusters ?? [])
-          .filter((cluster) =>
-            !!cluster?.sense &&
-            matches('senseFrequencyScore', composeSenseFrequencyScoreBody(cluster.sense, cluster.frequencyScore ?? null))
-          )
-          .map((cluster) => cluster.sense),
-      };
-    });
-  }
-
-  /**
-   * Batch-fetch human-APPROVED bodies for every field in `APPROVAL_FIELDS`, keyed by
-   * headword then by field. Mirrors fetchApprovedSentenceContents but covers all of them
-   * in ONE query (they share a join and a batch), and keeps them bucketed per field so a
-   * `definitions` approval can never satisfy a `partsOfSpeech` comparison. The per-sense
-   * field shares ONE bucket across an entry's senses — its `senseLabel` is inside the
-   * body text, so the byte-for-byte compare already distinguishes them. A field's bucket is a Set because different validators may have
-   * approved different revisions of the same field — any one matching today's data
-   * counts as approved.
-   */
-  private async fetchApprovedEntryFieldContents(
-    words: string[],
-    language: string
-  ): Promise<Map<string, Map<ValidationField, Set<string>>>> {
-    const approvedByWord = new Map<string, Map<ValidationField, Set<string>>>();
-    if (words.length === 0) return approvedByWord;
-
-    const table = dictTableForLanguage(language);
-    const result = await this.dbManager.executeQuery<{
-      word1: string;
-      field: ValidationField;
-      content: string | null;
-    }>(
-      async (client) =>
-        client.query(
-          `SELECT d.word1, val.field, val.content
-             FROM validations val
-             JOIN ${table} d ON d.id = val."entryId" AND d.language = val.language
-            WHERE val.language = $1
-              AND val.action = 'approve'
-              AND val.field = ANY($2)
-              AND d.word1 = ANY($3)`,
-          [language, APPROVAL_FIELDS, words]
-        )
-    );
-
-    for (const row of result.recordset) {
-      if (row.content == null) continue; // flags carry no content
-      let byField = approvedByWord.get(row.word1);
-      if (!byField) {
-        byField = new Map<ValidationField, Set<string>>();
-        approvedByWord.set(row.word1, byField);
-      }
-      let contents = byField.get(row.field);
-      if (!contents) {
-        contents = new Set<string>();
-        byField.set(row.field, contents);
-      }
-      contents.add(row.content);
-    }
-    return approvedByWord;
   }
 
   /**
@@ -1624,14 +1363,9 @@ export class DictionaryDAL implements IDictionaryDAL {
       }
     }
 
-    // 2b. Batch-fetch human approvals so each sentence carries `humanApproved`,
-    //     mirroring the Chinese path (docs/DATA_VALIDATION_SYSTEM.md).
-    const approvedByWord = await this.fetchApprovedSentenceContents(withSentences, language);
-
-    // 3. Attach _segments (whitespace tokens) + per-token definitions + humanApproved.
+    // 3. Attach _segments (whitespace tokens) + per-token definitions.
     return entries.map(entry => {
       if (!entry.exampleSentences?.length) return entry;
-      const approvedContents = approvedByWord.get(entry.word1 ?? entry.entryKey ?? '');
       return {
         ...entry,
         exampleSentences: entry.exampleSentences.map(sentence => {
@@ -1645,7 +1379,6 @@ export class DictionaryDAL implements IDictionaryDAL {
             ...sentence,
             _segments: segments,
             segmentMetadata,
-            humanApproved: this.isSentenceHumanApproved(approvedContents, sentence),
           };
         }),
       };

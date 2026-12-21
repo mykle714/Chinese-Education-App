@@ -42,8 +42,7 @@
  * directions the HIGHER number was the defensible one on inspection, and taking the
  * max was also justified by the rubric's old "bound forms count through their compounds"
  * rule, REMOVED 2026-11-17 (docs/DEFINITION_CLUSTERS.md § "Bound forms"); the ratchet
- * itself is unchanged. Raising never demotes a sense below a score a human validator
- * may have approved.
+ * itself is unchanged.
  *
  * Referenced by:
  *   - scripts/backfill/chinese/repair-frequency-score-drift.js  (the repair pass)

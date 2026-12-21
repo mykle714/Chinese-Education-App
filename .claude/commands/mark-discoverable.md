@@ -192,6 +192,25 @@ FROM dictionaryentries_zh
 WHERE word1 = ANY(ARRAY['未来', '摸脉']) AND language = 'zh';
 ```
 
+The query above only tests for NULL. Next, run the **row contract**, which checks the
+values themselves: shapes, word score equal to the best cluster score, and every long
+definition and sentence pointing at a real cluster label. The check is read-only and
+makes no API calls:
+
+```bash
+server/scripts/backfill/run-ppe.sh scripts/backfill/shared/check-det-invariants.js --words=未来,摸脉
+```
+
+- Every word should print `✅`. A `✗` line names a code and a detail, for example
+  `tone.missing: tone=null` or `exampleSentences.sense: … matches no cluster`.
+- To fix one, re-run the step that owns that column with `--words=<word>`. Add `--force`
+  if that step skips populated columns. Then re-run the check.
+- Surface any violation you cannot fix to the user. These words are already
+  `discoverable` (§A2 set the flag up front), so the contract gate in
+  `promote-discoverable.js` does not protect this path.
+- Codes and rules are in docs/DEFINITION_CLUSTERS.md § "Row invariants (the promotion
+  contract)".
+
 ---
 
 # §B — Spanish (`dictionaryentries_es`)

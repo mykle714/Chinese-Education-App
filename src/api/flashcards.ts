@@ -107,6 +107,14 @@ export interface MarkFlashcardRequest {
      * so their marks skip the server's extra count query.
      */
     wantCardsSeenToday?: boolean;
+    /**
+     * Names this ONE review; send the same value on every retry of it (`newRequestId`,
+     * src/utils/requestId.ts). The server then answers a retry whose original already
+     * committed with the original response instead of writing a second mark
+     * (docs/FLASHCARD_REVIEW_HISTORY_IMPLEMENTATION.md § "Retried marks are idempotent").
+     * Only a caller that retries needs it; today that is the flp's `markCard`.
+     */
+    requestId?: string;
 }
 
 export interface MarkFlashcardResponse {
@@ -167,6 +175,7 @@ export async function markFlashcard(
         surface: request.surface,
         writing: request.writing,
         tz: request.wantCardsSeenToday ? getBrowserTimezone() : undefined,
+        requestId: request.requestId,
     });
 
     // A SUPPRESSED mark is a legitimate success with no timestamp (see the field's

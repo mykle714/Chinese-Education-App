@@ -19,7 +19,7 @@ function frame(amplitude: number): Buffer {
 }
 
 function feed(ep: Endpointer, amplitude: number, ms: number) {
-  const events = [];
+  const events: NonNullable<ReturnType<Endpointer['push']>>[] = [];
   for (let t = 0; t < ms; t += FRAME_MS) {
     const ev = ep.push(frame(amplitude));
     if (ev) events.push(ev);

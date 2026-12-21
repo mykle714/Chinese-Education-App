@@ -49,7 +49,7 @@ import { isFeatureEnabled } from "../../server/contracts/featureFlags";
  * (docs/LOGIN_REWORK.md Q7): no route used it, every account is now public, and its
  * redirect read a visible account as a restricted one.
  *
- * Feature-level gates (isValidator, isFeatureTester, isAdmin) are NOT expressed here: those
+ * Feature-level gates (isFeatureTester, isAdmin) are NOT expressed here: those
  * pages use 'any' and enforce their own gate inside the page, with the server
  * enforcing it too.
  */
@@ -274,7 +274,7 @@ const PAGE_ROUTES: RouteMeta[] = [
     access: "any",
     shell: "frame",
     chrome: "leaf",
-    note: "Validator- or admin-only; the page bounces everyone else and Menu hides its tile.",
+    note: "Feature-tester (with testing features on) or admin only; the page bounces everyone else and Menu hides its tile.",
   },
   {
     path: "/settings",

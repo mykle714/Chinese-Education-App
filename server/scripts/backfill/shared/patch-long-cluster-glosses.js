@@ -34,8 +34,6 @@
  *   - Idempotent / resumable: a patched cluster's lead is ≤20, so a re-run skips it.
  *   - Optimistic write: the UPDATE matches on the clusters it read, so a row changed
  *     by a concurrent backfill is skipped with a warning rather than overwritten.
- *   - Skips rows a validator reviewed on `definitions` or `senseFrequencyScore`
- *     (the clusterers' own guard; docs/DATA_VALIDATION_SYSTEM.md).
  *   - Every synthesized gloss prints a "⚠ SHORT GLOSS REVIEW" line for human review.
  *
  * LAYER: data-enrichment (backfill), zh + es. One Sonnet call per long cluster
@@ -90,7 +88,7 @@ const REDO = REDO_PATH ? JSON.parse(fs.readFileSync(REDO_PATH, 'utf8')) : null;
 for (const l of LANGS) if (!LANGUAGES[l]) { console.error(`unknown --lang=${l}`); process.exit(1); }
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-const { stampEntries, validatedClause, finalize } = initRunLog({
+const { stampEntries, finalize } = initRunLog({
   script: 'shared/patch-long-cluster-glosses', version: SCRIPT_VERSION, anthropic,
 });
 
@@ -117,8 +115,7 @@ async function refreshBreakdowns(client, patched) {
     const { rows } = await client.query(
       `SELECT id, word1, breakdown FROM dictionaryentries_zh
         WHERE language = 'zh' AND char_length(word1) > 1
-          AND breakdown ? $1 AND breakdown -> $1 ->> 'sense' = ANY($2::text[])
-          AND ${validatedClause(['breakdown'], 'dictionaryentries_zh')}`,
+          AND breakdown ? $1 AND breakdown -> $1 ->> 'sense' = ANY($2::text[])`,
       [char, [...senses.keys()]]
     );
     const touched = new Map(); // "old → new" → [word1…], for one summary line per change
@@ -188,7 +185,6 @@ async function runLanguage(client, lang) {
       WHERE language = $${params.length + 1} AND discoverable = TRUE
         AND jsonb_typeof("definitionClusters") = 'array'
         AND jsonb_array_length("definitionClusters") > 1
-        AND ${validatedClause(['definitions', 'senseFrequencyScore'], table)}
         ${wordsFilter}
       ORDER BY id`,
     [...params, lang]

@@ -52,10 +52,7 @@ const SCRIPT_VERSION = 4; // bump when this script's logic/prompt changes (v4: T
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 // run-log: track duration, version, words/mode, and token usage/cost
-const { stampEntries, staleClause, validatedClause } = initRunLog({ script: 'chinese/backfill-frequency-score', version: SCRIPT_VERSION, anthropic: anthropic });
-// Never overwrite a score a validator has approved/flagged via the card's
-// "Commonality" chip (migration 132, docs/DATA_VALIDATION_SYSTEM.md).
-const validatedFilter = `AND ${validatedClause(['frequencyScore'], 'dictionaryentries_zh')}`;
+const { stampEntries, staleClause } = initRunLog({ script: 'chinese/backfill-frequency-score', version: SCRIPT_VERSION, anthropic: anthropic });
 
 const isSpotCheck = process.argv.includes('--spot-check');
 const isRandom = process.argv.includes('--random');
@@ -78,9 +75,6 @@ const scoreGate = isStale ? `("frequencyScore" IS NULL OR ${staleClause()})` : '
 // The rubric + scorer live in the shared lib (./lib/frequencyScore.js) so the
 // definition-clustering backfill scores each sense cluster on the identical 1–5
 // scale. Spot-check mode asks for one-line reasoning alongside the score.
-// Guard for the cluster half of the write: a validator's approved per-sense score
-// outranks the invariant, so the CASE leaves their clusters untouched.
-const senseValidated = validatedClause(['senseFrequencyScore'], 'dictionaryentries_zh');
 
 const { scoreFrequency } = createFrequencyScorer({ anthropic });
 
@@ -103,7 +97,6 @@ async function run() {
       FROM dictionaryentries_zh
       WHERE language = 'zh'
         ${discoverableGate}
-        ${validatedFilter}
         AND ${scoreGate}
         ${wordsFilter}
       ORDER BY ${isRandom ? 'RANDOM()' : 'id ASC'}
@@ -146,7 +139,7 @@ async function run() {
         await client.query(
           `UPDATE dictionaryentries_zh
               SET "frequencyScore" = $1::int,
-                  "definitionClusters" = CASE WHEN $3::jsonb IS NOT NULL AND ${senseValidated}
+                  "definitionClusters" = CASE WHEN $3::jsonb IS NOT NULL
                                               THEN $3::jsonb ELSE "definitionClusters" END
             WHERE id = $2`,
           [

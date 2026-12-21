@@ -189,6 +189,10 @@ The server uses a clean architecture with:
 - **Automatic Setup**: Docker containers include database initialization
 - **Test Data**: Automatically creates test users and sample data
 
+### Tests
+- **`npm test`** — the pure suite (`vitest.config.ts`, `__tests__/**/*.test.ts`). No database, no network; safe as a commit gate.
+- **`npm run test:integration`** — real SQL against a throwaway `cow_test` database inside the dev `cow-postgres` container, built fresh each run (dev schema + every not-yet-applied migration via `database/deploy/migrate.sh`). Skips cleanly when the container is down. → [docs/INTEGRATION_TESTS.md](../docs/INTEGRATION_TESTS.md)
+
 ### Authentication
 - **JWT Tokens**: Secure authentication with configurable expiration
 - **bcrypt**: Password hashing for security

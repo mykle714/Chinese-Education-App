@@ -23,7 +23,6 @@
  *   - null → leave it, and report the word: a sense with no paragraph can only be filled by
  *     regenerating the word's whole array (backfill-long-definitions.js --words=…; a targeted
  *     run skips the IS-NULL gate), because that script writes per word, not per sense.
- * Rows a validator approved/flagged for `definitions` are skipped (DEFINITIONS_NOT_REVIEWED).
  *
  * Referenced by: chinese/reconcile-sentence-senses.js (--long-definitions),
  * docs/EXAMPLE_SENTENCES.md § "Stale sense labels", docs/DEFINITION_CLUSTERS.md.
@@ -36,7 +35,6 @@ import { cachedSystem } from '../../run-log.js';
 import { parseModelJson } from '../../shared/lib/json.js';
 import { TAGGER_MODEL } from './segmentTagger.js';
 import { deterministicRemap } from './sentenceSenseOrphans.js';
-import { DEFINITIONS_NOT_REVIEWED } from './senseCarryForward.js';
 import { mapPool } from './reconcileSenses.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -73,7 +71,7 @@ export async function runLongDefReconcile(client, opts) {
      WHERE d.language = 'zh'
        AND jsonb_typeof(d."longDefinition") = 'array'
        AND jsonb_typeof(d."definitionClusters") = 'array' AND jsonb_array_length(d."definitionClusters") > 0
-       AND ${DEFINITIONS_NOT_REVIEWED} ${scope}
+       ${scope}
      ORDER BY d.id`, params);
 
   // Every orphaned entry, with the pass-0 answer when the label text alone decides it.
@@ -130,7 +128,7 @@ ${j.clusters.map((c) => `- "${c.sense}" (${c.reading ?? '?'}; ${[].concat(c.pos 
     try {
       const { rows: cur } = dryRun
         ? { rows: [{ ld: rows.find((r) => r.id === rowId).ld }] }
-        : await client.query(`SELECT d."longDefinition" ld FROM dictionaryentries_zh d WHERE d.id = $1 AND ${DEFINITIONS_NOT_REVIEWED} FOR UPDATE`, [rowId]);
+        : await client.query(`SELECT d."longDefinition" ld FROM dictionaryentries_zh d WHERE d.id = $1 FOR UPDATE`, [rowId]);
       const ld = cur[0]?.ld;
       if (!Array.isArray(ld)) { if (!dryRun) await client.query('ROLLBACK'); return; }
       // (sense, POS) pairs held by entries that are NOT being reconciled — they win collisions.

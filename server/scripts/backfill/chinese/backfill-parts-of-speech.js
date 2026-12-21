@@ -39,13 +39,7 @@ const SCRIPT_VERSION = 2; // bump when this script's logic/prompt changes
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 // run-log: track duration, version, words/mode, and token usage/cost
-const { stampEntries, validatedClause, staleClause } = initRunLog({ script: 'chinese/backfill-parts-of-speech', version: SCRIPT_VERSION, anthropic: anthropic });
-// Never overwrite partsOfSpeech that a validator has approved/flagged (migration 104,
-// docs/DATA_VALIDATION_SYSTEM.md). Guards on the DEDICATED 'partsOfSpeech' field since
-// migration 132 split POS out of the definitions bundle — that migration re-filed every
-// pre-existing 'definitions' review as a 'partsOfSpeech' one too, so no protection was
-// lost, and a definitions review no longer freezes the POS tags (or vice versa).
-const validatedFilter = `AND ${validatedClause(['partsOfSpeech'], 'dictionaryentries_zh')}`;
+const { stampEntries, staleClause } = initRunLog({ script: 'chinese/backfill-parts-of-speech', version: SCRIPT_VERSION, anthropic: anthropic });
 const isSpotCheck = process.argv.includes('--spot-check');
 const isStale = process.argv.includes('--stale');
 
@@ -433,7 +427,6 @@ async function run() {
       FROM dictionaryentries_zh
       WHERE language = 'zh'
         ${discoverableGate}
-        ${validatedFilter}
         ${posNullFilter}
         ${wordsFilter}
       ORDER BY id ASC

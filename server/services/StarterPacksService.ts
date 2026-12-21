@@ -421,8 +421,8 @@ export class StarterPacksService {
 
     // On-sort lazy-enrichment trigger (docs/DISCOVER_LAZY_ENRICHMENT.md §5). A skip
     // never reaches here (it returned early above), so this fires only for a real sort
-    // into Learning / Already-Learned. Fire-and-forget: it self-gates to validators +
-    // incomplete zh rows and never throws, so it can't affect the sort response.
+    // into Learning / Already-Learned. Fire-and-forget: it self-gates to feature testers /
+    // admins + incomplete zh rows and never throws, so it can't affect the sort response.
     this.lazyEnrichmentService?.triggerForWord({
       word: dictEntry.word1,
       language: dictEntry.language,

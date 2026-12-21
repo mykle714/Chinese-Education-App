@@ -152,7 +152,7 @@ for asking the question promptly.
   PPE's `server/logs/` is an append-only sink owned by the running container.
 - **Direction is PPE → local only.**
 - **Not `/data-ppe-to-dev`.** That skill is Postgres tables (`icons8`, det zh/es,
-  `validations`) and shares nothing with this one but the git transport.
+  pct, `sort_packs`) and shares nothing with this one but the git transport.
 - Full context: `docs/CLIENT_PERF_DIAGNOSTICS.md` (record shapes, what dominates
   what), `docs/REACT_NATIVE_MIGRATION.md` (why item 4 matters, and the dev load
   test that must follow it).

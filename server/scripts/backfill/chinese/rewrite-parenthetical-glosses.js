@@ -33,8 +33,6 @@
  *   - Idempotent: a cluster already carrying its new glosses is skipped; a cluster
  *     whose glosses match NEITHER the expected old nor new value is skipped with a
  *     warning (the data moved under us — re-check by hand rather than overwrite).
- *   - Skips entries a validator has reviewed on `definitions`
- *     (docs/DATA_VALIDATION_SYSTEM.md).
  *   - Reports, but does not rewrite, vet rows whose `selectedSense` points at a removed
  *     cluster — an unmatched label already falls back to the default sense.
  *
@@ -59,7 +57,7 @@ import { parseBackfillArgs } from '../shared/lib/cli.js';
 
 const SCRIPT_VERSION = 3; // bump when the REWRITES table changes (v2 2026-12-13: 把 / 老几 / 书馆 hidden top senses; v3: 老几 reworded, `supersedes`)
 
-const { validatedClause, stampEntries } = initRunLog({ script: 'chinese/rewrite-parenthetical-glosses', version: SCRIPT_VERSION });
+const { stampEntries } = initRunLog({ script: 'chinese/rewrite-parenthetical-glosses', version: SCRIPT_VERSION });
 const { targetWords } = parseBackfillArgs();
 const DRY_RUN = process.argv.includes('--dry-run');
 const TABLE = 'dictionaryentries_zh';
@@ -270,13 +268,12 @@ async function run() {
         WHERE language = 'zh' AND discoverable = TRUE
           AND word1 = ANY($1::text[])
           AND "definitionClusters" IS NOT NULL
-          AND ${validatedClause(['definitions'], TABLE)}
         ORDER BY id`,
       [words]
     );
     stats.rows = rows.length;
     const seen = new Set(rows.map((r) => r.word1));
-    for (const w of words) if (!seen.has(w)) console.log(`  ⚠ ${w}: no discoverable, unvalidated row`);
+    for (const w of words) if (!seen.has(w)) console.log(`  ⚠ ${w}: no discoverable row`);
 
     for (const row of rows) {
       const plan = planRow(row);

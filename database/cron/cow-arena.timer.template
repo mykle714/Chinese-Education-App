@@ -23,6 +23,8 @@ Documentation=file://__REPO_DIR__/docs/ARENA_FEATURE.md
 ;   2. Formation runs on a lead (ARENA_FORMATION_LEAD_MINUTES = 60), so nothing
 ;      here is time-critical to the minute; being a few minutes late is invisible.
 OnCalendar=*:06
+; Mirrored by CRON_JOBS → HOURLY_MINUTES (arena) in server/scripts/shared/cronHeartbeat.ts,
+; which `npm run cron:health` uses to call a job STALE. Change both together.
 
 ; Catch up on a missed run (host rebooted, user manager down) at the next start
 ; instead of silently skipping the hour. This matters MORE here than for the

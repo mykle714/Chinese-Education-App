@@ -73,18 +73,11 @@ const SCRIPT_VERSION = 2; // bump when this script's logic/prompt changes
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 // run-log: track duration, version, words/mode, and token usage/cost
-const { stampEntries, validatedClause, staleClause } = initRunLog({
+const { stampEntries, staleClause } = initRunLog({
   script: 'chinese/backfill-longdef-citations',
   version: SCRIPT_VERSION,
   anthropic,
 });
-
-// The translations describe the validated `definitions` bundle's text but are NOT part of it
-// (they live in their own column precisely so approvals stay valid — see migration 126).
-// Still, a validator-reviewed definition is the one text we must not silently re-interpret:
-// if a human approved it, its citations were reviewed alongside it in the same document, so
-// leave the row alone. Same guard every definition-touching script applies.
-const validatedFilter = `AND ${validatedClause(['definitions'], 'dictionaryentries_zh')}`;
 
 const isSpotCheck = process.argv.includes('--spot-check');
 const isStale = process.argv.includes('--stale');
@@ -267,7 +260,6 @@ async function run() {
       FROM dictionaryentries_zh
       WHERE language = 'zh'
         ${discoverableFilter}
-        ${validatedFilter}
         ${needsBackfillFilter}
         AND "longDefinition" IS NOT NULL
         ${wordsFilter}

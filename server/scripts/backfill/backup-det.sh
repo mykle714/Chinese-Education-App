@@ -8,9 +8,8 @@
 # gate is retired), so a bad run reaches learners immediately with no staging copy
 # to fall back on. Every oracle-backfill run takes one of these FIRST.
 #
-# Dumps dictionaryentries_zh, dictionaryentries_es and validations (the last so a
-# restore cannot resurrect det rows while dropping the human review records that
-# protect them) to server/backups/det-<UTC timestamp>.sql.gz.
+# Dumps dictionaryentries_zh and dictionaryentries_es to
+# server/backups/det-<UTC timestamp>.sql.gz.
 #
 # RESTORE (destructive — read before running):
 #   gunzip -c server/backups/det-<ts>.sql.gz \
@@ -35,7 +34,6 @@ docker exec cow-postgres pg_dump \
   --clean --if-exists \
   -t dictionaryentries_zh \
   -t dictionaryentries_es \
-  -t validations \
   | gzip > "$OUT"
 
 # pipefail makes a pg_dump failure fatal, but an empty/truncated file is still

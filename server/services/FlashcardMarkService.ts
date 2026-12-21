@@ -4,6 +4,7 @@ import type { TransactionRunner } from '../types/dal.js';
 import { DALError, ValidationError } from '../types/dal.js';
 import { IVocabEntryDAL, MasteredAtWrite, VetMarkState } from '../dal/interfaces/IVocabEntryDAL.js';
 import { ICategoryPromotionDAL } from '../dal/interfaces/ICategoryPromotionDAL.js';
+import { IMarkRequestDAL } from '../dal/interfaces/IMarkRequestDAL.js';
 import {
   ReviewMark,
   FlashcardCategory,
@@ -28,6 +29,14 @@ import { isFlpOnlyMark } from '../contracts/mastery.js';
 import { FLP_MARK_SURFACE, type CardsSeenToday } from '../contracts/wire.js';
 import { streakDateOf, resolveTimezone, STREAK_DAY_OFFSET_HOURS } from '../shared/streakDay.js';
 import { zonedWallClockToUtc } from '../shared/zonedTime.js';
+import { isUuid } from '../shared/uuid.js';
+
+/**
+ * How long a mark request's first response is kept for replay (`mark_requests`,
+ * migration 224). A retry arrives within seconds (markCard's backoff totals 3.5 s); a
+ * day is generous slack for a client that was suspended mid-retry.
+ */
+export const MARK_REQUEST_RETENTION_HOURS = 24;
 
 /**
  * FlashcardMarkService — the single owner of "a learner reviewed a card".
@@ -95,6 +104,13 @@ export interface ApplyMarkInput {
    * writing path ignores `isCorrect` in favour of `perChar`.
    */
   writing?: WritingResultInput;
+  /**
+   * Client-minted UUID naming this ONE review, reused verbatim on every retry of it
+   * (docs/FLASHCARD_REVIEW_HISTORY_IMPLEMENTATION.md § "Retried marks are idempotent").
+   * When present, a retry whose original already committed gets the original response
+   * back and writes nothing. Optional: only a caller that retries needs it (the flp).
+   */
+  requestId?: string;
 }
 
 /** A graded writing attempt (`src/components/handwriting/types.ts` → WritingAttempt). */
@@ -177,6 +193,8 @@ export class FlashcardMarkService {
   constructor(
     private vocabEntryDAL: IVocabEntryDAL,
     private categoryPromotionDAL: ICategoryPromotionDAL,
+    /** Retry replay store (`mark_requests`, migration 224). */
+    private markRequestDAL: IMarkRequestDAL,
     /**
      * Optional — see TransactionRunner. Defaults to the process-wide manager so the
      * composition root is unchanged; a test passes a fake and never opens a connection.
@@ -194,13 +212,21 @@ export class FlashcardMarkService {
    * marks in the same tick without awaiting either, so a No-Pinyin find raced with
    * itself and could lose a track. `findMarkState(..., forUpdate)` serializes them.
    *
-   * THROWS `ERR_ENTRY_NOT_FOUND` (404) when the id is not a card this user owns.
+   * IDEMPOTENT PER `requestId` (migration 224): a retry of a request whose original
+   * committed returns the original response and writes nothing. Without it a retry
+   * after a lost response wrote a second mark, or came back suppressed and turned the
+   * learner's undo into a no-op (docs/formal/README.md has the TLC traces).
+   *
+   * THROWS `ERR_ENTRY_NOT_FOUND` (404) when the id is not a card this user owns, and
+   * `ERR_MARK_REQUEST_MISMATCH` (409) when `requestId` was already used on another card.
    */
   async applyMark(input: ApplyMarkInput): Promise<ApplyMarkResult> {
     const { userId, cardId, isCorrect, markType } = input;
     if (!userId) throw new ValidationError('userId is required');
     if (typeof cardId !== 'number') throw new ValidationError('cardId must be a number');
     if (typeof isCorrect !== 'boolean') throw new ValidationError('isCorrect must be a boolean');
+    const { requestId } = input;
+    if (requestId !== undefined && !isUuid(requestId)) throw new ValidationError('requestId must be a UUID');
 
     // The velocity row is written AFTER the commit (see below), so the transaction
     // hands back what that write needs alongside the caller's result.
@@ -212,159 +238,35 @@ export class FlashcardMarkService {
         throw new DALError('Vocab entry not found', 'ERR_ENTRY_NOT_FOUND', 404);
       }
 
-      const existingHistory: TypedMarkHistory = state.typedMarkHistory;
-      const language = state.language;
-
-      // Writing has its own model (per-character mastery, a clock-only word track and
-      // the anti-farming gate) — see applyWritingResult.
-      if (markType === 'writing') {
-        return this.applyWritingResult(client, userId, cardId, state, input.writing, input.surface);
+      // RETRY REPLAY (migration 224, model: docs/formal/MarkUndo.tla). Checked only
+      // AFTER the row lock above: a retry racing its own original blocks on that lock
+      // until the original commits, and then sees the response it stored. Replays the
+      // whole RESPONSE, not just the stored mark — the displaced marks undo needs are
+      // no longer in the history by now. No velocity row: the original logged it.
+      if (requestId) {
+        const stored = await this.markRequestDAL.findResponse<ApplyMarkResult>(userId, requestId, client);
+        if (stored) {
+          if (stored.vocabEntryId !== cardId) {
+            throw new DALError('requestId was already used for another card', 'ERR_MARK_REQUEST_MISMATCH', 409);
+          }
+          console.log(
+            `[MarkReplayed] user=${String(userId).substring(0, 8)}… card=${cardId} type=${markType}`
+          );
+          return { result: stored.response, promotion: null };
+        }
       }
 
-      // ── TWO GATES, ONE OUTCOME: THE MARK IS NOT RECORDED ─────────────────────
-      // Enforced here, at the single chokepoint every surface writes through, so no
-      // game and no future surface has to know the rules exist — which is the design.
-      //
-      //   cooldown — cooldown is a hard "next markable at" (docs/FLASHCARD_REVIEW_HISTORY_IMPLEMENTATION.md § "Cooldown is a hard next-markable-at").
-      //              Timed per BAR: recognition and production share the know clock,
-      //              so a correct mark on either rests both (docs/MASTERY_REWORK.md § 6).
-      //   flp-only — once core pbh ≥ 6 a recognition/production mark counts only from
-      //              the flp (`isFlpOnlyMark`). Judged on the history AS IT STANDS, so an
-      //              incorrect flp mark that drops pbh under 6 reopens the card to games
-      //              on the next mark with no state to clear. Incorrect game marks are
-      //              dropped too: above the line a game can neither build nor erode it.
-      //
-      // Reported as a success: the caller genuinely did the review and the games
-      // score the clear regardless. Failing the call would turn an invisible policy
-      // into a visible one and force every caller to learn about it.
-      const surface = typeof input.surface === 'string' ? input.surface.slice(0, 40) : 'unknown';
-      const suppressedBy: 'cooldown' | 'flp-only' | null =
-        isMarkOnCooldown(existingHistory, markType, Date.now())
-          ? 'cooldown'
-          : surface !== FLP_MARK_SURFACE && isFlpOnlyMark(existingHistory, markType)
-            ? 'flp-only'
-            : null;
-      if (suppressedBy) {
-        // ⚠️ INSTRUMENTED, NOT SILENT (docs/FLASHCARD_REVIEW_HISTORY_IMPLEMENTATION.md § "Known consequence: cooled-tier marks",
-        // docs/DEFERRED_WORK.md). `getGameVocabPool` fill tier 4 hands out COOLED
-        // cards whenever the fresh tiers cannot fill a board, so this guard drops
-        // marks that are recorded today. The frequency is unknown, which is why it
-        // ships logged: the log is what a follow-up reads to decide whether tier 4
-        // should be deleted in favour of lending. `surface` distinguishes tier-4
-        // suppression from the deck/collection suppression that is INTENDED (§ 6.3);
-        // `reason` separates the two gates.
-        console.log(
-          `[MarkSuppressed] user=${String(userId).substring(0, 8)}… card=${cardId} ` +
-            `language=${language} type=${markType} reason=${suppressedBy} ` +
-            `surface=${surface} isCorrect=${isCorrect}`
+      const outcome = await this.recordReview(client, input, state);
+
+      // Stored in THIS transaction, so a committed mark always has its response on
+      // file for a retry. Suppressed responses are stored too, so every attempt of one
+      // request gets the same answer even if another surface marked the card between them.
+      if (requestId) {
+        await this.markRequestDAL.saveResponse(
+          userId, requestId, cardId, outcome.result, MARK_REQUEST_RETENTION_HOURS, client
         );
-        const unchanged = computeCoreCategory(existingHistory);
-        return {
-          promotion: null,
-          result: {
-            suppressed: true,
-            language,
-            category: unchanged,
-            categoryBeforeMark: unchanged,
-            markedBarCategoryBefore: barCategory(existingHistory, worldForMarkType(markType)),
-            markTimestamp: null,
-            markType,
-            displacedMarks: [],
-            displacedMark: null,
-          } satisfies ApplyMarkResult,
-        };
       }
-
-      // The bar this mark moves. Every mark lands in exactly one, so the crossing
-      // stamp and the velocity row below are each single-bar decisions.
-      const world = worldForMarkType(markType);
-      const categoryBeforeMark: FlashcardCategory = computeCoreCategory(existingHistory);
-      const barCategoryBefore = barCategory(existingHistory, world);
-
-      const existingTrack: ReviewMark[] = Array.isArray(existingHistory[markType])
-        ? existingHistory[markType]!
-        : [];
-
-      // SILENT ACCELERATION: 1 mark normally, 2 when this correct review extends a
-      // streak of ACCELERATION_STREAK (2) correct marks on this track (`marksToWrite`). Both copies share
-      // one timestamp, which is what lets undo take the pair back as one review.
-      const markCount = marksToWrite(existingTrack, isCorrect);
-
-      // Preserve every mark this review pushes out of THIS TYPE's window, oldest
-      // first, so undo can restore them precisely (per-type window of MARK_WINDOW_SIZE).
-      const overflow = Math.max(0, existingTrack.length + markCount - MARK_WINDOW_SIZE);
-      const displacedMarks: ReviewMark[] = existingTrack.slice(0, overflow);
-
-      const newMark: ReviewMark = { timestamp: new Date().toISOString(), isCorrect };
-      let updatedHistory: TypedMarkHistory = existingHistory;
-      for (let i = 0; i < markCount; i++) {
-        updatedHistory = appendTypedMark(updatedHistory, markType, { ...newMark });
-      }
-
-      const category: FlashcardCategory = computeCoreCategory(updatedHistory);
-      const barCategoryAfter = barCategory(updatedHistory, world);
-
-      // MASTERY CROSSING (migrations 142 + 143): this is the ONLY moment "this bar
-      // became mastered" is observable — `typedMarkHistory` is a rolling 8-mark
-      // window, so the marks that carried the bar over the line are evicted long
-      // before anyone asks when it happened.
-      //
-      // Stamped on the un-mastered → mastered transition only, and never cleared on
-      // regression: the entry means "last time this bar crossed into mastered", so
-      // one bad mark must not erase the date. Re-crossing overwrites it.
-      //
-      // Stamped even when the bar's goal is OFF. The reading/writing tracks accrue
-      // for everyone ("keep accruing, hide the bar"), so a learner who turns the
-      // reading goal on later finds their real crossing dates already there rather
-      // than an empty column that back-dates their work to zero.
-      //
-      // Stamped with the MARK's timestamp, not now(): it is the mark that mastered
-      // the bar, and undo matches on this exact value to decide whether the stamp is
-      // one it must retract.
-      const crossedIntoMastered = barCategoryBefore !== 'Mastered' && barCategoryAfter === 'Mastered';
-      const masteredAt: MasteredAtWrite | null = crossedIntoMastered
-        ? { world, stamp: newMark.timestamp }
-        : null;
-
-      await this.vocabEntryDAL.updateMarkHistory(
-        userId, cardId, language, updatedHistory, masteredAt, client
-      );
-
-      // VELOCITY (docs/VELOCITY.md): a band promotion is observable only here, since
-      // bands are derived and nothing else in the schema would know the card moved up.
-      //
-      // Logged for the MARKED BAR, not the core bar (migration 143): a reading mark
-      // that carries the reading bar from Target to Comfortable is a real step
-      // forward. A single mark can cross two bands, so the size of the move is
-      // recorded rather than assumed to be 1. Demotions are not logged.
-      const climbed = bandsClimbed(barCategoryBefore, barCategoryAfter);
-
-      return {
-        promotion: climbed > 0
-          ? {
-              userId,
-              language,
-              vocabEntryId: cardId,
-              bar: world,
-              fromCategory: barCategoryBefore,
-              toCategory: barCategoryAfter,
-              bandsClimbed: climbed,
-              markType,
-              markTimestamp: newMark.timestamp,
-            }
-          : null,
-        result: {
-          suppressed: false,
-          language,
-          category,
-          categoryBeforeMark,
-          markedBarCategoryBefore: barCategoryBefore,
-          markTimestamp: newMark.timestamp,
-          markType,
-          displacedMarks,
-          displacedMark: displacedMarks[0] ?? null,
-        } satisfies ApplyMarkResult,
-      };
+      return outcome;
     });
 
     // BEST-EFFORT BY DESIGN, and deliberately OUTSIDE the transaction above: losing a
@@ -383,6 +285,172 @@ export class FlashcardMarkService {
     }
 
     return result;
+  }
+
+  /**
+   * Record one review on a card whose row the caller has already locked, and say what
+   * velocity row (if any) it earned. The body of `applyMark`'s transaction, split out
+   * so the retry replay can wrap it (check before, store after).
+   */
+  private async recordReview(
+    client: PoolClient,
+    input: ApplyMarkInput,
+    state: VetMarkState
+  ): Promise<{ result: ApplyMarkResult; promotion: Parameters<ICategoryPromotionDAL['recordPromotion']>[0] | null }> {
+    const { userId, cardId, isCorrect, markType } = input;
+    const existingHistory: TypedMarkHistory = state.typedMarkHistory;
+    const language = state.language;
+
+    // Writing has its own model (per-character mastery, a clock-only word track and
+    // the anti-farming gate) — see applyWritingResult.
+    if (markType === 'writing') {
+      return this.applyWritingResult(client, userId, cardId, state, input.writing, input.surface);
+    }
+
+    // ── TWO GATES, ONE OUTCOME: THE MARK IS NOT RECORDED ─────────────────────
+    // Enforced here, at the single chokepoint every surface writes through, so no
+    // game and no future surface has to know the rules exist — which is the design.
+    //
+    //   cooldown — cooldown is a hard "next markable at" (docs/FLASHCARD_REVIEW_HISTORY_IMPLEMENTATION.md § "Cooldown is a hard next-markable-at").
+    //              Timed per BAR: recognition and production share the know clock,
+    //              so a correct mark on either rests both (docs/MASTERY_REWORK.md § 6).
+    //   flp-only — once core pbh ≥ 6 a recognition/production mark counts only from
+    //              the flp (`isFlpOnlyMark`). Judged on the history AS IT STANDS, so an
+    //              incorrect flp mark that drops pbh under 6 reopens the card to games
+    //              on the next mark with no state to clear. Incorrect game marks are
+    //              dropped too: above the line a game can neither build nor erode it.
+    //
+    // Reported as a success: the caller genuinely did the review and the games
+    // score the clear regardless. Failing the call would turn an invisible policy
+    // into a visible one and force every caller to learn about it.
+    const surface = typeof input.surface === 'string' ? input.surface.slice(0, 40) : 'unknown';
+    const suppressedBy: 'cooldown' | 'flp-only' | null =
+      isMarkOnCooldown(existingHistory, markType, Date.now())
+        ? 'cooldown'
+        : surface !== FLP_MARK_SURFACE && isFlpOnlyMark(existingHistory, markType)
+          ? 'flp-only'
+          : null;
+    if (suppressedBy) {
+      // ⚠️ INSTRUMENTED, NOT SILENT (docs/FLASHCARD_REVIEW_HISTORY_IMPLEMENTATION.md § "Known consequence: cooled-tier marks",
+      // docs/DEFERRED_WORK.md). `getGameVocabPool` fill tier 4 hands out COOLED
+      // cards whenever the fresh tiers cannot fill a board, so this guard drops
+      // marks that are recorded today. The frequency is unknown, which is why it
+      // ships logged: the log is what a follow-up reads to decide whether tier 4
+      // should be deleted in favour of lending. `surface` distinguishes tier-4
+      // suppression from the deck/collection suppression that is INTENDED (§ 6.3);
+      // `reason` separates the two gates.
+      console.log(
+        `[MarkSuppressed] user=${String(userId).substring(0, 8)}… card=${cardId} ` +
+          `language=${language} type=${markType} reason=${suppressedBy} ` +
+          `surface=${surface} isCorrect=${isCorrect}`
+      );
+      const unchanged = computeCoreCategory(existingHistory);
+      return {
+        promotion: null,
+        result: {
+          suppressed: true,
+          language,
+          category: unchanged,
+          categoryBeforeMark: unchanged,
+          markedBarCategoryBefore: barCategory(existingHistory, worldForMarkType(markType)),
+          markTimestamp: null,
+          markType,
+          displacedMarks: [],
+          displacedMark: null,
+        } satisfies ApplyMarkResult,
+      };
+    }
+
+    // The bar this mark moves. Every mark lands in exactly one, so the crossing
+    // stamp and the velocity row below are each single-bar decisions.
+    const world = worldForMarkType(markType);
+    const categoryBeforeMark: FlashcardCategory = computeCoreCategory(existingHistory);
+    const barCategoryBefore = barCategory(existingHistory, world);
+
+    const existingTrack: ReviewMark[] = Array.isArray(existingHistory[markType])
+      ? existingHistory[markType]!
+      : [];
+
+    // SILENT ACCELERATION: 1 mark normally, 2 when this correct review extends a
+    // streak of ACCELERATION_STREAK (2) correct marks on this track (`marksToWrite`). Both copies share
+    // one timestamp, which is what lets undo take the pair back as one review.
+    const markCount = marksToWrite(existingTrack, isCorrect);
+
+    // Preserve every mark this review pushes out of THIS TYPE's window, oldest
+    // first, so undo can restore them precisely (per-type window of MARK_WINDOW_SIZE).
+    const overflow = Math.max(0, existingTrack.length + markCount - MARK_WINDOW_SIZE);
+    const displacedMarks: ReviewMark[] = existingTrack.slice(0, overflow);
+
+    const newMark: ReviewMark = { timestamp: new Date().toISOString(), isCorrect };
+    let updatedHistory: TypedMarkHistory = existingHistory;
+    for (let i = 0; i < markCount; i++) {
+      updatedHistory = appendTypedMark(updatedHistory, markType, { ...newMark });
+    }
+
+    const category: FlashcardCategory = computeCoreCategory(updatedHistory);
+    const barCategoryAfter = barCategory(updatedHistory, world);
+
+    // MASTERY CROSSING (migrations 142 + 143): this is the ONLY moment "this bar
+    // became mastered" is observable — `typedMarkHistory` is a rolling 8-mark
+    // window, so the marks that carried the bar over the line are evicted long
+    // before anyone asks when it happened.
+    //
+    // Stamped on the un-mastered → mastered transition only, and never cleared on
+    // regression: the entry means "last time this bar crossed into mastered", so
+    // one bad mark must not erase the date. Re-crossing overwrites it.
+    //
+    // Stamped even when the bar's goal is OFF. The reading/writing tracks accrue
+    // for everyone ("keep accruing, hide the bar"), so a learner who turns the
+    // reading goal on later finds their real crossing dates already there rather
+    // than an empty column that back-dates their work to zero.
+    //
+    // Stamped with the MARK's timestamp, not now(): it is the mark that mastered
+    // the bar, and undo matches on this exact value to decide whether the stamp is
+    // one it must retract.
+    const crossedIntoMastered = barCategoryBefore !== 'Mastered' && barCategoryAfter === 'Mastered';
+    const masteredAt: MasteredAtWrite | null = crossedIntoMastered
+      ? { world, stamp: newMark.timestamp }
+      : null;
+
+    await this.vocabEntryDAL.updateMarkHistory(
+      userId, cardId, language, updatedHistory, masteredAt, client
+    );
+
+    // VELOCITY (docs/VELOCITY.md): a band promotion is observable only here, since
+    // bands are derived and nothing else in the schema would know the card moved up.
+    //
+    // Logged for the MARKED BAR, not the core bar (migration 143): a reading mark
+    // that carries the reading bar from Target to Comfortable is a real step
+    // forward. A single mark can cross two bands, so the size of the move is
+    // recorded rather than assumed to be 1. Demotions are not logged.
+    const climbed = bandsClimbed(barCategoryBefore, barCategoryAfter);
+
+    return {
+      promotion: climbed > 0
+        ? {
+            userId,
+            language,
+            vocabEntryId: cardId,
+            bar: world,
+            fromCategory: barCategoryBefore,
+            toCategory: barCategoryAfter,
+            bandsClimbed: climbed,
+            markType,
+            markTimestamp: newMark.timestamp,
+          }
+        : null,
+      result: {
+        suppressed: false,
+        language,
+        category,
+        categoryBeforeMark,
+        markedBarCategoryBefore: barCategoryBefore,
+        markTimestamp: newMark.timestamp,
+        markType,
+        displacedMarks,
+        displacedMark: displacedMarks[0] ?? null,
+      } satisfies ApplyMarkResult,
+    };
   }
 
   /**

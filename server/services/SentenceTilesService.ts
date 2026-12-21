@@ -60,6 +60,7 @@ import { judgeLine, SENTENCE_JUDGE_VERSION } from './sentenceTiles/sentenceJudge
 import { judgeTopic, TOPIC_JUDGE_VERSION } from './sentenceTiles/topicJudge.js';
 import { drawTopicId, findTopic, type SentenceTilesTopic } from './sentenceTiles/topics.js';
 import { wordPrice } from './sentenceTiles/wordPrices.js';
+import { UUID_RE } from '../shared/uuid.js';
 
 /**
  * Sentence Tiles — game policy (docs/SENTENCE_TILES_GAME.md).
@@ -180,8 +181,6 @@ const LOOKUP_TERM_MAX_CHARS = 60;
 const SUGGEST_MAX_SLOTS = 30;
 const SUGGEST_MAX_JUDGED = 4;
 const SUGGEST_GOOD_RATING = 3;
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class SentenceTilesService implements BlockSeveranceHook {
   /** word → display facts + price, filled as words are seen (see wordInfo). */

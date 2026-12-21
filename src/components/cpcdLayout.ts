@@ -231,8 +231,15 @@ export interface PinyinShiftSolution {
  * char while the two wide neighbours drift apart. (An earlier variant let a wide syllable
  * "anchor" and dump the whole push on the narrow neighbour; that made such sandwiches
  * infeasible and shoved the narrow pinyin INTO a neighbour.) Solved by relaxation:
- * repeatedly push apart any overlapping pair by half the deficit until stable; capped
- * passes, converges quickly for the short runs cpcd renders.
+ * repeatedly push apart any overlapping pair by half the deficit until stable. A push
+ * travels one pair per pass, so a crowded run of n syllables needs ~n² passes (the cap
+ * is n² + 4); an uncrowded row settles in one.
+ *
+ * Unbounded: the solver knows nothing of the row's container. Every push is an equal
+ * and opposite pair, so the offsets always sum to 0 (the row's pinyin stays centred on
+ * its characters) and a crowded row spreads OUTWARD past its first and last cells.
+ *
+ * Docs: docs/CPCD_PINYIN_SHIFT.md. Property tests: src/__tests__/cpcdPinyinShift.property.test.ts.
  *
  * A lone syllable has no neighbour to de-overlap against, so an overflowing one is just
  * re-centred over its glyph (pulled left by half its overflow; a no-op when it fits).
@@ -252,7 +259,12 @@ export function solvePinyinShift(row: readonly PinyinExtent[], enabled = true): 
     if (enabled && n === 1) {
         offsets[0] = -(halfRights[0] - halfLefts[0]) / 2;
     } else if (enabled && n > 1) {
-        const maxPasses = Math.max(4, n);
+        // Pass cap. Each pass only moves a push ONE pair further along the row, so a
+        // crowded run needs ~n² passes to settle; the old max(4, n) cap stopped long
+        // before that and left 4+ consecutive long syllables overlapping (found by
+        // src/__tests__/cpcdPinyinShift.property.test.ts). The loop still breaks on the
+        // first pass that moves nothing, so uncrowded rows cost no extra passes.
+        const maxPasses = n * n + 4;
         for (let pass = 0; pass < maxPasses; pass++) {
             let moved = false;
             for (let i = 0; i < n - 1; i++) {

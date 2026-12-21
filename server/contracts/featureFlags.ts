@@ -24,8 +24,8 @@
  * half still requires a rebuild.
  *
  * A flag is for a feature that is BUILT but should not be reachable yet. It is not
- * a permission check — per-user gating is `users.isValidator` / `users.isFeatureTester`
- * / `users.isAdmin` — and it is not a rollback mechanism
+ * a permission check — per-user gating is `users.isFeatureTester` / `users.isAdmin`
+ * — and it is not a rollback mechanism
  * for data (see CLAUDE.md, which records that gloss-confusability rolls back by
  * `TRUNCATE`, not by a flag).
  *

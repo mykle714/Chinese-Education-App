@@ -918,6 +918,53 @@ OFF (`src/games/registry.ts` → `ROUTED_GAMES` is empty), so no learner can rea
 **Cost to leave:** none while the flag is off.
 **Trigger:** `standaloneGames` is switched back on.
 
+### 73. A row-invariant contract for `dictionaryentries_es` (paused with all Spanish work, 2026-12-20)
+
+*Added 2026-12-20. Code: `server/scripts/backfill/shared/lib/detInvariants.js` →
+`checkDetRowInvariants`; `server/scripts/backfill/spanish/mark-discoverable.js`. Docs:
+[DEFINITION_CLUSTERS.md](./DEFINITION_CLUSTERS.md) § "Row invariants (the promotion contract)".*
+
+**What:** the det row-invariant gate is zh-only. es needs its own rule set, because its
+row shape differs:
+- es has no `tone`, `breakdown`, `classifier` or `components`.
+- es still writes the per-POS `longDefinition` object, which is a legacy shape on zh.
+- es clusters carry `gender` and a NULL `reading`.
+- es has the 521-row `frequencyScore` drift noted in CLAUDE.md § Data Sync.
+
+That rule set would then be wired into the es promoter, `spanish/mark-discoverable.js`.
+**Why deferred:** all Spanish work is paused (CLAUDE.md § Multi-Language Support).
+**Cost to leave:** es rows promote on the manifest bar alone, so a stamped-but-malformed
+column can ship. **Trigger:** Spanish work resumes.
+
+### 74. Regenerate `database/init/01-init-schema.sql` as a real dump at a recorded version
+
+*Added 2026-12-20. Code: `database/init/*.sql`, `database/deploy/migrate.sh` (the
+`--baseline 132` example in its header). Docs: [INTEGRATION_TESTS.md](./INTEGRATION_TESTS.md)
+§ "Why the schema comes from cow_db".*
+
+**What:** the init schema does not match the schema at any single migration version. It
+has the post-48 `users."totalMinutePoints"`, but not 47's `nightmarketunlocks` (dropped
+later by 185), and a pre-55/57 `dictionaryentries`. As a result, `migrate.sh --baseline N`
+followed by a normal run fails for every N (the table is in INTEGRATION_TESTS.md). The
+`--baseline 132` example in migrate.sh's header is also wrong for this file. Replace the
+init schema files with a `pg_dump --schema-only` of a migrated database, note the version
+in the file header, and fix the example.
+**Why deferred:** found while building the integration harness, which works around it by
+snapshotting `cow_db`'s schema instead.
+**Cost to leave:** a fresh dev volume (docker-compose mounts `database/init` as
+`docker-entrypoint-initdb.d`) gets a schema that migrate.sh cannot bring forward. The
+integration suite also cannot re-test the already-applied migrations.
+**Trigger:** the next time someone sets up a dev box from scratch, or wants the
+integration suite to replay every migration.
+
+### 75. ~~Decide whether `users."isValidator"` outlives the data-validation system~~ — RESOLVED 2026-12-21
+
+The owner chose to move the lazy-enrichment gate to feature testers + admins
+(`server/services/LazyEnrichmentService.ts` → `canUserTriggerEnrichment`); held-back
+migration 226 drops the column with the `validations` table
+([DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md](./DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md)).
+Delete this entry once 226 is on PPE.
+
 ## Recently closed
 
 ### 69. Build the Imposter game (phase 1) (closed 2026-12-12 — built)
@@ -1044,7 +1091,8 @@ mis-ranking is accepted for now; the full state, measurement query and run instr
 live in [DEFINITION_MAPPING.md](./DEFINITION_MAPPING.md) § "`frequencyScore` — what the
 1–5 number means", which is the owning doc. The
 sense-commonality runbook held nothing outstanding — its behaviour notes and the
-backfill-guard caveat already live in [DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md).
+backfill-guard caveat already lived in DATA_VALIDATION_SYSTEM.md (that system was removed
+2026-12-20; the doc is on the `archive/data-validation` branch — [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)).
 
 **The transferable lesson:** a deploy runbook can be simultaneously stale about the deploy
 and load-bearing about what comes after it. Read the whole file before deleting one — the

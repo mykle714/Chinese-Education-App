@@ -3,7 +3,7 @@
 > **STATUS: PARTIALLY IMPLEMENTED, AND THE `sortable` HALF IS RETIRED** (2026-08-09).
 >
 > **Still live** — the required-scripts manifest, the per-word step runner
-> (`run-lazy-enrichment.js`), and the **request-time, validator-gated triggers**
+> (`run-lazy-enrichment.js`), and the **request-time, tester/admin-gated triggers**
 > (`LazyEnrichmentService`, fired from the dictionary lookup + the sort commit — §5) that
 > replaced the standing cron.
 >
@@ -248,7 +248,6 @@ column state AND stamp state:
 ```
 difficulty BETWEEN 1 AND 6                       -- the Tier-1 supply filter (§2)
 AND every applicable pre-pass step is stamped at its current manifest version
-    (or validator-protected)
 ```
 
 Both halves are needed: `difficulty` alone can predate the current prompt, and
@@ -305,17 +304,19 @@ row needs to become sortable in the first place. A `--words=` run now drops that
 (unscoped runs keep it). `backfill-process-definitions-array.js` already had the
 equivalent carve-out on its `--words=` branch.
 
-## 5. Lazy enrichment — request-time, validator-gated
+## 5. Lazy enrichment — request-time, tester/admin-gated
 
 Layer: **service** — the runtime entry point is
 **`LazyEnrichmentService.triggerForWord`** (`server/services/LazyEnrichmentService.ts`),
 fired **fire-and-forget** from two request-time trigger points, **both gated to
-validator accounts** (`users.isValidator`):
+feature testers and admins** (`users."isFeatureTester"` / `"isAdmin"`, one shared rule:
+`LazyEnrichmentService.ts` → `canUserTriggerEnrichment`). Until 2026-12-21 the gate was
+`users."isValidator"`, which went away with the Approve/Flag system (migration 226):
 
 | Trigger | Hook | When it fires |
 |---|---|---|
-| **on-open** | `DictionaryController.lookupTerm` (after the response) | a validator opens a word through `GET /api/dictionary/lookup/:term` (`src/api/dictionary.ts` → `lookupVocabEntry`) — an eip drill-in (`useEipTabs`), a Dictionary page result, an acp / Reader / Voice lookup. (It used to be the cdp's lookup; both card-detail pages are gone — the dictionary one 2026-11-10, the saved-card one 2026-11-23, and td's card view that replaced the latter reads `/api/vocabEntries/:id` instead) |
-| **on-sort** | `StarterPacksService.sortCard` (after the vet upsert) | a validator sorts a card into **Learning / Already-Learned** (the `skip` bucket returns early, so it never triggers) |
+| **on-open** | `DictionaryController.lookupTerm` (after the response) | a feature tester or admin opens a word through `GET /api/dictionary/lookup/:term` (`src/api/dictionary.ts` → `lookupVocabEntry`) — an eip drill-in (`useEipTabs`), a Dictionary page result, an acp / Reader / Voice lookup. (It used to be the cdp's lookup; both card-detail pages are gone — the dictionary one 2026-11-10, the saved-card one 2026-11-23, and td's card view that replaced the latter reads `/api/vocabEntries/:id` instead) |
+| **on-sort** | `StarterPacksService.sortCard` (after the vet upsert) | a feature tester or admin sorts a card into **Learning / Already-Learned** (the `skip` bucket returns early, so it never triggers) |
 
 > **DECIDED (2026-07-17, revised): the standing cron was retired.** Earlier this was a
 > cron-style *drain* worker that periodically scanned the derived candidate set. That
@@ -357,10 +358,10 @@ Two limits to know before relying on it:
    `SCRIPT_VERSION` bump".
 
 **Validator gate + why.** All lazy AI spend is bounded to trusted curators: a
-non-validator opening or sorting a word is a **no-op**. Validators effectively *prime*
-an entry — they are the ones reviewing/curating content (see
-[DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md)), so their engagement is the
-natural signal for "spend AI to finish this word."
+non-validator opening or sorting a word is a **no-op**. A validator's engagement is the
+signal for "spend AI to finish this word." This is `users.isValidator`'s only remaining
+job: the Approve/Flag review system the flag was created for (migration 104) was removed
+2026-12-20 ([ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)).
 
 **PPE caveat.** `triggerForWord` spawns the worker via `npx tsx`, available in **dev**
 (`tsx server.ts`). PPE runs compiled `node` with no `tsx`, so the spawn fails
@@ -373,13 +374,13 @@ rule).
 **derived** from tables/columns we already have — the trigger state cannot be
 double-enqueued (one det row per word) and self-heals (a word drops out the moment
 it is fully stamped). A per-process `inFlight` set de-dupes concurrent triggers for the
-same word. Flow (the candidacy/manifest/`--stale`/approval mechanics below are shared by
+same word. Flow (the candidacy/manifest/`--stale` mechanics below are shared by
 both the runtime trigger and the manual CLI):
 
 1. **Candidate predicate** (`buildIncompletePredicate`) — a word needs enrichment when:
    ```
    det.discoverable = TRUE
-   AND <some applicable, non-approved required script is MISSING
+   AND <some applicable required script is MISSING
         or stamped BELOW its manifest version>  -- VERSION-incomplete
    ```
    The **runtime trigger** checks this for the ONE word being opened/sorted (plus the
@@ -404,15 +405,14 @@ both the runtime trigger and the manual CLI):
    **every applicable required script**. `buildIncompletePredicate(alias)` compiles this to SQL for the
    candidate query; `appliesTo(step,row)`/`isComplete` are the JS twins the worker
    uses. **No new tracking column** — reuse `enrichmentLog`. Each manifest step also
-   carries its `version` (= the script's `SCRIPT_VERSION`, kept in sync by hand) and
-   its `validationFields`.
+   carries its `version` (= the script's `SCRIPT_VERSION`, kept in sync by hand).
 
    > **A third, CROSS-ROW staleness axis exists that this worker does not use yet.**
    > A step may declare a `driftProbe` (`DRIFT_PROBES` in the manifest) — a step whose
    > stored output was invalidated by a change to ANOTHER row. It cannot compile into
    > `buildIncompletePredicate`, because whether this row is stale depends on rows the
    > predicate never looks at; it is a set-returning query the caller runs once and
-   > feeds to `pendingSteps`/`isComplete` as their optional 4th argument
+   > feeds to `pendingSteps`/`isComplete` as their optional 3rd argument
    > `driftedStepIds`. **This worker omits that argument**, which preserves its exact
    > previous behavior — so a drifted row still sorts and enriches as "complete" here,
    > and is only repaired when an oracle round plans it (`oracle-plan.js` →
@@ -486,8 +486,8 @@ both the runtime trigger and the manual CLI):
    runs each word's **pending steps** scoped to it (`--words=<word> --stale`),
    **SERIALLY** (one child
    `npx tsx <script>` per step — the Batches-API port is deferred, §6). `pendingSteps`
-   is **version-aware and targeted**: a step is pending iff it applies, is not
-   approval-protected, and is **missing OR stamped below its manifest `version`** — so a
+   is **version-aware and targeted**: a step is pending iff it applies and is
+   **missing OR stamped below its manifest `version`** — so a
    bumped script re-runs **only that one script**, never "stale everything". Manifest
    order encodes the `mark-discoverable.md` §A3 constraints (POS → word-forms / long-def
    / example-sentences; frequency + POS → cluster-definitions → example-sentences).
@@ -499,22 +499,10 @@ both the runtime trigger and the manual CLI):
    > targeted** — so a targeted re-run actually re-processes a populated below-version
    > row AND works on a not-yet-discoverable candidate. (`backfill-frequency-score` also
    > gained `--words` support, which it lacked.) `process-defs` re-processes multi-def
-   > rows regardless (no null gate); its targeted branch also gained the `validatedClause`
-   > guard it was missing. Deterministic `tones` / `numbered-pinyin` honor `--stale` too,
+   > rows regardless (no null gate). Deterministic `tones` / `numbered-pinyin` honor `--stale` too,
    > so a populated-but-unstamped row can be stamped and reach completeness.
 
-4. **Honor validator-approved fields** — IMPLEMENTED at TWO layers. (a) Each content
-   script already self-skips approved fields via `validatedClause` (migration 104):
-   `process-defs` / `parts-of-speech` / `long-definitions` guard `definitions`;
-   `example-sentences` guards `exampleSentence0..2`. (b) The worker mirrors this — the
-   manifest's `validationFields` + a `validations` lookup mean `pendingSteps` **never
-   runs** an approval-protected step and `isComplete` **never waits** on its stamp. That
-   second layer matters: without it, an approved-`definitions` word would have
-   `process-defs`/`parts-of-speech`/`long-definitions` self-skip (no stamp) and could
-   never reach completeness → never promote. Approve OR flag both protect (matches
-   `validatedClause`).
-
-5. **Promote on completion** — after a word's steps run, the worker re-reads its
+4. **Promote on completion** — after a word's steps run, the worker re-reads its
    stamps and, iff the manifest is satisfied, flips `discoverable = TRUE`. Since the
    trigger's own gate is now `discoverable = TRUE` (migration 144), this is in practice
    a re-affirmation of an already-set flag — the promotion path still matters for the
@@ -641,8 +629,9 @@ still surfaced *after* that step's batch completes and *before* the dependent
   migration 144** after 3 weeks and 218 rows of net reach; discover gates on
   `discoverable` again for every language. Post-mortem under §4b.
 - ✅ **No `enrichment_jobs` table** — candidate set derived from
-  `discoverable` / a vet row / `enrichmentLog` stamps; validator-approved fields honored
-  via each script's `validatedClause` (§5).
+  `discoverable` / a vet row / `enrichmentLog` stamps (§5). (Validator-approved fields
+  were skipped via `validatedClause` until the Approve/Flag system was removed 2026-12-20;
+  every step now runs on every row.)
 - ✅ **Required-scripts manifest** (`requiredScripts.js`) — ordered scriptIds + per-step
   `when` conditionality; drives both the completeness check and the worker step order (§5).
 - ✅ **On-first-sort worker** (`run-lazy-enrichment.js`) — serial, dry-run-default,
@@ -652,7 +641,7 @@ still surfaced *after* that step's batch completes and *before* the dependent
 - ✅ **`--stale` on EVERY pipeline script** — all 9 that lacked it now OR `staleClause()`
   into their doneGate AND drop the `discoverable = TRUE` gate when `--words` is targeted
   (so the worker can enrich not-yet-discoverable candidates). `backfill-frequency-score`
-  gained `--words`; `process-defs`'s targeted branch gained the missing `validatedClause`.
+  gained `--words`.
 - ✅ **Version-aware candidacy + completeness** — `buildIncompletePredicate` / `isComplete`
   / `pendingSteps` all treat a below-manifest-version stamp as pending; the worker's
   candidate query dropped `discoverable = FALSE` so stale shipped rows heal in place (§5).
@@ -694,13 +683,13 @@ still surfaced *after* that step's batch completes and *before* the dependent
 - `server/controllers/DictionaryController.ts` — `lookupTerm` fires the **on-open**
   trigger after responding (eip drill-ins and Dictionary page results land here) (§5).
 - `server/scripts/backfill/shared/lib/requiredScripts.js` — the manifests (`REQUIRED_SCRIPTS_ZH`, `REQUIRED_SCRIPTS_ES`, `scriptsForLanguage`) + `buildIncompletePredicate` / `appliesTo` (§5).
-- `server/scripts/backfill/promote-discoverable.js` — the only standalone promoter; full-manifest bar, dry-run by default.
+- `server/scripts/backfill/promote-discoverable.js` — the only standalone promoter; full-manifest bar plus the row-invariant contract (`shared/lib/detInvariants.js`, [DEFINITION_CLUSTERS.md](./DEFINITION_CLUSTERS.md) § "Row invariants (the promotion contract)"), dry-run by default.
 - `server/scripts/backfill/oracle-plan.js` — round planner; `--lang=zh|es`, `--discoverable` / `--new` / `--words=`. The zh `--new` scope carries the candidate-quality filter + `CHAR_FREQ_CTE` ordering inherited from the retired `--unsortable` scope (§4b).
 - `server/scripts/backfill/run-lazy-enrichment.js` — the per-word step runner / manual bulk drain (§5).
 - `server/scripts/backfill/chinese/backfill-hsk-level.js` — difficulty (Sonnet).
 - `server/scripts/backfill/chinese/backfill-process-definitions-array.js` — lead-gloss cleanup.
 - `server/scripts/backfill/shared/lib/runner.js` — serial/batch execution engine (`runBackfill`).
 - `server/scripts/backfill/spanish/backfill-frequency-score.js` — reference batch-ported script.
-- `server/scripts/backfill/run-log.js` — pricing table, `enrichmentLog` stamps, `validatedClause`.
+- `server/scripts/backfill/run-log.js` — pricing table, `enrichmentLog` stamps.
 - `server/logs/backfill-runs.jsonl` — source of the actuals in §4.
 - `.claude/commands/mark-discoverable.md` — the pipeline skill whose §A3 steps gain `--batch`.

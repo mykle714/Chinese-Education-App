@@ -14,7 +14,9 @@ import { ArenaDAL } from '../dal/implementations/ArenaDAL.js';
  *
  * The DB-level behaviour of the constraints themselves (the live-uniqueness
  * index blocking a second membership, and resolution freeing the seat) was
- * verified against the dev database when migration 146 was applied.
+ * verified against the dev database when migration 146 was applied, and is now
+ * re-checked on every `npm run test:integration` by
+ * __tests__/integration/arenaDal.integration.test.ts (docs/INTEGRATION_TESTS.md).
  */
 
 /** A PoolClient stand-in that records every statement it is handed. */

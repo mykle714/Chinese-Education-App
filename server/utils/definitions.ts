@@ -101,9 +101,10 @@ function senseEntries(value: LongDefinitionSense[]): LongDefinitionSense[] {
 }
 
 /**
- * Read boundary for `longDefinition` when EVERY sense/POS must be shown — the validator
- * review document (validationBodyFormat) and its approval-freshness twin. Joins the
- * stored value into one labeled string:
+ * Read boundary for `longDefinition` when EVERY sense/POS must be shown. Its one caller is
+ * `resolveLongDefinition`'s legacy per-POS-object fallback (the data-validation review
+ * body that also used it was removed 2026-12-20). Joins the stored value into one
+ * labeled string:
  *
  * - per-sense array (zh) → `"<sense> (<pos>): ...\n\n<sense> (<pos>): ..."`; a lone
  *   sense renders bare (no label), matching the single-POS behavior below.
@@ -520,8 +521,8 @@ export function defaultSenseCluster(clusters: SenseCluster[] | null | undefined)
  *
  * Use it for: an untagged sentence segment (`resolveSenseView` in
  * server/dal/shared/segmentString.ts — e.g. Reader documents), surfaces that list a
- * word with its FLAT definitions (dictionary search rows, synonyms, Word Search bonus words,
- * the validator document title), and the det primary column itself
+ * word with its FLAT definitions (dictionary search rows, synonyms, Word Search bonus words),
+ * and the det primary column itself
  * (backfill-search-readings.js --repair-primary). Card surfaces, which print one sense's
  * gloss, use `resolveDisplayPronunciation` instead. See docs/DEFINITION_CLUSTERS.md.
  */

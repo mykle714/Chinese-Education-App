@@ -154,15 +154,17 @@ Child docs:
   `{ "noun": "…", "verb": "…" }` — Spanish has no sense clusters, so
   `spanish/backfill-long-definitions.js` still writes one definition per POS. Both
   shapes are read through the same helpers.
-- **Read boundaries** (`server/utils/definitions.ts`) — two, for two audiences:
+- **Read boundaries** (`server/utils/definitions.ts`):
   - `resolveLongDefinition(value, entry)` → **the learner's** surfaces: the sense the card
     is on, picked by `resolveSelectedCluster` (the same `selectedSense`-then-default pick
     that drives dd) with element 0's sense as fallback. All of that sense's POS entries are
     shown — bare for one POS, `"<pos>: …\n\n<pos>: …"` for several (`joinSenseEntries`,
     the same shape the old per-POS object produced). Used by `DictionaryDAL.mapRowToEntity`
     and `enrichLongDefinitionMetadataBatch`.
-  - `longDefToDisplayString(value)` → **the validator's** review document: every sense
-    labeled and joined (`"<sense> (<pos>): …\n\n…"`), via `validationBodyFormat`.
+  - `longDefToDisplayString(value)` → every sense labeled and joined
+    (`"<sense> (<pos>): …\n\n…"`). Its one caller is `resolveLongDefinition`'s fallback for
+    the legacy per-POS object (the data-validation review document that also used it was
+    removed 2026-12-20).
 - **Then:** split into `longDefinitionParts` (`LongDefinitionPart[]`) — alternating
   English-prose and cpcd-able Chinese runs for the renderer
   (`server/types/index.ts`), each Chinese run carrying its whole-run `translation` when
@@ -227,10 +229,8 @@ Child docs:
     whole runs are added to that same batch query explicitly — zh has thousands of 5+ char
     idiom headwords. The extra rows are excluded from `buildDictMap`/`buildExcludeSet` so
     segmentation behavior is unchanged.
-- **Its own column, deliberately:** `definitionsApproved` (docs/DATA_VALIDATION_SYSTEM.md)
-  hashes the raw `partsOfSpeech` + `definitions` + `longDefinition` columns, so folding
-  translations into `longDefinition` would invalidate every existing validator approval.
-  These are a rendering aid, not part of the reviewed definition text.
+- **Its own column, deliberately:** these are a rendering aid, not part of the definition
+  text, so they stay out of `longDefinition` and every step that reads or rewrites it.
 - **Attached at read time:** `enrichLongDefinitionMetadataBatch` →
   `segmentLongDefinitionTexts(texts, language, citationsByText)` sets `translation` on the
   matching `foreign` part and then **drops** the raw list from the payload

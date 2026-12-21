@@ -559,8 +559,7 @@ export class OnDeckVocabService {
   private async enrichEntriesPipeline(entries: VocabEntry[], language: string): Promise<VocabEntry[]> {
     const withExampleMeta = await this.dictionaryService.enrichExampleSentencesMetadataBatch(entries, language);
     const withLongDefMeta = await this.dictionaryService.enrichLongDefinitionMetadataBatch(withExampleMeta, language);
-    const withDefsApproval = await this.dictionaryService.enrichFieldApprovalsBatch(withLongDefMeta, language);
-    return this.dictionaryService.enrichEntriesWithSynonymMetadata(withDefsApproval, language);
+    return this.dictionaryService.enrichEntriesWithSynonymMetadata(withLongDefMeta, language);
   }
 
   /**
@@ -1892,8 +1891,13 @@ export class OnDeckVocabService {
     // seeds (none on an unfocused break — `partitionBreakSeeds`), then
     // COOLED cards (same order) only if nothing else is left. Returns the added
     // card, or null if the whole library is exhausted.
-    const pullReplacement = (preferredCategory: string): VocabEntry | null => {
-      const order = [preferredCategory, ...OnDeckVocabService.GAME_FALLBACK_ORDER];
+    // `preferredCategory` may be undefined (a victim with no band yet); the fallback
+    // order then takes over.
+    const pullReplacement = (preferredCategory: string | undefined): VocabEntry | null => {
+      const order = [
+        ...(preferredCategory ? [preferredCategory] : []),
+        ...OnDeckVocabService.GAME_FALLBACK_ORDER,
+      ];
       const fromBuckets = (source: Record<string, VocabEntry[]>): VocabEntry | null => {
         for (const category of order) {
           const card = takeOne(source[category] ?? []);

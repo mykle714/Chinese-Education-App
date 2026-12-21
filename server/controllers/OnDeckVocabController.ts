@@ -115,7 +115,7 @@ export class OnDeckVocabController {
       // null for a game that has only one, matching how the sequence stores it.
       gameId ? { gameId, mode: rawMode || null } : null,
       // The tester escape hatch rides through to the WINDOW check only, and the
-      // service still verifies the caller is a validator
+      // service still verifies the caller is a feature tester
       // (docs/STUDY_CHALLENGE.md § 2a). Without it a tester could open a round from
       // the challenge page and then be refused its board.
       String(req.query.anytime ?? '') === '1'

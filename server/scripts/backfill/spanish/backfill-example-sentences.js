@@ -50,11 +50,7 @@ const SCRIPT_VERSION = 1; // bump when this script's logic/prompt changes
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 // run-log: track duration, version, words/mode, and token usage/cost
-const { stampEntries, validatedClause, staleClause } = initRunLog({ script: 'spanish/backfill-example-sentences', version: SCRIPT_VERSION, anthropic: anthropic });
-// This script regenerates the WHOLE exampleSentences array, so skip any entry
-// whose example sentences a validator has approved/flagged (migration 104,
-// docs/DATA_VALIDATION_SYSTEM.md).
-const validatedFilter = `AND ${validatedClause(['exampleSentence0', 'exampleSentence1', 'exampleSentence2'], 'dictionaryentries_es')}`;
+const { stampEntries, staleClause } = initRunLog({ script: 'spanish/backfill-example-sentences', version: SCRIPT_VERSION, anthropic: anthropic });
 
 // When --spot-check is passed, process only 3 entries and print full sentence output
 const isSpotCheck = process.argv.includes('--spot-check');
@@ -377,15 +373,13 @@ async function run() {
     // to fall back to `--all-discoverable` (a full, costly LLM regenerate) just to
     // force the stamp. Closing it here costs no API calls: only stamp, never touch
     // content. Skips --spot-check/--words-scoped runs so ad-hoc invocations stay
-    // narrow, and honors validatedFilter so a validator-approved/flagged row is never
-    // touched by this script at all, stamp included.
+    // narrow.
     if (!isSpotCheck && !isAllDiscoverable) {
       const { rows: reconcile } = await client.query(`
         SELECT id FROM dictionaryentries_es
         WHERE language = 'es'
           AND discoverable = TRUE
           AND "exampleSentences" IS NOT NULL AND "exampleSentences" != '[]'::jsonb
-          ${validatedFilter}
           AND ${staleClause()}
           ${wordsFilter}
       `);
@@ -400,7 +394,6 @@ async function run() {
       FROM dictionaryentries_es
       WHERE language = 'es'
         AND discoverable = TRUE
-        ${validatedFilter}
         ${emptinessFilter}
         ${wordsFilter}
       ORDER BY id ASC

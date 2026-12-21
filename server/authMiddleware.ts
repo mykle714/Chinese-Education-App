@@ -4,7 +4,9 @@ import { CustomError } from './types/index.js';
 import 'dotenv/config';
 
 // JWT secret key - should be in environment variables in PPE
-const JWT_SECRET = process.env.JWT_SECRET;
+// Non-null: server.ts refuses to start without JWT_SECRET, so it is always set by the
+// time a request reaches this module.
+const JWT_SECRET = process.env.JWT_SECRET as string;
 
 // Extend Express Request type to include user
 declare global {

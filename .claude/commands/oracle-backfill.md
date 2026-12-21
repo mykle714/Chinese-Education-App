@@ -146,7 +146,7 @@ on the next request and runs five hours from there.
 server/scripts/backfill/backup-det.sh <short-label>
 ```
 
-Dumps `dictionaryentries_zh`, `dictionaryentries_es`, `validations` to
+Dumps `dictionaryentries_zh` and `dictionaryentries_es` to
 `server/backups/det-<ts>-<label>.sql.gz`. Record the path — it goes in the report.
 **Do not proceed if this fails.**
 
@@ -180,9 +180,6 @@ The manifest — not this document — decides what "pending" means:
   that one script*, never "stale everything" — this is what satisfies "don't
   execute prompts for rows that aren't out of date for that script." Use `--stale`
   on the script when the planner reports version-stale rows.
-- **Approval protection**: a step whose validation field a validator approved or
-  flagged is never pending, mirroring `validatedClause` in the scripts themselves.
-  The planner prints these under `🛡 validator-protected`.
 - **Cross-row drift** (`driftProbe`): a step whose stored output was invalidated by a
   change to ANOTHER row. The row's own stamp still reads current, so neither
   applicability nor version-staleness can see it — the planner runs each probe as its
@@ -284,6 +281,12 @@ take the batch the planner gives you. (es gets no such filter — see §4.)
    stamped at manifest version, **plus** `difficulty BETWEEN 1 AND 6`) and re-asserts it
    inside the `UPDATE`, so a half-finished batch cannot be flagged. Rows it prints as
    `✗ not ready` name their own blocker — re-run that step, never force the flag.
+   A row can clear the bar and still be refused with
+   `✗ <word> (id N) — ⚠ CONTRACT VIOLATION, not promoted: <code>: <detail>`. This means
+   the stamps are current but the data breaks the row contract (docs/DEFINITION_CLUSTERS.md
+   § "Row invariants (the promotion contract)"). It stays `discoverable = FALSE`. Re-run
+   the step that owns the named column for that word if you can, and list it in the run
+   notes either way.
 
 If the session ends mid-batch nothing is inconsistent: incomplete rows simply stay
 `discoverable = FALSE`, and a later `promote-discoverable.js --limit=N` (no `--words`)
@@ -296,10 +299,6 @@ cedict gloss to the dictionary, reader and flashcard surfaces.
 
 ### Guardrails baked into the SQL
 
-- **Approved fields are never overwritten.** Every writer of a validatable column
-  (`partsOfSpeech`/`definitions`/`longDefinition`, and `exampleSentences`) ANDs in
-  `validatedClause(...)`, excluding rows a validator approved *or* flagged. Do not
-  add a script to this loop without confirming it carries that guard.
 - **Version stamps stay truthful.** `SCRIPT_VERSION` records which *prompt* version
   produced the value, and the oracle answers that exact prompt — so the stamp is
   honest. `stampEntries` additionally writes `oracle: true` into `enrichmentLog` to
@@ -315,7 +314,7 @@ applicable only once `partsOfSpeech` exists).
 
 **Spanish plans the same way** — pass `--lang=es` to the planner and to every script
 path below (`scripts/backfill/spanish/…`). `REQUIRED_SCRIPTS_ES` is the es manifest,
-so applicability, version-staleness and approval protection all behave exactly as they
+so applicability, version-staleness and cross-row drift all behave exactly as they
 do for zh:
 
 ```bash
@@ -484,17 +483,6 @@ Run `/mark-discoverable` §A4 (zh) / §B4 (es) verification SQL. Every newly
 discoverable row must have non-null `partsOfSpeech`, `longDefinition`,
 `exampleSentences`, `frequencyScore` (+ zh `breakdown`, `classifier`, `difficulty`).
 
-Confirm no reviewed field moved:
-
-```sql
-SELECT val.field, val.action, d.word1
-FROM validations val JOIN dictionaryentries_zh d ON d.id = val."entryId"
-WHERE val.action IN ('approve','flag') AND d."enrichmentLog" IS NOT NULL
-  AND (d."enrichmentLog" #>> '{chinese/backfill-example-sentences,ranAt}')::timestamptz > '<run start>';
-```
-
-Any hit means a guard is missing — stop and report it.
-
 After a §3b round, also confirm no row was flagged beyond what it earned — every
 `discoverable` row must carry a usable level:
 
@@ -583,8 +571,7 @@ final report:
 
 1. The flat-usage check below leaves you actually believing something is wrong.
 2. The §2 backup failed, or a fresh one cannot be taken when required.
-3. Evidence a validator-approved/flagged field was overwritten (§5).
-4. The user interrupts, or the **conversation** actually ends (context exhausted, the
+3. The user interrupts, or the **conversation** actually ends (context exhausted, the
    user closes the session). Note what this does *not* include: the five-hour
    **window** rolling over. That is §6a, and the loop survives it.
 
@@ -696,7 +683,7 @@ the resume note (`$ORACLE_RESUME_FILE` if set), and pick the parked batch back u
 names. Then keep looping §3 → §5 as before.
 
 If the wait cannot be bridged (the conversation ends first, the context runs out),
-that *is* stop condition 4 — write the §7 report from the resume note before the
+that *is* stop condition 3 — write the §7 report from the resume note before the
 session dies if you have the budget for it, and otherwise leave the resume note as
 the handoff. A later invocation of this skill should read
 the resume note (`$ORACLE_RESUME_FILE` if set) first and continue that run rather than starting a
@@ -716,6 +703,12 @@ harmless — the lock, not the cron expression, guarantees one worker per shard.
 also preflights `check-manifest-sync.js` and **aborts on drift**, because a manifest
 behind its script makes the planner under-report stale rows and an unattended round
 would silently enrich the wrong set.
+
+Each lock-holding tick records a heartbeat row `oracle-backfill.<slug>` in
+`cron_heartbeats` (migration 225, `docs/CRON_HEARTBEATS.md`) from an EXIT trap: a
+finished round or a deliberate budget park counts as success, an ABORT / non-zero round /
+gate-failure escalation records `lastError`. `npm run cron:health` flags a worker STALE or
+FAILED. When you retire a shard (change N), delete its old row or it reads STALE forever.
 
 ### Running workers in parallel
 
@@ -867,8 +860,7 @@ overrides §6's exhaustion rule for an interactive run.
    line can show they converged.
 2. **A budget cap parked you** (§6a). Write the resume note **before** stopping; the
    batch is in flight and the next tick must continue it, not re-plan around it.
-3. **A §6 guardrail tripped** (backup failure, overwritten reviewed field, an
-   unexplained flat-usage reading).
+3. **A §6 guardrail tripped** (backup failure, an unexplained flat-usage reading).
 
 > 🛑 **"The last apply printed `Updated: N` with no failures" is NOT convergence.**
 > This is the single most repeated defect in the run reports: a session sees a clean
@@ -919,8 +911,6 @@ Write `docs/oracle-runs/oracle-run-<UTC-timestamp>.md` covering:
   the validator — with the reason and how the answer was corrected.
 - **A1.5 pronunciation decisions**: readings checked, changed, or deliberately left.
 - **Cluster review flags**: every `⚠ CLUSTER REVIEW` line verbatim.
-- **Guardrail evidence**: rows excluded by `validatedClause`; confirmation that no
-  approved/flagged field was written.
 - **A sample of the actual content authored** — several long definitions, example
   sentences, and clusters quoted in full, so the user can judge quality rather than
   take a row count on faith.
@@ -945,5 +935,4 @@ sloppy run is worse than no run at all.
   `server/db-config.ts:15` SSL-sentinel override).
 - Backup: `server/scripts/backfill/backup-det.sh`.
 - Word selection, pipeline order, verification SQL: `.claude/commands/mark-discoverable.md`.
-- Validation guard: `docs/DATA_VALIDATION_SYSTEM.md` § "Backfill guard".
 - Staleness model: `staleClause()` in run-log.js + the backfill-staleness skill.

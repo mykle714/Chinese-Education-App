@@ -1,0 +1,54 @@
+# Unit + property test suites (client and server), on every push to main and every PR.
+#
+# What runs: `npm run test:all` → the client vitest suite (src/**/*.test.ts) then the
+# server vitest suite (server/__tests__/**/*.test.ts). Both are pure-function suites by
+# design: no Postgres, no env file, no network (server/vitest.config.ts header), so a
+# plain runner needs nothing but `npm ci`.
+#
+# Property tests (*.property.test.ts, fast-check) pick a NEW random seed every run, so
+# CI keeps exploring inputs no earlier run tried. When one fails, the log prints
+# `{ seed, path }`: pass those to that test's `fc.assert(..., { seed, path })` to replay
+# the exact counterexample locally, then pin it as an ordinary example test.
+#
+# This is the CI half of the test gate; the other half is Step 1 of the /deploy skill
+# (.claude/commands/deploy.md), which runs the same suites before a PPE deploy.
+# Not run here: the build/lint (`npm run build`) and any database-backed suite.
+
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch supersedes a still-running check.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-and-property:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # matches the dev box (v22.15)
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      # Root first: the server suite resolves some dev deps (fast-check) by walking up
+      # to the root node_modules.
+      - name: Install client dependencies
+        run: npm ci
+
+      - name: Install server dependencies
+        run: npm ci --prefix server
+
+      - name: Run client + server test suites
+        run: npm run test:all

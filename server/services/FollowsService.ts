@@ -15,9 +15,7 @@ import type {
   FollowLeaderboardResponse,
   FollowUserSummary,
 } from '../types/follows.js';
-
-/** A `users.id` is a v4 UUID; anything else can't be an account and is rejected before we query. */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID_RE } from '../shared/uuid.js';
 
 /** Search needs this many characters before it queries — one letter matches half the table. */
 export const USER_SEARCH_MIN_CHARS = 2;

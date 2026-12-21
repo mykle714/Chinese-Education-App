@@ -1,0 +1,34 @@
+#!/bin/bash
+# psql shim for the integration harness (docs/INTEGRATION_TESTS.md § "Building cow_test").
+#
+# The dev box has no host psql: the only psql is the one inside the cow-postgres
+# container. database/deploy/migrate.sh shells out to `psql` by name, so the harness
+# puts this directory first on PATH and every call is forwarded into the container
+# with `docker exec`. Connection flags (-h localhost -p 5432 …) are passed through
+# unchanged and resolve INSIDE the container, where local connections are trusted.
+#
+# Two translations, both about stdin:
+#   * `-f <host path>` — the container cannot see host files, so the file is fed on
+#     stdin and the flag becomes `-f -`.
+#   * no -f at all (`psql -c …`) — run WITHOUT `docker exec -i`. migrate.sh calls psql
+#     inside `while read …; done < <(list)` loops; with -i, docker would swallow the
+#     loop's stdin and the loop would silently stop after its first iteration (the
+#     --baseline loop recorded 3 of 219 files before this was handled).
+#
+# Container name: $COW_PG_CONTAINER, default cow-postgres.
+CONTAINER="${COW_PG_CONTAINER:-cow-postgres}"
+args=(); file=""; wants_stdin=0
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-f" ]; then
+    [ "$2" != "-" ] && file="$2"
+    wants_stdin=1; args+=("-f" "-"); shift 2; continue
+  fi
+  args+=("$1"); shift
+done
+if [ -n "$file" ]; then
+  exec docker exec -i "$CONTAINER" psql "${args[@]}" < "$file"
+elif [ "$wants_stdin" = 1 ]; then
+  exec docker exec -i "$CONTAINER" psql "${args[@]}"
+else
+  exec docker exec "$CONTAINER" psql "${args[@]}" < /dev/null
+fi

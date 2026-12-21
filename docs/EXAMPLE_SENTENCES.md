@@ -277,8 +277,7 @@ keep the count at zero:
 | Drift probe | `server/scripts/backfill/shared/lib/requiredScripts.js` → `DRIFT_PROBES.sentenceSenseOrphan`, on the `backfill-example-sentences` step | A label the clusterer could not carry (a SPLIT — it prints `⚠ SENSE SPLIT`) leaves host rows orphaned; the oracle planner re-plans them |
 | Reconcile | `chinese/lib/reconcileSenses.js` (`runSenseReconcile`), run as `backfill-example-sentences.js --reconcile [--words=…]` (what the planner schedules) or the CLI `chinese/reconcile-sentence-senses.js` | Pass 0: free label-text remap (`deterministicRemap`). Pass A: one model call per (segment, stale label) pair, answering one current label or null. Pass B: for null pairs, the shared tagger (`chinese/lib/segmentTagger.js`) re-labels only the stale occurrences, one call per sentence |
 
-Reconcile rules worth knowing: it changes only sense pointers (never text, so a validator's
-sentence approval survives); a tag the model still cannot place is **deleted** (renders the
+Reconcile rules worth knowing: it changes only sense pointers (never sentence text); a tag the model still cannot place is **deleted** (renders the
 same as the orphan, and lets the probe reach 0); an API failure is never treated as
 "cannot place" and leaves the orphan for the next run; writes are per-row under
 `FOR UPDATE` and only replace a label that is still the stale one. `--estimate` prices a
@@ -365,21 +364,18 @@ no longer exists on any of those components** — no caller can forget to thread
 The flp settings sheet deliberately no longer listed the row — and that sheet is
 itself gone as of 2026-08-28, when the last of its settings moved out.
 
-### AI-generated vs human-approved styling
+### AI-generated styling
 
-Every sentence arrives with a server-computed `humanApproved` flag (attached in
-`enrichExampleSentencesMetadataBatch`, both zh + es branches): TRUE iff a
-`validations` row with the approval stamp (`action = 'approve'`) matches the
-sentence's **current** raw det object (docs/DATA_VALIDATION_SYSTEM.md).
-Since 2026-10-29 (Tower Tier 2) every sentence is an outlined CARD — the eip palette's
-`card` fill in a 1.5px `line` ring, 14px radius, with the speaker floating in the card's
-top-right action cluster beside the validator buttons (the design's left speaker gutter was not
-taken) (`src/features/flashcards/ExampleSentenceList.tsx`). A sentence without a valid approval swaps
-the ring for a 1px orange `COLORS.aiGenerated` one and carries the "AI" tag pinned
-over its bottom-right edge (`AiGeneratedBadge` `variant="tag"`). There is no orange tint any
-more; this list no longer uses the shared `aiGeneratedSurfaceSx`. Both rings are inset
-shadows of no layout width, so the list never reflows as sentences get approved. Because the flag is computed at read time, a data deploy or backfill
-that changes a sentence's text automatically demotes it back to AI-generated.
+Every sentence is machine-written, so every sentence takes the AI-generated treatment.
+Since 2026-10-29 (Tower Tier 2) each sentence is an outlined CARD — the eip palette's
+`card` fill, 14px radius — in a 1px orange `COLORS.aiGenerated` ring (an inset shadow of
+no layout width), with the speaker floating in the card's top-right action cluster (the
+design's left speaker gutter was not taken) and the "AI" tag pinned over its bottom-right
+edge (`AiGeneratedBadge` `variant="tag"`, positioned by `aiGeneratedTagPositionSx`). There
+is no orange tint; this list does not use the shared `aiGeneratedSurfaceSx`
+(`src/features/flashcards/ExampleSentenceList.tsx`). Until 2026-12-20 a validator-approved
+sentence dropped to a neutral ring without the tag; that Approve/Flag system was removed
+([ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)).
 
 ## Segment popup → eip drill-in
 

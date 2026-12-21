@@ -5,8 +5,7 @@
  *
  * LAYER: data-enrichment (backfill) utility layer. Writes dictionaryentries_zh."exampleSentences"
  * — only the `senseDict` / `segmentOccurrenceTags[i].sense` / headword `sense` pointers,
- * never sentence text, so validator approvals (which cover foreignText/english only —
- * DictionaryDAL → isSentenceHumanApproved) are unaffected.
+ * never sentence text.
  *
  * PROBLEM: re-clustering a word renames its definitionClusters labels; every sentence
  * tagged earlier keeps the old label, which the read path can no longer resolve, so the

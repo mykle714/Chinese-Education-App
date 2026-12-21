@@ -72,16 +72,7 @@ const SCRIPT_VERSION = 5; // bump when this script's logic/prompt changes (v5: T
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 // run-log: track duration, version, words/mode, and token usage/cost
-const { stampEntries, accrueUsage, staleClause, validatedClause } = initRunLog({ script: 'spanish/backfill-frequency-score', version: SCRIPT_VERSION, anthropic });
-// This script writes BOTH columns in one pass, so a validator review of EITHER chip
-// protects the row (migration 132, docs/DATA_VALIDATION_SYSTEM.md). Coarser than the
-// zh side, where the two columns have separate scripts and separate guards.
-const validatedFilter = `AND ${validatedClause(['frequencyScore', 'difficulty'], 'dictionaryentries_es')}`;
-
-// Guard for the cluster half of the write: a validator's approved per-sense score
-// outranks the invariant, so the CASE leaves their clusters untouched.
-const senseValidated = validatedClause(['senseFrequencyScore'], 'dictionaryentries_es');
-
+const { stampEntries, accrueUsage, staleClause } = initRunLog({ script: 'spanish/backfill-frequency-score', version: SCRIPT_VERSION, anthropic });
 
 const { isSpotCheck, isBatch, targetWords } = parseBackfillArgs();
 const isRandom = process.argv.includes('--random');
@@ -238,7 +229,6 @@ async function run() {
       WHERE language = 'es'
         ${discoverableGate}
         ${wordsFilter}
-        ${validatedFilter}
         AND (("frequencyScore" IS NULL OR "difficulty" IS NULL)${isStale ? ` OR ${staleClause()}` : ''})
       ORDER BY ${isRandom ? 'RANDOM()' : 'id ASC'}
       ${isSpotCheck ? `LIMIT ${spotCheckLimit}` : ''}
@@ -287,7 +277,7 @@ async function run() {
           `UPDATE dictionaryentries_es
              SET "frequencyScore" = $1::int,
                  "difficulty" = $2,
-                 "definitionClusters" = CASE WHEN $4::jsonb IS NOT NULL AND ${senseValidated}
+                 "definitionClusters" = CASE WHEN $4::jsonb IS NOT NULL
                                              THEN $4::jsonb ELSE "definitionClusters" END
            WHERE id = $3`,
           [

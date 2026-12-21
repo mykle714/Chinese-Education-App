@@ -1,8 +1,8 @@
 import { Box, Typography, useTheme } from "@mui/material";
 import { CommonalityMeter } from "../../components/ScoreMeters";
 import { AiGeneratedBadge } from "../../components/AiGeneratedBadge";
-import { aiGeneratedCardSx, aiGeneratedSurfaceSx, aiGeneratedTagPositionSx } from "../../theme/aiGeneratedStyling";
-import MetaChipLabel from "./MetaChipLabel";
+import { aiGeneratedCardSx, aiGeneratedTagPositionSx } from "../../theme/aiGeneratedStyling";
+import EipSectionLabel from "./EipSectionLabel";
 import { resolveCommonality } from "../../utils/definitionUtils";
 import { WEIGHT } from "../../theme/scale";
 import type { VocabEntry } from "../../types";
@@ -13,10 +13,10 @@ import { useEipColors } from "./FlashcardsLearnPage/useEipPalette";
  * about a word (parts of speech, commonality), under its definition paragraph.
  *
  * ── Difficulty is hidden (2026-11-21) ─────────────────────────────────────────
- * The det `difficulty` level is no longer shown to anyone (validators included): it is
- * an AI estimate that still drives acp's adaptive leveling, game lending and provisional
- * picks, but is not a fact a learner reads. The Difficulty column (and its validator
- * Approve/Flag) was removed here; `entry.difficulty` stays on the wire for those uses.
+ * The det `difficulty` level is no longer shown to anyone: it is an AI estimate that
+ * still drives acp's adaptive leveling, game lending and provisional picks, but is not a
+ * fact a learner reads. The Difficulty column was removed here; `entry.difficulty` stays
+ * on the wire for those uses.
  *
  * ── One component, because there were two identical copies ────────────────────
  * This block existed VERBATIM in two places — the eip's definition tab
@@ -41,25 +41,20 @@ import { useEipColors } from "./FlashcardsLearnPage/useEipPalette";
  *     is a measure words get COMPARED by, so it sits under its own overline rather
  *     than in a centred huddle.
  *
- * ── Provenance: per-field, or one grouped block ───────────────────────────────
- * Every value here is machine-written until a validator approves it
- * (docs/DATA_VALIDATION_SYSTEM.md), and each carries its own approval flag. Two
- * renderings, and which one applies is a rule rather than a prop:
+ * ── Provenance: one grouped AI block ──────────────────────────────────────────
+ * Every value here is machine-written, so the block always renders as ONE grouped AI
+ * card in the est's AI-card look (ExampleSentenceList, since 2026-11-07): the eip card
+ * fill in a single 1px orange ring, no tint, and a single "AI" tag hanging off its
+ * bottom-right edge (artboard 20b's grouping) — covering the paragraph too when the host
+ * hands it in. Four separate orange boxes stacked inside one panel is noise that stops
+ * meaning anything.
  *
- *   • ALL of them unapproved (and, when the host says so, the paragraph too) → ONE
- *     grouped AI block in the est's AI-card look (ExampleSentenceList, since
- *     2026-11-07): the eip card fill in a single 1px orange ring, no tint, and a single
- *     "AI" tag hanging off its bottom-right edge (artboard 20b's grouping). Four separate orange boxes stacked inside one panel is
- *     noise that stops meaning anything.
- *   • ANY of them human-approved → the per-field boxes, so the approved value is
- *     visibly NOT flagged. Losing that distinction is the one thing the grouped
- *     treatment must never do.
+ * Until 2026-12-20 a value could be human-approved through the data-validation system
+ * (removed; code on the `archive/data-validation` branch), and any approved value split
+ * the block back into per-field AI boxes so the approved one read as NOT flagged. With
+ * no approvals left there is only the grouped rendering.
  *
- * `MetaChipLabel` is preserved on every field either way: it is what gives a validator
- * account its inline Approve / Flag pair, and it must stay attached to the specific
- * field being judged.
- *
- * Referenced by docs/DATA_VALIDATION_SYSTEM.md, docs/DEFINITION_CLUSTERS.md,
+ * Referenced by docs/DEFINITION_CLUSTERS.md,
  * docs/DEFINITION_MAPPING.md and docs/SHELF_REDESIGN.md (artboards 20 / 20b).
  */
 
@@ -73,22 +68,13 @@ export interface DefinitionFactsProps {
     selectedSenseIndex?: number;
     /**
      * The definition paragraph, when the host wants it INSIDE this block so the ONE
-     * grouped AI treatment can cover the paragraph and the facts together (artboard
-     * 20b). Omit to render facts only — the host then keeps its own paragraph above.
-     *
-     * A RENDER FUNCTION rather than a node, because whether the block is grouped is
-     * decided here (it depends on every field's approval flag, which the host would
-     * have to re-derive) and the host needs the answer: a paragraph renderer that draws
-     * its own AI border must turn that off when it is about to be wrapped in one, or
-     * the panel shows two orange boxes and two sparkle badges for one claim.
+     * grouped AI treatment covers the paragraph and the facts together (artboard 20b).
+     * Omit to render facts only — the host then keeps its own paragraph above. The
+     * paragraph must not draw an AI border of its own, or the panel shows two orange
+     * boxes and two sparkle badges for one claim.
      */
-    paragraph?: (state: { grouped: boolean }) => React.ReactNode;
-    /**
-     * Whether that paragraph is human-approved. Only consulted when `paragraph` is
-     * given; it is one more input to the all-unapproved test above.
-     */
-    paragraphApproved?: boolean;
-    /** Class-name prefix for the validator overlays, per host surface. */
+    paragraph?: React.ReactNode;
+    /** Class-name prefix for the emitted class names, per host surface. */
     classPrefix: string;
     className?: string;
 }
@@ -97,7 +83,6 @@ export const DefinitionFacts: React.FC<DefinitionFactsProps> = ({
     entry,
     selectedSenseIndex,
     paragraph,
-    paragraphApproved,
     classPrefix,
     className,
 }) => {
@@ -115,57 +100,34 @@ export const DefinitionFacts: React.FC<DefinitionFactsProps> = ({
     const hasCommonality = commonalityScore != null;
     if (!hasPos && !hasCommonality && !paragraph) return null;
 
-
-    // The grouped-AI test: every provenance-bearing value PRESENT in the block is
-    // unapproved. A field that isn't rendered can't vote — otherwise a word with only
-    // approved parts of speech would still take the grouped treatment on the strength of
-    // an absent field.
-    const votes: boolean[] = [
-        ...(paragraph ? [paragraphApproved === true] : []),
-        ...(hasPos ? [entry.partsOfSpeechApproved === true] : []),
-        ...(hasCommonality ? [commonality.approved] : []),
-    ];
-    const grouped = votes.length > 0 && votes.every((approved) => !approved);
-
-    /** Per-field AI box, used only when the block is NOT grouped. */
-    const fieldSx = (approved: boolean | undefined) =>
-        grouped || approved ? {} : { ...aiGeneratedSurfaceSx, borderRadius: "8px", padding: "4px 8px" };
-
-    // One neutral hairline in both renderings. (The grouped box's rules used to take the
+    // One neutral hairline between the facts. (The grouped box's rules used to take the
     // AI hue so they wouldn't cut its orange tint in half; the est-style card it became on
     // 2026-11-07 has no tint, so the plain border reads cleanest.)
     const rule = `1px solid ${fc.border}`;
-    // The ungrouped block is separated from whatever is above it by a hairline on its
-    // FIRST FACT rather than on the container, so a paragraph handed in sits above that
-    // line (artboard 20) instead of inside the fenced region (artboard 20b\'s box).
-    const topRule = grouped ? undefined : rule;
 
     return (
         <Box
-            className={`${classPrefix}__definition-facts${grouped ? ` ${classPrefix}__definition-facts--ai-generated` : ""} ${className ?? ""}`}
+            className={`${classPrefix}__definition-facts ${classPrefix}__definition-facts--ai-generated ${className ?? ""}`}
             sx={{
                 marginTop: "13px",
-                // Grouped → the est's AI card (ExampleSentenceList): the eip card fill in a
-                // 1px AI-orange ring, no tint, with the corner tag below (2026-11-07).
-                ...(grouped ? aiGeneratedCardSx(colors.card) : {}),
+                // The est's AI card (ExampleSentenceList): the eip card fill in a 1px
+                // AI-orange ring, no tint, with the corner tag below (2026-11-07).
+                ...aiGeneratedCardSx(colors.card),
             }}
         >
-            {grouped && (
-                <AiGeneratedBadge
-                    label="AI"
-                    className={`${classPrefix}__definition-facts-badge`}
-                    variant="tag"
-                    face={colors.card}
-                    ink={colors.ink}
-                    sx={aiGeneratedTagPositionSx}
-                />
-            )}
+            <AiGeneratedBadge
+                label="AI"
+                className={`${classPrefix}__definition-facts-badge`}
+                variant="tag"
+                face={colors.card}
+                ink={colors.ink}
+                sx={aiGeneratedTagPositionSx}
+            />
 
-            {/* The paragraph, when the host handed it in. Inside the grouped box it is
-                covered by the one badge above; the host's own AI treatment is skipped. */}
+            {/* The paragraph, when the host handed it in — covered by the one badge above. */}
             {paragraph && (
                 <Box className={`${classPrefix}__definition-facts-paragraph`} sx={{ marginBottom: "13px" }}>
-                    {paragraph({ grouped })}
+                    {paragraph}
                 </Box>
             )}
 
@@ -174,22 +136,11 @@ export const DefinitionFacts: React.FC<DefinitionFactsProps> = ({
                     className={`${classPrefix}__definition-facts-pos`}
                     sx={{
                         padding: "10px 0 11px",
-                        borderTop: topRule,
                         borderBottom: rule,
-                        ...fieldSx(entry.partsOfSpeechApproved),
-                        position: "relative",
                     }}
                 >
                     {/* No caption (2026-11-14, by request): the outlined pills read as parts
-                        of speech on their own. MetaChipLabel stays for the validator's
-                        Approve/Flag overlay on this field. */}
-                    <MetaChipLabel
-                        field="partsOfSpeech"
-                        word1={entry.entryKey}
-                        language={entry.language}
-                        approved={entry.partsOfSpeechApproved}
-                        classPrefix={classPrefix}
-                    />
+                        of speech on their own. */}
                     {/* `.pos` (Tower Tier 2, 2026-10-29): each part of speech is an
                         outlined pill — 13px semibold in a 1px ring, 9px radius —
                         replacing the terms-joined-by-a-middle-dot line. Not tappable, so
@@ -230,28 +181,14 @@ export const DefinitionFacts: React.FC<DefinitionFactsProps> = ({
             {hasCommonality && (
                 <Box
                     className={`${classPrefix}__definition-facts-measures`}
-                    sx={{
-                        // Only when the POS row is absent — otherwise its own bottom rule
-                        // already separates the two.
-                        borderTop: hasPos ? undefined : topRule,
-                    }}
                 >
                     <Box
                         className={`${classPrefix}__definition-facts-commonality`}
-                        sx={{ padding: "10px 0 2px", position: "relative", ...fieldSx(commonality.approved) }}
+                        sx={{ padding: "10px 0 2px" }}
                     >
-                        {/* A per-sense score validates the CLUSTER ('senseFrequencyScore'
-                            + senseLabel, migration 139); the entry-level fallback
-                            validates the det column. */}
-                        <MetaChipLabel
-                            label="Usefulness"
-                            field={commonality.senseLabel ? "senseFrequencyScore" : "frequencyScore"}
-                            word1={entry.entryKey}
-                            language={entry.language}
-                            senseLabel={commonality.senseLabel}
-                            approved={commonality.approved}
-                            classPrefix={classPrefix}
-                        />
+                        {/* The panels' one section-title style (EipSectionLabel, 2026-11-07),
+                            shared with "Other Translations" and Synonyms / Related Words. */}
+                        <EipSectionLabel className={`${classPrefix}__meta-chip-label`}>Usefulness</EipSectionLabel>
                         <Box sx={{ display: "flex", alignItems: "center", gap: "9px", marginTop: "8px" }}>
                             {/* Filled and empty circles both in ink2 (the old `.dots` look);
                                 icons only, no "n/5" readout (2026-11-07). */}

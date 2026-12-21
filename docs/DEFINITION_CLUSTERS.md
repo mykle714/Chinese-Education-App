@@ -145,12 +145,9 @@ trail) is display-only: `openInfo` seeds the trail's root from the override-merg
 an effect calls `useEipTabs.syncEntry` so an open panel follows a pick made on the card
 underneath. Words drilled into on the trail keep their own per-crumb index, as on the flp/acp.
 
-The returned `senseLabel` is also what decides the chip's **validation target**: non-null
-→ the `senseFrequencyScore` field addressed by that label; null → the entry-level
-`frequencyScore` field. Approving one never vouches for the other. See
-[DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md) (migration 139) — which also
-explains why both clusterers now carry a `validatedClause` guard: they rewrite
-`definitionClusters` wholesale, so a reviewed sense freezes the row.
+The returned `senseLabel` (non-null = a per-sense score, null = the entry-level one) has
+no client reader since the Approve/Flag chip that used it as its validation target was
+removed 2026-12-20; the clusterers no longer skip any row on a human review either.
 
 Referenced code: `src/utils/definitionUtils.ts` (`resolveCommonality`,
 `sortedSenseClusters`, `resolveSelectedSenseIndex`),
@@ -222,9 +219,8 @@ from three places:
 | both `backfill-cluster-definitions.js` (zh + es) | every cluster write reconciles the word column in the **same statement** |
 | both `backfill-frequency-score.js` (zh + es) | the word write is floored at the entry's best cluster score, in SQL |
 
-A validator's approval outranks the invariant: every path skips (or `CASE`-guards)
-entries validated on `frequencyScore` / `senseFrequencyScore`, which is the one way a
-row may legitimately remain inconsistent.
+The invariant has no exceptions: every path applies it to every row (the validator-review
+exemption went with the Approve/Flag system, removed 2026-12-20).
 
 Referenced code: `server/scripts/backfill/shared/lib/senseClusters.js`
 (`reconcileFrequencyScore`, `defaultClusterIndex`, `maxClusterScore`,
@@ -233,6 +229,83 @@ Referenced code: `server/scripts/backfill/shared/lib/senseClusters.js`
 `server/scripts/backfill/{chinese,spanish}/backfill-cluster-definitions.js`,
 `server/scripts/backfill/{chinese,spanish}/backfill-frequency-score.js`,
 `server/__tests__/frequencyInvariant.test.ts`.
+
+### Row invariants (the promotion contract)
+
+The manifest (`shared/lib/requiredScripts.js`) proves every enrichment **step** ran at its
+current version. It cannot prove the **columns** are usable. A step's stamp can stay
+after its column was nulled by hand (the `/mark-discoverable` §A1.5 pronunciation fix
+nulls `tone` and leaves the stamp). A column can keep a legacy shape. A pointer can name a
+sense label that a later re-cluster removed. So a second gate reads the data itself:
+`checkDetRowInvariants(row)` in
+`server/scripts/backfill/shared/lib/detInvariants.js`, a pure function that returns
+`{ code, message }[]`. zh only (Spanish is paused; see DEFERRED_WORK.md item 73).
+
+**Where it gates.** Both places that set `discoverable = TRUE` on a zh row run it after
+the manifest bar passes:
+
+| Promoter | On a violation |
+|---|---|
+| `scripts/backfill/promote-discoverable.js` (`main`): the hourly PPE oracle cron's promotion step (`/oracle-backfill` §3b) and the `--limit` backlog sweep | Not promoted. Prints `✗ <word> (id N) — ⚠ CONTRACT VIOLATION, not promoted: <code>: <detail>; …` and counts it in the summary's `⚠ Contract violation (blocked)` total. The row stays `discoverable = FALSE`. Every later `--words` run or sweep re-checks it, so fixing the column is enough and nothing needs resetting. The check runs in JS and is not part of `readyPredicate`, so the sweep keeps re-selecting a blocked row (it uses up one of the `--limit` slots) until the row is fixed. |
+| `scripts/backfill/run-lazy-enrichment.js` (`main`, the post-run re-read) | Same, for a `--words` run on a non-discoverable row. The runtime trigger (`LazyEnrichmentService`) only reaches rows that are already discoverable. |
+
+An **already-discoverable** row is never un-promoted. Both scripts print
+`⚠ CONTRACT VIOLATION` beside it, and repairing it is a separate data decision.
+
+**The invariants** (codes are stable and greppable; every one is a rule stated elsewhere
+in the docs):
+
+| Code | Rule | Source |
+|---|---|---|
+| `boundForm` | word1 is not a phrase-bound base | `shared/lib/boundForms.js`, BOUND_FORM_WORDS.md |
+| `tone.missing` | `tone` is a digit string `0–5` (`backfill-tones.js` → `extractTones`) | mark-discoverable §A3 |
+| `numberedPinyin.missing` | non-empty | mark-discoverable §A3 |
+| `difficulty.range` | integer 1–6 (also in promote's SQL bar) | `promote-discoverable.js` |
+| `frequencyScore.range` | integer 1–5 | the scale above |
+| `definitions.shape` | non-empty array of non-empty strings | DEFINITION_MAPPING.md #1 |
+| `partsOfSpeech.shape` | non-empty, duplicate-free, every tag in `ALLOWED_POS_TAGS` (`shared/lib/posTags.js`) | mark-discoverable §A3 |
+| `longDefinition.missing` / `.legacyShape` / `.elementShape` | a non-empty per-(sense, POS) array of `{sense, pos, definition}`. The pre-v14 per-POS object is still readable but is a legacy shape on a zh row | DEFINITION_MAPPING.md #5 |
+| `longDefinitionCitations.shape` | an array of `{zh, en}`; `[]` is a decided answer | DEFINITION_MAPPING.md #5b |
+| `exampleSentences.missing` / `.elementShape` | non-empty; each sentence has `foreignText`, `english` and a non-empty string `segments` array (pre-v4 `segmentGloss` sentences fail this) | EXAMPLE_SENTENCES.md |
+| `exampleSentences.segmentsJoin` | `segments.join('') === foreignText` | EXAMPLE_SENTENCES.md |
+| `wordForms.shape` | an object of strings; `{}` is a decided answer | mark-discoverable §A3 |
+| `breakdown.shape` | multi-char only: a non-empty object, every key a character of word1, every value carrying a `definition` | BREAKDOWN_FEATURE_IMPLEMENTATION.md |
+| `classifier.shape` | when `partsOfSpeech` has `noun` (the manifest's `nounPos`): an array of strings; `[]` is valid | manifest `when` |
+| `components.shape` | single-char only: an array; `[]` means atomic | mark-discoverable §A3 |
+| `definitionClusters.missing` / `.sense` / `.duplicateSense` / `.glosses` / `.frequencyScore` / `.reading` / `.pos` | the Data model above: non-empty; each `sense` non-empty and **unique**; `glosses` a non-empty string array; `frequencyScore` an integer 1–5 (null, "scoring failed", is a violation on a row about to ship); `reading` non-empty; `pos` null or a string array | § Data model |
+| `frequencyInvariant` | word score == max cluster score, on every row (no exemption) | § The word/cluster frequency invariant |
+| `longDefinition.orphanSense` | every element's `sense` is a cluster label (the join key) | DEFINITION_MAPPING.md #5 |
+| `longDefinition.uncoveredSense` | every cluster has at least one element (`buildSlots` yields at least one slot per cluster) | `backfill-long-definitions.js` header |
+| `exampleSentences.sense` | every sentence's generation-level `sense` is present and is, verbatim, one of the row's cluster labels | EXAMPLE_SENTENCES.md § `sense` |
+
+**Considered and dropped.** These are not hard rules, so they are not checked:
+- **Long-definition length (25–200).** `enforceMaxLen` writes its best attempt and flags it when it is still over.
+- **Headword citations.** They are a `⚠ LONGDEF REVIEW` nit.
+- **Cluster `pos` tags.** These are an open vocabulary: `proper noun`, `idiom`, `phrase` and `prefix` all appear, about 700 on dev.
+- **Cluster `pos` ⊆ the row's `partsOfSpeech`.** About 1,900 dev clusters break this, and no doc requires it.
+- **A cluster `reading` equal to `numberedPinyin`.** Neutral tones are written `zi` in one and `zi5` in the other, and heteronyms legitimately differ.
+- **An exact partition of `definitions`.** Pruning and synthesized short glosses break it on purpose (§ Short lead gloss per sense).
+- **At least 3 sentences.** That is a generation budget, not a rule.
+- **NULL `breakdownElaboration`, `iconId`, `maxCharStrokeCount` or `superpositionGroups`.** All are documented as valid.
+
+Cross-ROW drift (a component character's or segment's re-cluster) is the manifest's
+`DRIFT_PROBES`' job. It is not covered here: this contract reads one row.
+
+**Report.** `server/scripts/backfill/shared/check-det-invariants.js` is read-only. It runs
+the same function over discoverable zh rows (or `--words=` / `--all`) and prints the
+violating-row count for each code, with sample word1s. It also runs as the
+`/mark-discoverable` §A4 verification. A dev run on 2026-12-20 scanned 28,759
+discoverable rows (a moving subset) and found 1,330 with a violation:
+`exampleSentences.sense` 1,249, `longDefinition.uncoveredSense` 68, `tone.missing` 15,
+`longDefinitionCitations.shape` 11, `exampleSentences.elementShape` 9,
+`longDefinition.legacyShape` 6. Every other code was 0.
+
+Referenced code: `server/scripts/backfill/shared/lib/detInvariants.js`
+(`checkDetRowInvariants`, `DET_INVARIANTS`, `DET_INVARIANT_COLUMNS`, `formatViolations`),
+`server/scripts/backfill/promote-discoverable.js`,
+`server/scripts/backfill/run-lazy-enrichment.js`,
+`server/scripts/backfill/shared/check-det-invariants.js`,
+`server/__tests__/detInvariants.test.ts`.
 
 ### Where the per-cluster `reading` surfaces — the display pinyin
 
@@ -357,7 +430,6 @@ resolvers and are stripped before the row leaves the method, so no wire DTO carr
 | Word Search word list | `OnDeckVocabService` | default |
 | Word Search bonus words | `OnDeckVocabService` (`bonusWordsResult`) | default |
 | synonyms metadata (st) | `DictionaryService.buildSynonymMetadata` | default |
-| validator document title | `ValidationService` (document composer) | default |
 | related-words list | `VocabEntryDAL.findRelatedBySharedCharacters` | learner's pick where saved |
 
 **Audio.** Card TTS is sense-resolved on both halves of the cache key: `src/hooks/useTTS.ts`
@@ -452,8 +524,8 @@ single label is right for every pointer, so nothing is rewritten. The run prints
 `⚠ SENSE SPLIT <word> (id=…)` and the drift probe `sentenceSenseOrphan` (requiredScripts.js)
 re-plans the affected sentences for `backfill-example-sentences.js --reconcile`. When an old
 cluster's glosses were all rewritten, the label-text rule `deterministicRemap` decides.
-Rows a validator approved for `definitions` keep their `longDefinition` keys untouched
-(the approval covers that text). `--rescore-only` never renames, so it never triggers this.
+Every row's `longDefinition` keys are carried forward (there is no human-review exemption
+since 2026-12-20). `--rescore-only` never renames, so it never triggers this.
 
 Code: `server/scripts/backfill/chinese/lib/senseCarryForward.js`,
 `server/scripts/backfill/chinese/lib/sentenceSenseOrphans.js`; tests in

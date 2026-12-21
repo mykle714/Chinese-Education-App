@@ -43,21 +43,11 @@
  *     depends on OTHER rows. It is therefore a separate set-returning query the caller
  *     runs ONCE per round, whose ids are then OR-ed into the candidate scope and fed
  *     to pendingSteps/isComplete as `driftedStepIds`. Today: breakdownSenseOrphan.
- *   - validationFields (optional): the `validations.field`(s) this script writes.
- *     If a validator has approved/flagged one, the script self-skips it via
- *     `validatedClause`, so the worker must NOT run the step on that row and must
- *     NOT wait for its stamp — the human-reviewed content is authoritative.
- *       process-defs / long-definitions / longdef-citations → 'definitions'
- *       parts-of-speech   → 'partsOfSpeech'  (split out of the bundle by migration 132)
- *       hsk-level         → 'difficulty'
- *       frequency-score   → 'frequencyScore' (es: also 'difficulty', one script writes both)
- *       example-sentences → 'exampleSentence0..2'
- *     (These mirror the scripts' own validatedClause calls — see each script.)
  *
  * "Not done" is VERSION-aware everywhere (buildIncompletePredicate / isComplete /
  * pendingSteps all agree), and additionally DRIFT-aware wherever the caller supplies
- * `driftedStepIds` (pendingSteps/isComplete's 4th argument — see driftProbesFor).
- * A caller that omits it keeps exactly the old two-axis behavior: an applicable, non-approved step is pending when it is
+ * `driftedStepIds` (pendingSteps/isComplete's 3rd argument — see driftProbesFor).
+ * A caller that omits it keeps exactly the old two-axis behavior: an applicable step is pending when it is
  * MISSING a stamp OR stamped BELOW its manifest `version`. A version bump therefore
  * re-triggers ONLY that one script (never "stale everything"), and it re-triggers even
  * an already-shipped word — the worker's candidate query drops the `discoverable=FALSE`
@@ -106,8 +96,8 @@ export const REQUIRED_SCRIPTS_ZH = [
   // single-gloss row with a 142-char cedict headline was permanently non-applicable —
   // it could never be planned, and the script's own filter would have dropped it
   // anyway. Mirrors HAS_WORK_CLAUSE in the script; keep the two in lockstep.
-  { id: 'chinese/backfill-process-definitions-array', when: 'multiDefOrLongLead', version: 3, validationFields: ['definitions'] },
-  { id: 'chinese/backfill-parts-of-speech',           when: 'always',    version: 2, validationFields: ['partsOfSpeech'] },
+  { id: 'chinese/backfill-process-definitions-array', when: 'multiDefOrLongLead', version: 3 },
+  { id: 'chinese/backfill-parts-of-speech',           when: 'always',    version: 2 },
   // Icon search keys off definitions[0] (the dd), so it must follow the two steps that
   // can still rewrite/reorder `definitions`. Shared across languages (--lang defaults to
   // zh), hence the un-prefixed id — it lives at scripts/backfill/backfill-icons.js.
@@ -121,20 +111,18 @@ export const REQUIRED_SCRIPTS_ZH = [
   // loop makes an LLM acceptability call per candidate icon.
   { id: 'backfill-icons',                             when: 'always',    version: 5 },
   { id: 'chinese/backfill-word-forms',                when: 'always',    version: 3 },
-  { id: 'chinese/backfill-hsk-level',                 when: 'always',    version: 2, validationFields: ['difficulty'] },
-  { id: 'chinese/backfill-frequency-score',           when: 'always',    version: 4, validationFields: ['frequencyScore'] },
-  // Writes `definitionClusters`, whose per-cluster frequencyScore is reviewable as
-  // 'senseFrequencyScore' (migration 139) — mirrors the script's own validatedClause.
-  { id: 'chinese/backfill-cluster-definitions',       when: 'always',    version: 11, validationFields: ['senseFrequencyScore'] },
+  { id: 'chinese/backfill-hsk-level',                 when: 'always',    version: 2 },
+  { id: 'chinese/backfill-frequency-score',           when: 'always',    version: 4 },
+  { id: 'chinese/backfill-cluster-definitions',       when: 'always',    version: 11 },
   // Long-definitions writes ONE definition per (SENSE, POS) PAIR, taking its senses (and the
   // `sense` labels it keys on) plus each sense's POS list from `definitionClusters` — so it
   // MUST follow clustering, and skips any row that isn't clustered yet. docs/DEFINITION_CLUSTERS.md.
-  { id: 'chinese/backfill-long-definitions',          when: 'always',    version: 16, validationFields: ['definitions'] },
+  { id: 'chinese/backfill-long-definitions',          when: 'always',    version: 16 },
   // Translates the Chinese runs QUOTED INSIDE the long definition (migration 126), so it reads
   // that step's output and must follow it. Re-running long-definitions for a word invalidates
   // this column for that word — so (v16+) that script's write NULLs the column and drops THIS
   // step's stamp, making the step pending again. docs/DEFINITION_MAPPING.md #5b.
-  { id: 'chinese/backfill-longdef-citations',         when: 'always',    version: 2, validationFields: ['definitions'] },
+  { id: 'chinese/backfill-longdef-citations',         when: 'always',    version: 2 },
   // HELD BACK: the script is at v8, the manifest deliberately stays at 7. v8 only changes
   // sentences that repeat the headword (~0.4%: the 【】-marked target → `vocabCharIndex`, and
   // per-occurrence `segmentOccurrenceTags`); those v7 rows are healed in place by the
@@ -142,7 +130,7 @@ export const REQUIRED_SCRIPTS_ZH = [
   // for no gain. check-manifest-sync.js accepts exactly this one gap and nothing else.
   // driftProbe: a re-cluster of ANY segment can orphan this row's stored sense tags; repair
   // is the script's `--reconcile` mode, NOT a regeneration. See DRIFT_PROBES below.
-  { id: 'chinese/backfill-example-sentences',         when: 'always',    version: 7, heldBackScriptVersion: 8, validationFields: ['exampleSentence0', 'exampleSentence1', 'exampleSentence2'],
+  { id: 'chinese/backfill-example-sentences',         when: 'always',    version: 7, heldBackScriptVersion: 8,
     driftProbe: 'sentenceSenseOrphan' },
   { id: 'chinese/backfill-classifier',                when: 'nounPos',   version: 2 },
   // ── the breakdown chain (multi-char rows only) ──────────────────────────────
@@ -214,22 +202,19 @@ export const REQUIRED_SCRIPTS_ZH = [
  *        tag what they generate, so they must follow clustering.
  */
 export const REQUIRED_SCRIPTS_ES = [
-  { id: 'spanish/backfill-split-semicolon-definitions', when: 'esSemicolonDef', version: 1, deterministic: true, validationFields: ['definitions'] },
-  { id: 'spanish/backfill-expand-abbreviations',        when: 'esAbbrevDef',    version: 1, deterministic: true, validationFields: ['definitions'] },
-  { id: 'spanish/backfill-process-definitions-array',   when: 'multiDef',       version: 4, validationFields: ['definitions'] },
+  { id: 'spanish/backfill-split-semicolon-definitions', when: 'esSemicolonDef', version: 1, deterministic: true },
+  { id: 'spanish/backfill-expand-abbreviations',        when: 'esAbbrevDef',    version: 1, deterministic: true },
+  { id: 'spanish/backfill-process-definitions-array',   when: 'multiDef',       version: 4 },
   // Language-shared script at scripts/backfill/backfill-icons.js — pass --lang=es.
   // Un-prefixed id because it stamps the same key for every language.
   // OPTIONAL (opt-in) — external icons8 API. Still opt-in here while Spanish is paused;
   // the zh entry became required on 2026-12-13 (see docs/DEFERRED_WORK.md).
   // NOT deterministic (v2+) — see the zh entry's comment above.
   { id: 'backfill-icons',                               when: 'always',         version: 5, optional: true },
-  // Writes BOTH `frequencyScore` and `difficulty` in one pass, so a review of either
-  // chip protects the row — mirrors the script's own validatedClause.
-  { id: 'spanish/backfill-frequency-score',             when: 'always',         version: 5, validationFields: ['frequencyScore', 'difficulty'] },
-  // Guards on 'definitions' too (re-clustering re-presents them) — mirrors the script.
-  { id: 'spanish/backfill-cluster-definitions',         when: 'always',         version: 5, validationFields: ['definitions', 'senseFrequencyScore'] },
-  { id: 'spanish/backfill-long-definitions',            when: 'always',         version: 2, validationFields: ['definitions'] },
-  { id: 'spanish/backfill-example-sentences',           when: 'always',         version: 1, validationFields: ['exampleSentence0', 'exampleSentence1', 'exampleSentence2'] },
+  { id: 'spanish/backfill-frequency-score',             when: 'always',         version: 5 },
+  { id: 'spanish/backfill-cluster-definitions',         when: 'always',         version: 5 },
+  { id: 'spanish/backfill-long-definitions',            when: 'always',         version: 2 },
+  { id: 'spanish/backfill-example-sentences',           when: 'always',         version: 1 },
 ];
 
 /**
@@ -267,16 +252,6 @@ export function detTableForLanguage(language) {
     default: throw new Error(`requiredScripts: no det table for language "${language}"`);
   }
 }
-
-/**
- * The distinct validation fields any manifest step writes (for approval lookups).
- * Union across languages: it is only ever used to bound a `validations` lookup, and
- * both pipelines write the same field names, so a union costs nothing and cannot
- * under-fetch when a caller plans a language this list was not derived from.
- */
-export const VALIDATION_FIELDS = [...new Set(
-  [...REQUIRED_SCRIPTS_ZH, ...REQUIRED_SCRIPTS_ES].flatMap((s) => s.validationFields || [])
-)];
 
 // ── cross-row drift probes (the THIRD staleness axis) ──────────────────────────
 //
@@ -444,26 +419,6 @@ export function appliesTo(step, row) {
   }
 }
 
-// ── approval (validator approve/flag protects a field from regeneration) ────────
-
-/** JS: is any of this step's validation fields present in the approved-set? */
-function isProtected(step, approvedFields) {
-  return (step.validationFields || []).some((f) => approvedFields.has(f));
-}
-
-/**
- * SQL boolean: NONE of `fields` is validator-approved/flagged for the row at
- * `alias`. Mirrors run-log `validatedClause` (approve OR flag both protect). Empty
- * `fields` → TRUE (nothing to protect).
- */
-function notApprovedSql(fields, alias) {
-  if (!fields || fields.length === 0) return 'TRUE';
-  const list = fields.map((f) => `'${String(f).replace(/'/g, "''")}'`).join(', ');
-  return `NOT EXISTS (SELECT 1 FROM validations val`
-    + ` WHERE val."entryId" = ${alias}.id AND val.language = ${alias}.language`
-    + ` AND val.field IN (${list}) AND val.action IN ('approve','flag'))`;
-}
-
 // ── stamp inspection ────────────────────────────────────────────────────────────
 
 /** {present, version} for a step's stamp on a fetched row (version null → treated 0). */
@@ -477,21 +432,16 @@ function stampInfo(row, id) {
 // ── worker-facing helpers (fetched rows) ────────────────────────────────────────
 
 /**
- * Steps to (re)run for a row: applicable, NOT approval-protected, and either
+ * Steps to (re)run for a row: applicable, and either
  * MISSING a stamp or stamped BELOW the manifest version. Version-aware, but targets
  * ONLY the out-of-date/missing steps — never "stale everything".
- * @param {Set<string>} approvedFields - validator-approved/flagged fields for this row
  * @param {Array} steps - which manifest steps to consider (default: the zh manifest
  *   MINUS its opt-in `optional` steps; pass `scriptsForLanguage(lang, opts)`, or any
  *   subset, to narrow — or to widen, via `{includeOptional: true}`)
  */
-export function pendingSteps(row, approvedFields = new Set(), steps = DEFAULT_SCRIPTS_ZH,
-                             driftedStepIds = new Set()) {
+export function pendingSteps(row, steps = DEFAULT_SCRIPTS_ZH, driftedStepIds = new Set()) {
   return steps.filter((step) => {
     if (!appliesTo(step, row)) return false;
-    // Approval still wins over drift: a validator-reviewed field is authoritative even
-    // when the data it was derived from moved (mirrors validatedClause in the scripts).
-    if (isProtected(step, approvedFields)) return false;
     const { present, version } = stampInfo(row, step.id);
     if (!present || version < step.version) return true;
     // Third axis: stamped and current, but a DRIFT PROBE says another row invalidated
@@ -501,18 +451,16 @@ export function pendingSteps(row, approvedFields = new Set(), steps = DEFAULT_SC
 }
 
 /**
- * VERSION-aware completeness (promotion gate): every applicable step is either
- * approval-protected or stamped at its CURRENT manifest version. Matches
+ * VERSION-aware completeness (promotion gate): every applicable step is stamped at
+ * its CURRENT manifest version. Matches
  * `pendingSteps` (a word promotes exactly when nothing is pending). Every pipeline
  * script now honors `--stale`, so a version-stale step can always be brought current
  * — there is no stuck state. `steps` defaults to the zh manifest without its opt-in
  * steps, so an `optional` step never keeps a row from promoting.
  */
-export function isComplete(row, approvedFields = new Set(), steps = DEFAULT_SCRIPTS_ZH,
-                           driftedStepIds = new Set()) {
+export function isComplete(row, steps = DEFAULT_SCRIPTS_ZH, driftedStepIds = new Set()) {
   return steps.every((step) => {
     if (!appliesTo(step, row)) return true;
-    if (isProtected(step, approvedFields)) return true;
     const { present, version } = stampInfo(row, step.id);
     if (!(present && version >= step.version)) return false;
     // A drifted step is NOT complete — otherwise a row whose breakdown pointers have
@@ -521,11 +469,11 @@ export function isComplete(row, approvedFields = new Set(), steps = DEFAULT_SCRI
   });
 }
 
-// ── candidate-query predicate (VERSION + approval, matches isComplete) ───────────
+// ── candidate-query predicate (VERSION-aware, matches isComplete) ───────────
 
 /**
  * SQL predicate (det row aliased `alias`) TRUE when the row is NOT fully enriched:
- * some applicable, non-approved required step is MISSING or stamped BELOW its manifest
+ * some applicable required step is MISSING or stamped BELOW its manifest
  * version. Version-aware (matches `isComplete`/`pendingSteps`), so a version bump makes
  * an already-shipped word a candidate again — the worker's candidate query drops the
  * `discoverable = FALSE` filter for exactly this reason (a stale discoverable row heals
@@ -541,7 +489,6 @@ export function buildIncompletePredicate(alias = 'de', steps = DEFAULT_SCRIPTS_Z
       `(NOT (${log} ? '${step.id}')`
       + ` OR COALESCE((${log} #>> ARRAY['${step.id}','version'])::int, 0) < ${step.version})`
     );
-    if (step.validationFields) parts.push(notApprovedSql(step.validationFields, alias));
     return parts.length === 1 ? parts[0] : `(${parts.join(' AND ')})`;
   });
   return `(${terms.join(' OR ')})`;

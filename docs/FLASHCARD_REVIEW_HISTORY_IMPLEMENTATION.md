@@ -83,6 +83,54 @@ its reading and production marks in the same tick without awaiting either
 and could silently lose a track. Before the extraction the mark path had no
 transaction and no lock, while `undoLastMark` had both.
 
+### Retried marks are idempotent (`requestId`, migration 224)
+
+**Code:** `server/services/FlashcardMarkService.ts` → `applyMark` (replay check and store
+around `recordReview`), `server/dal/implementations/MarkRequestDAL.ts`,
+`database/migrations/224-create-mark-requests.sql`, `server/routes/flashcardRoutes.ts`
+(passes `requestId`), `src/api/flashcards.ts` → `MarkFlashcardRequest.requestId`,
+`src/utils/requestId.ts` → `newRequestId`,
+`src/features/flashcards/FlashcardsLearnPage/useWorkingLoop.ts` → `markCard`.
+**Model:** [formal/README.md](./formal/README.md) (`MarkUndo.tla`).
+
+The flp's `markCard` retries a failed mark up to 3 times. A failure can come **after the
+server committed** (the response is lost to a mobile drop or a 502 mid-deploy). A retry
+used to be a brand-new mark, which went wrong in two ways:
+
+* **A wrong swipe counted twice.** The retry wrote a second incorrect mark. No error was shown.
+* **A right swipe's undo was a no-op on the server.** The retry hit the cooldown the
+  original had just started and came back `suppressed`. The loop then treated the swipe as
+  unwritten, so its undo restored the card on screen and sent nothing, and the server kept the mark.
+
+The fix: the client mints one `requestId` (UUID) per swipe and sends it on every retry.
+Inside the mark transaction, **after** the card's row lock is taken, `applyMark` looks the id
+up in `mark_requests`:
+
+| Lookup | What happens |
+|---|---|
+| no row | The review is recorded as usual, and its whole `ApplyMarkResult` is stored in the **same transaction**, suppressed results included. |
+| row for this card | The stored response is returned verbatim. Nothing is written, and no velocity row is logged (the original logged it). Logged as `[MarkReplayed]`. |
+| row for another card | `409 ERR_MARK_REQUEST_MISMATCH`. |
+
+Three details are load-bearing:
+
+* **Look up after the lock.** A retry racing its own original blocks on the row lock until
+  the original commits, then sees its stored row.
+* **Replay the response, not the mark.** Returning the stored mark looks sufficient but is
+  wrong. The `displacedMarks` an undo needs are no longer in the history once the original
+  committed, so an undo after such a retry would permanently drop them. TLC found this
+  (the `naive` variant in the model).
+* **Store in the mark's transaction.** A committed mark then always has its response on file.
+
+Cleanup needs no cron: each stored response deletes that user's rows older than
+`MARK_REQUEST_RETENTION_HOURS` (24). `requestId` is optional. The games send none, because
+they do not retry (`apiPost` does not retry a POST by default). Without an id, a mark
+behaves exactly as before.
+
+The same pass made the route's post-commit focus lookup (`focusModeService.resolveWorld`)
+degrade to "no refill" instead of a 500, like the replacement picker. A 500 after a
+committed mark is exactly the response the flp retries.
+
 ### The refill is a second concern on the same URL
 
 `POST /api/flashcards/mark` does two unrelated things: it records the mark (all eight
@@ -275,7 +323,9 @@ docker exec -i cow-postgres psql -U cow_user -d cow_db -c \
 
 The policy itself needs no database: `npm --prefix server test
 __tests__/flashcardMark.test.ts` covers the cooldown gate, the displaced-mark window,
-the mastery stamp/retract pair and the velocity best-effort rule against stubbed DALs.
+the mastery stamp/retract pair, the velocity best-effort rule and the `requestId` retry
+replay against stubbed DALs. The mark → retry → undo protocol itself is model-checked with
+TLA+: [formal/README.md](./formal/README.md).
 
 ## Migration Status
 
@@ -294,6 +344,9 @@ the mastery stamp/retract pair and the velocity best-effort rule against stubbed
 6. `server/__tests__/flashcardMark.test.ts` — the policy tests (stubbed DALs, fake
    transaction runner, no database)
 7. `src/api/flashcards.ts` — the one client entry point every surface marks through
+8. `database/migrations/224-create-mark-requests.sql`,
+   `server/dal/implementations/MarkRequestDAL.ts` — the retry-replay store
+9. `docs/formal/MarkUndo.tla` — the TLA+ model of mark → retry → undo
 
 ## Notes
 

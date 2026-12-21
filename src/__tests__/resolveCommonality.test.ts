@@ -9,7 +9,7 @@ import type { DefinitionCluster, VocabEntry } from "../types";
  * pick the SAME cluster. If they diverge, the chip prints a score for one meaning
  * directly beneath the gloss of another — a wrong number with no error anywhere.
  *
- * See docs/DEFINITION_CLUSTERS.md and docs/DATA_VALIDATION_SYSTEM.md.
+ * See docs/DEFINITION_CLUSTERS.md.
  */
 
 const cluster = (
@@ -31,10 +31,8 @@ const entry = (over: Partial<VocabEntry>): VocabEntry => ({
   language: "zh",
   definition: "to do",
   frequencyScore: 3,
-  frequencyScoreApproved: false,
   definitionClusters: null,
   selectedSense: null,
-  approvedSenseFrequencyLabels: [],
   ...over,
 } as unknown as VocabEntry);
 
@@ -43,14 +41,8 @@ describe("resolveCommonality", () => {
     // Unclustered, and single-cluster (sortedSenseClusters returns null under 2).
     for (const clusters of [null, [cluster("to do", 5)]]) {
       const result = resolveCommonality(entry({ definitionClusters: clusters }));
-      expect(result).toEqual({ score: 3, senseLabel: null, approved: false });
+      expect(result).toEqual({ score: 3, senseLabel: null });
     }
-  });
-
-  it("carries the entry-level approval flag on the fallback path", () => {
-    const result = resolveCommonality(entry({ frequencyScoreApproved: true }));
-    expect(result.approved).toBe(true);
-    expect(result.senseLabel).toBeNull();
   });
 
   it("shows the SELECTED sense's score, not the entry's", () => {
@@ -94,27 +86,6 @@ describe("resolveCommonality", () => {
       definitionClusters: [cluster("to do", 5), cluster("shield", null)],
       selectedSense: "shield",
     });
-    expect(resolveCommonality(e)).toEqual({ score: 3, senseLabel: null, approved: false });
-  });
-
-  it("approves ONLY the sense whose label the server returned", () => {
-    const e = entry({
-      definitionClusters: [cluster("to do", 5), cluster("shield", 1)],
-      approvedSenseFrequencyLabels: ["shield"],
-    });
-    // Default sense ("to do") is unapproved even though another sense is approved.
-    expect(resolveCommonality(e).approved).toBe(false);
-    const sorted = sortedSenseClusters(e)!;
-    const shieldIndex = sorted.findIndex((c) => c.sense === "shield");
-    expect(resolveCommonality(e, shieldIndex).approved).toBe(true);
-  });
-
-  it("ignores the entry-level approval when the score is per-sense", () => {
-    // Approving the det column must not silently vouch for a cluster nobody reviewed.
-    const e = entry({
-      definitionClusters: [cluster("to do", 5), cluster("shield", 1)],
-      frequencyScoreApproved: true,
-    });
-    expect(resolveCommonality(e).approved).toBe(false);
+    expect(resolveCommonality(e)).toEqual({ score: 3, senseLabel: null });
   });
 });

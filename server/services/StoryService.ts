@@ -34,6 +34,7 @@ import {
   type StoryPublishResponse,
   type StoryPassageEdit,
 } from '../contracts/stories.js';
+import { isUuid } from '../shared/uuid.js';
 
 /**
  * Adventures are Chinese-only for now (docs/CYOA_FEATURE.md status line; Spanish is
@@ -45,14 +46,12 @@ const STORY_LANGUAGE = 'zh';
 /** Shown for a story that does not exist, or that the caller may not see (unpublished). */
 const UNAVAILABLE = 'This story is no longer available';
 
-/**
+/*
  * Every story / passage / choice id is a uuid (migration 196). Checked before any query,
  * because Postgres rejects a malformed uuid with a 500-level syntax error rather than
- * "no row" — a hand-typed /adventures/abc should 404, not 500.
+ * "no row" — a hand-typed /adventures/abc should 404, not 500. The check is `isUuid`
+ * (server/shared/uuid.ts).
  */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID_RE.test(value);
-
 /**
  * Adventures (cyoa) policy — docs/CYOA_FEATURE.md § 3 (learner) and § 5–6 (author).
  *

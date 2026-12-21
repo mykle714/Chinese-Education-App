@@ -83,3 +83,7 @@ server/scripts/gloss-pipeline/.venv/
 server/scripts/gloss-pipeline/glosses.tsv
 server/scripts/gloss-pipeline/corpus-snapshot.txt
 server/scripts/gloss-pipeline/__pycache__/
+
+# Playwright (WebKit smoke tests, docs/WEBKIT_SMOKE_TESTS.md) run artifacts
+test-results/
+playwright-report/

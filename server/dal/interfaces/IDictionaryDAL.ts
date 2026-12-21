@@ -1,4 +1,4 @@
-import { DictionaryEntry, DictionaryEntryCreateData, AiDictionaryCacheRow, WordComparisonRow, DefinitionCluster, LongDefinitionCitation, LongDefinitionPart, EntryApprovalFlags } from '../../types/index.js';
+import { DictionaryEntry, DictionaryEntryCreateData, AiDictionaryCacheRow, WordComparisonRow, DefinitionCluster, LongDefinitionCitation, LongDefinitionPart } from '../../types/index.js';
 import type { LongDefinitionValue } from '../../utils/definitions.js';
 import type { Language, DictionarySearchRanking } from '../../types/index.js';
 
@@ -168,21 +168,6 @@ export interface IDictionaryDAL {
     definitionClusters?: DefinitionCluster[] | null;
     selectedSense?: string | null;
   }>(entries: T[], language?: string): Promise<T[]>;
-
-  /**
-   * Attach the four entry-level approval flags (`EntryApprovalFlags`) to each entry —
-   * each TRUE iff a validator approved that field and the approval still matches the
-   * entry's current raw det data. `definitions` is the definitions[] + longDefinition
-   * bundle; `partsOfSpeech` / `difficulty` / `frequencyScore` are one column each.
-   * See docs/DATA_VALIDATION_SYSTEM.md.
-   *
-   * @param entries - Array of objects carrying word1 and/or entryKey (the headword)
-   * @param language - Language filter for dictionary lookups
-   */
-  enrichFieldApprovalsBatch<T extends {
-    word1?: string;
-    entryKey?: string;
-  }>(entries: T[], language?: string): Promise<Array<T & EntryApprovalFlags>>;
 
   /**
    * Stamp `"ttsVoice"` on the (word1, language) det row(s). See DictionaryDAL.stampTtsVoice.

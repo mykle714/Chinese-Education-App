@@ -222,9 +222,6 @@ An hourly Postgres cron on the PPE server. For each **(user, language)** balance
 ### User Document Feature
 → See [docs/USER_DOCUMENT_FEATURE_SUMMARY.md](./docs/USER_DOCUMENT_FEATURE_SUMMARY.md)
 
-### Data Validation System
-→ See [docs/DATA_VALIDATION_SYSTEM.md](./docs/DATA_VALIDATION_SYSTEM.md) — validator accounts (`users.isValidator`, migration 104) Approve or Flag one field of one discoverable det entry via inline buttons on the est/definition/meta-chip UI (the Reader document queue was removed by migration 183); outcomes go to the dedicated `validations` table (per entry+field, keyed by det id — survives det data deploys) with the server-composed `content` stored on approve, and backfills skip human-reviewed fields via `validatedClause`.
-
 ### UX & Navigation
 → See [docs/UX_AND_NAVIGATION.md](./docs/UX_AND_NAVIGATION.md) — umbrella for navigation + the mobile shell: app navigation structure (footer tabs Flashcards · Lessons · Dictionary · Menu; `/` = the Deck Tower; Menu raises a popover, not a page; back-arrow drill-ins), the `MobileTabScreen` scroll-away-header layout, the **Leaf**/**Node** drill-in archetypes, and the global touch/scroll/selection rules.
 
@@ -348,16 +345,16 @@ belong in the owning doc's question log).
 ### Archived features (removed from main, code kept on a branch)
 → See [docs/ARCHIVED_FEATURES.md](./docs/ARCHIVED_FEATURES.md) — features deleted from `main` with
 their code, docs and schema frozen on an `archive/*` git branch for a quick revival. Currently
-**Night Market + Immersive World** (removed 2026-11-09; tables dropped by migration 185) and
+**Night Market + Immersive World** (removed 2026-11-09; tables dropped by migration 185),
 **Bubble Match + Hydra Bubbles + Bucket Drop** (removed
-2026-11-23 with the shared bubble field; their rows deleted by migration 206). Do not
+2026-11-23 with the shared bubble field; their rows deleted by migration 206), and **Data Validation (Approve/Flag)** (removed 2026-12-20; `validations` dropped by held-back migration 226). Do not
 reintroduce their names, tables or routes piecemeal — revive from the branch's `archive/REVIVAL.md`.
 
 ### Data Sync (refreshing a dev box from PPE)
 PPE is the **source of truth** for the det/reference tables; there is no dev → PPE
 push any more (the `/data-deploy` skill was deleted). Use the `/data-ppe-to-dev` skill
 to pull `icons8`, `dictionaryentries_zh`, `dictionaryentries_es`,
-`particlesandclassifiers`, `validations` and `sort_packs` **down** to a dev box
+`particlesandclassifiers` and `sort_packs` **down** to a dev box
 (sort packs are authored on PPE — [docs/SORT_PACKS_IMPLEMENTATION.md](./docs/SORT_PACKS_IMPLEMENTATION.md) § 2.1).
 **One planned exception, not yet built:** `gloss_meaning_groups`
 ([docs/GLOSS_CONFUSABILITY.md](./docs/GLOSS_CONFUSABILITY.md) § 5a) would be the only table

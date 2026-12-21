@@ -7,6 +7,11 @@
 >
 > Design/behavior reference: [DEFINITION_CLUSTERS.md](./DEFINITION_CLUSTERS.md).
 > Table identities: [../CLAUDE.md](../CLAUDE.md) § Dictionary Tables.
+>
+> **Note (2026-12-20):** the `validations` table and the Approve/Flag system were removed
+> (table dropped by held-back migration 226; see [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)).
+> The `validations` steps below are history: skip them once 226 has run, and the clusterer no
+> longer skips validator-reviewed words.
 
 ---
 

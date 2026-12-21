@@ -197,6 +197,7 @@ builds on a small shared layer instead of copy-pasting boilerplate:
 | `shared/lib/json.js` | `parseModelJson()` / `extractJsonSlice()` — fence-stripping + balanced-brace JSON extraction from model output (string-aware; replaces the old per-script regexes). |
 | `shared/lib/runner.js` | `runBackfill({ anthropic, entries, batch, buildRequest, handleResponse, accrueUsage })` — the per-entry execution engine with two modes (below) and the standard completion summary. |
 | `run-log.js` | `initRunLog()` (now also returns `accrueUsage` for batch-mode usage accounting), `cachedSystem()` (prompt-caching system block), `stampEntryRun` provenance stamping, cost estimation. |
+| `shared/lib/detInvariants.js` | `checkDetRowInvariants(row)`: the zh det **row contract**, a pure check of the data the steps wrote (shapes, the frequency invariant, sense-label joins). `promote-discoverable.js` and `run-lazy-enrichment.js` refuse to promote a row that violates it and print `⚠ CONTRACT VIOLATION` to stdout. `shared/check-det-invariants.js` is the read-only corpus report over it. Rules: [docs/DEFINITION_CLUSTERS.md](docs/DEFINITION_CLUSTERS.md) § "Row invariants (the promotion contract)". |
 
 ### Serial vs `--batch` mode
 

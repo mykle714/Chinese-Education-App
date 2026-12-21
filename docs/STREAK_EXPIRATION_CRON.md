@@ -20,6 +20,12 @@ fired hourly by `cow-maintenance.timer` and installed together by
 [Scheduling](#scheduling-systemd-user-timer-not-cron) — "cron" survives in this
 document's title and in the `logs/streak-expire.log` filename only for continuity.
 
+Every step runs through `database/cron/run-sql-job.sh <job> <file>`, which records each run
+in the **`cron_heartbeats`** table (migration 225) under the job key `inactivity-penalty`
+(steps 2 and 3: `study-challenge-expiry`, `guest-cleanup`). `npm run cron:health` flags a
+step STALE or FAILED — see [Heartbeat](#heartbeat-cron_heartbeats) and
+[CRON_HEARTBEATS.md](./CRON_HEARTBEATS.md).
+
 ## Branch 1 — Escalating penalty
 
 A user "misses" a day when they do not reach the 3-min threshold that local day.
@@ -200,11 +206,21 @@ calendar of whichever language the user had selected when it fired.
 
 ## Dev
 
-Not installed. Run manually to test:
+Not installed (so `npm run cron:health` on dev reports every job MISSING — expected). Run
+manually to test (no heartbeat), or through the wrapper to exercise the heartbeat too:
+`database/cron/run-sql-job.sh inactivity-penalty database/cron/expire-stale-streaks.sql`.
+Plain psql:
 
 ```bash
 psql "$DATABASE_URL" -f database/cron/expire-stale-streaks.sql
 ```
+
+**Automated:** `npm run test:integration` runs this exact file against seeded
+`user_languages` rows in the throwaway `cow_test` database. It covers the tier schedule,
+the day-by-day escalation, checkpoint floors and absorption, once-per-day, per-language
+scope and the untouched `lifetimeMinutesEarned`
+(`server/__tests__/integration/expireStaleStreaks.integration.test.ts`,
+[INTEGRATION_TESTS.md](./INTEGRATION_TESTS.md)). Change the SQL and the test together.
 
 ## PPE adoption (one-time, after `/deploy`)
 
@@ -234,8 +250,10 @@ psql "$DATABASE_URL" -f database/cron/expire-stale-streaks.sql
    timezone. Details in [Scheduling](#scheduling-systemd-user-timer-not-cron).
 
 5. **Verify** `/home/michael/vocabulary-app/logs/streak-expire.log` the morning
-   after install — one `BEGIN / DO / COMMIT` block per hour, plus a `NOTICE:` line
-   on any tick that charged users.
+   after install — one `start` line + `BEGIN / DO / COMMIT` block per hour, plus a
+   `NOTICE:` line on any tick that charged users — and that
+   `docker exec cow-backend node dist/scripts/check-cron-health.js` shows
+   `inactivity-penalty` OK.
 
 ## First-tick behavior
 
@@ -285,7 +303,9 @@ seed `"lastPenaltyDate" = today_local` on the affected `user_languages` rows bef
 
 ## Log format
 
-Idle ticks write only `BEGIN / DO / COMMIT`. When ≥1 user is penalized, one
+Each tick starts with a `[<ISO time>] inactivity-penalty: start` line written by
+`run-sql-job.sh` (and ends with `... FAILED (exit N)` when the SQL failed). Between them,
+idle ticks write only `BEGIN / DO / COMMIT`. When ≥1 user is penalized, one
 `RAISE NOTICE` line is emitted before the `DO` line:
 
 ```
@@ -424,6 +444,30 @@ systemctl --user start cow-maintenance.service       # run every step now (safe;
 The log files (`logs/streak-expire.log`, `logs/study-challenges.log`) are unchanged,
 so the verification steps elsewhere in this document still apply. The journal adds
 exit status per run, which the log files never recorded.
+
+### Heartbeat (`cron_heartbeats`)
+
+**Depends on:** `database/cron/run-sql-job.sh`, `database/cron/heartbeat.sh`
+(`hb_start` / `hb_success` / `hb_failure`), migration 225, and
+`server/scripts/shared/cronHeartbeat.ts` → `CRON_JOBS` (the job keys and expected
+intervals the checker uses).
+
+Each `ExecStart=` step is `run-sql-job.sh <job> <file>`. It writes `"lastStartedAt"`, runs
+the SQL with **`ON_ERROR_STOP=1`**, then writes `"lastSucceededAt"` (clearing `"lastError"`)
+or `"lastError"` with psql's ERROR/CONTEXT lines, and exits with psql's status. Read it with
+`npm run cron:health` (dev) or `docker exec cow-backend node dist/scripts/check-cron-health.js`
+(PPE); [CRON_HEARTBEATS.md](./CRON_HEARTBEATS.md) has the states and thresholds.
+
+⚠️ **ON_ERROR_STOP changed failure propagation.** Before migration 225 the steps were bare
+`psql < file` with no `ON_ERROR_STOP` (only `delete-dead-guests.sql` set it in-file), and
+psql exits **0** after a failed statement. So a broken step 1 or 2 used to look like a
+success to systemd, and the later steps ran anyway. Now a failed step exits non-zero,
+systemd aborts the unit, and the later steps skip that tick — which is what the unit
+template's comments always described. Each skipped step goes STALE in the heartbeat table,
+so the skip is visible.
+
+A heartbeat write that fails (table missing, container down) only prints a `WARNING` to the
+step's log; it never changes the step's exit status.
 
 ### ⚠️ Never let two schedulers run this
 

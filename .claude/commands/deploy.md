@@ -18,8 +18,8 @@ depends on the answer:
   deployment **is** the go-ahead: the user knows the `down`/`up --build` step briefly
   takes the live site down and wants it done now, so do not stop to confirm it.
 
-- **If this is the DEV machine** — prepare the code first: run `npm run build`, run the
-  tests, then commit and push to `origin main`. Then **run the deploy yourself over SSH**
+- **If this is the DEV machine** — prepare the code first: run the **Step 1 deploy gate**
+  (build, server type-check, unit + integration tests), then commit and push to `origin main`. Then **run the deploy yourself over SSH**
   — see [`/ssh-ppe`](./ssh-ppe.md). PPE is a separate machine, but it is reachable from
   the dev box at `michael@174.127.171.187` with `~/.ssh/id_ed25519_cow_ppe`, so there is
   no need to hand the user a copy-paste block.
@@ -180,19 +180,35 @@ docker exec cow-postgres psql -U cow_user -d cow_db \
 
 ## Steps
 
-### 1. Build & fix (run locally)
+### 1. Build, test & fix (run locally): the deploy gate
 
-Run `npm install` first if any new packages were added (check `package.json` for recently added deps that may not be in `node_modules`). Then:
+Run `npm install` first if any new packages were added (check `package.json` for recently
+added deps that may not be in `node_modules`). Then run the **whole gate**. Every command
+must pass before you commit, push or touch PPE:
 
 ```bash
-npm run build
+npm run build                                   # eslint + client tsc (tsc -b) + vite build
+(cd server && npx tsc --noEmit -p .)            # server type-check — "strict": true since 2026-12-20
+npm run test:all                                # client + server unit/property suites (vitest)
+npm run test:integration                        # real-Postgres suite in cow_test (docs/INTEGRATION_TESTS.md)
 ```
 
-If it fails:
-- Read the error output carefully
-- Fix all TypeScript and ESLint errors (warnings are acceptable)
-- Re-run until the build passes
-- Do not proceed to commit/push until the build succeeds
+`test:integration` needs the dev `cow-postgres` container. If it is down, the suite
+**skips with a message**. That is not a pass: start the container and re-run it.
+
+If anything fails:
+- Read the error output carefully and fix the cause (TypeScript errors, ESLint
+  *errors*, and failing tests). ESLint *warnings* are acceptable.
+- **Never** make the gate pass by deleting a test, adding `.skip`, or loosening an
+  assertion without the user's OK. A property test (`*.property.test.ts`) that fails has
+  usually found a real bug: its counterexample is the reproduction.
+- A test marked `it.fails` is a **known, reported bug** and does not block the deploy.
+  If it starts *passing*, the bug was fixed: change it to a plain `it`.
+- Re-run until the whole gate passes. Do not proceed to commit/push until it does.
+
+The WebKit smoke tests (`npm run test:webkit`, docs/WEBKIT_SMOKE_TESTS.md) are **not**
+part of the gate. Run them only when the user asks, or when the change touches touch
+handling, scrolling or layout and the user agrees.
 
 ### 2. Commit & push (run locally)
 
@@ -251,6 +267,10 @@ docker exec cow-postgres psql -U cow_user -d cow_db \
 # Verify
 docker-compose -f docker-compose.ppe.yml ps
 curl http://localhost/api/health
+# Cron health: every scheduled job's last success/failure from cron_heartbeats
+# (docs/CRON_HEARTBEATS.md). Exit 1 = unhealthy, 2 = table not migrated yet. Non-zero exit = a job is
+# STALE or FAILED: report it to the user. It is not a reason to roll back this deploy.
+docker exec cow-backend node dist/scripts/check-cron-health.js   # prod image has only dist/; `npm run cron:health` is dev-only
 ```
 
 If there are no pending migrations, omit that section but keep everything else in one block.

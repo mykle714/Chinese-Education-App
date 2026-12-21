@@ -647,6 +647,16 @@ detects a repeated `userId`, and **swaps one of the two across the nearest chunk
 with a member of comparable position. O(n) and geographically near-free, because the
 swapped-with member is a sort neighbour by construction.
 
+⚠️ **Open gap — Q18 is not always satisfiable at the § 5.4 chunk sizes.** A bilingual
+user needs seats on two boards, so with sizes fixed at 25, 25, …, remainder, a
+duplicate-free seating exists only while **#bilingual users ≤ #memberships − 25**. Below
+that, the pass leaves duplicates in place: a lone chunk (≤ 25 memberships, a known and
+tested case) and also a short LAST chunk — e.g. 26 memberships of which 2 are bilingual
+users splits 25 + 1, and the 1-seat arena can take only one duplicate out. Whenever a
+seating exists, the pass finds it (`server/__tests__/arenaClustering.property.test.ts`).
+Resolving the gap is a policy choice — rebalance the last two arenas (24 + 2) or seat the
+leftover duplicate elsewhere — and has not been made.
+
 ### 5.2 Location
 
 `users."geoCell" varchar(5) NULL` (migration 146) — a **geohash truncated to 5 characters**
@@ -1459,6 +1469,12 @@ opened** and who hold no live seat. Zero is the only correct value after 04:00 l
   the log file. (This is why `main()` exits with `process.exitCode` instead of a hard `0`.)
 * It rides on `tick()`'s return value, so `POST /api/arena/admin/tick` and
   `server/scripts/arena-tick.ts` report it too.
+* It also lands in `cron_heartbeats` (migration 225, [CRON_HEARTBEATS.md](./CRON_HEARTBEATS.md)):
+  `arena-cron.ts` runs the pass inside `runWithCronHeartbeat('arena', …)`
+  (`server/scripts/shared/cronHeartbeat.ts`), which records a non-zero stranded count as the
+  job's `lastError`, so `npm run cron:health` shows the `arena` job FAILED. The manual
+  triggers (`arena-tick.ts`, the admin route) write no heartbeat — a `--at` time-travel run
+  must not make the scheduled job look healthy.
 
 Members still inside their formation window, and stale opt-ins naming a past week, are **not**
 stranded and are not counted — neither is a fault.
@@ -1483,7 +1499,9 @@ installed by `database/cron/install-timers.sh` (renamed from `install-maintenanc
 when this second schedule arrived; it now installs both, and `/deploy` runs it every
 deploy). Verify with `systemctl --user list-timers cow-arena.timer --no-pager` and
 `tail logs/arena-cron.log` (expect `arena-cron: done — resolved N, formed M, stranded 0`);
-force a pass with `systemctl --user start cow-arena.service`.
+force a pass with `systemctl --user start cow-arena.service`. Each pass also records its
+start / success / error in `cron_heartbeats` under the job key `arena`
+([CRON_HEARTBEATS.md](./CRON_HEARTBEATS.md)); `npm run cron:health` reports it.
 
 Three decisions worth keeping:
 

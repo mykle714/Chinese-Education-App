@@ -4,6 +4,42 @@ Features that were built, then deliberately removed from `main` with their code 
 frozen git branch so they can be revived quickly. Nothing here is live: no route, no
 table, no cron step. Start from the archive branch's `archive/REVIVAL.md`, not from this file.
 
+## Data Validation — Approve/Flag (removed 2026-12-20)
+
+| | |
+|---|---|
+| **Branch** | `archive/data-validation` (on `origin`) |
+| **Base commit** | `9eb6628e`: the last `main` commit that contained the feature (the archive commit also carries one then-uncommitted `validatorName` fallback fix) |
+| **Revival guide** | `archive/REVIVAL.md` on that branch: what it was, every file deleted, every wiring point in shared files (server, client, ~30 backfill scripts, skills), the schema, the revival checklist, known debt |
+| **Schema** | `archive/schema.sql` on that branch: `pg_dump --schema-only -t validations` from dev (no data kept, by decision) |
+| **Docs** | `docs/DATA_VALIDATION_SYSTEM.md` lives only on the branch |
+| **Drop migration** | `database/migrations/226-drop-data-validation.sql` — **held back** until the new code is live on PPE |
+| **Deploy** | [DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md](./DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md) (temporary) |
+
+```bash
+git fetch origin archive/data-validation
+git show origin/archive/data-validation:archive/REVIVAL.md
+```
+
+**What it was.** Trusted validator accounts reviewed one field of one discoverable det entry
+(an example sentence, the definitions bundle, parts of speech, commonality — per sense on a
+clustered word) with inline Approve/Flag icons on the eip. Votes went to the `validations`
+table. A still-current approval turned that field's AI-generated styling off for learners,
+and every backfill skipped any approved or flagged field (`validatedClause`).
+
+**What changed on `main` because of it:**
+- Every AI-written eip surface always takes the AI-generated treatment: every example
+  sentence is the AI card, and the Definition tab's facts are always ONE grouped AI block
+  (`src/features/flashcards/DefinitionFacts.tsx`).
+- Backfills, the oracle planner and the lazy-enrichment worker no longer skip formerly
+  reviewed fields, and the det row contract's frequency invariant now applies to every row.
+- `/data-ppe-to-dev` no longer pulls `validations`.
+
+**Moved, not removed:** `users."isValidator"` (migration 104) also gated request-time lazy
+AI enrichment. That gate now uses feature testers + admins
+(`server/services/LazyEnrichmentService.ts` → `canUserTriggerEnrichment`), and migration 226
+drops the column along with `validations`.
+
 ## Bubble Match, Hydra Bubbles, Bucket Drop (removed 2026-11-23)
 
 | | |

@@ -107,11 +107,7 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const callSegmentTagger = createSegmentTagger({ anthropic });
 
 // run-log: track duration, version, words/mode, and token usage/cost
-const { stampEntries, validatedClause, staleClause } = initRunLog({ script: 'chinese/backfill-example-sentences', version: SCRIPT_VERSION, anthropic: anthropic });
-// This script regenerates the WHOLE exampleSentences array, so skip any entry
-// whose example sentences a validator has approved/flagged (migration 104,
-// docs/DATA_VALIDATION_SYSTEM.md).
-const validatedFilter = `AND ${validatedClause(['exampleSentence0', 'exampleSentence1', 'exampleSentence2'], 'dictionaryentries_zh')}`;
+const { stampEntries, staleClause } = initRunLog({ script: 'chinese/backfill-example-sentences', version: SCRIPT_VERSION, anthropic: anthropic });
 const isStale = process.argv.includes('--stale');
 
 // --locate-targets → HEAL mode (no generation): for existing sentences that repeat the
@@ -1370,7 +1366,6 @@ async function run() {
       FROM dictionaryentries_zh
       WHERE language = 'zh'
         ${discoverableGate}
-        ${validatedFilter}
         ${emptinessFilter}
         ${wordsFilter}
       ORDER BY id ASC

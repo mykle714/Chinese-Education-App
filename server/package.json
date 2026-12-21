@@ -9,7 +9,9 @@
     "start": "tsx server.ts",
     "dev": "nodemon --ext ts,tsx,js,mjs,json --exec \"tsx server.ts\"",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "cron:health": "tsx scripts/check-cron-health.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.77.0",

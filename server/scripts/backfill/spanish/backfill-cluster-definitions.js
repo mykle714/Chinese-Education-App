@@ -72,7 +72,7 @@ import { createSenseShortGlosser, printShortGlossReview } from '../shared/lib/se
 const SCRIPT_VERSION = 5; // bump when this script's logic/prompt changes (v5: OVER-COMPACTION FIX — rule 3 (shared by generator, validator and regenerator) now decides cluster membership by a TRANSLATION TEST with Spanish worked examples (sacar take out vs take off, ir go vs come, hombre man vs mankind), and the validator applies it to every gloss. Mirrors zh v11; rows the 2026-10-29 audit judged fine were re-stamped at v5 without re-running (server/scripts/backfill/shared/restamp-cluster-version.js) — only the flagged rows re-cluster. v4: rule 7 gains the content-vs-grammatical-function tie test, mirroring zh Stage C.5 rule 3 (shared/lib/tiebreakOrder.js) — "which sense would a learner say the word MEANS?" — with function words learned AS their function (sobre, como, bajo) on the exception side. Order-only intent, but es has no --rescore-only: the whole generate call re-runs, so re-clustering can re-mint labels. v3: rule 7 — clusters must now be EMITTED most- to least-common, with same-score ties ordered by the marginal difference the 1-5 scale cannot record; array order is what every read-side stable sort uses to break a score tie, so this decides the starred/default sense. zh does the same job in a separate Stage C.5 pass (shared/lib/tiebreakOrder.js) because its scorer never sees a cluster's siblings; here one call already sees them all. v2: Stage-C scoring now receives the FULL rubric from lib/frequencyRubric.js — it previously had only the five band names — and that rubric's axis changed to conversational commonality; pre-2026-08-28 cluster scores are stale)
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-const { stampEntries, staleClause, validatedClause } = initRunLog({
+const { stampEntries, staleClause } = initRunLog({
   script: 'spanish/backfill-cluster-definitions',
   version: SCRIPT_VERSION,
   anthropic,
@@ -453,10 +453,6 @@ function friendlyPosTags(clusters) {
  * rather than in a later pass is what stops the two numbers drifting apart — see the
  * header of scripts/backfill/shared/lib/senseClusters.js for the rule and its history.
  *
- * The word column is guarded separately from the clusters: a validator who approved
- * `frequencyScore` outranks the invariant, and the CASE leaves their number untouched
- * (the only way an entry can remain inconsistent, by design).
- *
  * @param {number|null} wordScore - the entry's current det."frequencyScore"
  */
 async function writeClusters(client, id, clusters, wordScore) {
@@ -465,8 +461,7 @@ async function writeClusters(client, id, clusters, wordScore) {
     `UPDATE dictionaryentries_es
         SET "definitionClusters" = $1::jsonb,
             "partsOfSpeech" = $2::jsonb,
-            "frequencyScore" = CASE WHEN ${validatedClause(['frequencyScore'], 'dictionaryentries_es')}
-                                    THEN $4::int ELSE "frequencyScore" END
+            "frequencyScore" = $4::int
       WHERE id = $3`,
     [
       JSON.stringify(reconciled.clusters ?? clusters),
@@ -508,23 +503,12 @@ async function run() {
         ? `AND ${staleClause()}`
         : `AND NOT ("enrichmentLog" ? 'spanish/backfill-cluster-definitions')`;
 
-    // Never rewrite a word a validator has reviewed. Two fields protect a row here:
-    //   - 'definitions', because re-clustering changes how those definitions are
-    //     PRESENTED (docs/DATA_VALIDATION_SYSTEM.md, migration 104);
-    //   - 'senseFrequencyScore', because the per-cluster score this script writes is
-    //     itself reviewable on the card's Commonality chip (migration 139), and a
-    //     wholesale rewrite of `definitionClusters` would discard that review.
-    const validatedFilter = `AND id NOT IN (
-      SELECT val."entryId" FROM validations val
-       WHERE val.language = 'es' AND val.field IN ('definitions','senseFrequencyScore')
-         AND val.action IN ('approve','flag'))`;
-
     const { rows } = await client.query(
       `SELECT id, word1, definitions, "definitionClusters", "frequencyScore"
          FROM dictionaryentries_es
         WHERE language = 'es' AND discoverable = TRUE
           AND jsonb_array_length(definitions) > 0
-          ${wordsFilter} ${clusteredFilter} ${validatedFilter}
+          ${wordsFilter} ${clusteredFilter}
         ORDER BY word1 ${isSpotCheck ? 'LIMIT 5' : ''}`,
       params
     );

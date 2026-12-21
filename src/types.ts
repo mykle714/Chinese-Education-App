@@ -50,7 +50,6 @@ export type {
   DiscoverSortBucket,
   DiscoverSortResponse,
   DistractorChar,
-  EntryApprovalFlags,
   ExampleSentence,
   ExampleSentenceDefinitionPronunciationOverride,
   FlashcardCategory,
@@ -78,7 +77,6 @@ export type {
   TypedMarkHistory,
   UsedInItem,
   UserProfile,
-  ValidationField,
   VoteResult,
   VotedDesignKey,
   CommunityFeedScope,
@@ -97,7 +95,6 @@ export {
   CHALLENGE_WORD_COUNT,
   CHINESE_FONT_IDS,
   DEFAULT_CHINESE_FONT_ID,
-  ENTRY_LEVEL_VALIDATION_FIELDS,
   FLASHCARD_CATEGORY,
   FLASHCARD_CATEGORIES,
   ICON_LAYOUT_MAX_ITEMS,
@@ -108,7 +105,6 @@ export {
   MARK_TYPES,
   MARK_WINDOW_SIZE,
   MAX_ACTIVE_CHALLENGES,
-  NO_APPROVALS,
 } from "../server/contracts/wire";
 
 // ─── Client narrowings of the wire contract ─────────────────────────────────────

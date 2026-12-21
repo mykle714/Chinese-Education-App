@@ -230,7 +230,7 @@ PostgreSQL 15 database with Node.js/Express backend, managed via Docker Compose.
 | seenPacks | integer[] | NO | `'{}'` | Sort packs already shown |
 | readingGoal | boolean | NO | `false` | Enables the Reading mastery bar |
 | writingGoal | boolean | NO | `false` | Enables the Writing mastery bar |
-| isValidator | boolean | NO | `false` | Grants the validator flow — see [DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md) |
+| isValidator | boolean | NO | `false` | Gates request-time lazy AI enrichment (`server/services/LazyEnrichmentService.ts` → `triggerForWord`); its Approve/Flag role was removed 2026-12-20 |
 | showSegmentSpaces | boolean | NO | `false` | Account-level est display toggle (zh only) |
 
 **Not here any more:** the global minute-point counters (`totalMinutePoints`,
@@ -247,7 +247,7 @@ migration 130, renamed by 145. See [PER_LANGUAGE_STREAKS.md](./PER_LANGUAGE_STRE
 - `avatarIconId` → `icons8("icons8Id")` (SET NULL)
 - Referenced with ON DELETE CASCADE by essentially every per-user table:
   `user_languages`, `userminutepoints`, `vocabentries_zh` / `vocabentries_es`, `decks`,
-  `friendships` (both sides), `texts`, `refresh_tokens`, `validations`, `weeklies`,
+  `friendships`, `follows` and `user_blocks` (both sides), `texts`, `refresh_tokens`, `weeklies`,
   `wins`, `discover_skips`, `category_promotions`,
   `writing_practice_completions`, `community_layout_votes`.
 

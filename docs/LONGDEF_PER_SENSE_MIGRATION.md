@@ -6,6 +6,12 @@
 > **Audience: the agent performing this deployment.** Follow the steps in order.
 > Everything you need to run is spelled out; where a judgment call is needed, it says
 > so and tells you to ask the user. Report back using the template in §11.
+>
+> **Note (2026-12-20):** the Approve/Flag validation system was removed (the `validations`
+> table is dropped by held-back migration 226; see [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)).
+> The validator-reviewed census, the "Approve a Definitions doc" smoke check and the
+> "rows skipped by `validatedClause`" category below are history: no row is skipped for a
+> human review any more, and there is no validation doc to open.
 
 ---
 

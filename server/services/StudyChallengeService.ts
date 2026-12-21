@@ -44,9 +44,7 @@ import type {
   StrikeReplacementContext,
   StudyChallengeRow,
 } from '../types/studyChallenge.js';
-
-/** A `users.id` is a v4 UUID; anything else can't be an account and is rejected before we query. */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID_RE } from '../shared/uuid.js';
 
 /**
  * How far the candidate band may widen before we accept a short set.

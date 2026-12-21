@@ -13,7 +13,6 @@ import stickerRoutes from './routes/stickerRoutes.js';
 import vocabEntryRoutes from './routes/vocabEntryRoutes.js';
 import flashcardRoutes from './routes/flashcardRoutes.js';
 import textRoutes from './routes/textRoutes.js';
-import validationRoutes from './routes/validationRoutes.js';
 import onDeckRoutes from './routes/onDeckRoutes.js';
 import writingGridRoutes from './routes/writingGridRoutes.js';
 import superpositionRoutes from './routes/superpositionRoutes.js';
@@ -107,7 +106,6 @@ app.use(stickerRoutes);
 app.use(vocabEntryRoutes);
 app.use(flashcardRoutes);
 app.use(textRoutes);
-app.use(validationRoutes);
 app.use(onDeckRoutes);
 // Focus mode (docs/FOCUS_MODE.md) — /api/focus/*.
 app.use(focusModeRoutes);

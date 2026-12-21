@@ -72,8 +72,8 @@ No language branch, no second flag. Its callers are all DAL methods:
 `StarterPacksDAL.findSupplyRows` (Sort Cards), `findQuickMarkPage` (Quick Mark),
 `countDiscoverable` (the progress bar), `findDiscoverableByWords` (the provisional
 sort set), `ProvisionalCardDAL.findCandidates` (so a word lent as a
-provisional card is always a word the sort flow can later offer), `ValidationDAL`'s
-det read and `DictionaryDAL.isLazyEnrichmentCandidate`. Being one shared function is
+provisional card is always a word the sort flow can later offer) and
+`DictionaryDAL.isLazyEnrichmentCandidate`. Being one shared function is
 what keeps discover and provisional lending from drifting apart. On top of the gate
 each supply query still applies the Tier-1 level filter `difficulty BETWEEN 1 AND 6`
 (`VALID_LEVEL` in `server/dal/implementations/StarterPacksDAL.ts`).

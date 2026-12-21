@@ -16,13 +16,24 @@
  * re-derives the completeness bar, which is exactly what this does.
  *
  * THE BAR = `buildCompletePredicate` (every applicable manifest step stamped at its
- * current version, or validator-protected) AND `difficulty BETWEEN 1 AND 6`. The
+ * current version) AND `difficulty BETWEEN 1 AND 6`. The
  * difficulty term is not redundant with the manifest: the manifest checks that the
  * hsk-level STEP ran, this checks that the COLUMN it writes actually landed in range.
  * `backfill-icons` IS part of the bar (required since 2026-12-13): the icon search must
  * have run, but a word icons8 cannot serve is stamped with iconId NULL and still ships.
  * Any manifest step marked `optional: true` is left out of the bar unless
  * `--with-icons` is passed (none is optional in the zh manifest today).
+ *
+ * THE CONTRACT GATE (on top of the bar): a row that clears the bar is still NOT
+ * promoted when `checkDetRowInvariants` (shared/lib/detInvariants.js) finds a violation
+ * in the data itself — a NULL `tone` under a current stamp, a long definition keyed to
+ * a sense the clusters no longer carry, word score ≠ best cluster score, … It prints
+ * `✗ <word> (id N) — ⚠ CONTRACT VIOLATION, not promoted: <code>: <detail>; …` and the
+ * row stays `discoverable = FALSE`, so every later run re-checks it. The check is JS-only
+ * (it is not folded into readyPredicate), so the `--limit` sweep keeps re-selecting a
+ * blocked row until someone fixes it. Already-discoverable rows are only reported
+ * (`= … ⚠ CONTRACT VIOLATION: …`), never un-promoted. See docs/DEFINITION_CLUSTERS.md
+ * § "Row invariants (the promotion contract)".
  *
  * SAFETY: DRY-RUN by default — prints what it would promote and why each rejected row
  * failed, writes nothing. Pass --apply to write. Rows that fail the bar print their own
@@ -45,13 +56,17 @@ dotenv.config({ path: path.join(__dirname, '../../.env.docker') });
 
 import db from '../../db.js';
 import {
-  VALIDATION_FIELDS,
   isComplete,
   pendingSteps,
   buildCompletePredicate,
   scriptsForLanguage,
 } from './shared/lib/requiredScripts.js';
 import { isZhBoundForm, zhBoundFormHosts } from './shared/lib/boundForms.js';
+import {
+  DET_INVARIANT_COLUMNS,
+  checkDetRowInvariants,
+  formatViolations,
+} from './shared/lib/detInvariants.js';
 
 const argv = process.argv.slice(2);
 const APPLY = argv.includes('--apply');
@@ -73,14 +88,18 @@ const readyPredicate = (alias = 'de') =>
   `(${alias}."difficulty" BETWEEN 1 AND 6 AND ${buildCompletePredicate(alias, STEPS)})`;
 
 /** JS twin of readyPredicate for a fetched row. */
-function isDiscoverableReady(row, approvedFields) {
+function isDiscoverableReady(row) {
   const level = Number(row.difficulty);
   if (!Number.isInteger(level) || level < 1 || level > 6) return false;
-  return isComplete(row, approvedFields, STEPS);
+  return isComplete(row, STEPS);
 }
 
-const SELECT_COLS =
-  'id, word1, difficulty, definitions, "partsOfSpeech", discoverable, "enrichmentLog"';
+// The bar's own columns plus every column the row-invariant contract reads
+// (shared/lib/detInvariants.js), de-duplicated.
+const SELECT_COLS = [...new Set([
+  'id', 'word1', 'difficulty', 'definitions', '"partsOfSpeech"', 'discoverable', '"enrichmentLog"',
+  ...DET_INVARIANT_COLUMNS,
+])].join(', ');
 
 /**
  * Candidate rows. With --words: exactly those words, whatever their state, so the
@@ -112,20 +131,6 @@ async function fetchCandidates(client) {
   return rows;
 }
 
-/** Validator-approved/flagged fields for these rows → Map<id, Set<field>>. */
-async function loadApprovedFields(client, ids) {
-  const byId = new Map(ids.map((id) => [id, new Set()]));
-  if (ids.length === 0 || VALIDATION_FIELDS.length === 0) return byId;
-  const { rows } = await client.query(
-    `SELECT "entryId", field FROM validations
-      WHERE language = 'zh' AND action IN ('approve','flag')
-        AND field = ANY($1::text[]) AND "entryId" = ANY($2::int[])`,
-    [VALIDATION_FIELDS, ids]
-  );
-  for (const r of rows) byId.get(r.entryId)?.add(r.field);
-  return byId;
-}
-
 async function main() {
   const mode = APPLY ? 'APPLY' : 'DRY-RUN';
   console.log(`\n📖 promote-discoverable [${mode}]${WORDS.length ? ` words=${WORDS.join(',')}` : ` limit=${LIMIT}`}`
@@ -138,15 +143,14 @@ async function main() {
       console.log('No rows to consider. ✅');
       return;
     }
-    const approvedByRow = await loadApprovedFields(client, rows.map((r) => r.id));
 
     let promoted = 0;
     let already = 0;
     let notReady = 0;
     let bound = 0;
+    let contractBlocked = 0;
 
     for (const row of rows) {
-      const approved = approvedByRow.get(row.id) || new Set();
       // Phrase-bound bases (会子, 辈子 …) can never be a card: they do not occur
       // outside their 一/这/那 frame, so a learner who memorizes one produces
       // ungrammatical Mandarin. Checked BEFORE the discoverable/readiness branches
@@ -160,12 +164,17 @@ async function main() {
           + `${row.discoverable ? ' ⚠️  ALREADY DISCOVERABLE — remove this row' : ''}`);
         continue;
       }
+      // Row-invariant contract (shared/lib/detInvariants.js): the DATA the steps wrote,
+      // which the manifest's stamps cannot vouch for. Computed once, used below.
+      const violations = checkDetRowInvariants(row);
       if (row.discoverable) {
         already++;
-        console.log(`  = ${row.word1} (id ${row.id}) — already discoverable`);
+        // Already shipped: report, never un-promote (that is a data-repair decision).
+        console.log(`  = ${row.word1} (id ${row.id}) — already discoverable`
+          + `${violations.length ? ` ⚠ CONTRACT VIOLATION: ${formatViolations(violations)}` : ''}`);
         continue;
       }
-      if (!isDiscoverableReady(row, approved)) {
+      if (!isDiscoverableReady(row)) {
         notReady++;
         // Name the exact blocker so the caller re-runs the right manifest step
         // rather than guessing (or worse, hand-writing the UPDATE).
@@ -174,8 +183,18 @@ async function main() {
         if (!Number.isInteger(level) || level < 1 || level > 6) {
           blockers.push(`difficulty=${row.difficulty ?? 'NULL'}`);
         }
-        for (const s of pendingSteps(row, approved, STEPS)) blockers.push(path.basename(s.id));
+        for (const s of pendingSteps(row, STEPS)) blockers.push(path.basename(s.id));
         console.log(`  ✗ ${row.word1} (id ${row.id}) — not ready: ${blockers.join(', ')}`);
+        continue;
+      }
+      // Stamps say every step ran, but the data breaks the contract: do not promote. The
+      // row stays discoverable = FALSE, so the next round's sweep or --words run re-checks
+      // it after the offending column is regenerated (re-run the owning step with
+      // --words=<word>, plus --force where that step's doneGate would skip a populated
+      // column) — never force the flag.
+      if (violations.length) {
+        contractBlocked++;
+        console.log(`  ✗ ${row.word1} (id ${row.id}) — ⚠ CONTRACT VIOLATION, not promoted: ${formatViolations(violations)}`);
         continue;
       }
       if (!APPLY) {
@@ -205,7 +224,8 @@ async function main() {
     console.log(`\n${'='.repeat(60)}`);
     console.log(`Considered: ${rows.length}  |  ${APPLY ? 'Promoted' : 'Would promote'}: ${promoted}`
       + `  |  Already discoverable: ${already}  |  Not ready: ${notReady}`
-      + `${bound ? `  |  ⛔ Phrase-bound (blocked): ${bound}` : ''}  |  Mode: ${mode}`);
+      + `${bound ? `  |  ⛔ Phrase-bound (blocked): ${bound}` : ''}`
+      + `${contractBlocked ? `  |  ⚠ Contract violation (blocked): ${contractBlocked}` : ''}  |  Mode: ${mode}`);
     console.log('='.repeat(60) + '\n');
   } finally {
     client.release();

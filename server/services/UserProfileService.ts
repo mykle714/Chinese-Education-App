@@ -15,9 +15,7 @@ import type {
   ProfileRelationship,
   ProfileLanguageStats,
 } from '../types/userProfile.js';
-
-/** A `users.id` is a v4 UUID; anything else can't be an account and is rejected before we query. */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { UUID_RE } from '../shared/uuid.js';
 
 /** The four utcm bands, in ascending mastery order — the band-count row on the profile. */
 const BANDS = ['Unfamiliar', 'Target', 'Comfortable', 'Mastered'];

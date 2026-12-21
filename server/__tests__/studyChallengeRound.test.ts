@@ -181,7 +181,7 @@ describe('StudyChallengeService.getRoundContext', () => {
     // be exercised on a Friday. The hatch must lift the WINDOW and nothing else, and
     // must be spendable only by a feature tester.
 
-    it('lets a VALIDATOR play outside the test window when they ask for anytime', async () => {
+    it('lets a FEATURE TESTER play outside the test window when they ask for anytime', async () => {
         const { service } = serviceFor(row(), true);
         at(new Date(testWindowOpen(WEEK_INDEX, TZ).getTime() - 3 * 24 * 60 * 60 * 1000)); // Tuesday
 

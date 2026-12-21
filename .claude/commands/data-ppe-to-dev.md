@@ -29,11 +29,10 @@ though the dev box can now SSH to PPE, so both checkouts keep the same snapshot)
 | 2 | `dictionaryentries_zh` | `database/dictionaryentries_zh-data.dump` | TRUNCATE + restore (full overwrite) |
 | 3 | `dictionaryentries_es` | `database/dictionaryentries_es-data.dump` | TRUNCATE + restore (full overwrite) |
 | 4 | `particlesandclassifiers` | `database/particlesandclassifiers-data.dump` | TRUNCATE + restore (full overwrite) |
-| 5 | `validations` | `database/validations-data.dump` | TRUNCATE + restore (full overwrite) |
-| 6 | `sort_packs` | `database/sort_packs-data.dump` | TRUNCATE + restore **with `--disable-triggers`** (full overwrite) — after the det restores |
+| 5 | `sort_packs` | `database/sort_packs-data.dump` | TRUNCATE + restore **with `--disable-triggers`** (full overwrite) — after the det restores |
 
 > ⚠️ **This overwrites your local det.** `dictionaryentries_zh`/`_es`,
-> `particlesandclassifiers`, `validations` and `sort_packs` are TRUNCATE+restored wholesale — any
+> `particlesandclassifiers` and `sort_packs` are TRUNCATE+restored wholesale — any
 > un-pushed local edits to those tables on the dev box are **lost**. PPE is
 > authoritative; that is the point.
 
@@ -70,11 +69,9 @@ on the box that runs the job. See
   has no foreign keys in either direction (PK `id`, unique `(character, language,
   type)`), so its position in the order is free; it sits with the other reference
   tables for readability.
-- **`validations` — plain overwrite, no user pre-check.** As of migration 120,
-  `validations.validatorUserId` is NOT a FK, so PPE's rows restore onto any dev box
-  even when the referencing validator accounts don't exist locally. `entryId` is also
-  unconstrained, so no ordering dependency on the det restores — but pull det +
-  validations together anyway so their ids line up (`entryId` = det surrogate id).
+- **`validations` is no longer pulled** (removed 2026-12-20 with the Approve/Flag
+  data-validation system; the table is dropped by migration 226 —
+  docs/ARCHIVED_FEATURES.md). It used to be table 5 here.
 - **`sort_packs` — plain overwrite, restored LAST.** Authored discover sort packs
   are hand-curated **on PPE** (see `docs/SORT_PACKS_IMPLEMENTATION.md` § 2.1).
   - `"entryIds"` holds det surrogate ids (no FK). They are only meaningful because
@@ -108,7 +105,7 @@ on the box that runs the job. See
   a truncated table, it needs the same park-and-restore. The check:
   `SELECT conrelid::regclass, confrelid::regclass FROM pg_constraint WHERE contype='f'
   AND confrelid::regclass::text IN ('dictionaryentries_zh','dictionaryentries_es',
-  'particlesandclassifiers','validations','sort_packs');`
+  'particlesandclassifiers','sort_packs');`
 
 ---
 
@@ -129,31 +126,17 @@ key do you fall back to a hand-off:
 
 Always present the "other machine" commands as a single copy-pasteable block.
 
-### Prerequisite on the LOCAL box: migration 120
-
-The local DB must have **migration 120** applied (drops the `validations` →`users` FK)
-before the `validations` restore, or a row referencing a missing validator aborts the
-restore. Check on local before restoring:
-
-```bash
-docker exec cow-postgres psql -U cow_user -d cow_db -c \
-  "SELECT version FROM schema_migrations WHERE version = 120;"
-```
-
-If absent, apply pending migrations on the dev box first (normal migrate flow), then
-run the Local half.
-
 ---
 
 ## PPE half — SOURCE (run against `cow-postgres`)
 
-Dumps all six tables in binary custom format and commits them via Git LFS.
+Dumps all five tables in binary custom format and commits them via Git LFS.
 
 ```bash
 cd ~/vocabulary-app
 git pull origin main          # start from a clean main
 
-for T in icons8 dictionaryentries_zh dictionaryentries_es particlesandclassifiers validations sort_packs; do
+for T in icons8 dictionaryentries_zh dictionaryentries_es particlesandclassifiers sort_packs; do
   docker exec cow-postgres pg_dump -U cow_user -d cow_db \
     -t "$T" --data-only -F c -f "/tmp/${T}_dump.dump"
   docker cp "cow-postgres:/tmp/${T}_dump.dump" "database/${T}-data.dump"
@@ -166,13 +149,12 @@ git add database/icons8-data.dump \
         database/dictionaryentries_zh-data.dump \
         database/dictionaryentries_es-data.dump \
         database/particlesandclassifiers-data.dump \
-        database/validations-data.dump \
         database/sort_packs-data.dump
-git commit -m "data: refresh PPE snapshots (icons8, det_zh, det_es, pct, validations, sort_packs)"
+git commit -m "data: refresh PPE snapshots (icons8, det_zh, det_es, pct, sort_packs)"
 git push origin main
 ```
 
-Confirm the LFS upload completes. **Report the six row counts** — the local half
+Confirm the LFS upload completes. **Report the five row counts** — the local half
 verifies against them.
 
 ---
@@ -182,8 +164,6 @@ verifies against them.
 ```bash
 cd <local repo>              # e.g. ~/vocabulary-app on the dev box
 git pull origin main
-
-# 0. Migration 120 must be present (see Prerequisite above). Verify, then:
 
 # 1. icons8 — MERGE FIRST (never truncate). Swap the live table aside, restore the
 #    dump into a fresh scratch table (FK-checking tables keep referencing by name
@@ -197,14 +177,14 @@ docker exec cow-postgres psql -U cow_user -d cow_db -c 'DROP TABLE icons8;'
 docker exec cow-postgres psql -U cow_user -d cow_db -c 'ALTER TABLE icons8_live RENAME TO icons8;'
 docker exec cow-postgres psql -U cow_user -d cow_db -c 'SELECT COUNT(*) FROM icons8;'   # >= PPE count
 
-# 2. det + pct + validations + sort_packs — TRUNCATE + restore (icons8 rows now all
+# 2. det + pct + sort_packs — TRUNCATE + restore (icons8 rows now all
 #    present, so iconId FKs resolve). sort_packs goes last and needs --disable-triggers
 #    (its entryWords trigger cannot resolve det under pg_restore's empty search_path).
 #    dictionaryentries_zh is referenced by daily_words (migration 169), so park dev's
 #    daily_words rows, truncate BOTH in one statement, and put them back after the restore
 #    (see "daily_words" under "Why icons8 merges" above).
 docker exec cow-postgres psql -U cow_user -d cow_db -c 'DROP TABLE IF EXISTS daily_words_pull_bak; CREATE TABLE daily_words_pull_bak AS SELECT * FROM daily_words;'
-for T in dictionaryentries_zh dictionaryentries_es particlesandclassifiers validations sort_packs; do
+for T in dictionaryentries_zh dictionaryentries_es particlesandclassifiers sort_packs; do
   EXTRA=""; [ "$T" = sort_packs ] && EXTRA="--disable-triggers"
   TRUNC="\"$T\""; [ "$T" = dictionaryentries_zh ] && TRUNC='dictionaryentries_zh, daily_words'
   docker cp "database/${T}-data.dump" "cow-postgres:/tmp/${T}_dump.dump"
@@ -225,14 +205,14 @@ docker exec cow-postgres psql -U cow_user -d cow_db -c 'DROP TABLE daily_words_p
 > the un-parked FK did on 2026-10-03, and the loop carries on regardless. Scroll up for a
 > `pg_restore: error`.
 
-Each det + pct + validations + sort_packs count should **equal** the PPE count from the PPE half;
+Each det + pct + sort_packs count should **equal** the PPE count from the PPE half;
 `icons8` should be **>=** PPE's (local keeps its own extra rows).
 
 ---
 
 ## Important Notes
 
-- **These six tables ONLY.** The `-t <table>` flag must be present on every
+- **These five tables ONLY.** The `-t <table>` flag must be present on every
   `pg_dump`/`pg_restore`. Never dump or restore any other table with this skill —
   everything else is live user data.
 - **Direction is PPE → local only, always.** Never restore these dumps into
@@ -243,12 +223,9 @@ Each det + pct + validations + sort_packs count should **equal** the PPE count f
   det restores; it must be merged first so every `iconId` the det dumps carry exists.
 - **Binary format (`-F c`) + `pg_restore`.** Plain SQL causes psql meta-command
   errors from pg_dump version skew; always dump `-F c` and restore with `pg_restore`.
-- **Migration 120 on the target** is what lets `validations` restore without a
-  validator-user pre-check. On a box that lacks it, restore the FK-safe way (apply
-  120 first) rather than dropping the guard.
 - **Reference data is authored on PPE, never on dev.** `sort_packs` used to be
   authored on dev and shipped up as seed migrations (131 is the only one); since
   2026-09-28 packs are authored directly against PPE and reach dev through this
   skill. A pack inserted on dev is overwritten by the next pull.
-- Full context: `docs/DATA_DEPLOYMENT_GUIDE.md`, `docs/DATA_VALIDATION_SYSTEM.md`, `docs/SORT_PACKS_IMPLEMENTATION.md`,
+- Full context: `docs/DATA_DEPLOYMENT_GUIDE.md`, `docs/SORT_PACKS_IMPLEMENTATION.md`,
   `docs/CARD_ICON_LAYOUT.md`.

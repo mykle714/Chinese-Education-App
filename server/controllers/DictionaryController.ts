@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { DictionaryService } from '../services/DictionaryService.js';
-import { LazyEnrichmentService } from '../services/LazyEnrichmentService.js';
+import { LazyEnrichmentService, canUserTriggerEnrichment } from '../services/LazyEnrichmentService.js';
 import { IUserDAL } from '../dal/interfaces/IUserDAL.js';
 import { IVocabEntryDAL } from '../dal/interfaces/IVocabEntryDAL.js';
 import { RateLimitError, ValidationError } from '../types/dal.js';
@@ -90,10 +90,7 @@ export class DictionaryController {
       // Narrow the long definition to that sense, then split it into English prose +
       // embedded-Chinese runs so the EIP Definition tab can render inline cpcd (with the
       // segment popup) for any Chinese it contains.
-      const [withLongDefMeta] = await this.dictionaryService.enrichLongDefinitionMetadataBatch([withSelectedSense], language);
-      // Attaches definitionsApproved (validated 'definitions' field) so the client
-      // knows whether to render the longDefinition/partsOfSpeech AI-generated styling.
-      const [enrichedEntry] = await this.dictionaryService.enrichFieldApprovalsBatch([withLongDefMeta], language);
+      const [enrichedEntry] = await this.dictionaryService.enrichLongDefinitionMetadataBatch([withSelectedSense], language);
 
       // For single-character zh entries, also attach the per-user "used in"
       // list (up to 4 multi-char words containing this character, capped at
@@ -114,13 +111,13 @@ export class DictionaryController {
 
       // On-open lazy-enrichment trigger (docs/DISCOVER_LAZY_ENRICHMENT.md §5). Opening
       // a word's card-detail page (the eip drill-in link lands here) tops up its
-      // enrichment IFF the requester is a validator and the row is an incomplete zh
+      // enrichment IFF the requester is a feature tester or admin and the row is an incomplete zh
       // candidate. Fire-and-forget AFTER responding — self-gating and never throws, so
       // it can never delay or fail the lookup.
       this.lazyEnrichmentService.triggerForWord({
         word: entry.word1,
         language,
-        isValidator: user?.isValidator,
+        canTriggerEnrichment: canUserTriggerEnrichment(user),
       });
     } catch (error: any) {
       console.error('Error looking up dictionary term:', error);

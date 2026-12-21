@@ -787,11 +787,16 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         if (isFlipped) setShowFlipHint(false);
     }, [isFlipped]);
 
+    // More Info opens on the answer face only — except in wflp, where it opens on the
+    // question face too (owner 2026-12-20): the writing card's eip is a study aid the
+    // learner may want before writing, not a spoiler to hold back until the flip.
+    const moreInfoReady = isFlipped || writingMode;
+
     const handleMoreInfoClick = () => {
         // Disabled while the card editor is open (the pill is also greyed out), and under
         // the out-of-ready-cards card (the word under it is hidden).
         if (editMode || readyOutUp) return;
-        if (!isFlipped) {
+        if (!moreInfoReady) {
             setShowFlipHint(true);
             return;
         }
@@ -1289,15 +1294,15 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     a tap in that state is how the learner gets the "flip it first" tooltip
                     below — the pill has to be able to explain itself.
 
-                    The writing flp has it too, gated the same way: its card only flips on
-                    a submit tap, so the extra info (which shows the characters) is never
-                    available while the learner is still writing them.
+                    The writing flp has it too, but NOT gated on the flip (`moreInfoReady`,
+                    owner 2026-12-20): it opens on the question face as well, so the learner
+                    can study the word (characters included) before writing it.
 
                     While the study group's chat has the cards' place it is the way back to
                     them instead, the tap twin of dragging the box down. */}
                 <Tooltip
                     open={showFlipHint}
-                    title={writingMode ? "Submit your writing first to see extra info." : "Flip the card first to see extra info."}
+                    title="Flip the card first to see extra info."
                     placement="top"
                     arrow
                 >
@@ -1308,12 +1313,12 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     <MoreInfoPill
                         ref={moreInfoPillRef}
                         className="mobile-demo-more-info-pill"
-                        isFlipped={isFlipped || chatOpen}
+                        isFlipped={moreInfoReady || chatOpen}
                         isDisabled={!chatOpen && (editMode || cardActionsDisabled)}
                         plate={tower.plateTones}
                         onClick={() => {
                             if (chatOpen) setChatWanted(false);
-                            else if (isFlipped && !editMode) afterNextPaint(handleMoreInfoClick);
+                            else if (moreInfoReady && !editMode) afterNextPaint(handleMoreInfoClick);
                             else handleMoreInfoClick();
                         }}
                         aria-disabled={!chatOpen && (editMode || cardActionsDisabled)}

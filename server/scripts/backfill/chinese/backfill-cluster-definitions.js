@@ -115,13 +115,7 @@ const targetWords = wordsArg ? wordsArg.slice('--words='.length).split(',').map(
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-const { stampEntries, staleClause, validatedClause } = initRunLog({ script: 'chinese/backfill-cluster-definitions', version: SCRIPT_VERSION, anthropic });
-// The clusterer writes `definitionClusters`, whose per-cluster `frequencyScore` IS a
-// validatable field since migration 139 (the eip/cdp "Commonality" chip on a clustered
-// word reviews `senseFrequencyScore` + a sense label). Re-clustering rewrites the column
-// wholesale, so it would silently discard a validator's per-sense review — skip any row
-// carrying one. See docs/DATA_VALIDATION_SYSTEM.md § Backfill guard.
-const validatedFilter = `AND ${validatedClause(['senseFrequencyScore'], 'dictionaryentries_zh')}`;
+const { stampEntries, staleClause } = initRunLog({ script: 'chinese/backfill-cluster-definitions', version: SCRIPT_VERSION, anthropic });
 
 // Stage-A model is overridable via CLUSTER_MODEL env for A/B testing (e.g. run
 // the whole pass on Opus); defaults to Sonnet. Retry escalation stays on Opus.
@@ -433,14 +427,12 @@ async function run() {
         ? `SELECT id, word1, pronunciation, "numberedPinyin", definitions, "partsOfSpeech", "frequencyScore", "definitionClusters", "searchReadings"
            FROM dictionaryentries_zh
            WHERE language = 'zh' AND word1 = ANY($1)
-             ${validatedFilter}
              AND jsonb_array_length(definitions) >= 1
            ORDER BY id ASC`
         : `SELECT id, word1, pronunciation, "numberedPinyin", definitions, "partsOfSpeech", "frequencyScore", "definitionClusters", "searchReadings"
            FROM dictionaryentries_zh
            WHERE language = 'zh'
              ${includeAll ? '' : 'AND discoverable = TRUE'}
-             ${validatedFilter}
              AND jsonb_array_length(definitions) >= 1
              ${rescoreOnly
                ? `AND "definitionClusters" IS NOT NULL AND jsonb_array_length("definitionClusters") > 1`
@@ -662,9 +654,6 @@ async function run() {
         // writes the clusters, so the two numbers can never drift apart again:
         // det."frequencyScore" == MAX(cluster.frequencyScore). See the header of
         // scripts/backfill/shared/lib/senseClusters.js for the rule and its history.
-        // The word column is guarded separately from the clusters — a validator who
-        // approved `frequencyScore` outranks the invariant, and the CASE leaves their
-        // number alone (the only way this entry can stay inconsistent, by design).
         const reconciled = reconcileFrequencyScore(row.frequencyScore, finalClusters);
         const writtenClusters = reconciled.clusters ?? finalClusters;
 
@@ -695,8 +684,7 @@ async function run() {
           await client.query(
             `UPDATE dictionaryentries_zh
                 SET "definitionClusters" = $1::jsonb,
-                    "frequencyScore" = CASE WHEN ${validatedClause(['frequencyScore'], 'dictionaryentries_zh')}
-                                            THEN $3::int ELSE "frequencyScore" END,
+                    "frequencyScore" = $3::int,
                     "searchReadings" = $4,
                     pronunciation    = COALESCE($5, pronunciation),
                     "numberedPinyin" = COALESCE($6, "numberedPinyin"),

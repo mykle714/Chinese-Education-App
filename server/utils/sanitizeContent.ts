@@ -1,17 +1,16 @@
 /**
  * Shared document-content sanitizer.
  *
- * LAYER: server utility (defense-in-depth for the Reader/document + data-validation
- * write paths). Applied to every document body/description saved through TextService
- * (create + update) and to every validation submission's `content` before it is
- * persisted to the `validations` table.
+ * LAYER: server utility (defense-in-depth for the Reader/document and story write
+ * paths). Applied to every document body saved through TextService (create + update)
+ * and to story content/titles in StoryService.
  *
  * Rationale: document bodies were previously stored verbatim. They are only ever
  * rendered into React text nodes / a controlled `<TextField value>` (never
  * `dangerouslySetInnerHTML`) and written via parameterized SQL, so the live XSS/SQLi
  * surface is low — but there was no explicit content check at all. This closes that
- * gap and normalizes bodies that later flows (e.g. AI segmentation of a flagged
- * suggestion) may re-render or re-process.
+ * gap and normalizes bodies that later flows (e.g. AI segmentation) may re-render or
+ * re-process.
  *
  * The sanitizer is intentionally conservative and dependency-free:
  *   - drops NUL and control characters (except \n and \t) that can corrupt display
@@ -27,12 +26,9 @@
  *
  * It does NOT trim or enforce length — callers keep their existing length caps.
  *
- * Depended on by: server/services/TextService.ts (validate/create/update),
- * server/dal/implementations/DictionaryDAL.ts (isSentenceHumanApproved /
- * isDefinitionsHumanApproved — compare current det data against stored approval
- * content, so they must mirror this sanitizer exactly; this function IS idempotent,
- * so sanitizing once vs. re-sanitizing an already-sanitized value is equivalent),
- * docs/DATA_VALIDATION_SYSTEM.md.
+ * Depended on by: server/services/TextService.ts (create/update, deriveTitle),
+ * server/services/StoryService.ts. It is idempotent: sanitizing once vs. re-sanitizing
+ * an already-sanitized value is equivalent.
  */
 
 // Control chars to strip: U+0000-U+0008, U+000B, U+000C, U+000E-U+001F, U+007F.

@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { IDictionaryDAL } from '../dal/interfaces/IDictionaryDAL.js';
-import { DictionaryEntry, VocabEntry, AiDictionaryEntry, WordComparisonResult, LongDefinitionPart, LongDefinitionCitation, DefinitionCluster, EntryApprovalFlags } from '../types/index.js';
+import { DictionaryEntry, VocabEntry, AiDictionaryEntry, WordComparisonResult, LongDefinitionPart, LongDefinitionCitation, DefinitionCluster } from '../types/index.js';
 import type { Language, DictionarySearchRanking } from '../types/index.js';
 import type { LongDefinitionValue } from '../utils/definitions.js';
 import { resolveDefaultPronunciation } from '../utils/definitions.js';
@@ -1054,21 +1054,6 @@ Respond with only the definition text — no quotes, no extra text.`;
     selectedSense?: string | null;
   }>(entries: T[], language: string = 'zh'): Promise<T[]> {
     return this.dictionaryDAL.enrichLongDefinitionMetadataBatch(entries, language);
-  }
-
-  /**
-   * Attach the four entry-level approval flags (definitions / partsOfSpeech /
-   * difficulty / frequencyScore — docs/DATA_VALIDATION_SYSTEM.md) to each entry.
-   * Delegates to the DAL batch method.
-   *
-   * @param entries - Objects carrying word1 and/or entryKey (the headword)
-   * @param language - Language filter (default: 'zh')
-   */
-  async enrichFieldApprovalsBatch<T extends {
-    word1?: string;
-    entryKey?: string;
-  }>(entries: T[], language: string = 'zh'): Promise<Array<T & EntryApprovalFlags>> {
-    return this.dictionaryDAL.enrichFieldApprovalsBatch(entries, language);
   }
 
   async enrichEntriesWithSynonymMetadata(entries: VocabEntry[], language: string = 'zh'): Promise<VocabEntry[]> {

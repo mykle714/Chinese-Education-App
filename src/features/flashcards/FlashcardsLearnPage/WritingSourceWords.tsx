@@ -287,9 +287,9 @@ function SourceWordsPopover({ open, onClose, anchorEl, words, size, maskChar }: 
                     >
                         <Box
                             className="writing-source-words-popover__title"
-                            sx={{ ...DATA_TYPE, height: TITLE_HEIGHT, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: SIZE.micro, fontWeight: WEIGHT.semibold, letterSpacing: "0.06em", textTransform: "uppercase", color: COLORS.textFaint }}
+                            sx={{ ...DATA_TYPE, height: TITLE_HEIGHT, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: SIZE.micro, fontWeight: WEIGHT.semibold, color: COLORS.textFaint }}
                         >
-                            From your words · {words.length}
+                            This character is found in these words:
                         </Box>
                         <Box
                             className="writing-source-words-popover__viewport"

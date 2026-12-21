@@ -442,7 +442,7 @@ Gesture/height behavior of the sheet itself: [EIP_SHEET_GESTURES.md](./EIP_SHEET
   mount** of the eip; before this the sheet was flp-private and the read-only cdp was
   the only other "everything about this word" surface.
 - **The card must be looked up first.** A `DiscoverCard` is *not* a `VocabEntry` — it
-  carries no `definitionClusters`, `longDefinitionParts`, approval flags or `usedIn`.
+  carries no `definitionClusters`, `longDefinitionParts` or `usedIn`.
   Tapping info therefore issues `GET /api/dictionary/lookup/:term?language=` via
   `lookupVocabEntry`, adapts the result (`dictionaryEntryToVocabEntry`) and seeds it as
   the panel's **root tab** (`openForRoot`), so the tab strip stays hidden until the user

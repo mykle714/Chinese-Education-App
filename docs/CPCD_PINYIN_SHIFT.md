@@ -71,9 +71,18 @@ ground equally, regardless of which is wider.
 
 This is solved by **relaxation**: sweep the pairs left-to-right, pushing apart any
 overlapping pair by half the deficit, and repeat until a full pass moves nothing
-(or a `max(4, n)` pass cap is hit). Fixing one pair can re-violate its neighbor,
-so the repeated sweeps let the row settle. It converges in a handful of passes for
-the short runs cpcd renders (a word, or one wrapped line).
+(an `n² + 4` pass cap is only a safety net). Fixing one pair can
+re-violate its neighbor, so the repeated sweeps let the row settle. Light rows settle
+in a few passes, but a crowded row of wide syllables needs ~n² of them. The earlier
+`max(4, n)` cap stopped too soon and left overlaps of several px, sometimes with
+syllables out of order. The property tests in
+`src/__tests__/cpcdPinyinShift.property.test.ts` (no overlap past the minimum gap,
+reading order kept, an uncollided row never moves) guard this.
+
+**The solver is unbounded.** It does not know the row's container. Every push is an
+equal and opposite pair, so the offsets always **sum to zero**: the pinyin row stays
+centred on its characters, and a crowded row spreads **outward**, past its first and
+last cells (property-tested as "offsets sum to zero").
 
 **Why even splitting (not "wide syllable anchors").** An earlier variant let a
 syllable that overflows its column **anchor** (never move) and dumped the whole

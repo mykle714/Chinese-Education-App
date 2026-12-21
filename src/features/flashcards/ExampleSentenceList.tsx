@@ -1,7 +1,6 @@
 import { Box, Typography } from "@mui/material";
 import SegmentedSentenceDisplay from "../../components/SegmentedSentenceDisplay";
 import { SpeakerButton } from "./FlashcardsLearnPage/FlashCardSection";
-import ValidateFlagButtons from "../../components/ValidateFlagButtons";
 import { buildSentencePronunciation } from "../../utils/sentencePronunciation";
 import { renderEnglishWithVocabUnderline } from "./exampleSentenceText";
 import { FC_FONT } from "./constants";
@@ -10,17 +9,10 @@ import { useEipColors } from "./FlashcardsLearnPage/useEipPalette";
 import { AiGeneratedBadge } from "../../components/AiGeneratedBadge";
 import { aiGeneratedTagPositionSx } from "../../theme/aiGeneratedStyling";
 import { useAuth } from "../../AuthContext";
-import type { VocabEntry, Language, ValidationField } from "../../types";
+import type { VocabEntry, Language } from "../../types";
 
 // One example sentence, as stored on a vet/det row.
 export type ExampleSentence = NonNullable<VocabEntry["exampleSentences"]>[number];
-
-// The validation system only covers the first 3 example sentences per entry
-// (docs/DATA_VALIDATION_SYSTEM.md field model) — index-to-field lookup for the
-// inline validator buttons; sentences beyond index 2 get no buttons.
-const EXAMPLE_SENTENCE_FIELDS: ValidationField[] = [
-  "exampleSentence0", "exampleSentence1", "exampleSentence2",
-];
 
 // THE single source of truth for the est (example-sentence tab) UI, rendered by the
 // eip's Examples tab (InfoCardPanelBody) — and through it by every eip host, both cdps
@@ -65,37 +57,26 @@ const ExampleSentenceList: React.FC<ExampleSentenceListProps> = ({
   return (
     <Box
       className="example-sentence-list"
-      // `.esl` — one outlined card per sentence (Tower Tier 2 `.ex`). Provenance shows
-      // as the ring's colour (orange = AI) plus the corner tag, so an approved sentence
-      // and a generated one can never be mistaken for each other
-      // (docs/DATA_VALIDATION_SYSTEM.md).
+      // `.esl` — one outlined card per sentence (Tower Tier 2 `.ex`). Every sentence is
+      // AI-generated, which shows as an orange ring plus the corner tag.
       sx={{ display: "flex", flexDirection: "column", gap: "10px" }}
     >
       {sentences.map((sentence, index) => {
-        // A sentence counts as human-reviewed only when the server attached a valid
-        // approval (validations row with the approve stamp whose stored content still
-        // matches the det data — computed in enrichExampleSentencesMetadataBatch,
-        // docs/DATA_VALIDATION_SYSTEM.md). Anything else renders the AI-generated
+        // Every sentence is machine-written, so every card takes the AI-generated
         // treatment: an orange ring + the `.aib` corner tag (AiGeneratedBadge "tag").
-        const isHumanApproved = sentence.humanApproved === true;
+        // (Until 2026-12-20 a validator could approve a sentence, which swapped the
+        // ring to the neutral 1.5px `line` and dropped the tag; that system was removed.)
         return (
         <Box
           key={index}
-          className={
-            isHumanApproved
-              ? "example-sentence-item"
-              : "example-sentence-item example-sentence-item--ai-generated"
-          }
+          className="example-sentence-item example-sentence-item--ai-generated"
           sx={{
             position: "relative",
             // `.ex` (Tower Tier 2, 2026-10-29): an outlined CARD — the eip palette's `card`
-            // fill in a 1.5px `line` ring, 14px radius. An unapproved (AI) sentence swaps
-            // the ring for a 1px AI-orange one and carries the `.aib` tag on its bottom
-            // edge — no orange tint any more (that was the shared aiGeneratedSurfaceSx).
-            // Rings are inset shadows, so both states are the same size and the list
-            // never reflows as sentences are approved.
+            // fill, 14px radius — in a 1px AI-orange ring (an inset shadow) with the `.aib`
+            // tag on its bottom edge. No orange tint (that is the shared aiGeneratedSurfaceSx).
             backgroundColor: colors.card,
-            boxShadow: `inset 0 0 0 ${isHumanApproved ? `1.5px ${colors.line}` : `1px ${COLORS.aiGenerated}`}`,
+            boxShadow: `inset 0 0 0 1px ${COLORS.aiGenerated}`,
             borderRadius: "14px",
             // The speaker floats in the top-right action cluster (below), not in the
             // design's left gutter (`.ex .rb`), so the sentence keeps the full width.
@@ -104,30 +85,26 @@ const ExampleSentenceList: React.FC<ExampleSentenceListProps> = ({
             flexDirection: "column",
             gap: "6px",
             // Room for the AI tag hanging 9px below the card's edge.
-            marginBottom: isHumanApproved ? 0 : "6px",
+            marginBottom: "6px",
           }}
         >
-          {!isHumanApproved && (
-            <AiGeneratedBadge
-              className="example-sentence-ai-badge"
-              label="AI"
-              variant="tag"
-              face={colors.card}
-              ink={colors.ink}
-              sx={aiGeneratedTagPositionSx}
-            />
-          )}
-             {/* Top-right action cluster — the validator Approve/Flag pair and the
-              speaker sit on ONE absolutely-positioned row so they read as a single
-              group of controls in the corner. The Tower Tier 2 design moves the speaker
-              to a left gutter (`.ex .rb`); that layout change was not taken.
+          <AiGeneratedBadge
+            className="example-sentence-ai-badge"
+            label="AI"
+            variant="tag"
+            face={colors.card}
+            ink={colors.ink}
+            sx={aiGeneratedTagPositionSx}
+          />
+             {/* Top-right action cluster — the speaker, on an absolutely-positioned row
+              in the corner. The Tower Tier 2 design moves the speaker to a left gutter
+              (`.ex .rb`); that layout change was not taken.
               Out of flow on purpose: it floats OVER the card and must never change the
-              card's measured size, so a validator's view lays out identically to
-              everyone else's.
+              card's measured size.
               zIndex keeps the row above SegmentedSentenceDisplay's position:relative
               root, which would otherwise paint over (and steal clicks from) it
               because it follows in DOM order. */}
-          {(onSpeakSentence || (vocabWord && language && index < EXAMPLE_SENTENCE_FIELDS.length)) && (
+          {onSpeakSentence && (
             <Box
               className="example-sentence-actions"
               sx={{
@@ -141,27 +118,14 @@ const ExampleSentenceList: React.FC<ExampleSentenceListProps> = ({
                 gap: "2px",
               }}
             >
-              {vocabWord && language && index < EXAMPLE_SENTENCE_FIELDS.length && (
-                // Validator-only (docs/DATA_VALIDATION_SYSTEM.md) — renders nothing
-                // for everyone else, leaving the speaker alone in the corner.
-                <ValidateFlagButtons
-                  className="example-sentence-validate"
-                  word1={vocabWord}
-                  language={language}
-                  field={EXAMPLE_SENTENCE_FIELDS[index]}
-                  alreadyApproved={isHumanApproved}
+              <Box className="example-sentence-speaker">
+                <SpeakerButton
+                  onClick={() =>
+                    onSpeakSentence(sentence.foreignText, buildSentencePronunciation(sentence))
+                  }
+                  isLoading={speakingKey === sentence.foreignText}
                 />
-              )}
-              {onSpeakSentence && (
-                <Box className="example-sentence-speaker">
-                  <SpeakerButton
-                    onClick={() =>
-                      onSpeakSentence(sentence.foreignText, buildSentencePronunciation(sentence))
-                    }
-                    isLoading={speakingKey === sentence.foreignText}
-                  />
-                </Box>
-              )}
+              </Box>
             </Box>
           )}
        <SegmentedSentenceDisplay

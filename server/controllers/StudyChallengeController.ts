@@ -48,7 +48,7 @@ export class StudyChallengeController {
    * session, not of the thing being created, and one parser beats five.
    *
    * ⚠️ THIS IS NOT AUTHORIZATION. Anybody may send it; the SERVICE decides whether
-   * the caller is a validator and ignores it silently otherwise. The controller's job
+   * the caller is a feature tester and ignores it silently otherwise. The controller's job
    * is only to carry the request through — see `StudyChallengeService.resolveAnytime`.
    */
   private static anytime(req: Request): boolean {

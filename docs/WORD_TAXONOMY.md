@@ -35,8 +35,8 @@ build time, so pinyin and glosses never drift from det.
 "shield"; 会 is a modal *and* a meeting *and* (kuài) accounting. Any word-level
 taxon is wrong for at least one sense. The carrier is a key on each
 `definitionClusters[]` object — beside `reading`, `pos`, `gender` and the
-per-cluster frequency score — which also inherits the existing per-sense
-validation and approval machinery.
+per-cluster frequency score. (It was also meant to inherit the per-sense
+Approve/Flag machinery; that was removed 2026-12-20.)
 
 **1b. A scalar word is (dimension, pole, intensity).** 好 and 坏 are one
 dimension with two poles, not two unrelated entries. The dimension is
@@ -1276,8 +1276,8 @@ queries. Recommendation: **(b) + a cached path string on the cluster**. **No tab
 or column is created without explicit go-ahead.**
 
 **Q7 — Who assigns it?** Presumably an AI pass alongside the clusterer, gated by
-`/mark-discoverable`, with `taxon` added to the validator field list so humans can
-approve/flag it like any other enriched field.
+`/mark-discoverable`. (The human Approve/Flag review this question originally assumed
+was removed 2026-12-20, so there is no validator field list to join.)
 
 **Q8 — Retrofit cost.** Discoverable senses × one AI call each. Worth measuring
 before committing to rank-4 granularity.
@@ -1428,7 +1428,6 @@ group found so far surfaced because a measured count of rows had to go somewhere
 | Cluster shape | `server/contracts/wire.ts` → `DefinitionCluster` |
 | Clusterer | `scripts/backfill/chinese/backfill-cluster-definitions.js`, `scripts/backfill/spanish/backfill-cluster-definitions.js` |
 | Enrichment gate | `/mark-discoverable` skill |
-| Validation | [DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md) |
 | Classifier overlap | `particlesandclassifiers` (pct) |
 | Bound morphemes | `affixes` table, [BOUND_FORM_WORDS.md](./BOUND_FORM_WORDS.md) |
 | Sense identity | [DEFINITION_CLUSTERS.md](./DEFINITION_CLUSTERS.md), [DEFINITION_MAPPING.md](./DEFINITION_MAPPING.md) |

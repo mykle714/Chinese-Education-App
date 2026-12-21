@@ -31,7 +31,6 @@
  *   - Never RAISES a score, never touches the default (sorted rank 1) sense — such a
  *     listing is reported and skipped.
  *   - Optimistic write: the UPDATE matches on the clusters it read.
- *   - Skips rows a validator reviewed on `frequencyScore` / `senseFrequencyScore`.
  *   - zh only (Spanish is paused, CLAUDE.md). No API calls.
  *
  * LAYER: data-enrichment (backfill), deterministic repair.
@@ -59,7 +58,7 @@ const TABLE = 'dictionaryentries_zh';
 const DRY_RUN = process.argv.includes('--dry-run');
 const LIST_PATH = path.join(__dirname, 'bound-form-rescore-2026-11-17.json');
 
-const { stampEntries, validatedClause, finalize } = initRunLog({
+const { stampEntries, finalize } = initRunLog({
   script: 'shared/patch-bound-form-scores', version: SCRIPT_VERSION,
 });
 
@@ -94,13 +93,12 @@ async function run() {
     const { rows } = await client.query(
       `SELECT id, word1, "definitionClusters" FROM ${TABLE}
         WHERE language = 'zh' AND discoverable = TRUE AND word1 = ANY($1::text[])
-          AND jsonb_typeof("definitionClusters") = 'array'
-          AND ${validatedClause(['frequencyScore', 'senseFrequencyScore'], TABLE)}`,
+          AND jsonb_typeof("definitionClusters") = 'array'`,
       [[...byWord.keys()]]
     );
     const seen = new Set(rows.map((r) => r.word1));
     for (const w of byWord.keys()) {
-      if (!seen.has(w)) { stats.missing += byWord.get(w).length; console.log(`  ? ${w}: no discoverable, unvalidated row`); }
+      if (!seen.has(w)) { stats.missing += byWord.get(w).length; console.log(`  ? ${w}: no discoverable row`); }
     }
 
     for (const row of rows) {

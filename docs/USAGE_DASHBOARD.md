@@ -11,7 +11,7 @@ Parent: [NAVIGATION.md § Tester Dashboard](./NAVIGATION.md#tester-dashboard).
 
 | Grant | Migration | Means |
 |---|---|---|
-| `isValidator` | 104 | curate dictionary data (data validation only) |
+| `isValidator` | 104 | gates request-time lazy AI enrichment (`LazyEnrichmentService`); its Approve/Flag role was removed 2026-12-20 |
 | `isFeatureTester` | 178 | feature-testing tools; reaches the tester dashboard |
 | **`isAdmin`** | **168** | see cross-user operator views (this dashboard) |
 
@@ -19,7 +19,7 @@ Parent: [NAVIGATION.md § Tester Dashboard](./NAVIGATION.md#tester-dashboard).
 people's usage". Migration 168 grants it to exactly one account **by email**
 (`michaelren1928@gmail.com`), so it is a no-op on dev boxes where that account does
 not exist. The same statement also sets `isValidator` on that account, for the
-validator-only tools (Reader Validate, lazy enrichment) — not for page access, which
+validator-only lazy AI enrichment — not for page access, which
 `isAdmin` already gives. Migration 178's backfill (`isFeatureTester = true` for every
 validator) then gives that account the feature-testing tools too (the Study Challenge
 anytime hatch, the si / banking toggles). Grant / revoke later with a direct `UPDATE users SET "isAdmin" = …` — no

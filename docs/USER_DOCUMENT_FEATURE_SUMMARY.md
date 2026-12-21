@@ -38,7 +38,8 @@ and `src/types.ts`).
 Removed columns: `description` and the validation-doc linkage
 (`validationEntryId` / `validationLanguage` / `validationField`) were dropped by
 **migration 183** (2026-11-05), along with the Reader validation-document queue that
-used them — see [DATA_VALIDATION_SYSTEM.md](./DATA_VALIDATION_SYSTEM.md).
+used them. The rest of that validation system was removed 2026-12-20
+([ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md)).
 
 ## Backend (layers)
 

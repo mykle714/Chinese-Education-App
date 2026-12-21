@@ -1,0 +1,35 @@
+-- Migration 226: drop the `validations` table and the `users."isValidator"` column — the
+-- store and the role of the removed Approve/Flag data-validation system.
+--
+-- ⛔ HELD BACK. Run ONLY after the code that no longer reads `validations` is live on PPE,
+-- and only after taking `pg_dump -t validations` of PPE (the rows are not kept anywhere
+-- else). Follow docs/DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md step by step; do not let
+-- migrate.sh pick this file up during the code deploy.
+--
+-- Owner's decision, 2026-12-20: the Data Validation system (validator accounts reviewing
+-- one field of one det entry with inline Approve/Flag buttons) is removed entirely. The
+-- code, its doc (DATA_VALIDATION_SYSTEM.md) and a schema-only dump of this table are
+-- frozen on the `archive/data-validation` branch (archive/REVIVAL.md, archive/schema.sql).
+-- See docs/ARCHIVED_FEATURES.md.
+--
+-- What the table was: one row per (entry, field, senseLabel, validator) — created by
+-- migration 104, reshaped by 106 (content nullable), 120 (validator FK dropped), 132
+-- (partsOfSpeech split out) and 139 (senseLabel). The backfills used to skip any field
+-- with a row here (`validatedClause`); that guard is gone, so formerly reviewed fields
+-- are fair game for the pipeline again.
+--
+-- users."isValidator" (migration 104) also gated request-time lazy AI enrichment spend.
+-- Owner's decision, 2026-12-21: that gate moved to feature testers + admins
+-- (LazyEnrichmentService → canUserTriggerEnrichment), so the column has no reader left.
+-- Accounts that were ONLY validators lose the ability to trigger lazy enrichment; the
+-- runbook's pre-check lists them so they can be made feature testers first if wanted.
+--
+-- WHY HELD BACK: the code running before this deploy reads `validations` on every eip
+-- load (DictionaryDAL's approval enrichers) and on every backfill SELECT, and selects
+-- users."isValidator" in UserDAL.findById (every authenticated user lookup). Dropping the
+-- table while any of that code still runs would 500 card reads and crash the oracle cron.
+--
+-- Idempotent (IF EXISTS); indexes and constraints go with the table.
+
+DROP TABLE IF EXISTS validations;
+ALTER TABLE users DROP COLUMN IF EXISTS "isValidator";

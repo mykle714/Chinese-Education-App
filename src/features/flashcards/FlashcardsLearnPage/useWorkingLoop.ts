@@ -7,6 +7,7 @@ import { insertBehindFront, removeFromLoop } from "./loopSplice";
 import { CARD_FLY_OUT_MS, LAST_CARD_RETURN_MS } from "../constants";
 import { isProvisional } from "../../../utils/provisionalCards";
 import { useMarkedLentWords } from "../../../hooks/useMarkedLentWords";
+import { newRequestId } from "../../../utils/requestId";
 import type {
     VocabEntry,
     MarkCardResult,
@@ -373,6 +374,11 @@ export function useWorkingLoop({
         markType: MarkType,
         excludeIds: number[],
         writing?: WritingAttempt,
+        // One id per SWIPE, reused by every retry below. A retry after a lost
+        // response would otherwise write the mark twice (a wrong swipe counted
+        // double), or come back suppressed and make the swipe's undo a no-op on the
+        // server (docs/formal/README.md). Minted here when the caller passes none.
+        requestId: string = newRequestId(),
         retryCount = 0
     ): Promise<MarkCardResult | null> => {
         try {
@@ -393,6 +399,7 @@ export function useWorkingLoop({
                 writing,
                 // The every-25 celebration's count (docs/DECK_TOWER.md § "Cards seen today").
                 wantCardsSeenToday: true,
+                requestId,
             });
 
             if (data.cardsSeenToday) countersRef.current.onCardsSeenToday?.(data.cardsSeenToday);
@@ -417,7 +424,7 @@ export function useWorkingLoop({
             if (retryCount < 3) {
                 // Exponential backoff: wait 500ms, 1s, 2s
                 await new Promise(resolve => setTimeout(resolve, 500 * Math.pow(2, retryCount)));
-                return markCard(cardId, isCorrect, markType, excludeIds, writing, retryCount + 1);
+                return markCard(cardId, isCorrect, markType, excludeIds, writing, requestId, retryCount + 1);
             }
             console.error("Failed to mark card after retries:", err);
             setError("Failed to save progress. Please check your connection.");

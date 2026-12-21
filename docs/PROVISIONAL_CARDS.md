@@ -842,3 +842,4 @@ others, admits lent rows by id when it has to borrow.
 * [DISCOVER_FLOW.md](./DISCOVER_FLOW.md) — the sort flow this hands off to
 * [MASTERY_REWORK.md](./MASTERY_REWORK.md) — typed marks, the per-bar (know) cooldown, utcm banding
 * [DEFINITION_CLUSTERS.md](./DEFINITION_CLUSTERS.md) — `frequencyScore`, the commonality ordering key
+* [INTEGRATION_TESTS.md](./INTEGRATION_TESTS.md) — `server/__tests__/integration/vetVisibility.integration.test.ts` checks sorted vs playable reads, marks on a lent card and in-place promotion against real SQL

@@ -27,7 +27,7 @@ export class SpeedReadingDAL implements ISpeedReadingDAL {
   ): Promise<{ chars: DistractorChar[]; masteredReadingExcluded: number }> {
     if (!userId) throw new ValidationError('userId is required');
     // The vet tables are per-language and the name is derived from a validated
-    // language (never raw input) — same pattern as ValidationService.
+    // language (never raw input).
     if (language !== 'zh') {
       // Speed Reading is zh-only: the round is built by substituting ONE
       // character of the headword, which presupposes a character-based script.

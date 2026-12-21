@@ -9,7 +9,7 @@ import { FC_FONT } from "./constants";
  * muted ink. Every title in the tab uses it, so they cannot drift apart (owner's call
  * 2026-11-07):
  *   • "Other Translations" — EipSenseList
- *   • "Usefulness" — MetaChipLabel (DefinitionFacts)
+ *   • "Usefulness" — DefinitionFacts
  *   • "Synonyms" / "Related Words" — InfoCardTabContent's `renderLabel` for SynonymsRelatedSection
  *
  * Mirrors the `.shelfhd` caption's size/weight/tracking (`Label`) rather than inventing
@@ -19,7 +19,7 @@ import { FC_FONT } from "./constants";
  *
  * Extracted from SynonymsRelatedSection.tsx (2026-11-07) once it had three hosts.
  * Layer: feature component (src/features/flashcards).
- * Docs: docs/SHELF_REDESIGN.md (eip sense list), docs/DATA_VALIDATION_SYSTEM.md (meta-chip captions).
+ * Docs: docs/SHELF_REDESIGN.md (eip sense list).
  */
 const EipSectionLabel: React.FC<{ children: React.ReactNode; className: string }> = ({ children, className }) => {
     const theme = useTheme();

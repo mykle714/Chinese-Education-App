@@ -12,15 +12,17 @@ import type { IDictionaryDAL } from '../dal/interfaces/IDictionaryDAL.js';
  * LAYER: service layer (orchestration). This is what makes "enrich on first touch"
  * actually fire live — the standing cron was retired in favour of two request-time
  * triggers, both routed through `triggerForWord`:
- *   - on-open : a validator opens a word's card-detail page (the eip drill-in link) →
- *               DictionaryController.lookupTerm.
- *   - on-sort : a validator sorts a word into Learning / Already-Learned →
+ *   - on-open : a trusted requester looks a word up → DictionaryController.lookupTerm.
+ *   - on-sort : a trusted requester sorts a word into Learning / Already-Learned →
  *               StarterPacksService.sortCard.
  * `run-lazy-enrichment.js` remains only as a MANUAL/bulk backfill CLI, not a scheduler.
  *
  * GATING (all three conditions, else no-op):
  *   1. language === 'zh'      — Spanish is out of scope for lazy enrichment.
- *   2. requester isValidator  — AI spend is bounded to trusted curators.
+ *   2. requester is a feature tester or an admin (`users."isFeatureTester"` /
+ *      `"isAdmin"`) — AI spend is bounded to trusted accounts. This gate rode
+ *      `users."isValidator"` until the Approve/Flag data-validation system was removed
+ *      (2026-12-20, archive/data-validation branch); migration 226 drops that column.
  *   3. the row is discoverable AND incomplete per the manifest
  *      (`IDictionaryDAL.isLazyEnrichmentCandidate`, which compiles buildIncompletePredicate).
  *      Since the `sortable` bar was retired (migration 144) every row a learner can
@@ -32,8 +34,7 @@ import type { IDictionaryDAL } from '../dal/interfaces/IDictionaryDAL.js';
  * fires it without awaiting so the AI spend never sits on the request. It de-dupes
  * concurrent triggers for the same word (in-process `inFlight` set) and spawns the
  * worker for that ONE word: `run-lazy-enrichment.js --words=<word> --apply --stale`
- * (which runs only the pending steps, honours validator-approved fields, and promotes
- * to discoverable on completion).
+ * (which runs only the pending steps and promotes to discoverable on completion).
  *
  * FAILURE VISIBILITY + BACK-OFF: the worker's stdout/stderr are appended to
  * `logs/lazy-enrichment.log` (one header line per spawn), and a nonzero exit (the
@@ -63,6 +64,17 @@ const WORKER_LOG = path.join(SERVER_DIR, 'logs', 'lazy-enrichment.log');
 /** How long a word whose worker exited nonzero is skipped before the next retry. */
 const FAILURE_BACKOFF_MS = 60 * 60 * 1000;
 
+/**
+ * Who may spend AI credit on request-time enrichment: feature testers and admins.
+ * Shared by this service's own lookup and DictionaryController.lookupTerm (which already
+ * holds the user) so the two can never disagree.
+ */
+export function canUserTriggerEnrichment(
+  user: { isFeatureTester?: boolean; isAdmin?: boolean } | null | undefined,
+): boolean {
+  return !!(user?.isFeatureTester || user?.isAdmin);
+}
+
 export class LazyEnrichmentService {
   // Words with a worker currently spawned, keyed `${language}:${word}`. Prevents a
   // burst of opens/sorts of the same card from launching duplicate workers. Purely
@@ -79,16 +91,17 @@ export class LazyEnrichmentService {
   ) {}
 
   /**
-   * Fire-and-forget: enrich `word` iff the requester is a validator and the row is an
-   * incomplete zh candidate. Safe to call unconditionally on any lookup/sort — it
-   * self-gates and never throws. `isValidator` may be passed when the caller already
-   * loaded the user (avoids a redundant lookup); otherwise it is resolved from `userId`.
+   * Fire-and-forget: enrich `word` iff the requester may spend AI credit (feature tester
+   * or admin) and the row is an incomplete zh candidate. Safe to call unconditionally on
+   * any lookup/sort — it self-gates and never throws. `canTriggerEnrichment` may be passed
+   * when the caller already loaded the user (avoids a redundant lookup); otherwise it is
+   * resolved from `userId` via `canUserTriggerEnrichment`.
    */
   triggerForWord(params: {
     word: string;
     language: string;
     userId?: string;
-    isValidator?: boolean;
+    canTriggerEnrichment?: boolean;
   }): void {
     // Detach from the request: resolve gates and spawn on a microtask, swallowing all
     // errors so a trigger failure can never surface on the caller's response path.
@@ -101,25 +114,25 @@ export class LazyEnrichmentService {
     word,
     language,
     userId,
-    isValidator,
+    canTriggerEnrichment,
   }: {
     word: string;
     language: string;
     userId?: string;
-    isValidator?: boolean;
+    canTriggerEnrichment?: boolean;
   }): Promise<void> {
     if (language !== 'zh') return;
     if (!word || !word.trim()) return;
     const w = word.trim();
 
-    // Gate 2: validator only. Prefer the caller-supplied flag; fall back to a lookup.
-    let validator = isValidator;
-    if (validator === undefined) {
+    // Gate 2: feature testers and admins only. Prefer the caller-supplied answer; fall
+    // back to a lookup.
+    let allowed = canTriggerEnrichment;
+    if (allowed === undefined) {
       if (!userId) return;
-      const user = await this.userDAL.findById(userId);
-      validator = !!user?.isValidator;
+      allowed = canUserTriggerEnrichment(await this.userDAL.findById(userId));
     }
-    if (!validator) return;
+    if (!allowed) return;
 
     // Gate 3: the row must be discoverable AND not yet fully enriched per the manifest.
     // The DAL reuses the worker's exact predicate so runtime candidacy == worker candidacy.

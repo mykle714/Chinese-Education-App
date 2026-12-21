@@ -311,8 +311,9 @@ from its peek pose with its own keyframe (`writingPromote`) for the same remount
 `slot-${slot}-front-${shakeNonce}` key does not change again mid-animation. The card
 flying out keeps its graded back face (`FlashCardSection` holds the outgoing entry; the hook
 holds its frozen attempt). The word-tools rail stays hidden (`Write it` is redundant and
-`Compare` would show the characters); More Info is gated on the flip like everywhere else,
-so it opens only after the submit tap.
+`Compare` would show the characters). More Info, unlike on the other flps, is NOT gated on
+the flip (owner 2026-12-20): it opens on the question face too, characters included, so the
+learner can study the word before writing it (`FlashcardsLearnPage.tsx` → `moreInfoReady`).
 - **Level** = `writingLevelForMastery(entry.writingMastery)` = `min(floor(m) + 1, 8)` — the
   character's own writing count.
 - **Header** (both faces) — a row: on the left, "level · name" (`3 · Step-through`) · pinyin · dd stacked and

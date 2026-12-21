@@ -50,6 +50,12 @@
 # which records every migration file up to 132 as applied WITHOUT running it. Only
 # then will an ordinary run do the right thing.
 #
+# ⚠️ As of 2026-12-20 that example does not hold for the CURRENT init dump: it matches
+# no single version (post-48 users columns, but no 47 nightmarketunlocks and a pre-57
+# dictionaryentries), so every --baseline N then fails on some later migration. See
+# docs/INTEGRATION_TESTS.md § "Why the schema comes from cow_db" and
+# docs/DEFERRED_WORK.md item 74 (regenerate the dump at a recorded version).
+#
 # Note: a few migrations legitimately cannot run inside a transaction (e.g.
 # CREATE INDEX CONCURRENTLY). Mark those by putting the line
 #   -- migrate:no-transaction

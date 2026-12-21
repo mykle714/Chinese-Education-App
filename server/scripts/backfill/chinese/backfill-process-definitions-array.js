@@ -94,10 +94,7 @@ const HAS_WORK_CLAUSE =
   `(jsonb_array_length(definitions) > 1 OR char_length(definitions->>0) > ${MAX_FIRST_GLOSS_LEN})`;
 
 // run-log: track duration, version, words/mode, and token usage/cost
-const { stampEntries, validatedClause } = initRunLog({ script: 'chinese/backfill-process-definitions-array', version: SCRIPT_VERSION, anthropic: anthropic });
-// Never rewrite the definitions array on an entry whose definitions bundle a
-// validator has approved/flagged (migration 104, docs/DATA_VALIDATION_SYSTEM.md).
-const validatedFilter = `AND ${validatedClause(['definitions'], 'dictionaryentries_zh')}`;
+const { stampEntries } = initRunLog({ script: 'chinese/backfill-process-definitions-array', version: SCRIPT_VERSION, anthropic: anthropic });
 
 const PASS1_MODEL = 'claude-sonnet-4-6';
 const PASS2_MODEL = 'claude-sonnet-4-6';
@@ -168,14 +165,12 @@ async function run() {
            FROM dictionaryentries_zh
            WHERE language = 'zh'
              AND word1 = ANY($1)
-             ${validatedFilter}
              AND ${HAS_WORK_CLAUSE}
            ORDER BY id ASC`
         : `SELECT id, word1, pronunciation, definitions
            FROM dictionaryentries_zh
            WHERE language = 'zh'
              ${includeAll ? '' : 'AND discoverable = TRUE'}
-             ${validatedFilter}
              AND ${HAS_WORK_CLAUSE}
            ORDER BY id ASC
            ${isSpotCheck ? 'LIMIT 5' : ''}`,

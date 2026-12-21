@@ -9,7 +9,9 @@ import { resolveTimezone } from '../utils/streakDate.js';
 import { CHINESE_FONT_IDS, ISO_DATE_PATTERN, USER_GENDERS, normalizeUsername, passwordProblem, usernameProblem, USERNAME_MAX_LENGTH, RESERVED_USERNAMES, type UserGender } from '../contracts/wire.js';
 
 // JWT secret key - should be in environment variables in PPE
-const JWT_SECRET = process.env.JWT_SECRET;
+// Non-null: server.ts refuses to start without JWT_SECRET, so it is always set by the
+// time a request reaches this module.
+const JWT_SECRET = process.env.JWT_SECRET as string;
 const SALT_ROUNDS = 10;
 
 /**

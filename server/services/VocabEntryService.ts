@@ -376,8 +376,7 @@ export class VocabEntryService {
     // The entry carries its own language, so use it for every dictionary lookup.
     const [withExampleMeta] = await this.dictionaryService.enrichExampleSentencesMetadataBatch([entry], entry.language);
     const [withLongDefMeta] = await this.dictionaryService.enrichLongDefinitionMetadataBatch([withExampleMeta], entry.language);
-    const [withDefsApproval] = await this.dictionaryService.enrichFieldApprovalsBatch([withLongDefMeta], entry.language);
-    const [enriched] = await this.dictionaryService.enrichEntriesWithSynonymMetadata([withDefsApproval], entry.language);
+    const [enriched] = await this.dictionaryService.enrichEntriesWithSynonymMetadata([withLongDefMeta], entry.language);
 
     // Enrich with related words (library words sharing characters, zh only)
     const relatedWords = await this.vocabEntryDAL.findRelatedBySharedCharacters(
@@ -542,7 +541,8 @@ export class VocabEntryService {
   /**
    * Validate entry data for updates
    */
-  private validateUpdateData(data: VocabEntryUpdateData): void {
+  // An assertion function so callers see `entryKey` as a definite string afterwards.
+  private validateUpdateData(data: VocabEntryUpdateData): asserts data is VocabEntryUpdateData & { entryKey: string } {
     if (!data.entryKey || data.entryKey.trim().length === 0) {
       throw new ValidationError('Entry key is required');
     }

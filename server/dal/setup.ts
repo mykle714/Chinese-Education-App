@@ -13,13 +13,11 @@ import { OnDeckVocabService } from '../services/OnDeckVocabService.js';
 import { UserMinutePointsService } from '../services/UserMinutePointsService.js';
 import { DictionaryService } from '../services/DictionaryService.js';
 import { TextService } from '../services/TextService.js';
-import { ValidationService } from '../services/ValidationService.js';
 import { StarterPacksService } from '../services/StarterPacksService.js';
 import { LazyEnrichmentService } from '../services/LazyEnrichmentService.js';
 import { SortPacksDAL } from './implementations/SortPacksDAL.js';
 import { StarterPacksDAL } from './implementations/StarterPacksDAL.js';
 import { TextDAL } from './implementations/TextDAL.js';
-import { ValidationDAL } from './implementations/ValidationDAL.js';
 import { UserController } from '../controllers/UserController.js';
 import { VocabEntryController } from '../controllers/VocabEntryController.js';
 import { OnDeckVocabController } from '../controllers/OnDeckVocabController.js';
@@ -37,7 +35,6 @@ import { VoiceTTS } from '../services/voice/VoiceTTS.js';
 import { SentenceExplanationDAL } from './implementations/SentenceExplanationDAL.js';
 import { SentenceExplanationService } from '../services/SentenceExplanationService.js';
 import { SentenceExplanationController } from '../controllers/SentenceExplanationController.js';
-import { ValidationController } from '../controllers/ValidationController.js';
 import { StarterPacksController } from '../controllers/StarterPacksController.js';
 import { Icons8DAL } from './implementations/Icons8DAL.js';
 import { Icons8Controller } from '../controllers/Icons8Controller.js';
@@ -78,6 +75,7 @@ import { TTSService } from '../services/TTSService.js';
 import { CardAudioService } from '../services/CardAudioService.js';
 import { TTSController } from '../controllers/TTSController.js';
 import { CategoryPromotionDAL } from './implementations/CategoryPromotionDAL.js';
+import { MarkRequestDAL } from './implementations/MarkRequestDAL.js';
 import { VelocityController } from '../controllers/VelocityController.js';
 import { FollowDAL } from './implementations/FollowDAL.js';
 import { UserBlockDAL } from './implementations/UserBlockDAL.js';
@@ -127,7 +125,6 @@ const onDeckVocabDAL = new OnDeckVocabDAL();
 const sortPacksDAL = new SortPacksDAL();
 const starterPacksDAL = new StarterPacksDAL();
 const textDAL = new TextDAL();
-const validationDAL = new ValidationDAL();
 const icons8DAL = new Icons8DAL();
 const winsDAL = new WinsDAL();
 const communityLayoutDAL = new CommunityLayoutDAL();
@@ -136,6 +133,10 @@ const speedReadingDAL = new SpeedReadingDAL();
 // Append-only utcm band-promotion log; velocity is summed from it (migration 137,
 // docs/VELOCITY.md). Written by the flashcard mark/undo handlers.
 const categoryPromotionDAL = new CategoryPromotionDAL();
+// First response per client mark request, replayed to retries so a retried mark is
+// never written twice (migration 224, docs/FLASHCARD_REVIEW_HISTORY_IMPLEMENTATION.md
+// § "Retried marks are idempotent").
+const markRequestDAL = new MarkRequestDAL();
 // The follow graph (one-way follows) and blocks (migration 219, docs/FOLLOW_FEATURE.md).
 const followDAL = new FollowDAL();
 const userBlockDAL = new UserBlockDAL();
@@ -185,10 +186,10 @@ const signInController = new SignInController(signInService, userService);
 const dictionaryService = new DictionaryService(dictionaryDAL);
 const vocabEntryService = new VocabEntryService(vocabEntryDAL, userDAL, dictionaryService);
 // The single owner of "a learner reviewed a card" — cooldown gate, typed mark
-// windows, mastery crossings and the velocity log (docs/MASTERY_REWORK.md). Depends
-// only on the two DALs it writes, so it can sit anywhere after them; kept beside
-// vocabEntryService because both are vet-write services.
-const flashcardMarkService = new FlashcardMarkService(vocabEntryDAL, categoryPromotionDAL);
+// windows, mastery crossings, the velocity log and retry replay (docs/MASTERY_REWORK.md).
+// Depends only on the three DALs it writes, so it can sit anywhere after them; kept
+// beside vocabEntryService because both are vet-write services.
+const flashcardMarkService = new FlashcardMarkService(vocabEntryDAL, categoryPromotionDAL, markRequestDAL);
 // Request-time (validator-gated) trigger for the zh discover lazy-enrichment pipeline
 // (docs/DISCOVER_LAZY_ENRICHMENT.md §5). Injected into the two trigger points below.
 const lazyEnrichmentService = new LazyEnrichmentService(userDAL, dictionaryDAL);
@@ -196,7 +197,6 @@ const lazyEnrichmentService = new LazyEnrichmentService(userDAL, dictionaryDAL);
 const starterPacksService = new StarterPacksService(vocabEntryDAL, dictionaryDAL, sortPacksDAL, starterPacksDAL, lazyEnrichmentService);
 // dictionaryDAL: createText segments the first line (gsa) to derive the title.
 const textService = new TextService(userDAL, dictionaryDAL, textDAL);
-const validationService = new ValidationService(userDAL, validationDAL);
 const userMinutePointsService = new UserMinutePointsService(userMinutePointsDAL, userDAL, userLanguagesDAL, arenaService, stickerService);
 // Community shared-layout feeds + votes; reuses vocabEntryService for the apply-to-card flow.
 const communityLayoutService = new CommunityLayoutService(communityLayoutDAL);
@@ -267,7 +267,6 @@ const voiceSessionService = new VoiceSessionService(
   voiceSessionDAL, dictionaryDAL, starterPacksService, new GoogleChirpStt(), new VoiceTTS()
 );
 const voiceSessionController = new VoiceSessionController(voiceSessionService);
-const validationController = new ValidationController(validationService);
 const starterPacksController = new StarterPacksController(starterPacksService, provisionalCardService, cardAudioService);
 // Speed Reading is game-SPECIFIC and so gets its own controller.
 const speedReadingService = new SpeedReadingService(speedReadingDAL);
@@ -373,14 +372,12 @@ export {
   sortPacksDAL,
   starterPacksDAL,
   textDAL,
-  validationDAL,
   userService,
   vocabEntryService,
   onDeckVocabService,
   userMinutePointsService,
   dictionaryService,
   textService,
-  validationService,
   starterPacksService,
   userController,
   signInController,
@@ -397,7 +394,6 @@ export {
   voiceSessionService,
   voiceSessionController,
   sentenceExplanationController,
-  validationController,
   starterPacksController,
   speedReadingDAL,
   speedReadingService,

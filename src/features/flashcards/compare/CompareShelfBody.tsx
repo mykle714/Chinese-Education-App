@@ -173,8 +173,7 @@ const CompareShelfBody = forwardRef<CompareShelfBodyHandle, CompareShelfBodyProp
                         </Typography>
                     )}
                     {state.comparison && (
-                        // Generated live by AI (word_comparison_cache) with no validation field,
-                        // so it always carries the AI-generated treatment. Embedded Chinese
+                        // Generated live by AI (word_comparison_cache), so it always carries the AI-generated treatment. Embedded Chinese
                         // (comparisonParts — DictionaryService.withComparisonParts) renders as
                         // inline cpcd; its definition popup opens the word in the eip's trail
                         // (`onSegmentOpen`), like the example sentences'.

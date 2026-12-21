@@ -1,4 +1,4 @@
-; cow-maintenance.service — managed by database/cron/install-maintenance-timer.sh
+; cow-maintenance.service — managed by database/cron/install-timers.sh
 ; (do not edit the installed copy in ~/.config/systemd/user; edit THIS template,
 ; commit, and redeploy).
 ;
@@ -26,10 +26,23 @@ Type=oneshot
 ; and race itself on the CREATE OR REPLACE FUNCTION at the top of the SQL
 ; ("tuple concurrently updated"). That failure mode is now impossible by construction.
 ;
+; EVERY STEP GOES THROUGH run-sql-job.sh <job> <file> (since migration 225). It runs the
+; SQL with ON_ERROR_STOP=1 and records start / success / error text in cron_heartbeats,
+; which `npm run cron:health` (server/scripts/check-cron-health.ts) reads. See
+; docs/CRON_HEARTBEATS.md. The <job> names are the keys of CRON_JOBS in
+; server/scripts/shared/cronHeartbeat.ts — rename both together.
+;
+; FAILURE PROPAGATION CHANGED WITH IT. The old bare `psql < file` had no ON_ERROR_STOP
+; (only delete-dead-guests.sql set it in-file), so a failing step 1 or 2 exited 0 and
+; systemd ran the next step anyway — the abort described under step 2 below never
+; actually happened for SQL errors. It does now: a failed step exits non-zero, systemd
+; aborts the unit, and the later steps skip this tick. Each skipped step then goes
+; STALE in cron_heartbeats after its slack, so the skip is visible, not silent.
+;
 ; Step 1 — debit inactive users (pure SQL, one transaction).
-; `bash -c` is required for the `<` stdin redirect and `>>` append, which are shell
-; syntax that systemd's ExecStart does not itself interpret.
-ExecStart=/bin/bash -c '/usr/bin/docker exec -i cow-postgres psql -U cow_user -d cow_db < __REPO_DIR__/database/cron/expire-stale-streaks.sql >> __REPO_DIR__/logs/streak-expire.log 2>&1'
+; `bash -c` is required for the `>>` append, which is shell syntax that systemd's
+; ExecStart does not itself interpret.
+ExecStart=/bin/bash -c '__REPO_DIR__/database/cron/run-sql-job.sh inactivity-penalty __REPO_DIR__/database/cron/expire-stale-streaks.sql >> __REPO_DIR__/logs/streak-expire.log 2>&1'
 
 ; Step 2 — Study Challenge expiry: lapse unaccepted invitations, close finished test
 ; windows (declaring the winner or a no-contest), and drop the generated study decks
@@ -46,14 +59,14 @@ ExecStart=/bin/bash -c '/usr/bin/docker exec -i cow-postgres psql -U cow_user -d
 ;
 ; HOURLY IS THE REQUIRED GRANULARITY, not a convenience: every challenge boundary is
 ; 04:00 local, so exactly one timezone crosses one each hour.
-ExecStart=/bin/bash -c '/usr/bin/docker exec -i cow-postgres psql -U cow_user -d cow_db < __REPO_DIR__/database/cron/expire-study-challenges.sql >> __REPO_DIR__/logs/study-challenges.log 2>&1'
+ExecStart=/bin/bash -c '__REPO_DIR__/database/cron/run-sql-job.sh study-challenge-expiry __REPO_DIR__/database/cron/expire-study-challenges.sql >> __REPO_DIR__/logs/study-challenges.log 2>&1'
 
 ; Step 3 — delete guest accounts nobody can reach any more (no live refresh token).
 ; Pure SQL, one statement. See docs/GUEST_MODE.md § Cleanup. Independent of steps 1–2 and
 ; last for the same reason step 2 is: a failure here must not stop the jobs before it.
 ; Hourly is more than it needs (nothing is lost by a guest row living a day longer), but
 ; it costs one indexed scan of the guest slice (idx_users_guests) and needs no unit of its own.
-ExecStart=/bin/bash -c '/usr/bin/docker exec -i cow-postgres psql -U cow_user -d cow_db < __REPO_DIR__/database/cron/delete-dead-guests.sql >> __REPO_DIR__/logs/guest-cleanup.log 2>&1'
+ExecStart=/bin/bash -c '__REPO_DIR__/database/cron/run-sql-job.sh guest-cleanup __REPO_DIR__/database/cron/delete-dead-guests.sql >> __REPO_DIR__/logs/guest-cleanup.log 2>&1'
 
 ; Each step appends to its own log file (unchanged from the cron setup, so the
 ; verification steps in the docs still apply). systemd additionally records each

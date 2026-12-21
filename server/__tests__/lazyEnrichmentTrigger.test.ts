@@ -44,7 +44,7 @@ function makeService(isCandidate = true) {
 }
 
 const trigger = (svc: InstanceType<typeof LazyEnrichmentService>, word = '上') =>
-  svc.triggerForWord({ word, language: 'zh', isValidator: true });
+  svc.triggerForWord({ word, language: 'zh', canTriggerEnrichment: true });
 
 describe('LazyEnrichmentService.triggerForWord', () => {
   beforeEach(() => {
@@ -59,8 +59,8 @@ describe('LazyEnrichmentService.triggerForWord', () => {
 
   it('does not spawn for a non-validator, a non-zh word, or a complete word', async () => {
     const svc = makeService();
-    svc.triggerForWord({ word: '上', language: 'zh', isValidator: false });
-    svc.triggerForWord({ word: 'casa', language: 'es', isValidator: true });
+    svc.triggerForWord({ word: '上', language: 'zh', canTriggerEnrichment: false });
+    svc.triggerForWord({ word: 'casa', language: 'es', canTriggerEnrichment: true });
     trigger(makeService(false));
     await flush();
     expect(spawned).toHaveLength(0);

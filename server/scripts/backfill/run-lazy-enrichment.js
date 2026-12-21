@@ -28,9 +28,10 @@
  * each as a child `npx tsx <script> --words=<word>` (SERIAL; the Batches-API port
  * is explicitly out of scope here). Manifest order encodes the mark-discoverable
  * §A3 ordering constraints. Backfill scripts self-skip already-populated columns
- * (their own `col IS NULL` doneGate) and honor validator-approved fields via
- * validatedClause, so human-reviewed content survives and the pre-pass's work is
- * not redone. On completion the worker flips discoverable=TRUE.
+ * (their own `col IS NULL` doneGate), so the pre-pass's work is not redone. On completion the worker flips discoverable=TRUE — unless the row breaks the
+ * row-invariant contract (shared/lib/detInvariants.js), in which case it prints
+ * `⚠ CONTRACT VIOLATION` and leaves the row non-discoverable (an already-discoverable row is
+ * only reported). docs/DEFINITION_CLUSTERS.md § "Row invariants (the promotion contract)".
  *
  * SAFETY: DRY-RUN by default (prints the candidate set + planned command sequence,
  * writes nothing, spends nothing). Pass --apply to actually spawn the steps and
@@ -52,8 +53,11 @@ dotenv.config({ path: path.join(__dirname, '../../.env.docker') });
 
 import db from '../../db.js';
 import {
-  pendingSteps, isComplete, buildIncompletePredicate, VALIDATION_FIELDS,
+  pendingSteps, isComplete, buildIncompletePredicate,
 } from './shared/lib/requiredScripts.js';
+import {
+  DET_INVARIANT_COLUMNS, checkDetRowInvariants, formatViolations,
+} from './shared/lib/detInvariants.js';
 
 // Per-step child command. Override for non-container hosts (e.g. ENRICH_STEP_CMD="node").
 const STEP_CMD = (process.env.ENRICH_STEP_CMD || 'npx tsx').split(' ');
@@ -107,24 +111,6 @@ async function fetchCandidates(client, { limit, words }) {
 }
 
 /**
- * Load validator-approved/flagged fields for the given det ids → Map<id, Set<field>>.
- * A step whose validation field is here must NOT be run (the human review is
- * authoritative) and must NOT block promotion — matches each script's validatedClause.
- */
-async function loadApprovedFields(client, ids) {
-  const byId = new Map(ids.map((id) => [id, new Set()]));
-  if (ids.length === 0 || VALIDATION_FIELDS.length === 0) return byId;
-  const { rows } = await client.query(
-    `SELECT "entryId", field FROM validations
-      WHERE language = 'zh' AND action IN ('approve','flag')
-        AND field = ANY($1) AND "entryId" = ANY($2)`,
-    [VALIDATION_FIELDS, ids]
-  );
-  for (const r of rows) byId.get(r.entryId)?.add(r.field);
-  return byId;
-}
-
-/**
  * Absolute path to a step's script file from its manifest scriptId. Manifest ids are
  * paths relative to this directory — usually `chinese/<name>`, but language-shared steps
  * (e.g. `backfill-icons`) sit at the backfill root, so resolve the id as given rather
@@ -141,10 +127,8 @@ async function main() {
 
   const client = await db.getClient();
   let candidates;
-  let approvedByRow; // Map<det id, Set<approved field>>
   try {
     candidates = await fetchCandidates(client, { limit, words });
-    approvedByRow = await loadApprovedFields(client, candidates.map((r) => r.id));
   } finally {
     client.release();
   }
@@ -161,10 +145,8 @@ async function main() {
   // instead of re-spawning on every validator lookup.
   let failedWords = 0;
   for (const row of candidates) {
-    const approved = approvedByRow.get(row.id) || new Set();
-    const steps = pendingSteps(row, approved);
-    const approvedNote = approved.size ? ` [approved: ${[...approved].join(',')}]` : '';
-    console.log(`• ${row.word1} (id ${row.id}) — ${steps.length} pending step(s): ${steps.map(s => path.basename(s.id)).join(', ') || '(none)'}${approvedNote}`);
+    const steps = pendingSteps(row);
+    console.log(`• ${row.word1} (id ${row.id}) — ${steps.length} pending step(s): ${steps.map(s => path.basename(s.id)).join(', ') || '(none)'}`);
 
     if (!apply) {
       for (const step of steps) {
@@ -196,13 +178,26 @@ async function main() {
     // Re-read the row's stamps and promote iff the manifest is now satisfied.
     const c2 = await db.getClient();
     try {
+      // Also fetch the contract columns (shared/lib/detInvariants.js), de-duplicated.
+      const cols = [...new Set([
+        'id', 'word1', 'definitions', '"partsOfSpeech"', '"enrichmentLog"', 'discoverable',
+        ...DET_INVARIANT_COLUMNS,
+      ])].join(', ');
       const { rows } = await c2.query(
-        `SELECT id, word1, definitions, "partsOfSpeech", "enrichmentLog"
-           FROM dictionaryentries_zh WHERE id = $1`,
+        `SELECT ${cols} FROM dictionaryentries_zh WHERE id = $1`,
         [row.id]
       );
       const fresh = rows[0];
-      if (fresh && isComplete(fresh, approved)) {
+      const violations = fresh ? checkDetRowInvariants(fresh) : [];
+      if (fresh && isComplete(fresh) && violations.length && !fresh.discoverable) {
+        // Stamps are complete but the data breaks the row contract: leave it
+        // discoverable = FALSE (re-checked on the next trigger) and surface why.
+        console.log(`    ✗ ${row.word1} — ⚠ CONTRACT VIOLATION, not promoted: ${formatViolations(violations)}`);
+      } else if (fresh && isComplete(fresh)) {
+        if (violations.length) {
+          // Already shipped (the bulk drain's candidates are discoverable): report only.
+          console.log(`    ⚠ CONTRACT VIOLATION on discoverable ${row.word1}: ${formatViolations(violations)}`);
+        }
         await c2.query(
           `UPDATE dictionaryentries_zh SET discoverable = TRUE WHERE id = $1`,
           [row.id]

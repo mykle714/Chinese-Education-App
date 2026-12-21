@@ -12,6 +12,8 @@ Documentation=file://__REPO_DIR__/docs/STREAK_EXPIRATION_CRON.md
 ; HH:01 so the 4 AM local-day boundary has definitely ticked over for any timezone
 ; whose rollover lands on the hour. Same schedule the cron drop-in used.
 OnCalendar=*:01
+; Mirrored by CRON_JOBS → HOURLY_MINUTES (inactivity-penalty, study-challenge-expiry, guest-cleanup) in server/scripts/shared/cronHeartbeat.ts,
+; which `npm run cron:health` uses to call a job STALE. Change both together.
 
 ; Catch up on a missed run (host rebooted, user manager down) at the next start
 ; instead of silently skipping the hour — cron has no equivalent. Safe because the

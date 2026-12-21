@@ -24,10 +24,17 @@
  * visible in `systemctl --user status cow-arena` instead of being buried in the
  * log file, so every failure path must exit 1.
  *
+ * HEARTBEAT. The pass runs inside runWithCronHeartbeat('arena', …), which records
+ * start / success / error text in cron_heartbeats (migration 225,
+ * docs/CRON_HEARTBEATS.md) for `npm run cron:health`. Stranded members are recorded
+ * as a failure (a soft error — the pass completed but found a bug), a throw as a
+ * failure with its stack; either way the exit code below is unchanged.
+ *
  * Run on PPE by the cow-arena systemd user timer:
  *   docker exec cow-backend node dist/scripts/arena-cron.js
  */
 import { arenaService } from '../dal/setup.js';
+import { runWithCronHeartbeat } from './shared/cronHeartbeat.js';
 
 async function main() {
   const startedAt = new Date();
@@ -35,7 +42,14 @@ async function main() {
   // log file, so a bare message cannot be tied back to the hour it came from.
   console.log(`[${startedAt.toISOString()}] arena-cron: start`);
 
-  const { resolved, formed, stranded } = await arenaService.tick(startedAt);
+  const { resolved, formed, stranded } = await runWithCronHeartbeat('arena', async () => {
+    const result = await arenaService.tick(startedAt);
+    return {
+      result,
+      softError:
+        result.stranded > 0 ? `${result.stranded} opted-in member(s) have no live arena (stranded)` : null,
+    };
+  });
 
   const elapsedMs = Date.now() - startedAt.getTime();
   console.log(

@@ -66,28 +66,28 @@ describe('drift probe registry', () => {
 describe('pendingSteps / isComplete — the drift axis', () => {
   it('a fully-stamped row is complete when nothing has drifted', () => {
     const row = fullyStampedRow();
-    expect(isComplete(row, new Set(), steps)).toBe(true);
-    expect(pendingSteps(row, new Set(), steps)).toHaveLength(0);
+    expect(isComplete(row, steps)).toBe(true);
+    expect(pendingSteps(row, steps)).toHaveLength(0);
   });
 
   it('the SAME row becomes pending once the drift probe names its step', () => {
     const row = fullyStampedRow();
     const drifted = new Set([STEP]);
-    expect(isComplete(row, new Set(), steps, drifted)).toBe(false);
-    expect(pendingSteps(row, new Set(), steps, drifted).map((s: any) => s.id)).toEqual([STEP]);
+    expect(isComplete(row, steps, drifted)).toBe(false);
+    expect(pendingSteps(row, steps, drifted).map((s: any) => s.id)).toEqual([STEP]);
   });
 
   it('drift on a step the row does not apply to changes nothing', () => {
     // breakdown steps are multiChar; a single character has no breakdown to orphan.
     const row = { ...fullyStampedRow(), word1: '手' };
-    expect(isComplete(row, new Set(), steps, new Set([STEP]))).toBe(true);
+    expect(isComplete(row, steps, new Set([STEP]))).toBe(true);
   });
 
   it('omitting driftedStepIds preserves the exact two-axis behavior', () => {
-    // Every existing caller (run-lazy-enrichment, promote-discoverable) passes three
-    // arguments; none of them may change behavior because this axis was added.
+    // Every existing caller (run-lazy-enrichment, promote-discoverable) passes at most
+    // two arguments; none of them may change behavior because this axis was added.
     const row = fullyStampedRow();
-    expect(pendingSteps(row, new Set(), steps)).toEqual(pendingSteps(row, new Set(), steps, new Set()));
-    expect(isComplete(row, new Set(), steps)).toBe(isComplete(row, new Set(), steps, new Set()));
+    expect(pendingSteps(row, steps)).toEqual(pendingSteps(row, steps, new Set()));
+    expect(isComplete(row, steps)).toBe(isComplete(row, steps, new Set()));
   });
 });

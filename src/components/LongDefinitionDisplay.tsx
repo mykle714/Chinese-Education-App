@@ -9,7 +9,7 @@ import { stripParentheses, stripParenthesesKeepEdges } from "../utils/definition
 //
 // NOTE: this component is handed ONE sense's text (the host resolves which sense via
 // resolveLongDefinitionForSense — see docs/DEFINITION_CLUSTERS.md); it never renders
-// the multi-sense join, which exists only in the validator review document.
+// the multi-sense join.
 function prepareText(text: string): string {
   return stripParentheses(text);
 }
@@ -21,11 +21,10 @@ function prepareText(text: string): string {
 function prepareTextPart(text: string): string {
   return stripParenthesesKeepEdges(text);
 }
-import type { LongDefinitionPart, Language } from "../types";
+import type { LongDefinitionPart } from "../types";
 import SegmentedSentenceDisplay from "./SegmentedSentenceDisplay";
-import { aiGeneratedCardSx, aiGeneratedSurfaceSx, aiGeneratedTagPositionSx } from "../theme/aiGeneratedStyling";
+import { aiGeneratedSurfaceSx } from "../theme/aiGeneratedStyling";
 import { AiGeneratedBadge } from "./AiGeneratedBadge";
-import ValidateFlagButtons from "./ValidateFlagButtons";
 
 interface LongDefinitionDisplayProps {
   // Raw long-definition string — used for the plain-text fallback when parts are absent.
@@ -45,22 +44,11 @@ interface LongDefinitionDisplayProps {
   // Typography styling (font/color/size) for the prose, supplied by the host surface
   // so this stays presentation-agnostic.
   sx?: SxProps<Theme>;
-  // TRUE when the caller's entry.definitionsApproved is falsy — renders the shared
-  // AI-generated treatment (orange border/tint + "AI" badge; with `aiCard`, the
-  // est's unapproved-sentence card) around the definition text. See
-  // docs/DATA_VALIDATION_SYSTEM.md.
+  // Wraps the text in the shared AI-generated treatment (orange border/tint + inline "AI"
+  // badge). Compare's comparison paragraph (CompareShelfBody) passes it. The eip
+  // Definition tab does NOT: its paragraph sits inside DefinitionFacts' one grouped AI
+  // card, which already carries the badge.
   aiGenerated?: boolean;
-  // Opt-in to the est-style AI CARD (aiGeneratedCardSx + the hanging 'tag' badge) instead
-  // of the tinted surface + inline badge: the host palette's card fill and ink. Only read
-  // when aiGenerated. The eip Definition tab passes it (useEipColors().card / .ink);
-  // CompareShelfBody (Compare) doesn't, so its comparison paragraph keeps the tinted surface.
-  aiCard?: { face: string; ink: string };
-  // Entry identity for the inline validator Approve/Flag buttons (field is always
-  // 'definitions' here — see docs/DATA_VALIDATION_SYSTEM.md). Both must be provided
-  // to show the buttons; omit for surfaces with no single backing det entry (e.g.
-  // Compare's AI comparison paragraph (CompareShelfBody), which has no validation field at all).
-  word1?: string;
-  language?: Language;
 }
 
 /**
@@ -82,39 +70,11 @@ const LongDefinitionDisplay: React.FC<LongDefinitionDisplayProps> = ({
   onSegmentOpen,
   sx,
   aiGenerated = false,
-  aiCard,
-  word1,
-  language,
 }) => {
-  // Absolutely-positioned inline validator buttons (renders nothing for
-  // non-validators, or once definitionsApproved is already true) — laid out by
-  // `finalize` below inside whichever wrapper the content ends up in, top-right
-  // corner — the same corner the est cards put their action cluster in, and out of
-  // flow for the same reason: a validator-only control must never change the block's
-  // measured size. `aiGenerated` is the caller's `!definitionsApproved`
-  // (see prop doc above), so its inverse is exactly "already approved".
-  const validateButtonsNode = word1 && language ? (
-    <Box sx={{ position: "absolute", top: 0, right: 0, zIndex: 2, padding: "4px" }}>
-      <ValidateFlagButtons word1={word1} language={language} field="definitions" alreadyApproved={!aiGenerated} />
-    </Box>
-  ) : null;
-
-  // Wraps rendered content in whatever's needed to host the validate buttons +/or
-  // the AI-generated treatment, without adding an extra DOM wrapper when neither
-  // applies (i.e. existing callers that pass neither aiGenerated nor word1/language
-  // keep rendering exactly as before).
-  const finalize = (content: React.ReactNode): React.ReactElement => {
-    if (aiGenerated) return wrapAiGenerated(content, validateButtonsNode, aiCard);
-    if (validateButtonsNode) {
-      return (
-        <Box className="long-definition-display--validatable" sx={{ position: "relative" }}>
-          {validateButtonsNode}
-          {content}
-        </Box>
-      );
-    }
-    return <>{content}</>;
-  };
+  // Adds the AI-generated wrapper only when asked, so every other caller renders the
+  // bare text with no extra DOM wrapper.
+  const finalize = (content: React.ReactNode): React.ReactElement =>
+    aiGenerated ? wrapAiGenerated(content) : <>{content}</>;
 
   // Fallback: no parts (e.g. enrichment didn't run, or pure-English definition that the
   // server still left unsplit) → render the original plain, parenthetical-stripped text.
@@ -204,44 +164,16 @@ const LongDefinitionDisplay: React.FC<LongDefinitionDisplayProps> = ({
   return finalize(parts);
 };
 
-// Wraps the rendered definition in the AI-generated treatment plus badge, and (when
-// given) the absolutely-positioned inline validator buttons — needs position:relative to
-// host those. Two looks: with `aiCard`, the est-style card (1px orange ring on the host's
-// card fill, the 'tag' badge hanging off the bottom-right edge — matches
-// ExampleSentenceList); without it, the shared tinted surface with an inline badge on top.
-// A dedicated helper (rather than inlining twice) so the two render branches above stay
-// visually identical when unapproved.
-function wrapAiGenerated(
-  content: React.ReactNode,
-  validateButtonsNode?: React.ReactNode,
-  aiCard?: { face: string; ink: string },
-): React.ReactElement {
-  if (aiCard) {
-    return (
-      <Box
-        className="long-definition-display--ai-generated long-definition-display--ai-card"
-        sx={aiGeneratedCardSx(aiCard.face)}
-      >
-        <AiGeneratedBadge
-          className="long-definition-ai-badge"
-          label="AI"
-          variant="tag"
-          face={aiCard.face}
-          ink={aiCard.ink}
-          sx={aiGeneratedTagPositionSx}
-        />
-        {validateButtonsNode}
-        {content}
-      </Box>
-    );
-  }
+// Wraps the rendered definition in the shared tinted AI-generated surface with an inline
+// badge on top. A dedicated helper so the two render branches above stay visually
+// identical.
+function wrapAiGenerated(content: React.ReactNode): React.ReactElement {
   return (
     <Box
       className="long-definition-display--ai-generated"
       sx={{ ...aiGeneratedSurfaceSx, borderRadius: "10px", padding: "10px 12px", display: "flex", flexDirection: "column", gap: "6px", position: "relative" }}
     >
       <AiGeneratedBadge className="long-definition-ai-badge" label="AI" />
-      {validateButtonsNode}
       {content}
     </Box>
   );

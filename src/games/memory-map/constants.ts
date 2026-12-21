@@ -147,6 +147,23 @@ export const FIT_PADDING = 2;
 export const FINDER_DIMMED_OPACITY = 0.3;
 
 /**
+ * The word-length filter's choices (§ 3.8): one button per length, in characters. A word
+ * longer than the last one never matches a filter, which is fine: the map holds almost
+ * none. Dims non-matches at `FINDER_DIMMED_OPACITY`, the same as the finder.
+ */
+export const LENGTH_FILTERS = [1, 2, 3, 4] as const;
+
+/**
+ * How long a word may sit ARMED (§ 3.3a) with no further input before the map shows
+ * "Tap the word again to confirm", ms. Catches the player who tapped once and is waiting
+ * for something to happen. A tunable, left to playtest.
+ */
+export const CONFIRM_HINT_IDLE_MS = 4000;
+
+/** The confirm nudge's fade-in, ms (§ 3.3a). It vanishes at once when the word disarms. */
+export const CONFIRM_HINT_FADE_MS = 400;
+
+/**
  * THE GAME'S HUE (docs/SHELF_REDESIGN.md § A6b).
  *
  * It lives here rather than as a literal in `GAME_REGISTRY` so the two cannot drift:
@@ -157,6 +174,13 @@ export const FINDER_DIMMED_OPACITY = 0.3;
  * (`COLORS.blueAccent`, MemoryMapWorld.tsx), and it is shared with Match Speed.
  */
 export const GAME_HUE: RampHue = "blu";
+
+/**
+ * The game's typeface: every game's (src/games/shared/gameFont.tsx → GAME_FONT, 975 Maru SC).
+ * Re-exported so Memory Map's call sites, which set it explicitly where a component would
+ * otherwise pick its own face, keep one local name.
+ */
+export { GAME_FONT } from "../shared/gameFont";
 
 // ── Glyph outlines (the map's words) ─────────────────────────────────────────
 

@@ -6,8 +6,6 @@ import { COLORS } from "../../theme/colors";
 import { FONTS, DATA_TYPE } from "../../theme/fonts";
 import { WEIGHT } from "../../theme/scale";
 import { SPINE_SIZES, SPINE_VARIANTS, spineScale, type SpineVariant } from "./spineGeometry";
-import { shadeHex } from "../../theme/shadeHex";
-import { roundedEdgeFillet, roundedEdgeRimLight } from "../../theme/roundedEdge";
 
 /**
  * Spine — the app's single visual for *a set of cards*, and the atom of the shelf
@@ -15,7 +13,7 @@ import { roundedEdgeFillet, roundedEdgeRimLight } from "../../theme/roundedEdge"
  * there is no coexistence period and no second "set of cards" visual.
  *
  * A spine is a ROUNDED BAR: a mid-tier body with the same 11px radius on all four
- * corners, a raised diagonal wall (bottom + right — see `spineShadow`), a title at the top
+ * corners, flat with the card outline (`SPINE_OUTLINE`), a title at the top
  * and an optional mono count at the foot. (Until 2026-11-13 it was drawn as a book seen
  * edge-on — 11/11/4/4 corners and a dark strap down its left edge (`.sp::after`). The
  * user chose the bar: inside the then-boxed `LibraryShelfPanel` the book cues read as
@@ -135,43 +133,14 @@ export interface SpineProps {
 }
 
 /**
- * The spine's wall depth, px — how far the bar stands off the page along (1, 1). 4px,
- * one less than td's filter keys (`components/FilterKeycaps` → `WALL_UP_PX` 5): the spines are
- * narrower and sit four in a row, so a 5px wall reads heavy.
+ * The spine's outline: FLAT since 2026-12-21 (user: "let's go to flat shapes actually"), so
+ * the bar carries the app's card outline (CLAUDE.md "Buttons & cards", `COLORS.border`),
+ * drawn as an INSET ring so it takes no layout space and the bar keeps its measured size.
+ * History: a soft sideways drop shadow until 2026-11-15; then a raised bar on a 4px diagonal
+ * wall (the tower's (1, 1)) with the hairline rounded edge; on 2026-12-21 briefly a one-sided
+ * 4px lip straight down. Docs: docs/SHELF_REDESIGN.md § A3.
  */
-const SPINE_WALL_PX = 4;
-
-/**
- * How much darker the wall is than the face — `bandMaterial`'s RIGHT wall step
- * (features/deckTower/iso/palette.ts, 0.15), so a band spine's side matches the iso
- * band plates'. Duplicated as a literal because components/ must not import features/.
- */
-const SPINE_WALL_SHADE = 0.15;
-
-/**
- * The spine's box-shadow: a RAISED BAR in the tower style, replacing the soft drop
- * shadow it had until 2026-11-15 (user). Reading order (first listed paints on top):
- *   1. the rim light — 1px inset highlight on the face's top-left edge (roundedEdge);
- *   2. the rounded edge's 0.5px fillet over the wall's first step;
- *   3. the wall — the face outline stepped 1px at a time along (1, 1), one copy per px,
- *      so it shows below AND to the right (box-shadow cannot slant; same technique as
- *      theme/towerKeycap.ts → `towerKeyShadow`, minus its cast shadow).
- * No cast/drop shadow: the wall alone carries the height. The old inset white highlight
- * down the right face was dropped the same day (user): it implied light from the right,
- * against the rim light and wall's top-left light.
- *
- * `face` must be a HEX colour (`shadeHex` parses it) — every caller passes a ramp tier.
- * Docs: docs/SHELF_REDESIGN.md § A3; docs/designGuidelines.md § "The rounded edge".
- */
-const spineShadow = (face: string): string => {
-    const wall = shadeHex(face, SPINE_WALL_SHADE);
-    const steps = Array.from({ length: SPINE_WALL_PX }, (_, i) => `${i + 1}px ${i + 1}px 0 ${wall}`);
-    return [
-        roundedEdgeRimLight(face),
-        roundedEdgeFillet(face, wall),
-        ...steps,
-    ].join(", ");
-};
+const SPINE_OUTLINE = `inset 0 0 0 1px ${COLORS.border}`;
 
 const SpineRoot = styled(Box, {
     shouldForwardProp: (prop) => prop !== "color" && prop !== "tappable",
@@ -181,8 +150,8 @@ const SpineRoot = styled(Box, {
     // standing on its foot (see the component doc for the 2026-11-13 change).
     borderRadius: SPINE_SIZES.cornerRadius,
     background: color,
-    // A raised bar: a diagonal wall down-right plus the rounded edge (`spineShadow`).
-    boxShadow: spineShadow(color),
+    // A flat bar: the card outline only (`SPINE_OUTLINE`).
+    boxShadow: SPINE_OUTLINE,
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",

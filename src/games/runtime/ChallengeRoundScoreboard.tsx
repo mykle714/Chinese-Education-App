@@ -8,8 +8,9 @@ import { signedPoints } from "../../features/studyChallenge/challengeLabels";
 import type { ChallengeRoundState } from "./useChallengeRound";
 import { alpha } from "@mui/material/styles";
 import { COLORS } from "../../theme/colors";
-import { FONTS, DATA_TYPE } from "../../theme/fonts";
+import { DATA_TYPE } from "../../theme/fonts";
 import { SIZE, WEIGHT, LEADING } from "../../theme/scale";
+import { GAME_FONT } from "../shared/gameFont";
 
 /**
  * Chrome on the scoreboard's DARK ground. This is the app's one dark surface (with the
@@ -146,7 +147,7 @@ const ChallengeRoundScoreboard: React.FC<{
             }}
         >
             <Typography sx={{
-                fontFamily: FONTS.sans,
+                fontFamily: GAME_FONT,
                 fontSize: tone === "total" ? "2.25rem" : tone === "sub" ? SIZE.title : SIZE.bodyLg,
                 fontWeight: tone === "line" ? WEIGHT.medium : tone === "sub" ? WEIGHT.semibold : WEIGHT.bold,
                 letterSpacing: tone === "total" ? "-0.03em" : undefined,
@@ -159,12 +160,14 @@ const ChallengeRoundScoreboard: React.FC<{
                 {label}
             </Typography>
             {detail && (
-                <Typography sx={{ fontFamily: FONTS.sans, fontSize: SIZE.caption, color: onDark(0.5) }}>
+                <Typography sx={{ fontFamily: GAME_FONT, fontSize: SIZE.caption, color: onDark(0.5) }}>
                     {detail}
                 </Typography>
             )}
             <Typography sx={{
                 ...DATA_TYPE,
+                // The game face, not DATA_TYPE's UI sans (tabular digits kept).
+                fontFamily: GAME_FONT,
                 fontSize: tone === "total" ? "3.25rem" : tone === "sub" ? SIZE.title : SIZE.bodyLg,
                 fontWeight: tone === "line" ? WEIGHT.regular : tone === "sub" ? WEIGHT.semibold : WEIGHT.bold,
                 letterSpacing: tone === "line" ? undefined : "-0.02em",
@@ -217,7 +220,7 @@ const ChallengeRoundScoreboard: React.FC<{
                 <Typography
                     className={`${classPrefix}__challenge-round`}
                     sx={{
-                        fontFamily: FONTS.label,
+                        fontFamily: GAME_FONT,
                         fontSize: SIZE.caption,
                         letterSpacing: "0.14em",
                         textTransform: "uppercase",
@@ -228,7 +231,7 @@ const ChallengeRoundScoreboard: React.FC<{
                 </Typography>
                 <Typography
                     className={`${classPrefix}__challenge-title`}
-                    sx={{ fontFamily: FONTS.sans, fontSize: SIZE.title, fontWeight: WEIGHT.bold, letterSpacing: "-0.02em", color: ON_DARK }}
+                    sx={{ fontFamily: GAME_FONT, fontSize: SIZE.title, fontWeight: WEIGHT.bold, letterSpacing: "-0.02em", color: ON_DARK }}
                 >
                     {gameTitle}
                 </Typography>
@@ -261,7 +264,7 @@ const ChallengeRoundScoreboard: React.FC<{
             {result.error && (
                 <Typography
                     className={`${classPrefix}__challenge-error`}
-                    sx={{ fontFamily: FONTS.sans, fontSize: SIZE.micro, color: COLORS.hlRed, mt: 1.5 }}
+                    sx={{ fontFamily: GAME_FONT, fontSize: SIZE.micro, color: COLORS.hlRed, mt: 1.5 }}
                 >
                     {result.error}
                 </Typography>
@@ -269,7 +272,7 @@ const ChallengeRoundScoreboard: React.FC<{
             {!result.submitted && !result.error && (
                 <Typography
                     className={`${classPrefix}__challenge-saving`}
-                    sx={{ fontFamily: FONTS.sans, fontSize: SIZE.micro, color: onDark(0.6), mt: 1.5 }}
+                    sx={{ fontFamily: GAME_FONT, fontSize: SIZE.micro, color: onDark(0.6), mt: 1.5 }}
                 >
                     Saving your score…
                 </Typography>

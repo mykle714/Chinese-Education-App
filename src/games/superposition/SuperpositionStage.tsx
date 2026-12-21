@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
-import { Button, Typography } from "@mui/material";
+import { Box, Button, Typography } from "@mui/material";
+import { COLORS } from "../../theme/colors";
 import { GameCentered, GameFrame } from "../shared/GameFrame";
 import { GameCountdown } from "../shared/GameCountdown";
 import { useGameCountdown } from "../shared/useGameCountdown";
@@ -370,34 +371,37 @@ const SuperpositionStage: React.FC<SuperpositionStageProps> = ({
             {(phase === "playing" || phase === "inspecting" || phase === "ended") && (
                 // The grid is the whole play area, so the panel's inset, corner and line go
                 // (the break's frame already drops them; stated here so the board never
-                // depends on that). The word info is drawn on the grid, starting below
-                // Leave's arrow, top-left.
-                // The hint button rides Leave's row, just left of the audio chip
-                // (GameFrame `exitRowTrailing`). Nothing left to hint once the board is complete.
+                // depends on that). The words sit in their own header band above the board
+                // (below Leave's row), parted from it by a hairline, so no tile can cover them.
                 <GameFrame
                     className="superposition__frame"
                     sx={{ touchAction: "none", margin: 0, borderRadius: 0, border: "none" }}
-                    exitRowTrailing={
-                        phase === "playing" && (
-                            <SuperpositionHintButton
-                                secondsLeft={hintSecondsLeft}
-                                ready={hintSecondsLeft === 0 && hintPair !== null}
-                                onHint={showHint}
-                            />
-                        )
-                    }
                 >
+                    <Box
+                        className="superposition__words-header"
+                        sx={{ flexShrink: 0, borderBottom: `1px solid ${COLORS.rowBorder}` }}
+                    >
+                        <SuperpositionHints
+                            words={words}
+                            finishedChars={finishedChars}
+                            topInsetPx={GAME_FRAME_EXIT_CLEARANCE_PX + INFO_GAP_PX}
+                            onSpeak={speakWord}
+                        />
+                    </Box>
                     <SuperpositionBoard
                         tiles={tiles}
                         hintedTileIds={hintedTileIds}
                         locked={phase !== "playing"}
-                        info={
-                            <SuperpositionHints
-                                words={words}
-                                finishedChars={finishedChars}
-                                topInsetPx={GAME_FRAME_EXIT_CLEARANCE_PX + INFO_GAP_PX}
-                                onSpeak={speakWord}
-                            />
+                        // The hint button sits in the tray's bottom-right corner. Nothing left
+                        // to hint once the board is complete.
+                        trayCorner={
+                            phase === "playing" && (
+                                <SuperpositionHintButton
+                                    secondsLeft={hintSecondsLeft}
+                                    ready={hintSecondsLeft === 0 && hintPair !== null}
+                                    onHint={showHint}
+                                />
+                            )
                         }
                         onMeasured={handleMeasured}
                         onMove={handleMove}

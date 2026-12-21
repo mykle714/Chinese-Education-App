@@ -24,8 +24,8 @@ export const GAME_HUE: RampHue = "tea";
 /**
  * The game's inks, shared by the board tiles (`SuperpositionBoard`) and the tray minis
  * (`SuperpositionTray`). Each stays clear of the stroke ink, the teal ground and the others.
- * SELECTED_INK: the selected stroke, and the tray well a drop would send a tile home to.
- * FINISHED_INK: a finished (locked) stack's outline, and the word-info checks.
+ * SELECTED_INK: the selected stroke, and the tray spot a drop would send a tile home to.
+ * FINISHED_INK: a finished (locked) stack's outline, and a finished word's check.
  * HINT_INK: a hinted tile's outline and stroke, on the board or in the tray.
  */
 export const SELECTED_INK = RAMP.pur.mark;
@@ -39,8 +39,8 @@ export const TILE_UNITS = 9;
 /** A stroke tile's side (px). */
 export const TILE_PX = TILE_UNITS * GRID_UNIT_PX;
 /**
- * Clear grid units kept between a tray tile placed by a TAP and the board's edges and word
- * info (`board.ts` → `placementSpot`). Drags may still reach the edge.
+ * Clear grid units kept between a tray tile placed by a TAP and the board's edges
+ * (`board.ts` → `placementSpot`). Drags may still reach the edge.
  */
 export const PLACE_MARGIN_UNITS = 2;
 /**
@@ -54,6 +54,19 @@ export const MINI_TILE_PX = 40;
 export const TRAY_GAP_PX = 8;
 /** The tray's inner padding on every side (px). */
 export const TRAY_PADDING_PX = 32;
+/**
+ * The hint button's floor width, px: wide enough for "Hint", so the countdown ("15s") never
+ * shrinks it. A floor rather than a fixed width, so a wider-than-expected face grows it instead
+ * of clipping the label. The tray reserves this much of its last row (`TRAY_LAST_ROW_RIGHT_PX`).
+ */
+export const HINT_BUTTON_MIN_WIDTH_PX = 78;
+/** The hint button's inset from the tray's bottom-right corner, px (SuperpositionTray `corner`). */
+export const TRAY_CORNER_INSET_PX = 12;
+/**
+ * How far from the tray's right edge its last row stops (`tray.ts` → `lastRowRightPx`): the
+ * hint button, its corner inset, and one slot gap — so no mini ever sits under the button.
+ */
+export const TRAY_LAST_ROW_RIGHT_PX = TRAY_CORNER_INSET_PX + HINT_BUTTON_MIN_WIDTH_PX + TRAY_GAP_PX;
 /** A tile's outline width (px). */
 export const TILE_OUTLINE_PX = 2;
 /** Pointer travel (px) before a press on the board becomes a drag rather than a tap. */

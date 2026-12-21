@@ -62,6 +62,7 @@ export class SuperpositionService {
           cooled: Array.from(row.entryKey).some((c) => cooledChars.has(c)),
           // A seed goes first; a focused break inverts that (today's set goes last).
           preferred: namedIds.has(row.id) !== (focusBreak !== null),
+          lent: row.lent === true,
         };
       });
       const picked = pickSuperpositionWords(candidates, SUPERPOSITION_CHAR_COUNT, this.random);
@@ -97,6 +98,7 @@ export class SuperpositionService {
         entryKey: word.entryKey,
         pinyin: word.pinyin,
         definition: word.definition,
+        ...(word.lent && { lent: true as const }),
         characters: Array.from(word.entryKey).map((char) => ({
           char,
           cardId: ids.get(char)!,

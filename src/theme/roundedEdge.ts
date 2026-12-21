@@ -42,7 +42,6 @@ import { COLORS } from "./colors";
  * Used by: src/components/FilterKeycaps.tsx (`keyShadow`; td's filter keys),
  *          src/features/discover/sortCardStock.ts (`cardStockShadow`, the pressed stock),
  *          src/components/MobileFooter.tsx (`slabLipShadow`, the footer slab),
- *          src/components/shelf/Spine.tsx (`spineShadow`, the Account band spines),
  *          src/features/beginnerKeyboard/KeyPreview.tsx (the key-press balloon — an SVG keyhole
  *          painted with `rimLightColor`, mirroring keycapStyle's HELD key: no lip, no fillet),
  *          src/features/deckTower/iso/IsoSolid.tsx (`roundedEdge` — the SVG form of the same edge

@@ -7,6 +7,7 @@ import { wordToPinyinUnits } from "./pinyinUnits";
 import { buildComponentReveals } from "./componentUnits";
 import ComponentGlyph from "../../components/handwriting/ComponentGlyph";
 import type { PlacedWord } from "./types";
+import { GAME_FONT } from "../shared/gameFont";
 
 interface WordSearchHintRowProps {
     /** The word currently being hinted, or null if no hint has been used yet
@@ -179,6 +180,8 @@ const WordSearchHintRow: React.FC<WordSearchHintRowProps> = ({ word, revealCount
                         // shuffle as it fills) at a readable size, in the accent the
                         // gloss chip is tinted with so the two visibly pair up.
                         ...DATA_TYPE,
+                        // The game face, not DATA_TYPE's UI sans (tabular digits kept).
+                        fontFamily: GAME_FONT,
                         // SIZE.bodyLg — the play panel's one text size, shared with the
                         // HUD and the gloss list (2026-09-25). Tracking scaled with it
                         // (2px at 13px) so the blanks keep the same relative pitch.

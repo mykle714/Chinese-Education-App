@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Box } from "@mui/material";
-import { RAMP } from "../../../theme/colors";
+import { RAMP } from "../../theme/colors";
 
 /**
  * MiGridGuide — the 米字格 practice guide: eight dotted rays from the centre (the
@@ -19,10 +19,11 @@ import { RAMP } from "../../../theme/colors";
  * the canvas, so the editor passes a thinner `lineWidth` (NotebookCellEditor →
  * GUIDE_LINE_WIDTH). Only the weight changes; the rays and dashes still line up.
  *
- * Used by: NotebookCell, NotebookCellEditor, ShadowCell (this folder). Lives here, not under
- * src/components/handwriting, because the notebook is its only importer
- * (docs/FRONTEND_LAYERING.md § 1); move it up if a second feature wants the guide.
- * Docs: docs/WRITING_NOTEBOOK.md § "Cells".
+ * Used by: the Writing Notebook (features/flashcards/writingNotebook → NotebookCell,
+ * NotebookCellEditor, ShadowCell) and the wflp card's cell (FlashcardsLearnPage →
+ * WritingCardFace, since 2026-12-21). Shared by two features, so it lives here
+ * (docs/FRONTEND_LAYERING.md § 1).
+ * Docs: docs/WRITING_NOTEBOOK.md § "Cells", docs/WRITING_PRACTICE_REWORK.md § 3.
  */
 /** Line width and dash / gap, in the guide's 0–100 viewBox units (they scale with it). */
 const GUIDE_LINE_WIDTH = 1;

@@ -646,8 +646,8 @@ every borrowed card (`LentCardBadge`, docs/PROVISIONAL_CARDS.md § 5). Mid-run l
 therefore visible without ever interrupting: a badged card simply appears in the next
 deal. The badge is on the **foreign side only**; badging both faces would mark a pair as
 belonging together and let the player match by badge rather than by reading, which is the
-same leak the fixed card size prevents (§ Rendering a card). The notice teaches the mark
-via its `badgedInRound` prop, which only Match Speed passes.
+same leak the fixed card size prevents (§ Rendering a card). The notice's footnote teaches
+the mark (every surface that shows the notice now marks its lent words).
 
 
 

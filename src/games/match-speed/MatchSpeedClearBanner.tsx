@@ -1,9 +1,9 @@
 import React from "react";
 import { Box } from "@mui/material";
 import { COLORS } from "../../theme/colors";
-import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import { CLEAR_BANNER_MS } from "./constants";
+import { GAME_FONT } from "../shared/gameFont";
 
 /**
  * "Board Cleared!" — the pop-and-fade banner shown when a match leaves no live card on the
@@ -40,7 +40,7 @@ const MatchSpeedClearBanner: React.FC = () => (
             pointerEvents: "none",
             zIndex: 5,
             whiteSpace: "nowrap",
-            fontFamily: FONTS.sans,
+            fontFamily: GAME_FONT,
             fontSize: SIZE.heading,
             fontWeight: WEIGHT.bold,
             lineHeight: 1,

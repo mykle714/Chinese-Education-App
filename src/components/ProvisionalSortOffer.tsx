@@ -40,7 +40,7 @@ import type { Language } from "../types";
  * the same offer appears after the next round, and sorting later still preserves the
  * progress (StarterPacksService.sortCard promotes the row in place).
  *
- * Referenced by: BubbleMatchPage, MatchSpeedPage, SpeedReadingStage, WordSearchStage,
+ * Referenced by: MatchSpeedStage, SpeedReadingStage, WordSearchStage,
  * FlashcardsLearnPage.
  */
 export interface ProvisionalSortOfferProps {
@@ -115,7 +115,7 @@ const ProvisionalSortOffer: React.FC<ProvisionalSortOfferProps> = ({
     const handleSort = (): void => {
         onNavigate?.();
         // `from` records WHERE the offer was accepted, so the sort flow's completion popup
-        // can name its exit button ("Back to Bubble Match") and still have a target when
+        // can name its exit button ("Back to Word Search") and still have a target when
         // there is no history to pop (deep link / reload).
         navigate(
             `/discover/sort/${language}?set=provisional&words=${encodeURIComponent(offerWords.join(","))}` +

@@ -294,7 +294,7 @@ with or without writing in the slot (the ink draws on top):
 ## The writing panel (`WritingPanel`)
 
 Every focused writing surface — the popup's single-character panel and focused 2×2
-slot, `WritingFocusEditor` (Writing Grid game, writing flp card) and the Writing
+slot, `WritingFocusEditor` (Writing Grid game) and the Writing
 Notebook's `NotebookCellEditor` — draws in ONE bordered rectangle, `src/components/handwriting/WritingPanel.tsx`. The popup's
 multi-character selector (`WritingSelectorPanel`) reuses its shell and bands
 (`writingPanelStyles.ts`) with the slot grid in place of the canvas:
@@ -335,7 +335,6 @@ nodes, so the morph never re-renders React.
 | Surface | `origin` | Host |
 |---|---|---|
 | Writing Grid game cell | the board cell (`WritingGridBoard` → `onOpenCell(i, el)`) | `WritingGridStage` → `WritingFocusEditor` |
-| Writing flp card cell | the card-face cell (`WritingCardFace` → `onOpenCell(i, el)`) | `useWritingFlashcard` → `WritingFocusEditor` (Dialog with `hideBackdrop` + `transitionDuration={0}`, so only the editor's own scrim fades) |
 | Popup 2×2 slot | the slot (`focusSlot(i, el)`) | `PracticeWritingPopup` → `focusOverlay` |
 | Popup single character | the launcher (`PracticeWritingButton`, `WritingPracticeGrid` tile) | `PracticeWritingPopup` → `singleBody` (`WritingPanel`) |
 | Popup 2–4 characters | the launcher (`PracticeWritingButton`, `WritingPracticeGrid` tile) | `PracticeWritingPopup` → `gridBody` (`WritingSelectorPanel`) |

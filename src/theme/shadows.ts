@@ -10,8 +10,8 @@
 //      reasoning the border tokens in colors.ts already follow.
 //   2. THE LIGHT IS DIRECTLY ABOVE — the offset is `0 Ypx`, never diagonal. The app's old
 //      `2px 4px` cast everything to the lower-right, as if lit from the upper-left. (The
-//      spine used to be the one sideways exception; since 2026-11-15 it is a raised bar
-//      with a solid diagonal wall instead — components/shelf/Spine.tsx → `spineShadow`.)
+//      spine used to be the one sideways exception; it later became a raised bar, and since
+//      2026-12-21 is flat with an inset outline — components/shelf/Spine.tsx → `SPINE_OUTLINE`.)
 //   3. BLUR IS ~3x THE OFFSET, AND ALPHA STAYS LOW — the old `2px 4px 4px @ 0.25` is a
 //      tight, dark, hard-edged drop. Every shadow here is wide and faint (`0 3px 10px @
 //      0.10` for the same object). Height is read from how far the shadow SPREADS, not

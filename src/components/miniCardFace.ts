@@ -60,7 +60,7 @@ export type MiniCardSize = "regular" | "compact" | "large" | "micro";
 /**
  * The `micro` face, 74×106 (the same ~0.70 ratio): a word and its gloss, nothing else. No
  * icon slot, so the card is just big enough for a two-character `sm` cpcd (58px wide) with
- * a two-line gloss set directly under it (`definitionTop`). It is for a
+ * a two-line gloss centred in the band under it (`definitionTop`). It is for a
  * word of at most MICRO_CARD_MAX_CHARS characters; a caller with longer words draws those
  * on another size (a longer word still renders, smaller and wrapped, but crowds the gloss).
  *
@@ -203,9 +203,11 @@ export const MINI_CARD_CONTENT_LAYOUT: Record<MiniCardSize, {
      *  holding a word too wide for the body — see `miniCardDefinitionFontSize`. */
     definitionStepDownSizes: readonly string[];
     definitionMinHeight: number;
-    /** Set the gloss from this y DOWN, right under the word, instead of up from the card's
-     *  bottom: `micro` only, which has no icon to balance the empty middle a short gloss
-     *  would leave. Not mirrored in miniCardSvgLayout (the SVG twin never draws `micro`). */
+    /** The top of the band the gloss is CENTRED in (down to the face's bottom anchor),
+     *  instead of being set up from the card's bottom: `micro` only, which has no icon, so a
+     *  one-line gloss sits mid-band rather than leaving an empty strip above or below it
+     *  (MiniCard → `wrapDefinitionBand`). Not mirrored in miniCardSvgLayout (the SVG twin
+     *  never draws `micro`). */
     definitionTop?: number;
 }> = {
     regular: { sideInset: 8, iconTop: 14, iconSize: 26, keyTop: 46, cpcdCompact: false, plainFontSize: "14px", definitionFontSize: SIZE.body, definitionStepDownSizes: [SIZE.caption, SIZE.micro], definitionMinHeight: 24 },
@@ -296,7 +298,7 @@ const DEFINITION_FLOOR: Record<MiniCardSize, number> = {
     regular: 8,
     compact: 8,
     large: 8 * LARGE_FACE_SCALE,
-    micro: 8, // unused: its gloss is placed by `definitionTop`
+    micro: 8, // the bottom of the band `definitionTop` starts
 };
 /** `large` = the regular strip scaled by LARGE_FACE_SCALE, so it sits in the same proportional spot. */
 export const MINI_CARD_BAR_STRIP: Record<MiniCardSize, MiniCardBarStrip> = {

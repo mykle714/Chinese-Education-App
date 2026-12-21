@@ -17,8 +17,17 @@ import { useGameSurfaceHue } from "../shared/gameSurface";
 import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import TonedPronunciation from "../../components/TonedPronunciation";
+import { LentCardIcon } from "../../components/LentCardBadge";
 import type { PromptPhase } from "./types";
 import { ROUND_CORNERS } from "../../theme/corners";
+import { keyframes } from "@mui/material/styles";
+import { CONFIRM_HINT_FADE_MS, GAME_FONT } from "./constants";
+
+/** The confirm nudge's fade-in (§ 3.3a): replayed on every mount of its text. */
+const confirmHintFadeIn = keyframes`
+    from { opacity: 0; }
+    to { opacity: 1; }
+`;
 
 /**
  * The in-game prompt bar — ONE COMPACT ROW above the map
@@ -73,6 +82,12 @@ interface MemoryMapPromptProps {
     phase: PromptPhase;
     /** The target's pronunciation, shown beside the gloss. */
     pronunciation: string | null;
+    /**
+     * The target is a lent (provisional) word: the hourglass leads the controls row
+     * (docs/PROVISIONAL_CARDS.md § 5). It sits on the PROMPT only — the map's words are
+     * the answers, and a marked map word would be one to find without reading it.
+     */
+    lent?: boolean;
     /** Replays the target's word — MANUAL narration, so it speaks even when muted. */
     onSpeak: () => void;
     /** True while that replay is loading or playing (the speaker's spinner). */
@@ -82,6 +97,16 @@ interface MemoryMapPromptProps {
     /** The word finder's text (§ 3.7). Owned by the Stage, which clears it per prompt. */
     finderQuery: string;
     onFinderChange: (query: string) => void;
+    /**
+     * The length filter's keys (§ 3.8, MemoryMapLengthFilter), drawn just left of the
+     * finder. A slot so its state stays with the Stage, beside the finder's.
+     */
+    lengthFilter?: React.ReactNode;
+    /**
+     * Show the confirm nudge (§ 3.3a) — "Tap the word again to confirm" — as a light line
+     * under the definitions. The Stage decides when (an armed word left idle).
+     */
+    confirmHint: boolean;
 }
 
 /**
@@ -96,10 +121,18 @@ const GLOSS_LINE_HEIGHT = 1.25;
 const GLOSS_FONT_PX = 16; // SIZE.bodyLg
 
 /**
- * The gloss block's fixed height, px: two lines of the gloss plus 8px above and below
- * (the chrome's 8px grid, § 14.5b). Fixed so the map viewport never changes per prompt.
+ * The confirm nudge's line under the gloss, px: one caption line (12px type at 16px), on
+ * the chrome's 8px grid. RESERVED whether or not the nudge shows — a line that came and went
+ * would resize the map viewport and rescale every word (see GLOSS_BLOCK_PX).
  */
-const GLOSS_BLOCK_PX = Math.ceil(2 * GLOSS_FONT_PX * GLOSS_LINE_HEIGHT) + 16;
+const HINT_LINE_PX = 16;
+
+/**
+ * The gloss block's fixed height, px: two lines of the gloss, the confirm nudge's line,
+ * and 8px above and below (the chrome's 8px grid, § 14.5b). Fixed so the map viewport
+ * never changes per prompt.
+ */
+const GLOSS_BLOCK_PX = Math.ceil(2 * GLOSS_FONT_PX * GLOSS_LINE_HEIGHT) + HINT_LINE_PX + 16;
 
 const MemoryMapPrompt: React.FC<MemoryMapPromptProps> = ({
     definition,
@@ -107,12 +140,15 @@ const MemoryMapPrompt: React.FC<MemoryMapPromptProps> = ({
     selectedSense,
     phase,
     pronunciation,
+    lent = false,
     onSpeak,
     speaking,
     onSkip,
     canSkip,
     finderQuery,
     onFinderChange,
+    lengthFilter,
+    confirmHint,
 }) => {
     const failed = phase === "failed";
     // The game's hue, from the GameSurfaceContext the break frame provides (null off-surface).
@@ -164,11 +200,15 @@ const MemoryMapPrompt: React.FC<MemoryMapPromptProps> = ({
                 MEANING and SOUND and the player's job is to find the characters that
                 carry them. That is a character-recognition task rather than a
                 cold-reading one — a deliberate softening, not an oversight. */}
+            {lent && (
+                <LentCardIcon size={16} className="memory-map-prompt__lent-icon" title="Borrowed card" />
+            )}
             {pronunciation && (
                 <TonedPronunciation
                     pronunciation={pronunciation}
                     className="memory-map-prompt__pronunciation"
                     fontSize={SIZE.body}
+                    fontFamily={GAME_FONT}
                     sx={{ flexWrap: "nowrap", flexShrink: 0 }}
                 />
             )}
@@ -182,6 +222,10 @@ const MemoryMapPrompt: React.FC<MemoryMapPromptProps> = ({
 
             {/* Pushes the finder and Skip to the far edge now the gloss has its own block. */}
             <Box className="memory-map-prompt__spacer" sx={{ flex: 1, minWidth: 0 }} />
+
+            {/* ── LENGTH KEYS (§ 3.8) ── the 1 · 2 · 3 · 4 half keycaps, beside the
+                finder they work with. */}
+            {lengthFilter}
 
             {/* ── WORD FINDER (§ 3.7) ─────────────────────────────────────────────
                 Whatever the learner writes here dims every map word that does not
@@ -283,7 +327,7 @@ const MemoryMapPrompt: React.FC<MemoryMapPromptProps> = ({
                     borderRadius: "999px",
                     backgroundColor: COLORS.white,
                     border: `1px solid ${COLORS.border}`,
-                    fontFamily: FONTS.sans,
+                    fontFamily: GAME_FONT,
                     fontSize: SIZE.caption,
                     fontWeight: WEIGHT.bold,
                     lineHeight: 1,
@@ -297,7 +341,7 @@ const MemoryMapPrompt: React.FC<MemoryMapPromptProps> = ({
 
         {/* ── THE GLOSS ───────────────────────────────────────────────────────────
             On the map's water, no line between it and the map (owner, 2026-11-04). Fixed
-            two-line height (see docblock). Centered while it fits; start-first and
+            two-line height (see docblock), plus a reserved line for the confirm nudge. Centered while it fits; start-first and
             swipeable once two lines overflow.
 
             NO PLACEHOLDER GLYPH when there is no prompt (§ 14.9): an em dash on a Chinese
@@ -308,13 +352,17 @@ const MemoryMapPrompt: React.FC<MemoryMapPromptProps> = ({
             sx={{
                 height: GLOSS_BLOCK_PX,
                 display: "flex",
-                alignItems: "center",
+                flexDirection: "column",
                 padding: "8px 16px",
                 boxSizing: "border-box",
                 // The map's water (MemoryMapWorld), so the gloss reads as part of the map panel.
                 backgroundColor: COLORS.blueAccent,
             }}
         >
+            <Box
+                className="memory-map-prompt__gloss-lines"
+                sx={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center" }}
+            >
             {glossSegments.length > 0 && (
                 <SwipeableTwoLineText
                     className="memory-map-prompt__gloss-text"
@@ -326,7 +374,7 @@ const MemoryMapPrompt: React.FC<MemoryMapPromptProps> = ({
                     sx={{
                         flex: 1,
                         minWidth: 0,
-                        fontFamily: FONTS.sans,
+                        fontFamily: GAME_FONT,
                         fontSize: `${GLOSS_FONT_PX}px`,
                         fontWeight: WEIGHT.bold,
                         lineHeight: GLOSS_LINE_HEIGHT,
@@ -337,6 +385,39 @@ const MemoryMapPrompt: React.FC<MemoryMapPromptProps> = ({
                     }}
                 />
             )}
+            </Box>
+
+            {/* ── THE CONFIRM NUDGE (§ 3.3a) ── light text under the definitions once an
+                armed word has sat idle. Its line is always reserved (HINT_LINE_PX); only
+                the text comes and goes. A polite live region, so a screen reader hears it. */}
+            <Box
+                className="memory-map-prompt__confirm-hint"
+                role="status"
+                sx={{
+                    flexShrink: 0,
+                    height: HINT_LINE_PX,
+                    lineHeight: `${HINT_LINE_PX}px`,
+                    textAlign: "center",
+                    fontFamily: GAME_FONT,
+                    fontSize: SIZE.caption,
+                    color: COLORS.textSecondary,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                }}
+            >
+                {/* Mounted only while shown, so the fade replays each time it appears;
+                    it leaves at once (the word was tapped or disarmed). */}
+                {confirmHint && (
+                    <Box
+                        component="span"
+                        className="memory-map-prompt__confirm-hint-text"
+                        sx={{ animation: `${confirmHintFadeIn} ${CONFIRM_HINT_FADE_MS}ms ease-out both` }}
+                    >
+                        Tap the word again to confirm
+                    </Box>
+                )}
+            </Box>
         </Box>
         </Box>
     );

@@ -196,7 +196,7 @@ by every paneled dictionary — docs/UX_AND_NAVIGATION.md § "Keyboard and popup
   claims to be blank before the server has said so, and it cannot be tapped.
 - **Cells are free**: any character of the word may be written in any cell.
 
-Code: `NotebookCell`, `MiGridGuide`.
+Code: `NotebookCell`, `src/components/handwriting/MiGridGuide.tsx` (shared with the wflp card's cell since 2026-12-21).
 
 ---
 

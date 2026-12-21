@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { Box, Dialog } from "@mui/material";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Box } from "@mui/material";
 import { TouchApp } from "@mui/icons-material";
-import WritingStage from "../../../components/handwriting/WritingStage";
-import WritingFocusEditor from "../../../components/handwriting/WritingFocusEditor";
 import { WRITING_FOCUS_SIZE } from "../../../components/handwriting/levelBehavior";
 import { recognizeHandwriting } from "../../../components/handwriting/recognize";
 import { findLookalike, type LookalikeMatch } from "../../../components/handwriting/lookalikes";
-import type { Ink, WritingAttempt } from "../../../components/handwriting/types";
-import { PHONE_OVERLAY_SX } from "../../../components/phoneGeometry";
-import { writingLevelForMastery } from "../../../../server/contracts/writingLevels";
+import type { Ink, WritingAttempt, WritingCanvasHandle } from "../../../components/handwriting/types";
+import { useLevelGuide } from "../../../components/handwriting/useLevelGuide";
+import { useStrokeClock } from "../../../components/handwriting/useStrokeClock";
+import { modeOfLevel, writingLevelForMastery } from "../../../../server/contracts/writingLevels";
 import type { VocabEntry } from "../../../types";
 import { swallowNextClick } from "../../../utils/swallowNextClick";
 import { resolveDisplayPronunciation } from "../../../utils/definitionUtils";
@@ -16,13 +15,14 @@ import { COLORS } from "../../../theme";
 import { SIZE } from "../../../theme/scale";
 import { TOWER_STUDY_FONT } from "../../../theme/towerPlate";
 import PawnLoader from "../../../components/PawnLoader";
-import WritingCardFace from "./WritingCardFace";
+import WritingCardFace, { type WritingCardDrawing } from "./WritingCardFace";
 import type { WritingFaceRenderer } from "./FlashCardSection";
 
 /**
  * useWritingFlashcard — the writing flp's per-card attempt (`?world=writing`,
  * docs/WRITING_PRACTICE_REWORK.md § 3). The card is the ordinary flp card; this hook
- * owns what is drawn ON it and the two overlays it opens.
+ * owns what is drawn ON it, the live writing state of the front card's cell, and the
+ * overlays it opens.
  *
  *   inks / locked / results / checking — the attempt on the FRONT card, reset whenever
  *       the front card changes. `recognized` keeps each cell's top-1 alongside its
@@ -30,24 +30,32 @@ import type { WritingFaceRenderer } from "./FlashCardSection";
  *   outgoing — a frozen copy of the attempt just dismissed, so the card flying out keeps
  *       showing its graded back face while the new front card starts clean.
  *
- * Flow: a cell tap opens WritingFocusEditor at the card's level
- * (`writingLevelForMastery(entry.writingMastery)`). There is no Submit button: a tap on
+ * Flow: the learner writes straight into the front card's cell at the card's level
+ * (`writingLevelForMastery(entry.writingMastery)`) — there is no pop-up editor since
+ * 2026-12-21. The cell's level guide (`useLevelGuide`, entered once per front card),
+ * Level 8's clock (`useStrokeClock`) and the canvas handle all live HERE, not in the face,
+ * because FlashCardSection remounts the front face on every wiggle; the ink is copied into
+ * `attempt.inks` on every stroke (`handleInkChange`), so a remount reseeds the canvas.
+ * Clear / Undo / the assist key sit in the face's tool row (`drawing`). There is no
+ * Submit button: a tap on
  * the card body (`handleCardClick`, wired to FlashCardSection.onCardClick) submits the
  * front — grading every character (top-1) and asking the page to `flip` — but only once
  * EVERY cell is filled; otherwise it bumps `shakeNonce` and the card wiggles (the same
- * `cardShake` the core flp plays) and its empty cells flash, to prompt the learner to
- * fill the rest. On the back, a
- * cell tap inspects it enlarged and a tap anywhere else dismisses the card — right only
- * when every character is correct. The learner never steers the card: a swipe ATTEMPT
+ * `cardShake` the core flp plays) while the line under the card reads "Write the
+ * character in the white space" (`prompt`). "Tap the card to submit" is NOT shown up
+ * front: it fades in only after the learner has sat SUBMIT_HINT_IDLE_MS on a filled,
+ * unsubmitted front (`idleHint`). On the back, a tap anywhere (the cell included — the
+ * zoomed inspect view was removed 2026-12-21) dismisses the card — right only when every
+ * character is correct. The learner never steers the card: a swipe ATTEMPT
  * (`swipeHandlers`) is read as the tap on whichever face is showing — on the front it
  * submits and flips (or wiggles while a cell is empty), on the graded back it dismisses,
  * the card going right/left by its grade, never by the swipe's direction — and
  * FlashCardSection plays its "grab and throw" fly-out (`WRITING_THROW_KEYFRAMES`).
  *
- * Level 8: a character whose clock started is final once its editor closes (`locked`),
- * so closing and reopening cannot reset the clock. A locked cell counts as FILLED for the
- * submit gate even with no ink — it can never be reopened, so requiring ink there would
- * strand the card on its front face.
+ * Level 8: the clock starts on the first stroke; when it runs out the cell is final
+ * (`locked`): no more strokes, no Clear / Undo. A locked cell counts as FILLED for the
+ * submit gate even with no ink — it can never be written again, so requiring ink there
+ * would strand the card on its front face. The clock is reset only by a card change.
  *
  * Layer: flp page hook (client). Recognition goes through components/handwriting's
  * `recognizeHandwriting`; marks are written by the page's `dismiss` (useWorkingLoop's
@@ -91,6 +99,15 @@ function lookalikeFor(entry: VocabEntry, state: Attempt): LookalikeMatch | null 
     return null;
 }
 
+/**
+ * How long (ms) a filled, unsubmitted front sits untouched before "Tap the card to submit"
+ * fades in under it. Any change to the attempt (an edit, the editor opening) restarts it.
+ * A playtest tunable.
+ */
+const SUBMIT_HINT_IDLE_MS = 5000;
+/** Fade-in (s) of each new line under the card (`prompt`). */
+const PROMPT_FADE_S = 0.6;
+
 /** Pointer travel (px) past which a press is a swipe attempt, not a tap — useCardDrag's tap slop. */
 const SWIPE_ATTEMPT_PX = 10;
 
@@ -131,10 +148,6 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
     // (docs/NOTIFICATIONS.md § 3a "Failures": said in place, not as a banner). Cleared by the
     // next submit, an edited cell, and every card change.
     const [checkFailed, setCheckFailed] = useState(false);
-    const [editing, setEditing] = useState<number | null>(null);
-    // The cell being written — the focus editor grows out of it and shrinks back into it.
-    const [editingOrigin, setEditingOrigin] = useState<HTMLElement | null>(null);
-    const [inspecting, setInspecting] = useState<number | null>(null);
     // Bumped on a tap that tries to submit an incompletely-written front. Fed to
     // FlashCardSection's `shakeNonce` in place of useCardDrag's (the writing card is never
     // dragged, so that one never moves); reset per card, like useCardDrag's, so a stale
@@ -153,13 +166,30 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
     // exposed for the page when the SAME card must start over — a Deck Tower visit ending
     // (FlpTowerHost `parked`) turns a graded-but-unmarked card back to its front, and the
     // next visit must not open on last visit's graded ink.
+    const level = entry ? writingLevelForMastery(entry.writingMastery ?? 0) : 1;
+    // The front cell's live writing state (see the header): the level's guide machine and
+    // Level 8's clock. Both are per card — `resetAttempt` re-enters / resets them.
+    const guide = useLevelGuide(modeOfLevel(level));
+    const canvasRef = useRef<WritingCanvasHandle | null>(null);
+    const clock = useStrokeClock(entry ? [...entry.entryKey] : [], {
+        enabled: enabled && guide.behavior.timed,
+        // Time's up: the cell is final (no strokes, no Clear / Undo) and counts as filled.
+        onExpire: (index) => setAttempt((prev) => ({ ...prev, locked: prev.locked.map((v, i) => v || i === index) })),
+    });
+    // Leaving the writing flp (unmount) stops the guide's timers.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => guide.leave, []);
+
     const resetAttempt = () => {
         setAttempt(blankAttempt(entry));
         setChecking(false);
         setCheckFailed(false);
-        setEditing(null);
-        setInspecting(null);
         setShakeNonce(0);
+        // The cell's level is entered afresh: its on-entry guide (Memorize's study phase,
+        // Step-through's flash), a re-armed assist key, and a stopped Level 8 clock.
+        clock.reset();
+        if (enabled && entry) guide.enter();
+        else guide.leave();
     };
 
     // A new front card starts a clean attempt (a dismiss, an undo-free refill, a refetch).
@@ -174,23 +204,34 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [entryId]);
 
-    const level = entry ? writingLevelForMastery(entry.writingMastery ?? 0) : 1;
     // The state belongs to the card it was made on — ignore it for one render after a
     // card change, before the reset effect has run.
     const live = attempt.entryId === entryId ? attempt : blankAttempt(entry);
 
-    const handleEditorDone = (index: number, ink: Ink, meta: { clockStarted: boolean }) => {
-        setEditing(null);
+    // Every stroke / Clear / Undo on the front cell: keep the attempt's ink current (the
+    // submit gate, the idle hint, and a remount's reseed all read it). Stable, and it checks
+    // the card, so a late callback from a card that just left cannot write onto the next.
+    const handleInkChange = useCallback((ink: Ink) => {
+        const forCard = entryIdRef.current;
         setCheckFailed(false); // new ink: the old failure no longer describes this attempt
-        setAttempt((prev) => ({
-            ...prev,
-            inks: prev.inks.map((old, i) => (i === index ? ink : old)),
-            locked: meta.clockStarted ? prev.locked.map((v, i) => v || i === index) : prev.locked,
-        }));
-    };
+        setAttempt((prev) => (prev.entryId === forCard ? { ...prev, inks: prev.inks.map((old, i) => (i === 0 ? ink : old)) } : prev));
+    }, []);
 
     // Every cell is written (or locked by its level-8 clock — see the header).
     const allFilled = live.inks.length > 0 && live.inks.every((ink, i) => ink.length > 0 || live.locked[i]);
+
+    // "Tap the card to submit" is a hint for a learner who has stalled, not a standing
+    // instruction: it shows only after SUBMIT_HINT_IDLE_MS on a filled front with no check
+    // running. Every stroke replaces `attempt.inks`, so writing restarts the clock. Every dep below is learner activity (or a state where the
+    // hint has no place), so each change hides it and restarts the clock.
+    const [idleHint, setIdleHint] = useState(false);
+    const idleEligible = enabled && entryId !== null && !isFlipped && !checking && !checkFailed && allFilled;
+    useEffect(() => {
+        setIdleHint(false);
+        if (!idleEligible) return;
+        const timer = window.setTimeout(() => setIdleHint(true), SUBMIT_HINT_IDLE_MS);
+        return () => window.clearTimeout(timer);
+    }, [idleEligible, entryId, attempt.inks]);
 
     const handleSubmit = async () => {
         if (!entry || checking || !allFilled) return;
@@ -283,9 +324,7 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
      * start/end matter, so no move listener.
      *
      * The tap that would otherwise follow is swallowed so it cannot act twice (a second
-     * submit before `checking` re-renders, a double dismiss) or open a cell's editor /
-     * inspect view under the moving card (a swipe that STARTED on a
-     * cell still bubbles here): touch via preventDefault on touchend (React's touchend
+     * submit before `checking` re-renders, a double dismiss): touch via preventDefault on touchend (React's touchend
      * listener is not passive), mouse via a one-shot capture-phase click blocker —
      * a mouse click fires after mouseup however far the pointer moved.
      */
@@ -319,6 +358,30 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
         },
     };
 
+    // The live cell wiring for the front card's front face (WritingCardFace → `drawing`).
+    const cellLocked = live.locked[0] ?? false;
+    const hasInk = (live.inks[0]?.length ?? 0) > 0;
+    const button = guide.behavior.button;
+    const frontDrawing: WritingCardDrawing = {
+        canvasRef,
+        drawable: enabled && !isAnimating && !isFlipped,
+        outlineVisible: guide.outlineVisible,
+        regionIndex: guide.regionIndex,
+        drawLocked: guide.drawLocked || cellLocked || checking,
+        loading: guide.loading,
+        blocked: guide.blocked,
+        onBlockedAttempt: guide.blockedAttempt,
+        onStrokeStart: () => clock.start(0),
+        clock: guide.behavior.timed ? clock.clockFor(0) : null,
+        onInkChange: handleInkChange,
+        onClear: () => canvasRef.current?.clear(),
+        onUndo: () => canvasRef.current?.undo(),
+        editDisabled: !hasInk || cellLocked || checking || isAnimating,
+        assist: button
+            ? { label: guide.assistLabel ?? button.label, disabled: guide.assistDisabled || cellLocked || checking || isAnimating, onPress: guide.press }
+            : null,
+    };
+
     const renderFace: WritingFaceRenderer = (cardEntry, side, role) => {
         const state =
             role === "front" ? live
@@ -334,14 +397,8 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
                 inks={state.inks}
                 locked={state.locked}
                 results={state.results}
-                checking={role === "front" && checking}
                 interactive={role === "front" && !isAnimating}
-                onOpenCell={(index, el) => {
-                    setEditingOrigin(el);
-                    setEditing(index);
-                }}
-                onInspectCell={setInspecting}
-                flashNonce={role === "front" ? shakeNonce : 0}
+                drawing={role === "front" && side === "front" ? frontDrawing : undefined}
                 lookalike={side === "back" ? lookalikeFor(cardEntry, state) : null}
                 // Every role reports (see guideLoadingFor): a peeking card still loading
                 // when it is promoted shows the loader as the new front.
@@ -352,25 +409,35 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
         );
     };
 
-    // What a tap on the card does now, for the line under it (FlashCardSection `belowCard`).
-    // White, the study header's ink on the sky (TowerStudyHeader → ON_SKY_INK).
-    const prompt = enabled && entry ? (
+    // The line under the card (FlashCardSection `belowCard`), or nothing. On the front it
+    // speaks only when there is something to say: a check running or failed, a submit tap
+    // on an empty cell (until the cell is written), or the idle submit hint.
+    const promptLine: { text: string; tapIcon: boolean } | null =
+        !enabled || !entry ? null
+            : isFlipped ? { text: "Tap the card to continue", tapIcon: true }
+                : checking ? { text: "Checking…", tapIcon: false }
+                    : checkFailed ? { text: "Couldn't check · tap to try again", tapIcon: true }
+                        : shakeNonce > 0 && !allFilled ? { text: "Write the character in the white space", tapIcon: false }
+                            : idleHint ? { text: "Tap the card to submit", tapIcon: true }
+                                : null;
+    // White, the study header's ink on the sky (TowerStudyHeader → ON_SKY_INK). Keyed by
+    // its text so each NEW line fades in; a repeat of the same line (another empty-cell
+    // tap) does not replay the fade.
+    const prompt = promptLine ? (
         <Box
+            key={promptLine.text}
             className="writing-flashcard__prompt"
-            sx={{ display: "flex", alignItems: "center", gap: 0.5, fontFamily: TOWER_STUDY_FONT, fontSize: SIZE.body, lineHeight: 1.2, color: COLORS.white, whiteSpace: "nowrap" }}
+            sx={{
+                display: "flex", alignItems: "center", gap: 0.5, fontFamily: TOWER_STUDY_FONT, fontSize: SIZE.body, lineHeight: 1.2, color: COLORS.white, whiteSpace: "nowrap",
+                animation: `writingPromptFadeIn ${PROMPT_FADE_S}s ease-out both`,
+                "@keyframes writingPromptFadeIn": { from: { opacity: 0 }, to: { opacity: 1 } },
+            }}
         >
-            {isFlipped
-                ? "Tap the card to continue"
-                : checking
-                  ? "Checking…"
-                  : checkFailed
-                    ? "Couldn't check · tap to try again"
-                    : "Tap the card to submit"}
-            {(isFlipped || !checking) && <TouchApp className="writing-flashcard__prompt-icon" sx={{ fontSize: 16 }} />}
+            {promptLine.text}
+            {promptLine.tapIcon && <TouchApp className="writing-flashcard__prompt-icon" sx={{ fontSize: 16 }} />}
         </Box>
     ) : null;
 
-    const chars = entry ? [...entry.entryKey] : [];
     const overlays = enabled ? (
         <>
             {/* The front card's outline still downloading: its cell is blank on a level that
@@ -380,58 +447,6 @@ export function useWritingFlashcard({ enabled, entry, isFlipped, isAnimating, fl
             {loaderAllowed && entryId !== null && guideLoadingFor === entryId && (
                 <PawnLoader label="Loading the character" />
             )}
-            {/* Writing one character, at the card's level. Closed only by tapping out.
-                No backdrop and no Fade: the editor brings its own scrim and morphs out of
-                the tapped cell (WritingPanel), which a Dialog fade would wash out. */}
-            <Dialog
-                open={editing !== null}
-                hideBackdrop
-                transitionDuration={0}
-                PaperProps={{ elevation: 0, sx: PHONE_OVERLAY_SX }}
-                onClose={() => {}}
-            >
-                {editing !== null && chars[editing] && (
-                    <Box sx={{ position: "relative", height: "100%" }}>
-                        <WritingFocusEditor
-                            char={chars[editing]}
-                            pinyin={null}
-                            level={level}
-                            initialInk={live.inks[editing] ?? []}
-                            origin={editingOrigin}
-                            onDone={(ink, meta) => handleEditorDone(editing, ink, meta)}
-                        />
-                    </Box>
-                )}
-            </Dialog>
-
-            {/* Back face: one character enlarged — the outline with its stroke order looping, no ink.
-                The dim is the Dialog's own backdrop (the theme's `COLORS.modalScrim`); this
-                full-paper box is only the tap-anywhere-to-close target. It used to paint a
-                second modalScrim over the backdrop, dimming the screen twice. */}
-            <Dialog open={inspecting !== null} onClose={() => setInspecting(null)} PaperProps={{ elevation: 0, sx: PHONE_OVERLAY_SX }}>
-                {inspecting !== null && chars[inspecting] && (
-                    <Box
-                        className="writing-flashcard__inspect"
-                        onClick={() => setInspecting(null)}
-                        sx={{ position: "relative", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}
-                    >
-                        <Box sx={{ position: "relative", width: WRITING_FOCUS_SIZE, height: WRITING_FOCUS_SIZE, bgcolor: COLORS.white, borderRadius: 3, border: `1px solid ${COLORS.border}`, overflow: "hidden" }}>
-                            <WritingStage
-                                character={chars[inspecting]}
-                                size={WRITING_FOCUS_SIZE}
-                                drawable={false}
-                                showGuide
-                                guideVisible
-                                // The zoom is a clean study view: the stroke order plays on the
-                                // outline with NO ink over it (the learner's attempt stays on the
-                                // card's back face behind this dialog).
-                                loopAnimation
-                                result={live.results ? (live.results[inspecting] ? "correct" : "wrong") : "idle"}
-                            />
-                        </Box>
-                    </Box>
-                )}
-            </Dialog>
         </>
     ) : null;
 

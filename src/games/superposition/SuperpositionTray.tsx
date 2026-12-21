@@ -1,14 +1,41 @@
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Box } from "@mui/material";
 import { COLORS } from "../../theme/colors";
-import { SHADOW } from "../../theme/shadows";
 import type { Tile } from "./board";
 import type { TrayLayout } from "./tray";
 import TileGlyph from "./TileGlyph";
-import { HINT_INK, SELECTED_INK } from "./constants";
+import { HINT_INK, SELECTED_INK, TRAY_CORNER_INSET_PX } from "./constants";
 
 /** A slot's corner radius (px): the board tile's 15px corner scaled toward the mini's size. */
 const SLOT_RADIUS_PX = 6;
+/** The empty spot's dashed outline width (px). */
+const EMPTY_SLOT_OUTLINE_PX = 2;
+/** The empty spot's dash and gap lengths (px). CSS `dashed` picks its own (short) dashes, so the outline is an SVG stroke. */
+const EMPTY_SLOT_DASH_PX = 6;
+const EMPTY_SLOT_GAP_PX = 4;
+
+/**
+ * An empty slot's dashed outline, drawn inside the slot's box (the stroke inset by half its
+ * width), so the spot is exactly the mini's footprint and its corner matches the mini's.
+ */
+const EmptySlotOutline: React.FC<{ sizePx: number }> = ({ sizePx }) => {
+    const inset = EMPTY_SLOT_OUTLINE_PX / 2;
+    return (
+        <svg className="superposition-tray__empty-outline" width={sizePx} height={sizePx} style={{ display: "block" }} aria-hidden>
+            <rect
+                x={inset}
+                y={inset}
+                width={sizePx - EMPTY_SLOT_OUTLINE_PX}
+                height={sizePx - EMPTY_SLOT_OUTLINE_PX}
+                rx={SLOT_RADIUS_PX - inset}
+                fill="none"
+                stroke={COLORS.border}
+                strokeWidth={EMPTY_SLOT_OUTLINE_PX}
+                strokeDasharray={`${EMPTY_SLOT_DASH_PX} ${EMPTY_SLOT_GAP_PX}`}
+            />
+        </svg>
+    );
+};
 
 interface SuperpositionTrayProps {
     /** The tray's element, for the board's hit-testing of `layout`'s slots. */
@@ -19,12 +46,18 @@ interface SuperpositionTrayProps {
     hintedTileIds: readonly number[];
     /** The slot a loose drag would return to if dropped now (the finger is over the tray). */
     homingSlot: number | null;
+    /**
+     * A control pinned to the tray's bottom-right corner (the hint button). `layout` must have
+     * been built with `TRAY_LAST_ROW_RIGHT_PX`, so no slot runs under it. It owns its own
+     * pointer events (the tray takes none) and stops its press from reaching the board.
+     */
+    corner?: ReactNode;
 }
 
 /**
  * The tray: the band under the grid that every tile is dealt into, as a mini copy of itself
- * in its own slot. A slot whose tile is out on the board shows as an empty WELL — a socket
- * pressed into the band (`SHADOW.recessed` over the `COLORS.card` empty-cell fill) — so the
+ * in its own slot. A slot whose tile is out on the board shows as an empty SPOT — a dashed
+ * `COLORS.border` outline on the band's own ground (a recessed well until 2026-12-21) — so the
  * tile's way home stays visible.
  *
  * Presentational only: the board's single pointer handler does the hit-testing over the same
@@ -34,7 +67,7 @@ interface SuperpositionTrayProps {
  * Layer: game component, presentational over `board.ts` / `tray.ts`. The Stage owns the tiles.
  * Doc: docs/SUPERPOSITION_GAME.md § Tray.
  */
-const SuperpositionTray: React.FC<SuperpositionTrayProps> = ({ trayRef, tiles, layout, hintedTileIds, homingSlot }) => {
+const SuperpositionTray: React.FC<SuperpositionTrayProps> = ({ trayRef, tiles, layout, hintedTileIds, homingSlot, corner }) => {
     const bySlot = new Map(tiles.map((tile) => [tile.slot, tile]));
     return (
         <Box
@@ -66,13 +99,14 @@ const SuperpositionTray: React.FC<SuperpositionTrayProps> = ({ trayRef, tiles, l
                             height: rect.size,
                             boxSizing: "border-box",
                             borderRadius: `${SLOT_RADIUS_PX}px`,
-                            backgroundColor: COLORS.card,
-                            // The homing ring is an extra OUTER ring, so the well never shifts.
-                            boxShadow: homing ? `${SHADOW.recessed}, 0 0 0 2px ${SELECTED_INK}` : SHADOW.recessed,
+                            // The homing ring is an extra OUTER ring, so the spot never shifts.
+                            boxShadow: homing ? `0 0 0 2px ${SELECTED_INK}` : "none",
                         }}
                     >
+                        {/* Empty: the dashed outline only. Filled: the mini covers the slot. */}
+                        {!resting && <EmptySlotOutline sizePx={rect.size} />}
                         {resting && (
-                            // The mini sits flush in its well, covering it: an outlined white tile
+                            // The mini sits flush in its slot, covering it: an outlined white tile
                             // (the app's tappable-entity outline, CLAUDE.md "Buttons & cards").
                             <Box
                                 className={`superposition-tray__mini${hinted ? " superposition-tray__mini--hinted" : ""}`}
@@ -92,6 +126,14 @@ const SuperpositionTray: React.FC<SuperpositionTrayProps> = ({ trayRef, tiles, l
                     </Box>
                 );
             })}
+            {corner && (
+                <Box
+                    className="superposition-tray__corner"
+                    sx={{ position: "absolute", right: TRAY_CORNER_INSET_PX, bottom: TRAY_CORNER_INSET_PX, display: "flex" }}
+                >
+                    {corner}
+                </Box>
+            )}
         </Box>
     );
 };

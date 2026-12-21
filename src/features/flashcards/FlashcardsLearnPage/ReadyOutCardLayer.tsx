@@ -37,7 +37,7 @@ const COPY: Record<Exclude<ReadyOutKind, "pending">, { title: string; body?: str
     lend: {
         title: "You're out of cards!",
         // "The green rectangle" is the Deck Tower's sort platform (the acp's way in).
-        body: "We'll show you some new words for now. Tap on the green rectangle on the home screen to add more cards.",
+        body: "Here are some new words for now. Add more with the green rectangle on the home screen.",
     },
     done: {
         title: "Done for the day!",

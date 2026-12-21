@@ -2,8 +2,9 @@ import React from "react";
 import { Box, Typography } from "@mui/material";
 import { SpeakerButton } from "../../components/SpeakerButton";
 import { COLORS } from "../../theme/colors";
-import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT, LEADING } from "../../theme/scale";
+import { LentCardIcon } from "../../components/LentCardBadge";
+import { GAME_FONT } from "../shared/gameFont";
 
 interface SpeedReadingPromptProps {
     /** Big line — the reading the player has to match. */
@@ -18,6 +19,12 @@ interface SpeedReadingPromptProps {
      * lines so the finale's prompt doesn't push the options off-centre.
      */
     compact?: boolean;
+    /**
+     * The round's card is lent (provisional): show the hourglass beside the pinyin
+     * (docs/PROVISIONAL_CARDS.md § 5). The PROMPT carries it and never an option: the two
+     * options are one character apart, so a mark on one would be the answer.
+     */
+    lent?: boolean;
 }
 
 /**
@@ -35,6 +42,7 @@ const SpeedReadingPrompt: React.FC<SpeedReadingPromptProps> = ({
     onSpeak,
     speaking,
     compact = false,
+    lent = false,
 }) => (
     <Box
         className={`speed-reading__prompt${compact ? " speed-reading__prompt--compact" : ""}`}
@@ -50,7 +58,7 @@ const SpeedReadingPrompt: React.FC<SpeedReadingPromptProps> = ({
         <Typography
             className="speed-reading__prompt-pinyin"
             sx={{
-                fontFamily: FONTS.sans,
+                fontFamily: GAME_FONT,
                 fontSize: compact ? SIZE.bodyLg : SIZE.heading,
                 fontWeight: WEIGHT.bold,
                 color: COLORS.onSurface,
@@ -58,11 +66,21 @@ const SpeedReadingPrompt: React.FC<SpeedReadingPromptProps> = ({
             }}
         >
             {pinyin}
+            {lent && (
+                <>
+                    {" "}
+                    <LentCardIcon
+                        size={compact ? 14 : 18}
+                        className="speed-reading__prompt-lent-icon"
+                        title="Borrowed card"
+                    />
+                </>
+            )}
         </Typography>
         <Typography
             className="speed-reading__prompt-definition"
             sx={{
-                fontFamily: FONTS.sans,
+                fontFamily: GAME_FONT,
                 fontSize: compact ? SIZE.body : SIZE.bodyLg,
                 color: COLORS.textSecondary,
                 lineHeight: LEADING.normal,

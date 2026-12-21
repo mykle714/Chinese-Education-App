@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { Box } from "@mui/material";
 import { loadGlyph, peekGlyph, type GlyphData } from "../../../components/handwriting/GlyphSvg";
 import { guideToCanvas } from "../../../components/handwriting/strokeSnap";
-import MiGridGuide from "./MiGridGuide";
+import MiGridGuide from "../../../components/handwriting/MiGridGuide";
 import { strokeColor, type StrokeAid } from "./strokeAid";
 import { placeStrokeNumbers, rasterizeGlyphMasks, type StrokeLine } from "./strokeNumberPlacement";
 import { COLORS } from "../../../theme/colors";

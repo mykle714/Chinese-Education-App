@@ -137,8 +137,10 @@ exactly what lets two cards share a row of the 364px card grid (`MiniVocabCardGr
 `miniCardFace.ts` → `MINI_CARD_DIMENSIONS.micro`, `MICRO_CARD_MAX_CHARS`, `MICRO_WORD_SIZE`.
 A word and its gloss with no icon slot, sized to hold a **two-character** `sm` cpcd (58px in
 a 62px body) and a two-line `SIZE.caption` gloss (→ micro), at the family's ~0.70 ratio. The
-gloss hangs directly under the word (`definitionTop`) rather than from the card's bottom, so a
-one-line gloss stays with its word; the other faces keep the bottom anchor. Two characters is the cap: the
+gloss is centred vertically in the band between the word (`definitionTop`) and the face's
+bottom anchor (`DEFINITION_FLOOR`, or above the strip), so a one-line gloss sits mid-band and a
+two-line one fills it (`MiniCard` → `wrapDefinitionBand`, 2026-12-21); the other faces keep the
+bottom anchor. Two characters is the cap: the
 caller puts longer words on another size (one that slips through is set at `xxs` and wrapped).
 Regular chrome: 8px corner, 4px stock wall. Only caller: the writing flp's "More" popover
 (`WritingSourceWords.tsx`, WRITING_PRACTICE_REWORK.md § 3b), the first user of

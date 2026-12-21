@@ -250,7 +250,7 @@ refill inherits them, § 3.6):
 
 | | Range | Meaning |
 |---|---|---|
-| `scale` | 0.95×–1.8× | the word's font size in world units (1 world unit = 40px at zoom 1). Only the max/min RATIO matters on screen, because the fixed camera fits the whole map (§ 6) |
+| `scale` | 1.25×–1.8× (`MEMORY_MAP_SCALE_RANGE`, `server/contracts/wire.ts`; floor raised from 0.95 on 2026-12-21 so the smallest words read larger) | the word's font size in world units (1 world unit = 40px at zoom 1). Only the max/min RATIO matters on screen, because the fixed camera fits the whole map (§ 6) |
 | `tilt` | −30°…+30°, **normal around 0°** (σ `MEMORY_MAP_TILT_SIGMA` = 6°: ~95% of words within ±12°; out-of-range draws redrawn) | none — organic texture. Positive = clockwise on screen (same sense as CSS `rotate()`; world y grows downward) |
 | `bow` | −15°…+15°, **normal around 0°** (σ `MEMORY_MAP_BOW_SIGMA` = 5°; out-of-range draws redrawn) | none — organic texture. The lean of the outer characters of a multi-character word; + = smile. See § 2.3a |
 
@@ -441,8 +441,10 @@ panel, below the prompt bar) the map was generated on.
 
 Measured (20 simulated 50-word maps per frame): the map's bounding width ÷ height comes out
 ≈ 0.60 for a 0.55 frame, ≈ 0.99 for 1.0, ≈ 1.63 for 1.8. On a 360px-wide phone panel the
-fit lands near **19 px per world unit**, i.e. characters ≈ 18–34 px across the 0.95–1.8
-scale range.
+fit lands near **19 px per world unit**, i.e. characters ≈ 18–34 px across the then
+0.95–1.8 scale range (measured before the 2026-12-21 floor raise to 1.25; not re-measured —
+a narrower range packs slightly differently, so expect the low end near 24 px rather than
+exactly 19 × 1.25).
 
 ### 2.5 Growth is announced
 
@@ -457,12 +459,18 @@ emotional point of the feature.
 ### 3.1 The prompt
 
 A compact controls row shows the target's **pronunciation** in tone colours, a speaker
-button that replays the word (§ 3.1a), the word finder (§ 3.7) and a worded **Skip** button
+button that replays the word (§ 3.1a), the 1–4 length keys (§ 3.8), the word finder (§ 3.7) and a worded **Skip** button
 (§ 3.2a); the **English gloss** sits centered in its own block below it (see the end of
 this section). No try count (the pips were removed 2026-10-06). The target's pronunciation
 is also **spoken** as each prompt appears (§ 3.1a). The gloss is bold 16px (`SIZE.bodyLg`);
 the pinyin is `SIZE.body` (14px — raised from `caption` on 2026-10-06 so it reads at a
-glance), in `MemoryMapPrompt`.
+glance), in `MemoryMapPrompt`. When the target is a **lent** word (§ 2.1), the lent
+hourglass leads the controls row (`MemoryMapPrompt`'s `lent` prop;
+[PROVISIONAL_CARDS.md](./PROVISIONAL_CARDS.md) § 5) — on the prompt only, never on a map
+word, which would mark an answer.
+The break also opens the **arrival notice** when its load lent new words onto the map, and
+offers to **keep** the lent words the player answered once the break ends — never the ones
+that were only placed (`MemoryMapStage`; PROVISIONAL_CARDS.md § 5 has the rules).
 
 The player's job is to find the word on the map that carries that meaning and that sound
 — a **character-recognition** task. It is worth being precise that this is no longer
@@ -494,7 +502,8 @@ learner's sense — the games-wide sense-correctness rule
 (`COLORS.blueAccent`) with **no line** between it and the map, so it reads as the top of the
 map panel. At most two lines; when two are not enough it swipes sideways
 (`SwipeableTwoLineText`, the eip header's component). The block is a **fixed** two lines
-high (`GLOSS_BLOCK_PX`) whatever the prompt — it costs the map those two lines always, but
+high plus one caption line reserved for the confirm nudge (§ 3.3a) (`GLOSS_BLOCK_PX`) whatever
+the prompt — it costs the map those lines always, but
 the map's viewport (and so every word's fitted size, and the frame, § 2.4b) stays the same
 from prompt to prompt.
 
@@ -622,26 +631,38 @@ about it is saved, marked or scored, and `useMemoryMapRun.tapWord` is unchanged:
 still means "this tap is an answer", the page just decides which tap gets to say it. A
 selection belongs to one prompt and is cleared whenever the target changes.
 
+**The confirm nudge** (owner, 2026-12-21). A word left armed with no further input for
+`CONFIRM_HINT_IDLE_MS` (4 s, a tunable) brings up light text (`COLORS.textSecondary`, caption) under the
+definitions, fading in over `CONFIRM_HINT_FADE_MS` (it vanishes at once on disarm): *"Tap
+the word again to confirm"* — for the player who tapped once and is waiting for the map to react.
+Arming another word, writing in the finder or changing the length filter (§ 3.8) restarts the
+wait; disarming in any way hides it. Its line in the gloss block is **always reserved**
+(`HINT_LINE_PX`), so showing it never resizes the map (§ 3.1). *Code: `MemoryMapStage.tsx` →
+`confirmHint`; `MemoryMapPrompt.tsx` → `memory-map-prompt__confirm-hint`, `HINT_LINE_PX`;
+`constants.ts` → `CONFIRM_HINT_IDLE_MS`, `CONFIRM_HINT_FADE_MS`.*
+
 The tap-vs-slide test itself (`TAP_SLOP_PX`, § 14.6) is shared by the words and the water
 via `useTapGesture` — one rule, one file, so the two ends cannot drift apart. It was a
 tap-vs-PAN test until the camera became fixed (2026-11-04); a finger that slides off a word
 still is not a deliberate tap on it.
 
-### 3.3b The confirming tap speaks the word
+### 3.3b A wrong confirming tap speaks the word
 
-**The tap that commits an answer narrates the word it committed to** (`MemoryMapStage`
-→ `speakWord`, `useTTS.autoSpeakSentence` — automatic, so the header chip mutes it).
+**The tap that commits a WRONG answer narrates the word it committed to** (`MemoryMapStage`
+→ `handleTapWord` → `speakWord`, `useTTS.autoSpeakSentence` — automatic, so the header chip
+mutes it). **A correct answer is silent** (owner, 2026-12-21), whether green or orange — a
+word found after misses too; the next prompt's word (§ 3.1a) then plays without waiting.
 Alongside the prompt autoplay and the prompt bar's speaker (§ 3.1a) it is the only
 narration on the page, and the arming tap is silent — sound is the reward for deciding, not for
 pointing.
 
-* **The tapped word, not the target.** They are the same word on a correct answer. On a
-  wrong one, the prompt bar is showing the *target's* pronunciation, so hearing something
+* **The tapped word, not the target.** On a wrong tap the prompt bar is showing the *target's* pronunciation, so hearing something
   else is the answer to "why was that wrong?". (The target itself was already spoken when
   the prompt appeared, § 3.1a; replaying it on a miss would only drown out the word the
   player actually chose.)
-* **Every committed tap speaks**, including the failed prompt's single lock-in tap
-  (§ 3.3a), which is where hearing the word you could not find is worth the most.
+* **The failed prompt's lock-in tap still speaks** (§ 3.3a). `tapWord` returns `"correct"`
+  for it (it is the target), but it seals red, and hearing the word you could not find is
+  worth the most there.
 * It is the **only** sound on a tap — the app has no answer-feedback sound
   (docs/AUDIO_PLAYBACK.md § 7) — and it is fire-and-forget: narration failing must never break an answer. `useTTS` handles the
   cloud → browser fallback itself, and no-ops when the learner has TTS off.
@@ -735,6 +756,31 @@ row of chrome shrinks every word; the price is that a long gloss ellipsizes soon
   the query stays, so the matches stay lit. While the keyboard is up it covers the lower part
   of the fitted map.
 * zh only, like the game.
+
+### 3.8 The length filter — 1 · 2 · 3 · 4
+
+*Code: `src/games/memory-map/MemoryMapLengthFilter.tsx` (the keys), `MemoryMapStage.tsx`
+(`lengthFilter`, kept across prompts; passed to `MemoryMapPrompt` as its `lengthFilter` slot),
+`MemoryMapPrompt.tsx` (draws the slot in the controls row), `theme/halfKeycap.ts` →
+`halfKeycapSx`,
+`MemoryMapWorld.tsx` (`lengthFilter`, folded into `dimmed`), `constants.ts` →
+`LENGTH_FILTERS`.*
+
+Four **half keycaps** in the prompt's controls row, between the spacer and the word finder
+(owner, 2026-12-21: "half keycap buttons in the toolbar"; they sat in the break's header row
+for a few hours before that). They LATCH: off is a white face raised on a `COLORS.grey` lip
+(the writing flp tool row's pair); on is pressed flush with the game hue's `mid` face. Choosing a length dims every word whose **character count** (`Array.from`, so a
+supplementary-plane hanzi counts once) differs, at the finder's `FINDER_DIMMED_OPACITY`;
+tapping the lit key again clears it. One length at a time. It composes with the finder: a
+word is dimmed if it fails either. Same standing as the finder otherwise — dimmed words stay
+tappable, no mark, no try. Unlike the finder it is **not** cleared on a new prompt (owner,
+2026-12-21): it stays on across answers until the lit key is tapped off, for this Stage's
+mount only (never saved with the run). It gives nothing away: the prompt's
+pinyin already shows the syllable count. A word over four characters never matches a filter.
+
+The header band behind Leave's row is painted the game hue's tint (`RAMP[GAME_HUE].tint`,
+`memory-map-stage__exit-clearance`), the same tint as the prompt's controls row and the map's
+water, so the top of the screen reads as Memory Map's rather than as the break's white ground.
 
 ---
 
@@ -900,6 +946,15 @@ hue family, the panel reading as the lighter sea inside it. The armed word's `bl
 outline is the strong tier of the same family, which stays distinct from the water and is
 still none of the outcome hues.
 
+**One typeface: 975 Maru SC, Latin included** (owner, 2026-12-21). Every piece of the game's
+own text — the gloss, the pinyin, Skip, the length keys, the confirm nudge, the growth toast,
+the inspect popup — is set in `GAME_FONT` (re-exported by `constants.ts` from `src/games/shared/gameFont.tsx`,
+= `FONTS.cjk`, which `useChineseFont` points at 975 Maru SC), so the English matches the map's
+rounded words. Since the same day this is every game's face ([GAMES_FEATURE.md](./GAMES_FEATURE.md)
+§ "The game face"), applied once by `GameFontProvider`. The
+face ships regular only; bold text is browser-synthesized. The break's chrome (Leave, the
+title, the audio chip) belongs to the break frame and keeps the UI sans.
+
 **DOM + CSS `transform` on a world layer. No `requestAnimationFrame` loop, no Pixi.**
 Same class as Match Speed: the fitted camera is a transform, colours are CSS transitions, the
 pulse is a keyframe animation. The 50-slot cap is what makes this safe — no viewport
@@ -926,7 +981,7 @@ CREATE TABLE memory_map_slots_zh (                -- as of migration 173
   angle          REAL        NULL,                -- degrees, 0 = east, clockwise
   tilt           REAL        NOT NULL,            -- degrees, −30…+30 (normal, σ 6), frozen
   bow            REAL        NOT NULL,            -- outer-char lean, degrees, −15…+15 (normal, σ 5), frozen
-  scale          REAL        NOT NULL,            -- 0.95–1.8, frozen
+  scale          REAL        NOT NULL,            -- MEMORY_MAP_SCALE_RANGE (1.25–1.8 since 2026-12-21), frozen
   "createdAt"    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT uq_memory_map_slots_zh_user_entry UNIQUE ("userId", "vocabEntryId")
 );
@@ -994,7 +1049,7 @@ learner opens the game on the new code.
 | **Routes** | `server/routes/memoryMapRoutes.ts` — `GET /api/memoryMap?frameAspect=` (load + fill), `POST /api/memoryMap/graduate` (slot refill, returning the replacement). camelCase paths per [BACKEND_LAYERING.md](./BACKEND_LAYERING.md). |
 | **Contract** | `server/contracts/wire.ts` — `MemoryMapSlot`, `MemoryMapWord`, `MemoryMapResponse` (incl. `frameAspect`), `MemoryMapGraduateResponse`, `MemoryMapLink`, `MEMORY_MAP_CAPACITY`, `MEMORY_MAP_SCALE_RANGE`, `MEMORY_MAP_TILT_RANGE`, `MEMORY_MAP_FRAME_ASPECT_RANGE`, `MEMORY_MAP_DEFAULT_FRAME_ASPECT` |
 | **Client API** | `src/api/memoryMap.ts` via `apiGet`/`apiPost` (`src/api/http.ts`) — **no function takes a token** ([FRONTEND_LAYERING.md](./FRONTEND_LAYERING.md)) |
-| **Game** | `src/games/memory-map/` — `MemoryMapStage.tsx` (the run's screen; break host only), `MemoryMapWorld.tsx` (fixed-camera world layer), `MemoryMapWord.tsx`, `MemoryMapPrompt.tsx` (incl. the word finder), `frameCheck.ts`, `constants.ts` (`MARK_TYPE = 'reading'`), `types.ts`, `runStorage.ts`, `useMemoryMapRun.ts`, `useTapGesture.ts`, `promptQueue.ts` |
+| **Game** | `src/games/memory-map/` — `MemoryMapStage.tsx` (the run's screen; break host only), `MemoryMapWorld.tsx` (fixed-camera world layer), `MemoryMapWord.tsx`, `MemoryMapPrompt.tsx` (incl. the word finder), `MemoryMapLengthFilter.tsx` (§ 3.8), `frameCheck.ts`, `constants.ts` (`MARK_TYPE = 'reading'`), `types.ts`, `runStorage.ts`, `useMemoryMapRun.ts`, `useTapGesture.ts`, `promptQueue.ts` |
 
 The load effect must key on `user?.id` / `isAuthenticated`, **never on `token`** — the
 map plus an in-progress run is exactly the state a silent-refresh reload would destroy

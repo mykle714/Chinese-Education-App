@@ -1165,8 +1165,13 @@ export const MEMORY_MAP_CAPACITY = 50;
  * whole map to the screen, so scaling every word alike is a wash on screen. To make
  * everything bigger, the levers are fewer words (`MEMORY_MAP_CAPACITY`), tighter packing
  * (the frame, memoryMapSpawn.ts → `frameCost`) or less padding (`FIT_PADDING`), not this.
+ *
+ * The floor rose 0.95 → 1.25 (owner, 2026-12-21: "increase the minimum size a character
+ * can appear"). With the max fixed, that narrows the ratio 1.9× → 1.44×, so the smallest
+ * words come up against the rest. Frozen per slot: existing maps keep their old sizes
+ * until their slots are re-spawned (a map reset).
  */
-export const MEMORY_MAP_SCALE_RANGE = { min: 0.95, max: 1.8 } as const;
+export const MEMORY_MAP_SCALE_RANGE = { min: 1.25, max: 1.8 } as const;
 
 /**
  * The render tilt drawn once per SLOT, in degrees, and frozen (§ 2.3). Positive is

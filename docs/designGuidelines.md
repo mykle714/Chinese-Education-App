@@ -68,7 +68,7 @@ object's wall:
 
 | Wall | Helpers | Rim light on | Users |
 |---|---|---|---|
-| Diagonal, outset (the tower style's (1, 1) extrusion) | `roundedEdgeFillet`, `roundedEdgeRimLight` | top + left edges | filter keys (`FilterKeycaps` → `keyShadow`; td's cards page), card-stock mini cards (`components/miniCardStock.ts`), the footer slab (`MobileFooter` → `slabLipShadow`), the Account band spines (`Spine` → `spineShadow`), Sentence Tiles tiles (`sentenceTilesStyles.ts` → `tileStockShadow`; `roundedEdgeRimLight(face, 1)` puts the rim light inside a 1px inset outline ring) |
+| Diagonal, outset (the tower style's (1, 1) extrusion) | `roundedEdgeFillet`, `roundedEdgeRimLight` | top + left edges | filter keys (`FilterKeycaps` → `keyShadow`; td's cards page), card-stock mini cards (`components/miniCardStock.ts`), the footer slab (`MobileFooter` → `slabLipShadow`), Sentence Tiles tiles (`sentenceTilesStyles.ts` → `tileStockShadow`; `roundedEdgeRimLight(face, 1)` puts the rim light inside a 1px inset outline ring) |
 | Diagonal, inset (a key set into a slab) | `roundedEdgeInsetFillet`, `roundedEdgeRimLight` | top + left edges | none since 2026-11-10 (the footer's active tab, its one user, became a flat sliding selector) |
 | Straight lip (`0 Npx 0 wall`, the wall head-on) | `roundedEdgeFilletDown`, `roundedEdgeRimLightTop` | top edge | flp plate buttons + game-break plates (`towerPlate.ts`), the game-break token (`GameBreakCard`), eip Add key + headword tile, acp keycaps, Dictionary keycaps, every beginner-keyboard key (`keycapStyle.ts` → `keycapShadow`) and its SVG key-press balloon (`KeyPreview.tsx`, `rimLightColor` only: it is always pressed down, so it has no lip or fillet; docs/BEGINNER_KEYBOARD.md § 6z-17), Match Speed cards |
 | Iso solid (SVG) | `IsoSolid` `roundedEdge={palette.edgeLight}` | the top's back edge | IsoCard, IsoPaperStack, raised IsoFloorLabel, IsoLever base, acp bins' top layers — [ISO_ART_FRAMEWORK.md](./ISO_ART_FRAMEWORK.md) § "The rounded edge" |
@@ -85,7 +85,7 @@ Rules:
   (`ReaderMoreInfoKey.tsx`), 2026-11-17 (since 2026-11-27 a half keycap, which draws no rounded edge at all).
 - **Exceptions:** the half keycap (§ "The half keycap" — its rim light read as a side on a
   2px lip, owner 2026-11-27); td's menu row keys (`TowerMenuRow` — flat 2D keys with no side,
-  standing on a hard ink base shadow, owner 2026-12-07); the MonthlyCalendar board (`MonthlyCalendar` → `BoardWall` — heavy ink round the top face and round the whole, where a rim light would read as a second outline, user 2026-12-10); an object whose edge is already a bevel (`IsoPlatform`'s light rim) and a solid whose top is hidden under another (a card stack's body, a bin's
+  standing on a hard ink base shadow, owner 2026-12-07); the MonthlyCalendar board (`MonthlyCalendar` → `BoardWall` — a white face on a grey diagonal wall, where a white rim light would not show); an object whose edge is already a bevel (`IsoPlatform`'s light rim) and a solid whose top is hidden under another (a card stack's body, a bin's
   under-layers). Clouds are not rectangular.
 - Colours come from the caller's face + wall pair, so nothing leaves the colour framework;
   the HTML forms use CSS `color-mix`, so CSS variables (the Tier 2 night slate) work.
@@ -115,7 +115,10 @@ Users: every Reader control (docs/USER_DOCUMENT_FEATURE_SUMMARY.md § Look → K
 cyoa story toolbar that shares them; `EipAddKey thickness="half"` (the Reader's rdb only); the
 `/reader` home's Documents / Journal keys (14px corner) and its document keys — whole grid cards
 and list rows as hued half keycaps (`features/reader/readerDocumentKey.ts`, 16px corner). A
-half keycap can be card-sized: the lip stays 2px whatever the face's size.
+half keycap can be card-sized: the lip stays 2px whatever the face's size. Outside the Reader:
+the writing flp's **"Used in"** key (`WritingSourceWords`, neutral white on grey), Study Group
+chat's gold Send key, and Memory Map's latching **1–4 length keys** in its prompt's controls row
+(`games/memory-map/MemoryMapLengthFilter.tsx` — white on grey off, blue mid latched on).
 
 ## Constructs
 You can understand the different constructs of this project by inspecting the tables in the Database Schema section below.

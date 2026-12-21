@@ -6,7 +6,6 @@ import { resolveDisplayDefinition, resolveDisplayPronunciation, stripParentheses
 import type { Language } from "../../types";
 import type { BoardCard, CardVisualState } from "./types";
 import { COLORS } from "../../theme/colors";
-import { FONTS } from "../../theme/fonts";
 import { keycapPressSx } from "../../theme/keycapPress";
 import { roundedEdgeFilletDown, roundedEdgeRimLightTop } from "../../theme/roundedEdge";
 import {
@@ -29,6 +28,7 @@ import {
     WRONG_CARD_INK,
     WRONG_FEEDBACK_MS,
 } from "./constants";
+import { GAME_FONT } from "../shared/gameFont";
 
 interface MatchSpeedCardProps {
     card: BoardCard;
@@ -304,7 +304,7 @@ const MatchSpeedCard: React.FC<MatchSpeedCardProps> = ({
                         // Step 2 of the fit: scale by length. Step 3: clamp at
                         // DEF_MAX_LINES with an ellipsis, so even a gloss past the
                         // band's floor size cannot push the fixed row height.
-                        fontFamily: FONTS.sans,
+                        fontFamily: GAME_FONT,
                         fontSize: `${fontSizeForGloss(gloss)}px`,
                         fontWeight: 500,
                         letterSpacing: "0.005em",

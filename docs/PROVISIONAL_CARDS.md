@@ -505,7 +505,7 @@ notice is generic — Match Speed and flp cannot even name the set, and a stream
 supply keeps adding to it after the notice is gone.
 
 `LentCardBadge` is the in-round tell: **one icon**, shown large on the notice and small
-in the corner of a lent card, so the learner meets the mark before they have to read it.
+on every lent word in play, so the learner meets the mark before they have to read it.
 The icon is currently the **icons8 "Hourglass" (id `15850`)**, held in one constant
 (`LENT_ICON_ID`) — a deliberate placeholder, and the reason both sites go through this
 module rather than naming an id each.
@@ -513,10 +513,32 @@ module rather than naming an id each.
 | Site | Form |
 |---|---|
 | `ProvisionalCardsNotice` heading | 30px icon beside the title |
-| `ProvisionalCardsNotice` footnote | 15px inline, only when the caller passes `badgedInRound` — the surfaces that show no badge must not promise one |
-| `MatchSpeedCard` | 13px on a translucent disc, top-right corner |
+| `ProvisionalCardsNotice` footnote | 15px inline: "The [hourglass] marks them. Keep any you like at the end." Every caller marks its lent words, so the footnote does not say where |
+| `MatchSpeedCard` | 13px `LentCardBadge` on a translucent disc, top-right corner, **foreign face only** |
+| flp card (`FlashCardSection` → `CardFaceSide.cornerBadge`) | 16px `LentCardBadge`, top-right of the printed panel, **both faces** (the writing flp's faces too); dropped on the back face while the fie canvas is up |
+| `WordSearchWordList` | 14px `LentCardIcon` right after the lent word's gloss — never on the grid |
+| `SpeedReadingPrompt` | 18px `LentCardIcon` (14px on a sentence round) after the pinyin — never on an option |
+| `MemoryMapPrompt` | 16px `LentCardIcon` leading the controls row when the target is lent — never on a map word |
+| `SuperpositionHints` | 16px `LentCardIcon` beside a lent word's audio button, in its word-info column — never on a tile. The deal says which words are lent: `SuperpositionWord.lent` (`server/contracts/superposition.ts`), from the candidate row's `starterPackBucket` (`WritingGridDAL.findCandidateWords` → `lent`) |
 
-**The badge goes on the FOREIGN side only, and that is correctness rather than layout.**
+Writing Grid lends (§ 4) but shows **no mark**, by decision. Superposition and Writing Grid
+show no arrival notice and no keep offer.
+
+**Memory Map's notice and offer** (`MemoryMapStage`): the notice opens only when the
+break's own load lent NEW words onto the map (the lent ids in `MemoryMapResponse.newlyPlaced`),
+lists them, and uses its own body sentence (`itemizedBody`: "You're a few cards short for
+your map, so we've lent you these:"); the 3·2·1 waits for it. Lent words left on the map by
+an earlier break are not announced again. The keep offer lists only the lent words the
+player **answered** this break, any colour (`useMarkedLentWords`, fed by
+`useMemoryMapRun`'s `onWordResolved`) — a lent word that only sits on the map is never
+offered — and holds the break's report until it is answered.
+
+**The placement rule: the mark never sits on anything that could point at the answer.**
+Each site above puts it on the QUESTION (a prompt, a gloss) or on a card that is the whole
+question, never on a candidate answer. Speed Reading's two options differ by one
+character, so a marked option would be the answer; a marked Memory Map word or Word Search
+letter would be a word to find without reading it.
+**Match Speed's badge goes on the FOREIGN side only, and that is correctness rather than layout.**
 Badging both faces of a lent pair would mark two board cards as belonging together, so a
 player could match by badge instead of by reading — the same leak Match Speed's fixed
 card size exists to prevent ([MATCH_SPEED_GAME.md](./MATCH_SPEED_GAME.md)). One badged

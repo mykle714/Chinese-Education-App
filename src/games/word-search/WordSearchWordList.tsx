@@ -1,11 +1,12 @@
 import React from "react";
 import { Box } from "@mui/material";
 import { COLORS } from "../../theme/colors";
-import { FONTS } from "../../theme/fonts";
 import { LEADING, SIZE, WEIGHT } from "../../theme/scale";
 import { HINT_ACCENT_COLOR, HINT_HIGHLIGHT_BG } from "./constants";
 import { stripParentheses } from "../../utils/definitionUtils";
 import type { PlacedWord } from "./types";
+import { LentCardIcon } from "../../components/LentCardBadge";
+import { GAME_FONT } from "../shared/gameFont";
 
 interface WordSearchWordListProps {
     words: PlacedWord[];
@@ -15,6 +16,8 @@ interface WordSearchWordListProps {
      *  is active. Highlighted in the hint ink so the mask one row above is
      *  visibly attached to the gloss it belongs to. */
     hintEntryKey?: string | null;
+    /** entryKeys of the run's lent (provisional) words, marked with the hourglass. */
+    lentEntryKeys?: ReadonlySet<string>;
 }
 
 /**
@@ -55,10 +58,15 @@ interface WordSearchWordListProps {
  * highlight — found beats hinted, and the hint state is cleared at that moment anyway
  * (`WordSearchPage`'s `onFound`).
  *
+ * A lent word (docs/PROVISIONAL_CARDS.md § 5) carries the hourglass just after its gloss.
+ * The mark lives HERE and never on the board: a badge on a grid letter would point at
+ * where the word is hidden. Placed inside the gloss's own element, so a found lent word
+ * fades with its gloss; it is not struck through (an image has no text decoration).
+ *
  * Wraps freely; the row band it sits in is allowed to scroll if a long set overflows.
  * See docs/WORD_SEARCH_GAME.md §3.
  */
-const WordSearchWordList: React.FC<WordSearchWordListProps> = ({ words, found, hintEntryKey = null }) => {
+const WordSearchWordList: React.FC<WordSearchWordListProps> = ({ words, found, hintEntryKey = null, lentEntryKeys }) => {
     return (
         <Box
             className="word-search__word-list"
@@ -99,7 +107,7 @@ const WordSearchWordList: React.FC<WordSearchWordListProps> = ({ words, found, h
                                 // reader by virtue of being separate elements.
                                 aria-hidden
                                 sx={{
-                                    fontFamily: FONTS.sans,
+                                    fontFamily: GAME_FONT,
                                     fontSize: SIZE.bodyLg,
                                     lineHeight: LEADING.tight,
                                     color: COLORS.textFaint,
@@ -117,7 +125,7 @@ const WordSearchWordList: React.FC<WordSearchWordListProps> = ({ words, found, h
                                     : " word-search__word-list-item--pending"
                             }${isHinted ? " word-search__word-list-item--hinted" : ""}`}
                             sx={{
-                                fontFamily: FONTS.sans,
+                                fontFamily: GAME_FONT,
                                 // SIZE.bodyLg — the play panel's one text size, shared
                                 // with the hint reveal (`WordSearchHintRow`).
                                 fontSize: SIZE.bodyLg,
@@ -154,6 +162,13 @@ const WordSearchWordList: React.FC<WordSearchWordListProps> = ({ words, found, h
                             }}
                         >
                             {gloss || w.entryKey}
+                            {lentEntryKeys?.has(w.entryKey) && (
+                                <LentCardIcon
+                                    size={14}
+                                    className="word-search__word-list-lent-icon"
+                                    title="Borrowed card"
+                                />
+                            )}
                         </Box>
                     </React.Fragment>
                 );

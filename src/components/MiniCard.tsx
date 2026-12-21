@@ -1,4 +1,4 @@
-import { forwardRef, useMemo, type ReactNode } from "react";
+import { forwardRef, useMemo, type ReactElement, type ReactNode } from "react";
 import { Box, Typography, useTheme, type BoxProps } from "@mui/material";
 import ForeignText from "./ForeignText";
 import GlossText from "./GlossText";
@@ -92,7 +92,7 @@ export interface MiniCardProps extends Omit<BoxProps, "children"> {
     masteryBar?: MasteryBar | null;
     /**
      * The face's footprint — `regular` (92×132, every surface), `large` (146×210), `micro`
-     * (74×106, word and gloss only, the writing flp's "More" popover) or `compact` (78×112,
+     * (74×106, word and gloss only, the writing flp's "Used in" popover) or `compact` (78×112,
      * only the acp dock, for a pack that won't fit across at regular — a 4-card pack on a
      * phone; AddCardsPage → `dockCardSize`). See MINI_CARD_DIMENSIONS
      * in miniCardFace.ts; the contents re-lay per size via MINI_CARD_CONTENT_LAYOUT (same file).
@@ -284,18 +284,19 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
             </Box>
 
             {/* Definition — anchored to the bottom (clear of the strip when present),
-                clamped to 2 lines, independent of the icon slot / word above. */}
+                clamped to 2 lines, independent of the icon slot / word above. `micro`
+                instead centres it in the band between the word and that bottom anchor. */}
+            {wrapDefinitionBand(layout.definitionTop, definitionBottom, layout.sideInset,
             <Typography
                 className="mini-card__definition"
                 sx={{
-                    position: "absolute",
-                    // `micro` hangs the gloss under the word; every other face anchors it to the bottom.
+                    // Inside `micro`'s band the gloss is a static flex item (the band
+                    // centres it); every other face positions it absolutely from the bottom.
                     ...(layout.definitionTop !== undefined
-                        ? { top: layout.definitionTop }
-                        : { bottom: definitionBottom - DEFINITION_DESCENDER_ROOM }),
+                        // Matching top padding keeps the descender room from nudging the text off-centre.
+                        ? { position: "relative", width: "100%", paddingTop: `${DEFINITION_DESCENDER_ROOM}px` }
+                        : { position: "absolute", bottom: definitionBottom - DEFINITION_DESCENDER_ROOM, left: layout.sideInset, right: layout.sideInset }),
                     paddingBottom: `${DEFINITION_DESCENDER_ROOM}px`,
-                    left: layout.sideInset,
-                    right: layout.sideInset,
                     fontSize: definitionFontSize,
                     // Typography pins the theme's sans; restate the card's face.
                     fontFamily: FONTS.cjk,
@@ -314,7 +315,8 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
                 }}
             >
                 <GlossText text={definition} />
-            </Typography>
+            </Typography>,
+            )}
 
             {masteryBar && <MasteryStrip bar={masteryBar} size={size} />}
 
@@ -324,6 +326,25 @@ const MiniCard = forwardRef<HTMLDivElement, MiniCardProps>(function MiniCard(
 });
 
 export default MiniCard;
+
+/**
+ * `micro` only (a face with `definitionTop`): wrap the gloss in an absolute band running
+ * from `definitionTop` (just under the word) down to the face's bottom anchor, and centre
+ * it vertically there — so a one-line gloss sits in the middle of the space a two-line
+ * one fills, rather than hanging under the word over an empty bottom (user 2026-12-21).
+ * Other faces return the gloss as-is (it positions itself from the bottom).
+ */
+function wrapDefinitionBand(definitionTop: number | undefined, definitionBottom: number, sideInset: number, gloss: ReactElement): ReactElement {
+    if (definitionTop === undefined) return gloss;
+    return (
+        <Box
+            className="mini-card__definition-band"
+            sx={{ position: "absolute", top: definitionTop, bottom: definitionBottom - DEFINITION_DESCENDER_ROOM, left: sideInset, right: sideInset, display: "flex", alignItems: "center", zIndex: 1 }}
+        >
+            {gloss}
+        </Box>
+    );
+}
 
 /**
  * The conversation-frequency corner badge (1 = almost never spoken … 5 = constant in

@@ -658,6 +658,8 @@ const WordSearchStage: React.FC<WordSearchStageProps> = ({
     );
     const sortOffer = useProvisionalSortOffer(runOver, sortOfferWords);
     const dismissSortOffer = sortOffer.dismiss;
+    // The lent words, hourglass-marked in the word list (WordSearchWordList).
+    const lentEntryKeys = useMemo(() => new Set(data?.provisionalWords ?? []), [data]);
 
     /**
      * The flp break's Leave (docs/FLP_GAME_BREAKS.md § 2). A LIVE run ends with what it
@@ -762,7 +764,12 @@ const WordSearchStage: React.FC<WordSearchStageProps> = ({
                         paddingTop: `${glossBandTop + GRID_EDGE_PX}px`,
                     }}
                 >
-                    <WordSearchWordList words={data.words} found={found} hintEntryKey={hints.entryKey} />
+                    <WordSearchWordList
+                        words={data.words}
+                        found={found}
+                        hintEntryKey={hints.entryKey}
+                        lentEntryKeys={lentEntryKeys}
+                    />
                 </Box>
 
                 <WordSearchGrid

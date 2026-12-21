@@ -4,6 +4,7 @@ import { usePageTitle } from "../../hooks/usePageTitle";
 import { useBlockEdgeSwipe } from "../../hooks/useBlockEdgeSwipe";
 import { GameLeafPage } from "../shared/GameSurface";
 import { GAMES_HUB_EXIT } from "../runtime/gameExit";
+import { GameFontProvider } from "../shared/gameFont";
 import type { GameStageFrameProps } from "../types";
 // The game's accent hue — one constant drives its hub row and its own ground (§ A6b).
 import { GAME_HUE, modeConfigFor } from "./constants";
@@ -18,7 +19,8 @@ import WordSearchStage from "./WordSearchStage";
  */
 const WordSearchPageFrame: React.FC<GameStageFrameProps> = ({ title, onExitRequest, headerRight, children }) => (
     <GameLeafPage hue={GAME_HUE} title={title} onBack={onExitRequest} rightContent={headerRight}>
-        {children}
+        {/* The game face for the Stage; the page header keeps the UI sans. */}
+        <GameFontProvider>{children}</GameFontProvider>
     </GameLeafPage>
 );
 

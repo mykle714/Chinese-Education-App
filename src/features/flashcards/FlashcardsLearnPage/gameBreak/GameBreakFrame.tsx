@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useMemo, useRef } from "react";
 import { Box } from "@mui/material";
 import { GameSurfaceContext } from "../../../../games/shared/gameSurface";
 import { GameFrameHostContext } from "../../../../games/shared/gameFrameExit";
+import { GameFontProvider } from "../../../../games/shared/gameFont";
 import type { GameStageFrameProps } from "../../../../games/types";
 import type { RampHue } from "../../../../theme/colors";
 import { useGameBreakHost } from "./gameBreakHost";
@@ -19,6 +20,8 @@ import { useGameBreakHost } from "./gameBreakHost";
  *     look goes, the content fades in, and `exitRowTrailing` portals into the row's slot.
  *   - `title` is the row's (the area reads it from the adapter's candidate); `headerRight`
  *     is a page-host concern; both are ignored here.
+ *   - The game's FACE (`GameFontProvider`, src/games/shared/gameFont.tsx): 975 Maru SC for
+ *     everything the Stage draws.
  *   - The game's HUE still reaches the game's own parts through
  *     `GameSurfaceContext` — provided directly, never via `GameSurfaceProvider`, whose
  *     `useThemeColor` would repaint the browser chrome (decided 2026-10-18).
@@ -51,7 +54,9 @@ function makeGameBreakFrame(hue: RampHue): React.FC<GameStageFrameProps> {
                         // end card, notices) to the screen below the status bar.
                         sx={{ position: "relative", flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}
                     >
-                        {children}
+                        {/* The game face (975 Maru SC) for the game only — the break's header
+                            row and cards are outside this frame and keep the UI sans. */}
+                        <GameFontProvider>{children}</GameFontProvider>
                     </Box>
                 </GameFrameHostContext.Provider>
             </GameSurfaceContext.Provider>

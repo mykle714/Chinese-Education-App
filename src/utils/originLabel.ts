@@ -5,7 +5,7 @@ import { ROUTED_GAMES } from "../games/registry";
  *
  * Used by the provisional set-mode sort flow (docs/PROVISIONAL_CARDS.md § 7): the offer
  * records WHERE it was accepted from (`?from=<pathname>`), and the completion popup uses
- * that to name its "back" button ("Back to Bubble Match") instead of the vague "Go back".
+ * that to name its "back" button ("Back to Word Search") instead of the vague "Go back".
  *
  * Game titles are read from `ROUTED_GAMES` rather than restated, so a renamed game
  * renames the button too. Non-game origins are the handful of pages that can open the

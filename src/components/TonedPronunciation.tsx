@@ -1,5 +1,6 @@
 import React from "react";
 import { Box, Typography, type SxProps, type Theme } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { getToneColor } from "../utils/toneColors";
 import { FONTS } from "../theme";
 import { WEIGHT } from "../theme/scale";
@@ -18,12 +19,9 @@ import { WEIGHT } from "../theme/scale";
  * about what it is rendering. The tone colours are shared with cpcd via `toneColors`,
  * so the two agree without either owning the other.
  *
- * `renderBelowSyllable` stacks a slot under each syllable (the syllable stays centred on it),
- * for per-character marks such as Superposition's finished-character check.
- *
  * Used by Memory Map's prompt (`MemoryMapPrompt`) and the writing flp card
  * (`WritingCardFace`), Writing Grid, the lookalike notice and Superposition's word info
- * (`SuperpositionHints`, the only `renderBelowSyllable` user). Referenced by
+ * (`SuperpositionHints`). Referenced by
  * docs/WRITING_PRACTICE_REWORK.md § 3 and docs/SUPERPOSITION_GAME.md § Play.
  */
 interface TonedPronunciationProps {
@@ -34,23 +32,26 @@ interface TonedPronunciationProps {
     /** Space between syllables, px. */
     gap?: number;
     justifyContent?: "flex-start" | "center";
-    /** Something to draw under the `index`th syllable. Return the same size for every syllable so the row never reflows. */
-    renderBelowSyllable?: (index: number) => React.ReactNode;
+    /** The syllables' face. Defaults to the theme's UI face (FONTS.sans app-wide, GAME_FONT inside a game —
+     * src/games/shared/gameFont.tsx); the writing flp card passes FONTS.cjk (975 Maru SC) to match its face. */
+    fontFamily?: string;
     sx?: SxProps<Theme>;
 }
 
 const TonedPronunciation: React.FC<TonedPronunciationProps> = ({
-    pronunciation, className, fontSize, gap = 8, justifyContent = "flex-start", renderBelowSyllable, sx,
-}) => (
-    <Box className={className} sx={[{ display: "flex", flexWrap: "wrap", columnGap: `${gap}px`, justifyContent }, ...(Array.isArray(sx) ? sx : [sx])]}>
-        {pronunciation.split(/\s+/).filter(Boolean).map((syllable, i) => {
-            const text = (
+    pronunciation, className, fontSize, gap = 8, justifyContent = "flex-start", fontFamily: fontFamilyProp, sx,
+}) => {
+    const theme = useTheme();
+    const fontFamily = fontFamilyProp ?? theme.typography.fontFamily ?? FONTS.sans;
+    return (
+        <Box className={className} sx={[{ display: "flex", flexWrap: "wrap", columnGap: `${gap}px`, justifyContent }, ...(Array.isArray(sx) ? sx : [sx])]}>
+            {pronunciation.split(/\s+/).filter(Boolean).map((syllable, i) => (
                 <Typography
                     key={`${syllable}-${i}`}
                     component="span"
                     className={`${className}-syllable`}
                     sx={{
-                        fontFamily: FONTS.sans,
+                        fontFamily,
                         fontSize,
                         fontWeight: WEIGHT.semibold,
                         color: getToneColor(syllable),
@@ -59,16 +60,9 @@ const TonedPronunciation: React.FC<TonedPronunciationProps> = ({
                 >
                     {syllable}
                 </Typography>
-            );
-            if (!renderBelowSyllable) return text;
-            return (
-                <Box key={`${syllable}-${i}`} className={`${className}-syllable-column`} sx={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
-                    {text}
-                    {renderBelowSyllable(i)}
-                </Box>
-            );
-        })}
-    </Box>
-);
+            ))}
+        </Box>
+    );
+};
 
 export default TonedPronunciation;

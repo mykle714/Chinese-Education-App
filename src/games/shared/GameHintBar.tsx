@@ -2,8 +2,8 @@ import React from "react";
 import { Box } from "@mui/material";
 import Icon from "../../components/Icon";
 import { COLORS } from "../../theme/colors";
-import { FONTS } from "../../theme/fonts";
 import { LEADING } from "../../theme/scale";
+import { GAME_FONT } from "./gameFont";
 
 interface GameHintBarProps {
     /**
@@ -99,7 +99,7 @@ const GameHintBar: React.FC<GameHintBarProps> = ({ classPrefix, units, maxUnits,
                         display: "flex",
                         alignItems: "center",
                         gap: "5px",
-                        fontFamily: FONTS.sans,
+                        fontFamily: GAME_FONT,
                         fontSize: 12.5,
                         fontWeight: 600,
                         lineHeight: LEADING.none,

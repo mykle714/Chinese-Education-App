@@ -42,6 +42,8 @@ export { SpeakerButton };
 // See docs/ARCHITECTURE_REVIEW.md finding 9.
 export { ChineseBlock, EnglishBlock, CardFaceSide } from "../card/CardFace";
 import { CardFaceSide, ChineseBlock, EnglishBlock } from "../card/CardFace";
+import { LentCardBadge } from "../../../components/LentCardBadge";
+import { isProvisional } from "../../../utils/provisionalCards";
 import BreakCardLayer from "./gameBreak/BreakCardLayer";
 import ReadyOutCardLayer, { type AnotherSetOffer, type ReadyOutKind } from "./ReadyOutCardLayer";
 import CardsSeenMilestoneBurst from "./CardsSeenMilestoneBurst";
@@ -301,6 +303,22 @@ const CardFace: React.FC<{
     // iconLayout / textLayout / textColors / cardColor below sees the resolved values.
     // docs/CARD_ICON_LAYOUT.md § "Use mode".
     const entry = React.useMemo(() => resolveCardLook(rawEntry), [rawEntry]);
+    // A lent (provisional) card carries the hourglass in its panel's top-right corner, on
+    // BOTH faces (docs/PROVISIONAL_CARDS.md § 5). Unlike Match Speed there is no answer on
+    // the table for the mark to point at — the flp shows one card, and the mark says only
+    // "this word is borrowed" — so neither face is held back. The offset clears the cream
+    // rim (`--card-stock-inset`) so the disc sits on the printed panel. A fresh element per
+    // face: one React node cannot mount twice.
+    const lent = isProvisional(rawEntry);
+    const lentBadge = () =>
+        lent ? (
+            <LentCardBadge
+                className="flp-card__lent-badge"
+                size={16}
+                top="calc(var(--card-stock-inset, 0px) + 8px)"
+                right="calc(var(--card-stock-inset, 0px) + 8px)"
+            />
+        ) : null;
     // Every card is one of the Deck Tower's cards: no drop shadow (it lies flush on the
     // deck, as the tower's own top card does), and the tower's slow flip.
     const cardShadow = "none";
@@ -381,8 +399,8 @@ const CardFace: React.FC<{
                     overflow: 'visible',
                 }}
             >
-                <CardFaceSide rotated={false} contentGap={1} showIcon={false} inert={isFlipped} contentHidden={contentHidden} flipMs={flipMs} fill={writingFace("front")} />
-                <CardFaceSide rotated contentGap={1} showIcon={false} inert={!isFlipped} contentHidden={contentHidden} flipMs={flipMs} fill={writingFace("back")} />
+                <CardFaceSide rotated={false} contentGap={1} showIcon={false} inert={isFlipped} contentHidden={contentHidden} flipMs={flipMs} fill={writingFace("front")} cornerBadge={lentBadge()} />
+                <CardFaceSide rotated contentGap={1} showIcon={false} inert={!isFlipped} contentHidden={contentHidden} flipMs={flipMs} fill={writingFace("back")} cornerBadge={lentBadge()} />
             </Card>
             </>
         );
@@ -432,7 +450,7 @@ const CardFace: React.FC<{
                 inert={isFlipped}
                 contentHidden={contentHidden}
                 flipMs={flipMs}
-               
+                cornerBadge={lentBadge()}
             >
                 {sideOneLanguage === 'zh'
                     // Reading mode: the pinyin and the speaker would both hand over the
@@ -485,7 +503,9 @@ const CardFace: React.FC<{
                 inert={!isFlipped}
                 contentHidden={contentHidden}
                 flipMs={flipMs}
-               
+                // Not while the fie canvas is up: the learner is arranging icons on this
+                // face, and a fixed mark over the corner would hide what they place there.
+                cornerBadge={editCanvas ? null : lentBadge()}
             />
 
             {/* Drag overlay — shown on the front card and the card currently flying off */}

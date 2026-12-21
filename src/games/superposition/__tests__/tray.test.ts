@@ -29,6 +29,26 @@ describe('trayLayout', () => {
     expect(slots[1].top).toBe(60);
   });
 
+  it('keeps the last row clear of a reserved right corner, centred in its own span', () => {
+    // 390 wide, 7 per row; the last row must stop 120px from the right: (390 − 12 − 120 + 8) / 48 → 5 fit.
+    const reserved = { ...metrics, lastRowRightPx: 120 };
+    const { slots } = trayLayout(10, 390, reserved);
+    const last = slots.slice(7);
+    expect(last).toHaveLength(3);
+    const span = 390 - 12 - 120;
+    expect(last[0].left).toBe(12 + (span - (3 * 40 + 2 * 8)) / 2);
+    for (const rect of last) expect(rect.left + rect.size).toBeLessThanOrEqual(390 - 120);
+  });
+
+  it('splits a last row too long for its span, shorter half last', () => {
+    // 14 slots fill two rows of 7; the second is too long for 5, so it splits 3 + 4 → rows 7, 4, 3.
+    const { slots, height } = trayLayout(14, 390, { ...metrics, lastRowRightPx: 120 });
+    expect(slots[10].top).toBe(60);
+    expect(slots[11].top).toBe(108);
+    expect(slots.filter((rect) => rect.top === 108)).toHaveLength(3);
+    expect(height).toBe(12 * 2 + 3 * 40 + 2 * 8);
+  });
+
   it('is empty with no tiles', () => {
     expect(trayLayout(0, 390, metrics)).toEqual({ slots: [], height: 0 });
   });

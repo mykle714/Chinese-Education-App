@@ -24,31 +24,65 @@ export interface TrayMetrics {
     miniPx: number;
     gapPx: number;
     paddingPx: number;
+    /**
+     * How far from the tray's right edge the LAST row must stop (px), to keep the bottom-right
+     * corner clear for the hint button (SuperpositionTray `corner`). Defaults to `paddingPx`,
+     * i.e. no reserve.
+     */
+    lastRowRightPx?: number;
+}
+
+/** How many `miniPx` slots fit across `spanPx`, `gapPx` apart — at least one. */
+function slotsAcross(spanPx: number, miniPx: number, gapPx: number): number {
+    return Math.max(1, Math.floor((Math.max(0, spanPx) + gapPx) / (miniPx + gapPx)));
 }
 
 /**
  * Lay out `count` slots across a tray `widthPx` wide: as many per row as fit, each row
  * centred on its own (so a short last row sits in the middle, not at the left). A tray too
  * narrow for even one slot still gets one per row.
+ *
+ * The last row is held to a narrower span (`lastRowRightPx`) so it never runs under the
+ * corner control, and is centred in THAT span. When greedy filling leaves it too long for
+ * the span, it is split in two with the shorter half last, so no row ends up a lone slot
+ * over a long one.
  */
-export function trayLayout(count: number, widthPx: number, { miniPx, gapPx, paddingPx }: TrayMetrics): TrayLayout {
+export function trayLayout(
+    count: number,
+    widthPx: number,
+    { miniPx, gapPx, paddingPx, lastRowRightPx = paddingPx }: TrayMetrics
+): TrayLayout {
     if (count <= 0) return { slots: [], height: 0 };
-    const usable = Math.max(0, widthPx - 2 * paddingPx);
-    const perRow = Math.max(1, Math.floor((usable + gapPx) / (miniPx + gapPx)));
-    const rowCount = Math.ceil(count / perRow);
-    const slots: SlotRect[] = [];
-    for (let slot = 0; slot < count; slot++) {
-        const row = Math.floor(slot / perRow);
-        const column = slot % perRow;
-        const inRow = row === rowCount - 1 ? count - row * perRow : perRow;
-        const rowWidth = inRow * miniPx + (inRow - 1) * gapPx;
-        slots.push({
-            left: (widthPx - rowWidth) / 2 + column * (miniPx + gapPx),
-            top: paddingPx + row * (miniPx + gapPx),
-            size: miniPx,
-        });
+    const perRow = slotsAcross(widthPx - 2 * paddingPx, miniPx, gapPx);
+    const lastSpanPx = widthPx - paddingPx - lastRowRightPx;
+    const lastRowCap = Math.min(perRow, slotsAcross(lastSpanPx, miniPx, gapPx));
+
+    // Row sizes: greedy, then the last row split if it is too long for its span.
+    const rows: number[] = [];
+    for (let left = count; left > 0; left -= perRow) rows.push(Math.min(perRow, left));
+    const tail = rows[rows.length - 1];
+    if (tail > lastRowCap) {
+        const last = Math.min(lastRowCap, Math.floor(tail / 2)); // tail > cap ≥ 1, so ≥ 1
+        rows.splice(rows.length - 1, 1, tail - last, last);
     }
-    return { slots, height: 2 * paddingPx + rowCount * miniPx + (rowCount - 1) * gapPx };
+
+    const rowWidth = (inRow: number) => inRow * miniPx + (inRow - 1) * gapPx;
+    const slots: SlotRect[] = [];
+    rows.forEach((inRow, row) => {
+        const isLast = row === rows.length - 1;
+        // A full-width row centres on the tray; the last row centres in its narrower span.
+        const rowLeft = isLast && lastRowRightPx !== paddingPx
+            ? paddingPx + (lastSpanPx - rowWidth(inRow)) / 2
+            : (widthPx - rowWidth(inRow)) / 2;
+        for (let column = 0; column < inRow; column++) {
+            slots.push({
+                left: rowLeft + column * (miniPx + gapPx),
+                top: paddingPx + row * (miniPx + gapPx),
+                size: miniPx,
+            });
+        }
+    });
+    return { slots, height: 2 * paddingPx + rows.length * miniPx + (rows.length - 1) * gapPx };
 }
 
 /** The slot under a point (tray px), or -1. */

@@ -36,7 +36,8 @@ import { useTTSSettings, type AudioMode } from "../hooks/useTTSSettings";
  *
  * `"boxed"` (owner, 2026-12-17): the `outlined` HeaderIconButton's box with the label in it
  * (`boxedChipSx`: 36px tall, 12px corner, 22px glyph), for a row of those buttons — the flp's
- * study header, and the game break row that is drawn over the same spots.
+ * study header. A game break's header row, drawn over the same spots, uses the smaller
+ * `outlined` pill instead (owner, 2026-12-21).
  *
  * `ink` is the other per-surface choice: it defaults to `COLORS.iconColor` (--ink2, the
  * header's icon ink) for paper grounds; the tower passes white for the sky and the acp

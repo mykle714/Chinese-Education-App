@@ -220,6 +220,11 @@ above the buttons rather than at the top of the screen: the player reads the pro
 options in one motion, and the eye should not have to travel the height of the
 page between them.
 
+When the round's card is **lent** (`isProvisional(round.entry)`), the prompt's pinyin
+line ends in the lent hourglass (`SpeedReadingPrompt`'s `lent` prop;
+[PROVISIONAL_CARDS.md](./PROVISIONAL_CARDS.md) § 5). It goes on the prompt and never on
+an option: the options differ by one character, so a marked option would be the answer.
+
 **Options sit side by side**, so the pair reads as a single comparison — which is
 what the game asks for, since they differ by exactly one character. The finale's
 **sentence** rounds keep the same two halves and the same side-by-side pair; only

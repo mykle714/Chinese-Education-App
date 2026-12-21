@@ -374,7 +374,13 @@ export const CardFaceSide: React.FC<{
     // The flip's duration (ms) the away-face hide is timed against — the Deck Tower's
     // slower flip passes TOWER_CARD_FLIP_MS.
     flipMs?: number;
-}> = ({ rotated, isUsingAdvancedLayout, contentGap, contentClassName, children, iconId, showIcon, iconLayout, textLayout, textBlocks, editCanvas, inert, cardColor, contentHidden, fill, flipMs = CARD_FLIP_MS }) => {
+    // A mark pinned to the panel's top-right corner, above everything printed on the face —
+    // the flp's lent-card badge (`LentCardBadge`, docs/PROVISIONAL_CARDS.md § 5). Painted
+    // as a direct child of the face box, so it flips, culls and hides (`contentHidden`)
+    // with the face it is on. The host positions it absolutely; it must not take pointer
+    // events (LentCardBadge does not).
+    cornerBadge?: React.ReactNode;
+}> = ({ rotated, isUsingAdvancedLayout, contentGap, contentClassName, children, iconId, showIcon, iconLayout, textLayout, textBlocks, editCanvas, inert, cardColor, contentHidden, fill, flipMs = CARD_FLIP_MS, cornerBadge }) => {
     // Per-card background fill is a decoration that belongs to the ADVANCED layout: it paints
     // its custom color exactly when this face is rendering that advanced layout
     // (`isUsingAdvancedLayout`, decided per face by the caller). A basic card, and any face the
@@ -622,6 +628,8 @@ export const CardFaceSide: React.FC<{
                     </CardContent>
                 )}
             </Box>
+            {/* Last, so it paints over the icon layer and the text (see `cornerBadge`). */}
+            {cornerBadge}
         </Box>
     );
 };

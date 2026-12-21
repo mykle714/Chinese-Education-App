@@ -745,6 +745,7 @@ const SpeedReadingStage: React.FC<SpeedReadingStageProps> = ({
                             // round is the sentence, not the headword.
                             speaking={tts.speakingKey === prompt.speechText}
                             compact={round.kind === "sentence"}
+                            lent={isProvisional(round.entry)}
                         />
 
                         {/* Options sit SIDE BY SIDE, each centred on the tap zone behind

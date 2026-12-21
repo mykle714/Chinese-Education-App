@@ -900,7 +900,11 @@ The five spine variants — `base` 74×116, `tall` 140, `short` 52 (the design's
   The wall is the face shaded 0.15 (`bandMaterial`'s right-wall step). No cast shadow.
   The inset white highlight down the right face was removed with it (user): it implied
   light from the right, against the wall's top-left light.
-  Code: `src/components/shelf/Spine.tsx` → `SpineRoot`, `spineShadow`, `SPINE_WALL_PX`;
+  **FLAT since 2026-12-21 (user: "let's go to flat shapes actually")**: no wall and no
+  rounded edge; the bar carries the app's card outline as an inset 1px `COLORS.border` ring
+  (`Spine.tsx` → `SPINE_OUTLINE`), so it keeps its measured size. Earlier that day it was
+  briefly one-sided (a 4px lip straight down). The raised wall described above is history.
+  Code: `src/components/shelf/Spine.tsx` → `SpineRoot`, `SPINE_OUTLINE`;
   `src/components/shelf/spineGeometry.ts` → `SPINE_SIZES.cornerRadius`;
   `src/theme/roundedEdge.ts`; `src/theme/shadeHex.ts` → `shadeHex`.
 - **The "make a new one" spine (`.sp.add`) was its own component (`AddSpine`), not a
@@ -1846,6 +1850,8 @@ Bento strip — it is the single largest piece of hub work, and it is why D8
 > The artboard notes below still describe the body's contents.
 > **Off-artboard addition (2026-10-10):** a minute bank (`BankBanner`, since 2026-12-14 an unboxed figure with a today pill on its corner) sits
 > directly under the profile row. See [DAILY_MINUTE_BANKING.md](./DAILY_MINUTE_BANKING.md) § 6.
+> Bare 22px-inset hairlines (`AccountPane` → `PaneDivider`) separate it from the library / Velocity
+> block below (2026-12-21) and that block from the calendar (2026-12-10).
 
 **Status: DONE (2026-08-23).** Typecheck, lint, `vite build` and the unit suite all
 clean; verified in a browser at 420px.
@@ -3686,7 +3692,7 @@ warm ground reads as a grey smudge rather than as absence of light — the same 
 border tokens already followed. The direction matters because a diagonal offset on every
 surface implies a light source the design does not have. (The spine was once the one
 sideways exception; since 2026-11-15 it carries no `SHADOW` token at all — it is a raised
-bar with a solid diagonal wall, `Spine.tsx` → `spineShadow`, § A3.)
+flat bar with an inset outline ring, `Spine.tsx` → `SPINE_OUTLINE`, § A3.)
 
 **The tokens are ROLES, not a numeric ladder.** `lifted` (the full card face) has a bigger
 offset than `float` (a small rail) but a LOWER alpha, because at card size a `float` alpha

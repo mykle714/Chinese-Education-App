@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Box } from "@mui/material";
 import WritingCanvas from "../../../components/handwriting/WritingCanvas";
 import WritingPanel, { type WritingPanelHandle } from "../../../components/handwriting/WritingPanel";
-import MiGridGuide from "./MiGridGuide";
+import MiGridGuide from "../../../components/handwriting/MiGridGuide";
 import { NOTEBOOK_CANVAS_SIZE, NOTEBOOK_PEN_WIDTH } from "./notebookLayout";
 import type { Ink, WritingCanvasHandle } from "../../../components/handwriting/types";
 import Icon from "../../../components/Icon";

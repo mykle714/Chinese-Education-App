@@ -55,7 +55,7 @@ export default function LookalikeNotice({ match, width, height, tellWidth, delay
         >
             <Box className="lookalike-notice__pair" sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <LookalikeGlyph item={match.target} color={COLORS.onSurface} glyphPx={glyphPx} />
-                <Box className="lookalike-notice__vs" sx={{ ...DATA_TYPE, fontSize: SIZE.caption, color: COLORS.textFaint }}>
+                <Box className="lookalike-notice__vs" sx={{ ...DATA_TYPE, fontFamily: FONTS.cjk, fontSize: SIZE.caption, color: COLORS.textFaint }}>
                     vs
                 </Box>
                 <LookalikeGlyph item={match.recognized} label="yours looks like" color={COLORS.textFaint} glyphPx={glyphPx} />
@@ -99,9 +99,9 @@ function LookalikeGlyph({ item, label, color, glyphPx }: {
         <Box className="lookalike-notice__side" sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
             <GlyphSvg className="lookalike-notice__glyph" character={item.char} size={glyphPx} color={color} />
             <Box className="lookalike-notice__side-text" sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.25 }}>
-                <TonedPronunciation className="lookalike-notice__pinyin" pronunciation={item.pinyin} fontSize={SIZE.body} />
+                <TonedPronunciation className="lookalike-notice__pinyin" pronunciation={item.pinyin} fontSize={SIZE.body} fontFamily={FONTS.cjk} />
                 {label && (
-                    <Box className="lookalike-notice__label" sx={{ ...DATA_TYPE, fontSize: SIZE.micro, color: COLORS.textFaint, whiteSpace: "nowrap" }}>
+                    <Box className="lookalike-notice__label" sx={{ ...DATA_TYPE, fontFamily: FONTS.cjk, fontSize: SIZE.micro, color: COLORS.textFaint, whiteSpace: "nowrap" }}>
                         {label}
                     </Box>
                 )}

@@ -1,4 +1,5 @@
 import React from "react";
+import { useTheme } from "@mui/material/styles";
 import { COLORS, FONTS, SIZE, WEIGHT } from "../theme";
 import ProvisionalCardGrid from "./ProvisionalCardGrid";
 import { LentCardIcon } from "./LentCardBadge";
@@ -17,8 +18,8 @@ import { SHADOW } from "../theme/shadows";
  * round that uses lent cards says so before it starts.
  *
  * ITEMIZED VS GENERIC
- * Where the played set is fixed and known up front (Bubble Match, Speed Reading, Word
- * Search) the notice ITEMIZES the exact cards — the app's real MiniVocabCard
+ * Where the played set is fixed and known up front (Speed Reading, Word Search) the
+ * notice ITEMIZES the exact cards — the app's real MiniVocabCard
  * thumbnails, two per row — so the player knows what they're about to meet, what it
  * means, and what the card will look like once it is theirs. Where the surface streams cards continuously (Match Speed
  * deals from a rolling buffer, flp refills the working loop as you go) the set isn't
@@ -37,15 +38,23 @@ import { SHADOW } from "../theme/shadows";
  * because refusing would mean not playing — the exact outcome the baseline rework
  * removed.
  *
- * Referenced by: BubbleMatchPage, MatchSpeedPage, SpeedReadingStage, WordSearchPage,
- * FlashcardsLearnPage.
+ * THE FOOTNOTE TEACHES THE MARK
+ * Every surface that shows this notice marks its lent words in-round with the hourglass
+ * (`LentCardIcon` / `LentCardBadge`), each in its own place — a card corner, beside a
+ * gloss, on the prompt — so the footnote shows the icon and says it marks them, without
+ * saying where. A future caller that does NOT mark its lent words must not reuse this
+ * footnote as is: it would promise a mark the learner never sees.
+ *
+ * Referenced by: MatchSpeedStage, SpeedReadingStage, WordSearchStage, MemoryMapStage
+ * (its own body sentence, `itemizedBody`). flp has no arrival notice (its out-of-cards card
+ * announces lending — ReadyOutCardLayer), nor do Superposition and Writing Grid.
  */
 export interface ProvisionalCardsNoticeProps {
     /** Whether the notice is on screen. */
     open: boolean;
     /** Dismiss — the caller starts the round from here. */
     onDismiss: () => void;
-    /** The surface's display name, e.g. "Bubble Match". Used in the copy. */
+    /** The surface's display name, e.g. "Word Search". Used in the copy. */
     surfaceName: string;
     /**
      * The lent cards to preview, when the caller already holds the served vet rows
@@ -61,12 +70,11 @@ export interface ProvisionalCardsNoticeProps {
     /** Language of the cards, so they render through ForeignText correctly. */
     language: Language;
     /**
-     * True when the surface marks its lent cards in-round with `LentCardBadge`, in
-     * which case the footnote teaches the mark. Match Speed does; the surfaces that
-     * itemize their set up front do not, and promising a badge they never show would
-     * be worse than saying nothing.
+     * Replaces the itemized body sentence, for a surface where "added to your round" is
+     * wrong — Memory Map lends to fill the map, not a round. Used only when the notice is
+     * itemized; the generic sentence stays as is.
      */
-    badgedInRound?: boolean;
+    itemizedBody?: string;
 }
 
 const ProvisionalCardsNotice: React.FC<ProvisionalCardsNoticeProps> = ({
@@ -76,11 +84,14 @@ const ProvisionalCardsNotice: React.FC<ProvisionalCardsNoticeProps> = ({
     entries,
     words,
     language,
-    badgedInRound = false,
+    itemizedBody,
 }) => {
     // Hooks must run unconditionally, so the fetch is gated by `open` rather than by
     // an early return above it.
     const { entries: previewEntries } = useProvisionalEntries(language, words, entries, open);
+    // The surface's UI face (the theme's): FONTS.sans app-wide, 975 Maru SC inside a game
+    // (GameFontProvider, src/games/shared/gameFont.tsx), so the notice matches its game.
+    const uiFont = useTheme().typography.fontFamily ?? FONTS.sans;
 
     if (!open) return null;
 
@@ -121,9 +132,8 @@ const ProvisionalCardsNotice: React.FC<ProvisionalCardsNoticeProps> = ({
                     gap: 14,
                 }}
             >
-                {/* The badge the learner will meet again in the top-right corner of
-                    every borrowed card in the round (src/components/LentCardBadge.tsx).
-                    Shown large here so the small in-round mark is already familiar —
+                {/* The mark the learner will meet again on every borrowed word in the
+                    round (src/components/LentCardBadge.tsx). Shown large here so the small in-round mark is already familiar —
                     that recognition is the whole reason both sites share one icon. */}
                 <div
                     className="provisional-notice__heading"
@@ -135,13 +145,13 @@ const ProvisionalCardsNotice: React.FC<ProvisionalCardsNoticeProps> = ({
                         className="provisional-notice__title"
                         style={{
                             margin: 0,
-                            fontFamily: FONTS.sans,
+                            fontFamily: uiFont,
                             fontSize: SIZE.title,
                             fontWeight: WEIGHT.bold,
                             color: COLORS.onSurface,
                         }}
                     >
-                        Here are some cards to play with
+                        Borrowed cards
                     </h2>
                 </div>
 
@@ -149,15 +159,15 @@ const ProvisionalCardsNotice: React.FC<ProvisionalCardsNoticeProps> = ({
                     className="provisional-notice__body"
                     style={{
                         margin: 0,
-                        fontFamily: FONTS.sans,
+                        fontFamily: uiFont,
                         fontSize: SIZE.bodyLg,
                         lineHeight: 1.45,
                         color: COLORS.textSecondary,
                     }}
                 >
                     {itemized
-                        ? `You didn't have enough cards for ${surfaceName}, so we've added these temporary ones to your round:`
-                        : `You didn't have enough cards for ${surfaceName}, so we've added some temporary ones to your round.`}
+                        ? itemizedBody ?? `You're a few cards short for ${surfaceName}, so we've lent you these:`
+                        : `You're a few cards short for ${surfaceName}, so we've lent you some.`}
                 </p>
 
                 {itemized && <ProvisionalCardGrid entries={previewEntries} maxHeight={190} ground={COLORS.infoCard} />}
@@ -166,25 +176,15 @@ const ProvisionalCardsNotice: React.FC<ProvisionalCardsNoticeProps> = ({
                     className="provisional-notice__footnote"
                     style={{
                         margin: 0,
-                        fontFamily: FONTS.sans,
+                        fontFamily: uiFont,
                         fontSize: SIZE.body,
                         lineHeight: 1.4,
                         color: COLORS.textSecondary,
                     }}
                 >
-                    {badgedInRound ? (
-                        <>
-                            They're only borrowed for now — look for the{' '}
-                            <LentCardIcon size={15} className="provisional-notice__inline-icon" />{' '}
-                            in the corner of each one. Your progress on them is saved, and
-                            you can keep the ones you like when the round ends.
-                        </>
-                    ) : (
-                        <>
-                            They're only borrowed for now — your progress on them is saved,
-                            and you can keep the ones you like when the round ends.
-                        </>
-                    )}
+                    The{' '}
+                    <LentCardIcon size={15} className="provisional-notice__inline-icon" />{' '}
+                    marks them. Keep any you like at the end.
                 </p>
 
                 <button
@@ -198,7 +198,7 @@ const ProvisionalCardsNotice: React.FC<ProvisionalCardsNoticeProps> = ({
                         padding: "13px 18px",
                         background: COLORS.successInk,
                         color: COLORS.white,
-                        fontFamily: FONTS.sans,
+                        fontFamily: uiFont,
                         fontSize: SIZE.bodyLg,
                         fontWeight: WEIGHT.bold,
                         cursor: "pointer",

@@ -195,8 +195,11 @@ One centered figure printed **straight on the sheet's ground**, with today's min
 - **Big figure**: StatCard's numeral recipe (600 / −0.035em) set at **48px** with a 40px
   flame. **No title** and **no caption**.
 - **Today pill**: absolutely positioned on the figure's inline box (`left: 100%`,
-  `top: 8px`, 4px off the figure), so it hangs off the right and **never moves the banked
-  figure off centre**. `top: 8px` puts the pill's top edge level with the top of the
+  `top: 8px`, 4px off the figure), so it hangs off the right and does **not move the banked
+  figure off centre** — except when the pill would run past the banner's right edge (a
+  long balance on a narrow phone): then the figure slides left by exactly the overflow,
+  clamped so its own left edge stays inside the banner
+  (`src/minutePoints/BankBanner.tsx` → `useTodayPillShift`). `top: 8px` puts the pill's top edge level with the top of the
   digits (Instrument Sans's cap line sits ~0.17em below the 48px / 1.05 line box's top) —
   retune it if the figure's size or line-height changes. The pill sits on the bracket's
   **surface** (`iconBg` under 3m, `org` 3m+, `blu` 10m+, `pur` 20m+, `yel` 40m+) and reads

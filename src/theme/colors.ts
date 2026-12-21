@@ -87,6 +87,13 @@ export const COLORS = {
     tea: "#B0F7F6",      // oklch(93%   0.07   195)
     teaM: "#70FAFA",     // oklch(91%   0.12   195)
     teaTint: "#EAFBFA",  // oklch(97.5% 0.018  195)
+    // teaM's slab walls (2026-12-21). shadeHex darkens by HSL lightness, which on cyan
+    // saturates toward neon #00FFFF instead of darkening (its walls came out #3BFCFC /
+    // #05FFFF, brighter-looking than the face). These are darkened in OKLCH lightness
+    // instead, so they read as the face in shade. Read by gameBreak/interimCardPlate.ts
+    // → `hueTones` (Superposition's Play plate and glyph token).
+    teaWallL: "#40E4E8", // oklch(84%   0.13   197)
+    teaWallR: "#17D0D7", // oklch(78%   0.13   199)
 
     // `moss` (2026-11-22) — a leafy "nature" green, OUTSIDE the design's v2 ramp. Asked for
     // as "some nature green" for Sentence Tiles (docs/SENTENCE_TILES_GAME.md § "Pages"), its

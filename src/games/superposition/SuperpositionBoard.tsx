@@ -20,6 +20,7 @@ import {
     TILE_PX,
     TILE_UNITS,
     TRAY_GAP_PX,
+    TRAY_LAST_ROW_RIGHT_PX,
     TRAY_PADDING_PX,
 } from "./constants";
 
@@ -32,8 +33,8 @@ interface SuperpositionBoardProps {
     hintedTileIds: readonly number[];
     /** Input is off once the run is over. */
     locked: boolean;
-    /** The word info, drawn on the grid under the tiles. */
-    info: ReactNode;
+    /** Pinned to the tray's bottom-right corner (the hint button); the last tray row always leaves room. */
+    trayCorner?: ReactNode;
     /** The grid has a size: the Stage may start the countdown. Called on every resize. */
     onMeasured: () => void;
     /** Put a tile at (x, y) on the board, taking it out of the tray if it was there. */
@@ -79,9 +80,9 @@ interface Press {
  * snaps cell to cell under it. Dropping clears the selection. A locked (finished) stack is one
  * entry in the pile (`collapseLocked`): it selects, highlights and drags whole.
  *
- * Tray: a drag from a mini lifts its tile out onto the grid, leaving the slot's empty well.
+ * Tray: a drag from a mini lifts its tile out onto the grid, leaving the slot's empty spot.
  * A tap on a mini places it on the grid (`placementSpot`). A loose tile dropped anywhere over
- * the tray goes home to its own slot; while one hangs there, the tile fades and its well rings.
+ * the tray goes home to its own slot; while one hangs there, the tile fades and its spot rings.
  * A locked stack dropped over the tray is refused and goes back where it was lifted.
  *
  * Board tiles are drawn in the root's coordinates, whose origin is the grid's top-left, so the
@@ -90,11 +91,10 @@ interface Press {
  *
  * Layer: game component, presentational over `board.ts` / `tray.ts`. The Stage owns the tiles.
  */
-const SuperpositionBoard: React.FC<SuperpositionBoardProps> = ({ tiles, hintedTileIds, locked, info, onMeasured, onMove, onReturn, onLift }) => {
+const SuperpositionBoard: React.FC<SuperpositionBoardProps> = ({ tiles, hintedTileIds, locked, trayCorner, onMeasured, onMove, onReturn, onLift }) => {
     const rootRef = useRef<HTMLDivElement | null>(null);
     const gridElementRef = useRef<HTMLDivElement | null>(null);
     const trayRef = useRef<HTMLDivElement | null>(null);
-    const infoRef = useRef<HTMLDivElement | null>(null);
     const pressRef = useRef<Press | null>(null);
     const gridRef = useRef({ cols: 0, rows: 0, heightPx: 0 });
     const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -107,10 +107,12 @@ const SuperpositionBoard: React.FC<SuperpositionBoardProps> = ({ tiles, hintedTi
     // cancelled pointer leaves it there. Root coordinates of the dragged tile's top-left.
     const [trayHover, setTrayHover] = useState<{ tileId: number; x: number; y: number } | null>(null);
 
-    // The tray's slots follow the board's width and the tile count. The grid takes the height
+    // The tray's slots follow the board's width and the tile count. The last row always stops
+    // short of the corner the hint button sits in, even once the button is gone (the run's
+    // end), so the minis never shift. The grid takes the height
     // that is left (flex), so the tray's rows decide how tall the grid is.
     const layout = useMemo(
-        () => trayLayout(tiles.length, boardWidth, { miniPx: MINI_TILE_PX, gapPx: TRAY_GAP_PX, paddingPx: TRAY_PADDING_PX }),
+        () => trayLayout(tiles.length, boardWidth, { miniPx: MINI_TILE_PX, gapPx: TRAY_GAP_PX, paddingPx: TRAY_PADDING_PX, lastRowRightPx: TRAY_LAST_ROW_RIGHT_PX }),
         [tiles.length, boardWidth]
     );
 
@@ -188,7 +190,7 @@ const SuperpositionBoard: React.FC<SuperpositionBoardProps> = ({ tiles, hintedTi
             onLift(tile.id);
         }
         // Over the tray, the tile hovers under the finger (trayHover) and fades, while its home
-        // well rings: the drop would send it back. A locked stack hovers too but gets neither,
+        // spot rings: the drop would send it back. A locked stack hovers too but gets neither,
         // because the tray refuses it.
         press.overTray = isOverTray(y);
         const draggedTile = tiles.find((tile) => tile.id === press.drag!.tileId);
@@ -205,7 +207,7 @@ const SuperpositionBoard: React.FC<SuperpositionBoardProps> = ({ tiles, hintedTi
             snapped();
             return;
         }
-        // A tile lifted from a mini leaves the tray at once, so its slot shows the empty well.
+        // A tile lifted from a mini leaves the tray at once, so its slot shows the empty spot.
         if (draggedTile?.inTray) snapped();
         // Clamped to the board so the hovering tile is never cut off at its edges.
         const root = rootRef.current;
@@ -238,8 +240,9 @@ const SuperpositionBoard: React.FC<SuperpositionBoardProps> = ({ tiles, hintedTi
             const tile = press.hits[0];
             if (tile) {
                 const { cols, rows } = gridRef.current;
-                const infoRows = Math.ceil((infoRef.current?.offsetHeight ?? 0) / GRID_UNIT_PX);
-                const spot = placementSpot(tiles, { cols, rows, tileUnits: TILE_UNITS, topUnits: infoRows + PLACE_MARGIN_UNITS, marginUnits: PLACE_MARGIN_UNITS });
+                // The word info has its own header band above the board, so the grid's top
+                // needs only the usual margin.
+                const spot = placementSpot(tiles, { cols, rows, tileUnits: TILE_UNITS, topUnits: PLACE_MARGIN_UNITS, marginUnits: PLACE_MARGIN_UNITS });
                 onMove(tile.id, spot.x, spot.y);
             }
         } else if (released) {
@@ -290,19 +293,11 @@ const SuperpositionBoard: React.FC<SuperpositionBoardProps> = ({ tiles, hintedTi
                     position: "relative",
                     flex: 1,
                     minHeight: 0,
-                    // The snapping grid, drawn so a tile's possible resting places can be seen.
-                    // A radial gradient centres its dot in each cell, so the half-cell offset
-                    // moves the dots onto the grid intersections a tile's corner snaps to.
-                    backgroundImage: `radial-gradient(${COLORS.border} 1px, transparent 1px)`,
-                    backgroundSize: `${GRID_UNIT_PX}px ${GRID_UNIT_PX}px`,
-                    backgroundPosition: `${-GRID_UNIT_PX / 2}px ${-GRID_UNIT_PX / 2}px`,
+                    // Plain ground: the snapping grid is not drawn (its dots went 2026-12-21);
+                    // tiles still snap to GRID_UNIT_PX.
                 }}
-            >
-                <Box ref={infoRef} className="superposition-board__info" sx={{ position: "absolute", top: 0, left: 0, right: 0, pointerEvents: "none" }}>
-                    {info}
-                </Box>
-            </Box>
-            <SuperpositionTray trayRef={trayRef} tiles={tiles} layout={layout} hintedTileIds={hintedTileIds} homingSlot={homingSlot} />
+            />
+            <SuperpositionTray trayRef={trayRef} tiles={tiles} layout={layout} hintedTileIds={hintedTileIds} homingSlot={homingSlot} corner={trayCorner} />
             {tiles.map((tile) => {
                 // A tray tile is drawn by the tray, as its mini.
                 if (tile.inTray) return null;

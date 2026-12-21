@@ -483,7 +483,7 @@ Shelf redesign entry 13 (`docs/SHELF_REDESIGN.md`). Everything below lives insid
 
 | Row | Component | Content |
 |---|---|---|
-| glosses | `.word-search__word-band` → `WordSearchWordList` | the target glosses, inline and middot-separated (§ above), centred both ways in the height above the board |
+| glosses | `.word-search__word-band` → `WordSearchWordList` | the target glosses, inline and middot-separated (§ above), centred both ways in the height above the board; a lent word's gloss ends in the lent hourglass (`lentEntryKeys`, from the payload's `provisionalWords` — never on the grid, where it would show where the word is hidden; [PROVISIONAL_CARDS.md](./PROVISIONAL_CARDS.md) § 5) |
 | grid | `WordSearchGrid` | the board, at its natural height, anchored on the screen (below); it shrinks only when the screen is too short for it |
 | spacer | `.word-search__grid-spacer` | whatever height the board leaves below it |
 | hint | `GameHintBar` (shared) | reveal · button (charge bars under it) (§5a). Last row, pinned to the panel's bottom edge; hairline on its TOP |

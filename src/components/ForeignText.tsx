@@ -1,5 +1,6 @@
 import React from "react";
 import { Box } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import CPCDRow, { type CPCDRowGroup, type CPCDRowItem, type CPCDSize } from "./CPCDRow";
 import CPCDBlock, { type CPCDBlockItem } from "./CPCDBlock";
 import CPCDInline, { type CPCDInlineItem } from "./CPCDInline";
@@ -91,7 +92,8 @@ interface ForeignTextBaseProps {
     // docs/WRITING_PRACTICE_REWORK.md § 3b).
     maskChar?: string;
     // Font for every LATIN glyph this renders: the cpcd pinyin overlay (all three
-    // layouts) and the Latin-script plain-text word (es). Defaults to FONTS.sans. Pass
+    // layouts) and the Latin-script plain-text word (es). Defaults to the theme's UI face
+    // (FONTS.sans app-wide; GAME_FONT inside a game, src/games/shared/gameFont.tsx). Pass
     // FONTS.cjk (975 Maru SC) on a surface set entirely in the app's Chinese face —
     // MiniCard and the flp card face (CardFace.tsx). See CPCDRow.latinFontFamily.
     latinFontFamily?: string;
@@ -176,8 +178,12 @@ const ForeignText: React.FC<ForeignTextProps> = ({
     centerGlyphWhenPinyinHidden = false,
     sandhi = true,
     maskChar,
-    latinFontFamily = FONTS.sans,
+    latinFontFamily: latinFontFamilyProp,
 }) => {
+    // Unset → the surface's UI face (the theme's), so a game's GameFontProvider
+    // (975 Maru SC) reaches the pinyin without every game passing it.
+    const theme = useTheme();
+    const latinFontFamily = latinFontFamilyProp ?? theme.typography.fontFamily ?? FONTS.sans;
     // Resolve language: explicit prop wins, otherwise the user's selection.
     const { user } = useAuth();
     const resolvedLanguage = language ?? (user?.selectedLanguage ?? "zh");

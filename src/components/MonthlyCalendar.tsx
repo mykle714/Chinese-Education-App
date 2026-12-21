@@ -12,7 +12,6 @@ import { DATA_TYPE, FONTS } from "../theme/fonts";
 import { LEADING, SIZE, WEIGHT } from "../theme/scale";
 import { halfKeycapSx } from "../theme/halfKeycap";
 import { silhouetteCenteredInsets } from "../theme/diagonalWall";
-import { BAND_MARK } from "../utils/categoryColors";
 import { useAuth } from "../AuthContext";
 import { prefersReducedMotion } from "../utils/pageTransition";
 import { useMonthStickers } from "../stickers/stickerStore";
@@ -28,14 +27,14 @@ import { isFeatureEnabled } from "../../server/contracts/featureFlags";
  * "more of a thing … an item users can recognize throughout the app"), not a grid printed
  * on the page (docs/MINUTE_POINTS_SYSTEM.md, docs/TOWER_STYLE_SHIFT.md).
  *
- *   ┏━━━━━━━━━━━━━━━━━━━━━━━━━┓
- *   ┃ December 2026 [‹][›][🔥]┃          ← title strip (month left-set, `COLORS.header` grey) + the title keys
- *   ┃  S   M   T   W   T   F  S┃          ← weekday overlines, in the strip, over each column
- *   ┣───┬───┬───┬───┬───┬───┬─┫
- *   ┃1  │2  │3  │ …           ┃          ← ONE figure per cell, top-left: the date, or
- *   ┃   │   │   │             ┃            (key latched) the day's minutes
- *   ┗━━━━━━━━━━━━━━━━━━━━━━━━━┛▐▌        ← the face, on a diagonal wall
- *     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▘        ← the wall in the blended utcm colours; ink round the face and round the whole
+ *   ╭─────────────────────────╮
+ *   │ December 2026 [‹][›][🔥]│          ← title strip (month left-set, `COLORS.header` grey) + the title keys
+ *   │  S   M   T   W   T   F  S│          ← weekday overlines, in the strip, over each column
+ *   ├───┬───┬───┬───┬───┬───┬─┤
+ *   │1  │2  │3  │ …           │          ← ONE figure per cell, top-left: the date, or
+ *   │   │   │   │             │            (key latched) the day's minutes
+ *   ╰─────────────────────────╯▐▌        ← the white plate, on a diagonal wall
+ *     ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▘        ← the wall in solid `grey`; no outline
  *
  * TITLE KEYS (user, 2026-12-12): every key in the title strip is a `TITLE_KEY_PX` (34px) half
  * keycap, right-aligned and centred on the title row: the MONTH KEYS (when on) then the
@@ -48,7 +47,7 @@ import { isFeatureEnabled } from "../../server/contracts/featureFlags";
  * The stepped-to month is component state, not remembered; a language switch resets it.
  * A step SWIPES THE WHOLE BOARD (user, 2026-12-12: "using the buttons should do a swiping
  * animation"; then "the entire calendar panel should slide, not its content"): the board —
- * face, wall, outline, title strip and keys — slides out toward the side the arrow points away
+ * face, wall, title strip and keys — slides out toward the side the arrow points away
  * from, the month swaps, and the new board slides in from the other side
  * (`MONTH_SLIDE_OUT_MS` ease-in, then `MONTH_SLIDE_IN_MS` ease-out). The root clips it at the
  * host's edges (`overflow: hidden`, month nav only), so it never widens a scrolling host.
@@ -63,36 +62,33 @@ import { isFeatureEnabled } from "../../server/contracts/featureFlags";
  *
  * NEUTRAL ON PURPOSE (user, 2026-12-10): the colour lives in the minutes figures (bracket
  * inks), so the board itself is white and grey — a `COLORS.white` face, a
- * `COLORS.header` grey title strip — plus ink. The one exception is the
- * board's SIDES (THE BOARD, below). WHITE/GREY, NOT CARD STOCK (user, 2026-12-12:
+ * `COLORS.header` grey title strip, a `COLORS.grey` side — plus ink. WHITE/GREY, NOT CARD STOCK (user, 2026-12-12:
  * "change the color scheme from beige to white/grey"); it was the tower's cream `cardFace` +
  * beige `cardBeige` until then.
  *
  * THE BOARD (user, 2026-12-10: "styled like td … just a board … thicken and blacken the
  * outer outline"; the desk-calendar binder rings of the same morning were dropped):
  *   • face    white, SectionCard's 18px radius; `overflow: hidden` clips the grid to its corners.
- *   • wall    `BOARD_WALL_PX` thick, DIAGONAL down-right — the face's silhouette stepped 1px
- *             at a time along the tower's (1, 1). Filled with the four utcm band colours
- *             (`BAND_MARK`: red, yellow, green, blue, repeating), each blending
- *             into the next (user, 2026-12-18: "go back to the keycap style but … move our
- *             rainbow border to be the sides' fill color"), its colour lines square to the
- *             face's edges and fanning round the corner (`wallFillSx`). The bottom-right
- *             corner is a little rounder than the face's (`BOARD_OUTER_CORNER_EXTRA_PX`), and both
- *             ink lines thin through it alike (`BOARD_CORNER_TAPER_PX`). From 2026-12-12 to then the board
- *             was flat and those colours were its outline; before that the wall was the card
- *             stock's `cardWall`.
- *   • outline `BOARD_OUTLINE_PX` ink on every edge of the solid (user, 2026-12-18: "also …
- *             a thick outline for the top face"): round the top face, so a black line parts
- *             it from the wall, and round face + wall as one silhouette. Tried earlier that
- *             day: the silhouette alone, then ink on the bottom face with a light hairline on top.
- *             Wall and outline are drawn by `BoardWall`.
+ *   • wall    TWO-SIDED: `BOARD_WALL_PX` thick, DIAGONAL down-right — the face's silhouette
+ *             stepped 1px at a time along the tower's (1, 1) (`BoardWall`). The board is a WHITE
+ *             PLATE (user, 2026-12-21), so the wall is solid `grey` (`BOARD_WALL_COLOR`). The
+ *             bottom-right corner is a little rounder than the face's
+ *             (`BOARD_OUTER_CORNER_EXTRA_PX`). History, all 2026-12-21 unless dated: a 4px
+ *             one-sided lip straight down was tried and undone; before the grey, solid ink;
+ *             before that (from 2026-12-18) the four utcm band colours (`BAND_MARK`) blended
+ *             round the wall (a white fade over them was tried and dropped as "ugly");
+ *             2026-12-12 → 12-18 the board was flat with those colours as its outline; before
+ *             that the wall was the card stock's `cardWall`.
+ *   • NO OUTLINE (user, 2026-12-21: "get rid of the outlines on the calendar … match the
+ *             aesthetic of td more"): the wall alone draws the board's edge, the tower style's
+ *             rule (docs/TOWER_STYLE_SHIFT.md: "edge drawn by the object's own wall"). From
+ *             2026-12-18 to then a 2.25px ink line ran round the top face and round face + wall.
  *   • no cast shadow (user, 2026-12-10).
- *   No hairline rounded edge (theme/roundedEdge.ts): against a heavy outline its rim
- *   light reads as a second outline, as on td's floating plates (an exception to
- *   docs/designGuidelines.md § "The rounded edge").
+ *   No hairline rounded edge (theme/roundedEdge.ts): its rim light is white, so it would not
+ *   show on the white face.
  * SIDE INSETS: a host sets `sideInsetPx`; the face then moves left by half the wall
  * (theme/diagonalWall.ts → `silhouetteCenteredInsets`) so face + wall is centred. By
- * default the outlined board keeps the page's 18px gutter (`DEFAULT_SIDE_INSET_PX`).
+ * default the board keeps the page's 18px gutter (`DEFAULT_SIDE_INSET_PX`).
  *
  * NOT PRESSABLE AS A WHOLE (user, 2026-12-10): the board has no keycap press. Its one
  * control is the MINUTES KEY (below). Placing the object elsewhere in the app is deferred.
@@ -123,13 +119,14 @@ import { isFeatureEnabled } from "../../server/contracts/featureFlags";
  * own cells and just have them listed above each column within the header area"): a
  * line-free row at the foot of the title strip, laid out on the grid's own column template
  * (`GRID_SX`) so each initial centres over its column. The strip's bottom gridline is then
- * the line above the first week.
+ * the line above the first week. (An inset grey title panel with the weekdays on the white
+ * below it was tried 2026-12-21 and undone.)
  *
  * TODAY's CELL is outlined in ink (user, 2026-12-12: "an outline of the cell instead of
  * highlighting the number" — it replaced a solid ink pill behind the day number). The
  * `TODAY_OUTLINE_PX` ring is drawn OVER the cell's four gridlines (its own right/bottom and
  * its neighbours' left/top), so it reads as one box, not a box inside a box; a side on the
- * face's edge is left undrawn, so the board's ink outline IS that side (user, 2026-12-12). Today's number
+ * face's edge sits flush with it. Today's number
  * keeps only an ink, bold weight (as do its minutes).
  *
  * TODAY IS THE STREAK DAY (user, 2026-12-10): the month and today's outline follow the app's
@@ -170,23 +167,12 @@ const WEEKDAY_INITIALS = ["S", "M", "T", "W", "T", "F", "S"];
 const COLUMNS = 7;
 const GRIDLINE_PX = 1;
 const GRIDLINE = `${GRIDLINE_PX}px solid ${COLORS.rowBorder}`;
-/** The ink ring round today's cell, px — a step under the board's `BOARD_OUTLINE_PX`. */
+/** The ink ring round today's cell, px. */
 const TODAY_OUTLINE_PX = 2;
 
 /* ── The board (see THE BOARD above) ── */
-/** The ink outline round the top face and round the whole board, px; takes no layout space. */
-const BOARD_OUTLINE_PX = 2.25;
-/**
- * The board's thickness: its diagonal wall, px. Takes no layout space. The top face's outline
- * covers the first `BOARD_OUTLINE_PX` of it, so 7.75px of colour shows.
- */
+/** The board's thickness: its diagonal wall, px. Takes no layout space. */
 const BOARD_WALL_PX = 10;
-/**
- * Extra rounding on both ink lines' outer curve at the bottom-right corner, px, which thins the
- * outline from `BOARD_OUTLINE_PX` on the sides to about 1.6px mid-corner (each px takes off
- * √2 − 1 ≈ 0.41px). 0 = the same thickness all the way round.
- */
-const BOARD_CORNER_TAPER_PX = 1.5;
 /** The face's corner radius — SectionCard's, so the board belongs with the cards above it. */
 const BOARD_RADIUS_PX = 18;
 /**
@@ -196,10 +182,10 @@ const BOARD_RADIUS_PX = 18;
  */
 const BOARD_OUTER_CORNER_EXTRA_PX = BOARD_WALL_PX / 2;
 /**
- * The `sideInsetPx` at which the board's silhouette (wall + outline included) exactly spans its
+ * The `sideInsetPx` at which the board's silhouette (wall included) exactly spans its
  * host, with no gap either side — for a host whose column already carries the gutter.
  */
-export const BOARD_FLUSH_SIDE_INSET_PX = BOARD_OUTLINE_PX + BOARD_WALL_PX / 2;
+export const BOARD_FLUSH_SIDE_INSET_PX = BOARD_WALL_PX / 2;
 /** The page gutter, px: SectionCard's side margin (src/components/primitives/SectionCard.tsx). */
 const PAGE_GUTTER_PX = 18;
 /**
@@ -208,75 +194,14 @@ const PAGE_GUTTER_PX = 18;
  */
 const DEFAULT_SIDE_INSET_PX = PAGE_GUTTER_PX + BOARD_FLUSH_SIDE_INSET_PX;
 
-/** The wall's colours: the utcm bands in mastery order, repeating from the bottom-left corner round to the top-right. */
-const BOARD_WALL_COLORS = [
-    BAND_MARK.Unfamiliar,
-    BAND_MARK.Target,
-    BAND_MARK.Comfortable,
-    BAND_MARK.Mastered,
-] as const;
-/** One colour's run along a side, px: pure at its start, faded into the next by its end. */
-const BOARD_WALL_SEGMENT_PX = 72;
 /**
- * Where the wall turns the bottom-right corner: the pivot's distance in from the FACE's right
- * and bottom edges, px. Midway between the centres of the face's curve and the wall's outer
- * curve (which differ unless the two are concentric), so the colour lines are as near square to
- * both curves as one fan can be.
+ * The wall's colour. The board is a WHITE PLATE (user, 2026-12-21: "treat the plate as a white
+ * plate. pick an appropriate side color"), so its side is the app's white-key edge, `grey` —
+ * the same pairing as the eip's white keys (eipPalette.ts → `LIGHT_BASE.edge`) and the white
+ * half keycaps' lip. (A stack of pages — alternating 1px white pages and grey lines — was tried
+ * the same day and undone.)
  */
-const BOARD_WALL_PIVOT_PX = BOARD_RADIUS_PX - (BOARD_WALL_PX - BOARD_OUTER_CORNER_EXTRA_PX) / 2;
-/** The length of the turn, px: a quarter circle round the pivot, measured mid-wall. */
-const BOARD_WALL_TURN_PX = (Math.PI / 2) * (BOARD_WALL_PIVOT_PX + BOARD_WALL_PX / 2);
-/** How much of the corner's colour run lies on each straight side, px: the turn sits mid-run. */
-const BOARD_WALL_RUN_IN_PX = (BOARD_WALL_SEGMENT_PX - BOARD_WALL_TURN_PX) / 2;
-/** The band whose run into the next one turns the corner (Target → Comfortable, yellow → green). */
-const BOARD_WALL_CORNER_INDEX = 1;
-/** The sides' backgrounds run this far under the corner's, px, so no sub-pixel seam opens between them. */
-const BOARD_WALL_TILE_OVERLAP_PX = 1;
-const wallColor = (index: number) => BOARD_WALL_COLORS[(index + BOARD_WALL_COLORS.length) % BOARD_WALL_COLORS.length];
-
-/**
- * A straight side's gradient, running AWAY from the corner. It starts part-way through the
- * corner's run (hence a first stop before 0), so it meets the fan at the same colour. `step`
- * is −1 along the bottom (back toward red) and +1 up the right side (on toward blue).
- * (Hard-edged bands were tried for one look, 2026-12-18; the user asked for the blend back.)
- */
-const wallSideGradient = (direction: "to left" | "to top", nearIndex: number, step: 1 | -1) => {
-    const nearStop = BOARD_WALL_TILE_OVERLAP_PX + BOARD_WALL_RUN_IN_PX;
-    // i = -1 is the run's far colour, on the other side of the corner; the last stop repeats it.
-    const stops = [-1, 0, 1, 2, 3].map(
-        (i) => `${wallColor(nearIndex + i * step)} ${(nearStop + i * BOARD_WALL_SEGMENT_PX).toFixed(2)}px`
-    );
-    return `repeating-linear-gradient(${direction}, ${stops.join(", ")})`;
-};
-
-const WALL_BOTTOM_GRADIENT = wallSideGradient("to left", BOARD_WALL_CORNER_INDEX, -1);
-const WALL_RIGHT_GRADIENT = wallSideGradient("to top", BOARD_WALL_CORNER_INDEX + 1, 1);
-/** The corner run's share on each straight side, as degrees of the fan. */
-const WALL_FAN_RUN_IN_DEG = BOARD_WALL_RUN_IN_PX * (90 / BOARD_WALL_TURN_PX);
-/** The turn: a fan round the pivot. CSS angles run clockwise from up, so right = 90°, down = 180°. */
-const WALL_CORNER_GRADIENT =
-    `conic-gradient(from ${(90 - WALL_FAN_RUN_IN_DEG).toFixed(2)}deg at 0 0, ` +
-    `${wallColor(BOARD_WALL_CORNER_INDEX + 1)} 0deg, ` +
-    `${wallColor(BOARD_WALL_CORNER_INDEX)} ${(90 + 2 * WALL_FAN_RUN_IN_DEG).toFixed(2)}deg)`;
-
-/**
- * The wall's fill on the copy of the silhouette `stepPx` along (1, 1). Every colour line is
- * PERPENDICULAR to the face's edge (user, 2026-12-18, so the rainbow "wraps around the corner"
- * and reads as a side): upright along the bottom, level up the right side, fanning
- * round the corner between them. Three backgrounds meet at the pivot. They are sized from the
- * copy's own right and bottom edges, which move by `stepPx`, so the pivot and every colour stay at
- * the same place on the page in all the copies.
- */
-const wallFillSx = (stepPx: number) => {
-    const strip = `${BOARD_WALL_PIVOT_PX + stepPx}px`;
-    const rest = `calc(100% - ${BOARD_WALL_PIVOT_PX + stepPx - BOARD_WALL_TILE_OVERLAP_PX}px)`;
-    return {
-        backgroundImage: [WALL_CORNER_GRADIENT, WALL_BOTTOM_GRADIENT, WALL_RIGHT_GRADIENT].join(", "),
-        backgroundSize: `${strip} ${strip}, ${rest} ${strip}, ${strip} ${rest}`,
-        backgroundPosition: "right bottom, left bottom, right top",
-        backgroundRepeat: "no-repeat",
-    } as const;
-};
+const BOARD_WALL_COLOR = COLORS.grey;
 
 /**
  * The arena caption a FUTURE day carries (ARENA DAYS), or null. `dow` is the cell's column
@@ -436,7 +361,7 @@ const MONTH_SLIDE_IN_MS = 240;
  * How far the board travels: its own width plus the side inset and what it draws outside its face, so it clears the
  * root's clip entirely. Set per render as `--month-slide-distance` on the board.
  */
-const monthSlideDistance = (sideInsetPx: number) => `calc(100% + ${sideInsetPx + BOARD_WALL_PX / 2 + BOARD_OUTLINE_PX}px)`;
+const monthSlideDistance = (sideInsetPx: number) => `calc(100% + ${sideInsetPx + BOARD_WALL_PX / 2}px)`;
 /** `dir` = +1 stepping forward (the board leaves to the left), −1 back (leaves to the right). */
 const boardOut = (dir: 1 | -1) => keyframes`
     from { transform: translateX(0); }
@@ -462,9 +387,10 @@ function stepYearMonth(yearMonth: string, delta: number): string {
  * Today's ink ring — see TODAY's CELL in the header. Absolutely placed over the cell and
  * pushed out by one gridline on each side that HAS a gridline (its own right/bottom; the
  * neighbour's left/top), so the ring covers the grid's lines instead of sitting inside them.
- * A side on the FACE'S EDGE is not drawn at all (user, 2026-12-12: "the selected cells'
- * border should overlap with the calendar's border"): the board's ink outline is that side, so
- * the two read as one line rather than a ring parked inside the outline. `zIndex` lifts it over
+ * A side on the FACE'S EDGE sits flush with that edge, and in the face's two bottom corners the
+ * ring takes the face's radius, so the face's clip does not cut its corner off. (Until the
+ * board's ink outline went, 2026-12-21, those sides were left undrawn and the outline stood in
+ * for them.) `zIndex` lifts it over
  * the later sibling cells, which would otherwise paint over its outward pixel.
  */
 function TodayOutline({ index, isLastRow }: { index: number; isLastRow: boolean }) {
@@ -482,10 +408,9 @@ function TodayOutline({ index, isLastRow }: { index: number; isLastRow: boolean 
                 right: isLastColumn ? 0 : -GRIDLINE_PX,
                 bottom: isLastRow ? 0 : -GRIDLINE_PX,
                 border: `${TODAY_OUTLINE_PX}px solid ${COLORS.onSurface}`,
-                // Face-edge sides: the board's outline stands in for them (see above).
-                ...(isFirstColumn && { borderLeft: "none" }),
-                ...(isLastColumn && { borderRight: "none" }),
-                ...(isLastRow && { borderBottom: "none" }),
+                // The face's rounded bottom corners (see above).
+                ...(isLastRow && isFirstColumn && { borderBottomLeftRadius: `${BOARD_RADIUS_PX}px` }),
+                ...(isLastRow && isLastColumn && { borderBottomRightRadius: `${BOARD_RADIUS_PX}px` }),
                 zIndex: 1,
                 pointerEvents: "none",
             }}
@@ -494,40 +419,34 @@ function TodayOutline({ index, isLastRow }: { index: number; isLastRow: boolean 
 }
 
 /**
- * One copy of the face's silhouette, `offsetPx` along (1, 1) and grown by `growPx` all round.
- * The bottom-right corner gets rounder step by step, from the face's radius to
- * `BOARD_OUTER_CORNER_EXTRA_PX` more at the full wall. `taperPx` rounds that corner further, to
- * thin an ink copy there.
+ * One copy of the face's silhouette, `offsetPx` along (1, 1). The bottom-right corner gets
+ * rounder step by step, from the face's radius to `BOARD_OUTER_CORNER_EXTRA_PX` more at the
+ * full wall.
  */
-const silhouetteSx = (offsetPx: number, growPx: number, taperPx = 0) => ({
+const silhouetteSx = (offsetPx: number) => ({
     position: "absolute",
-    top: offsetPx - growPx,
-    left: offsetPx - growPx,
-    right: -offsetPx - growPx,
-    bottom: -offsetPx - growPx,
-    borderRadius: `${BOARD_RADIUS_PX + growPx}px`,
-    borderBottomRightRadius: `${BOARD_RADIUS_PX + growPx + taperPx + (BOARD_OUTER_CORNER_EXTRA_PX * offsetPx) / BOARD_WALL_PX}px`,
+    top: offsetPx,
+    left: offsetPx,
+    right: -offsetPx,
+    bottom: -offsetPx,
+    borderRadius: `${BOARD_RADIUS_PX}px`,
+    borderBottomRightRadius: `${BOARD_RADIUS_PX + (BOARD_OUTER_CORNER_EXTRA_PX * offsetPx) / BOARD_WALL_PX}px`,
 } as const);
 
 /**
- * The board's thickness and outline, drawn under the face (THE BOARD in the header), back to
- * front: the silhouette stepped 1px at a time along (1, 1) in ink, grown by the outline (the
- * outer line, slanted corner edges included); the same steps at true size in the rainbow;
- * then one more ink copy at the top face's own position (the line round the face).
- * Elements rather than the tower's usual stepped box-shadow (theme/towerKeycap.ts) because a
- * box-shadow cannot hold a gradient, and because each layer then runs on beneath the next: no
- * hairline gap opens between them when the sticker scene zooms in.
+ * The board's thickness, drawn under the face (THE BOARD in the header): the face's
+ * silhouette stepped 1px at a time along (1, 1), in solid `BOARD_WALL_COLOR`. No outline on
+ * any edge: the wall alone draws the board's edge, as on td's plates.
+ * Elements rather than the tower's usual stepped box-shadow (theme/towerKeycap.ts) because
+ * each layer then runs on beneath the next: no hairline gap opens between them when the
+ * sticker scene zooms in.
  */
 function BoardWall() {
     return (
         <Box className="monthly-calendar__wall" aria-hidden sx={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-            {Array.from({ length: BOARD_WALL_PX + 1 }, (_, k) => (
-                <Box key={`ink-${k}`} className="monthly-calendar__wall-ink" sx={{ ...silhouetteSx(k, BOARD_OUTLINE_PX, BOARD_CORNER_TAPER_PX), backgroundColor: COLORS.onSurface }} />
-            ))}
             {Array.from({ length: BOARD_WALL_PX }, (_, i) => i + 1).map((k) => (
-                <Box key={`fill-${k}`} className="monthly-calendar__wall-fill" sx={{ ...silhouetteSx(k, 0), ...wallFillSx(k) }} />
+                <Box key={`fill-${k}`} className="monthly-calendar__wall-fill" sx={{ ...silhouetteSx(k), backgroundColor: BOARD_WALL_COLOR }} />
             ))}
-            <Box className="monthly-calendar__face-outline" sx={{ ...silhouetteSx(0, BOARD_OUTLINE_PX, BOARD_CORNER_TAPER_PX), backgroundColor: COLORS.onSurface }} />
         </Box>
     );
 }
@@ -535,8 +454,8 @@ function BoardWall() {
 interface MonthlyCalendarProps {
     className?: string;
     /**
-     * The board's inset from each side of the host, px (default: an 18px gutter outside the outline) — see SIDE INSETS.
-     * `BOARD_FLUSH_SIDE_INSET_PX` makes the outlined board span the host exactly.
+     * The board's inset from each side of the host, px (default: an 18px gutter outside the wall) — see SIDE INSETS.
+     * `BOARD_FLUSH_SIDE_INSET_PX` makes the board span the host exactly.
      */
     sideInsetPx?: number;
     /** Vertical placement overrides for the root (default `mt` 14px, `mb` 0). Set the sides with `sideInsetPx`. */
@@ -664,19 +583,18 @@ function MonthlyCalendar({
         <Box
             className={className ? `monthly-calendar ${className}` : "monthly-calendar"}
             sx={[
-                // SIDE INSETS. They are PADDING (as is the room for the outline above, and for
-                // the wall + outline below — neither takes layout space) rather than margin, so
-                // the month-nav clip cuts at the host's edge and never through the board. The
-                // top margin + padding keep the old 14px offset.
+                // SIDE INSETS. They are PADDING (as is the room for the wall below, which takes
+                // no layout space) rather than margin, so the month-nav clip cuts at the host's
+                // edge and never through the board.
                 {
-                    margin: `${14 - BOARD_OUTLINE_PX}px 0 0`,
-                    padding: `${BOARD_OUTLINE_PX}px ${faceInsets.right}px ${BOARD_WALL_PX + BOARD_OUTLINE_PX}px ${faceInsets.left}px`,
+                    margin: "14px 0 0",
+                    padding: `0 ${faceInsets.right}px ${BOARD_WALL_PX}px ${faceInsets.left}px`,
                 },
                 showMonthNav && { overflow: "hidden" },
                 ...(Array.isArray(sx) ? sx : [sx]),
             ]}
         >
-            {/* The board: a white face on its rainbow wall, ink round the face and round the whole. */}
+            {/* The board: a white face on its grey diagonal wall. */}
             <Box
                 className="monthly-calendar__board"
                 sx={{

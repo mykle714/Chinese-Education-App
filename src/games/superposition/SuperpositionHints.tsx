@@ -5,32 +5,7 @@ import { COLORS } from "../../theme/colors";
 import { LEADING, SIZE } from "../../theme/scale";
 import type { SuperpositionWord } from "../../api/superposition";
 import { FINISHED_INK } from "./constants";
-
-/** The per-character check's size (px). Its space is always reserved, so the pinyin never jumps. */
-const CHAR_CHECK_PX = 14;
-
-/**
- * The finished check under each syllable. Syllables pair with characters by position (cpcd's
- * convention); a word whose syllable count does not match its characters (erhua, odd data)
- * gets no per-syllable checks, only the word's corner check.
- */
-function syllableChecks(word: SuperpositionWord, finishedChars: ReadonlySet<string>) {
-    const syllables = (word.pinyin ?? "").split(/\s+/).filter(Boolean);
-    if (syllables.length !== word.characters.length) return undefined;
-    return (index: number) => {
-        const finished = finishedChars.has(word.characters[index].char);
-        return (
-            <Icon
-                className={`superposition-hints__char-check${finished ? " superposition-hints__char-check--finished" : ""}`}
-                name="check_circle"
-                size={CHAR_CHECK_PX}
-                color={FINISHED_INK}
-                fill={1}
-                sx={{ visibility: finished ? "visible" : "hidden" }}
-            />
-        );
-    };
-}
+import { LentCardIcon } from "../../components/LentCardBadge";
 
 /** A dd's longest run, in lines: four one-character words leave each column under 100px. */
 const DEFINITION_MAX_LINES = 3;
@@ -45,16 +20,21 @@ interface SuperpositionHintsProps {
 }
 
 /**
- * What to build, drawn straight on the grid: the words side by side, each a column of
- * colored pinyin, dd and audio button. Each finished character gets a small green check under
- * its syllable, and the whole word a check in its top corner once every character is built.
+ * What to build, in the game's header band above the board: the words side by side, each a column of
+ * colored pinyin, dd and audio button, parted by a hairline divider. A word gets a green check
+ * in its top corner once every character is built.
  * A finished stack is locked (board.ts → `lockFinishedStacks`), so a check never goes away.
  *
- * Only the audio button takes input: the rest lets a press through to any tile lying here.
- * That button stops its own press from reaching the board, which would start a drag.
+ * A lent word (`word.lent`, docs/PROVISIONAL_CARDS.md § 5) carries the lent hourglass beside
+ * its audio button. The mark goes on the word's column — the question — and never on a tile:
+ * a marked tile would say which pieces belong to that word.
+ *
+ * Only the audio button takes input. The band sits outside the board, so no tile can lie
+ * over it.
  */
 const SuperpositionHints: React.FC<SuperpositionHintsProps> = ({ words, finishedChars, topInsetPx, onSpeak }) => (
-    <Box className="superposition-hints" sx={{ display: "flex", alignItems: "flex-start", gap: 0.5, px: 0.75, pt: `${topInsetPx}px`, pb: 0.5 }}>
+    // `stretch`, so every column (and its divider) runs the height of the tallest word.
+    <Box className="superposition-hints" sx={{ display: "flex", alignItems: "stretch", gap: 0.5, px: 0.75, pt: `${topInsetPx}px`, pb: 0.5 }}>
         {words.map((word) => {
             const finished = word.characters.every(({ char }) => finishedChars.has(char));
             return (
@@ -72,6 +52,16 @@ const SuperpositionHints: React.FC<SuperpositionHintsProps> = ({ words, finished
                         px: 0.5,
                         py: 0.5,
                         textAlign: "center",
+                        // The divider: a hairline on every column's left but the first, centred in
+                        // the row's gap (the tray's own hairline, COLORS.rowBorder).
+                        "& + &::before": {
+                            content: '""',
+                            position: "absolute",
+                            left: -2,
+                            top: 4,
+                            bottom: 4,
+                            borderLeft: `1px solid ${COLORS.rowBorder}`,
+                        },
                     }}
                 >
                     {finished && (
@@ -85,7 +75,6 @@ const SuperpositionHints: React.FC<SuperpositionHintsProps> = ({ words, finished
                             fontSize={SIZE.title}
                             gap={4}
                             justifyContent="center"
-                            renderBelowSyllable={syllableChecks(word, finishedChars)}
                         />
                     )}
                     <Typography
@@ -104,15 +93,19 @@ const SuperpositionHints: React.FC<SuperpositionHintsProps> = ({ words, finished
                     >
                         {word.definition}
                     </Typography>
-                    <ButtonBase
-                        className="superposition-hints__audio"
-                        aria-label={`Play ${word.entryKey}`}
-                        onClick={() => onSpeak(word)}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        sx={{ width: 36, height: 36, borderRadius: "10px", border: `1px solid ${COLORS.border}`, pointerEvents: "auto" }}
-                    >
-                        <Icon className="superposition-hints__audio-icon" name="volume_up" size={20} />
-                    </ButtonBase>
+                    <Box className="superposition-hints__actions" sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                        <ButtonBase
+                            className="superposition-hints__audio"
+                            aria-label={`Play ${word.entryKey}`}
+                            onClick={() => onSpeak(word)}
+                            sx={{ width: 36, height: 36, borderRadius: "10px", border: `1px solid ${COLORS.border}` }}
+                        >
+                            <Icon className="superposition-hints__audio-icon" name="volume_up" size={20} />
+                        </ButtonBase>
+                        {word.lent && (
+                            <LentCardIcon size={16} className="superposition-hints__lent-icon" title="Borrowed card" />
+                        )}
+                    </Box>
                 </Box>
             );
         })}

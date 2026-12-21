@@ -536,6 +536,34 @@ round-tick strip; SPEED_READING_GAME.md § Screen layout). Its board is still it
 `.speed-reading__board` box: the tap zones are `inset: 0` of their container, so anything
 sharing that container is under them and every tap on it would answer the round.
 
+#### The game face
+
+Every game is set in **975 Maru SC, Latin included** (owner, 2026-12-21; Memory Map first,
+the same day): `GAME_FONT` (`src/games/shared/gameFont.tsx`, = `FONTS.cjk`, which
+`useChineseFont` points at 975 Maru SC). The face carries its own Latin and tone-marked
+vowels, so glosses, pinyin, buttons, counters and notices match the game's characters. It ships
+regular only; bold text is browser-synthesized.
+
+- **One chokepoint, no per-game opt-in.** `GameFontProvider` (same file) wraps the Stage in
+  the frame every Stage renders inside: `GameBreakFrame` (an flp break), and the dormant route
+  frames `WordSearchPage` / `MatchSpeedPage`. It is a nested MUI theme (every typography
+  variant's font, plus the theme's `fontFamily` overrides on `MuiButton`, `MuiChip`,
+  `MuiOutlinedInput`, `MuiToggleButton`), so it also reaches what a game **portals** out
+  (React context crosses portals, CSS inheritance does not); and a `display: contents` wrapper
+  carrying `fontFamily` for raw text.
+- **Shared components follow the theme's face** rather than naming `FONTS.sans`: ForeignText's
+  `latinFontFamily` (the cpcd pinyin), `TonedPronunciation`'s `fontFamily`, and
+  `ProvisionalCardsNotice` default to `theme.typography.fontFamily`, which is `FONTS.sans`
+  app-wide and `GAME_FONT` inside a game.
+- **A spread that names a face beats the theme**, so game code that spreads one re-sets
+  `fontFamily: GAME_FONT` after it: `DATA_TYPE` (GameFrame's HUD, Word Search's hint row,
+  `ChallengeRoundScoreboard`), `TEXT.bodyEmph` (`SuperpositionExitButton`), `boxedChipSx`
+  (`SuperpositionHintButton`). Game code never writes `FONTS.sans` / `FONTS.label`.
+- **Exceptions:** Word Search's No Pinyin hint row keeps `FONTS.hanziComponents` (a Noto
+  subset that is the only face covering its component glyphs); Memory Map's Spanish words keep
+  the sans (Spanish is paused). The break's own chrome (GameBreakChrome: Leave, title, audio
+  chip, flame) and its title/results cards are the break's, not the game's, and keep the UI sans.
+
 ### Layer 3 — Data hooks
 
 **There is no `src/games/hooks/` folder.** It held four hooks, all now deleted:
@@ -1101,6 +1129,9 @@ that mention a page apply only to a routed game.
    an entry in `src/games/runtime/challengeLaunch.ts` so the challenge page knows the
    route and the nav state your page requires. Also emit the live **idle signal**. See
    [§ Challenge-eligible games](#challenge-eligible-games-the-challengescoring-contract).
+8b. **Letter it in the game face.** The frame already applies it (§ "The game face"); never
+   write `FONTS.sans` / `FONTS.label` in game code, and after spreading a style that names a
+   face (`DATA_TYPE`, `TEXT.*`, a header chip sx) set `fontFamily: GAME_FONT`.
 9. Append the `GameDef` to `ALL_GAMES` in `src/games/registry.ts`, and add its slug to
    `KNOWN_GAME_IDS` (`server/constants.ts`) and `GAME_FLAGS`
    (`server/contracts/featureFlags.ts`) — the build fails until it has a flag:

@@ -46,7 +46,10 @@ import { FONTS } from "../../theme/fonts";
  * It is also the one exception to the app-wide button/card outline rule
  * (CLAUDE.md § "Buttons & cards").
  *
- * Used by: GamesPage, FollowBody (+ FollowActionTiles, its toggle tiles). (MenuPage, the hp, was deleted 2026-11-06.)
+ * Used by: FollowBody (+ FollowActionTiles, its toggle tiles). `TILE_VARIANTS` alone is also
+ * read for its proportions: `compact` by TowerMenuRow (the Friends tile slots), `hero` by
+ * pages/account/AccountPane.tsx (the profile card's aspect). (MenuPage, the hp, and
+ * GamesPage were deleted 2026-11-06.)
  */
 
 /**

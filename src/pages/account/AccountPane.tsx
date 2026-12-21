@@ -6,6 +6,7 @@ import MonthlyCalendar from "../../components/MonthlyCalendar";
 import IconPickerDialog from "../../components/IconPickerDialog";
 import BankBanner from "../../minutePoints/BankBanner";
 import { Row, RowList, SectionRule } from "../../components/primitives";
+import { TILE_VARIANTS } from "../../components/bento/Bento";
 import { API_BASE_URL } from "../../constants";
 import { useAuth } from "../../AuthContext";
 import { useCategoryCounts } from "../../hooks/useCategoryCounts";
@@ -43,6 +44,18 @@ import {
  * Depended on by: AccountSheet, docs/SHELF_REDESIGN.md entry 5, docs/VELOCITY.md,
  * docs/MASTERY_REWORK.md.
  */
+
+/**
+ * The profile card's width : height — borrowed from the Bento HERO tile (user,
+ * 2026-12-21; it was the iPhone 17 Pro camera plateau's ~1.8 : 1 until then, which read
+ * too tall). A hero tile spans both bento columns, so on the 390px reference phone it is
+ * 390 − 2×16 (the bento's side padding) = 358px wide by `TILE_VARIANTS.hero.minHeight`
+ * (150) tall ≈ 2.39 : 1. Derived from the bento's own numbers so the two stay in step.
+ */
+const PROFILE_CARD_ASPECT = (390 - 2 * 16) / TILE_VARIANTS.hero.minHeight;
+
+/** The profile card's width, as a share of the row list's width (user, 2026-12-21). */
+const PROFILE_CARD_WIDTH = "70%";
 
 function AccountPane() {
     const { user, isLoading, updateAvatar, updateGoals } = useAuth();
@@ -184,10 +197,23 @@ function AccountPane() {
                             title={profileTitle}
                             subtitle={profileSubtitle}
                             // The org MID fill, the same "this is you" orange as the Follow
-                            // tab's own-@username card (FollowBody → follow-page__my-id), with
-                            // its border gone transparent the same way: a fill and a grey ring
-                            // would say the same edge twice (user, 2026-12-14).
-                            sx={{ backgroundColor: RAMP.org.mid, borderColor: "transparent" }}
+                            // tab's own-@username card (FollowBody → follow-page__my-id).
+                            //
+                            // FLAT (user, 2026-12-21: "let's go to flat shapes actually"): the
+                            // Row's own card outline, no lip. Earlier that day it was a raised
+                            // straight-lip keycap (theme/keycapButton.ts → keycapShadow).
+                            //
+                            // Shaped like a Bento hero tile (user): PROFILE_CARD_ASPECT
+                            // wide-to-tall, at PROFILE_CARD_WIDTH of the
+                            // row list's width (full width was far too big — user, 2026-12-21),
+                            // so the height shrinks with it. Centred in the list (user, 2026-12-21).
+                            // The avatar + name stay vertically centred inside it.
+                            sx={{
+                                backgroundColor: RAMP.org.mid,
+                                width: PROFILE_CARD_WIDTH,
+                                alignSelf: "center",
+                                aspectRatio: `${PROFILE_CARD_ASPECT}`,
+                            }}
                         />
                     </RowList>
 
@@ -195,6 +221,11 @@ function AccountPane() {
                         a right-hand column. Directly under the profile row, tying it to the
                         avatar the td banking embers fly into (Q4). */}
                     <BankBanner className="account-sheet__bank-banner" />
+
+                    {/* Hairline between the minutes (BankBanner) and the library / Velocity
+                        block (user, 2026-12-21). 14px above it matches the panel's own 14px
+                        top margin below it, so the line sits midway. */}
+                    <PaneDivider className="account-sheet__library-divider" topPx={14} />
 
                     {/* The library, unboxed on the page (user, 2026-11-14): one spine per
                         utcm band (same-size boxes showing each band's count), then the Velocity card
@@ -214,16 +245,13 @@ function AccountPane() {
                     />
 
                     {/* This month's study days (docs/MINUTE_POINTS_SYSTEM.md), drawn as a neutral
-                        td-style board — cream face on a diagonal wall, one ink outline round the whole object (user, 2026-12-10).
+                        board — white plate on a grey diagonal wall, no outline (user, 2026-12-21).
                         Placed between Velocity and Goals. Fetches its own month on mount, like the panels above. */}
                     {/* Hairline between the library/Velocity block and the calendar (user,
                         2026-12-10). A bare rule, not a SectionRule: the calendar announces
                         itself with its month heading, so an overline would repeat it.
                         Inset by SectionRule's 22px gutter so it lines up with the Goals rule. */}
-                    <Box
-                        className="account-sheet__calendar-divider"
-                        sx={{ margin: "19px 22px 0", height: "1px", backgroundColor: COLORS.rowBorder }}
-                    />
+                    <PaneDivider className="account-sheet__calendar-divider" topPx={19} />
                     <MonthlyCalendar className="account-sheet__calendar" monthNav />
 
                 {/* Goals — opt into the Reading / Writing mastery goals
@@ -286,6 +314,15 @@ function AccountPane() {
             />
         </>
     );
+}
+
+/**
+ * A bare hairline between two blocks of the pane — not a SectionRule (no overline). Inset by
+ * SectionRule's 22px gutter so every rule on the pane lines up. `topPx` is its gap from the
+ * block above; the block below brings its own top margin.
+ */
+function PaneDivider({ className, topPx }: { className: string; topPx: number }) {
+    return <Box className={className} sx={{ margin: `${topPx}px 22px 0`, height: "1px", backgroundColor: COLORS.rowBorder }} />;
 }
 
 /**

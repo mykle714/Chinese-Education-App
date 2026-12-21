@@ -36,6 +36,12 @@ export interface SuperpositionWord {
   entryKey: string;
   pinyin: string | null;
   definition: string | null;
+  /**
+   * The word is a lent (provisional) card: the client marks its word-info column with the lent
+   * hourglass (docs/SUPERPOSITION_GAME.md § Play, docs/PROVISIONAL_CARDS.md § 5). Sent only
+   * when true.
+   */
+  lent?: true;
   characters: SuperpositionCharacter[];
 }
 
@@ -48,6 +54,8 @@ export interface SuperpositionCandidate {
   cooled: boolean;
   /** Draw ahead of the rest: on an flp break, a working-loop word (see `pickSuperpositionWords`). */
   preferred: boolean;
+  /** A lent (provisional) word. Not used by the pick; carried through to `SuperpositionWord.lent`. */
+  lent?: boolean;
 }
 
 /**

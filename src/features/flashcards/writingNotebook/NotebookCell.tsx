@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import { Box } from "@mui/material";
-import MiGridGuide from "./MiGridGuide";
+import MiGridGuide from "../../../components/handwriting/MiGridGuide";
 import { NOTEBOOK_INK_RATIO } from "./notebookLayout";
 import { decodeNotebookInk, INK_GRID } from "../../../../server/contracts/writingNotebook";
 import { COLORS } from "../../../theme/colors";

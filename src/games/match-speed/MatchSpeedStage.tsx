@@ -654,9 +654,6 @@ const MatchSpeedStage: React.FC<MatchSpeedStageProps> = ({
             onDismiss={() => setNoticeOpen(false)}
             surfaceName="Match Speed"
             language={(user?.selectedLanguage ?? "zh") as Language}
-            // Match Speed badges its lent cards in-round (MatchSpeedCard), so the
-            // notice teaches the mark instead of only announcing the lending.
-            badgedInRound
         />
         <Frame title="Match Speed" onExitRequest={onExitRequest} headerRight={headerRight}>
             <Box

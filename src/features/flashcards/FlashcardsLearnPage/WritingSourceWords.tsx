@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Box } from "@mui/material";
 import { ChevronRight } from "@mui/icons-material";
@@ -13,16 +13,21 @@ import { COLORS, DATA_TYPE } from "../../../theme";
 import { SIZE, WEIGHT } from "../../../theme/scale";
 import { SHADOW } from "../../../theme/shadows";
 import { shadowTone } from "../../../theme/shadeHex";
+import { halfKeycapSx } from "../../../theme/halfKeycap";
 
 /**
- * WritingSourceWords — the writing-flp card's "More" button and the popover it opens
+ * WritingSourceWords — the writing-flp card's "Used in" button and the popover it opens
  * (docs/WRITING_PRACTICE_REWORK.md § 3b "Source words"). The writing flp deals single
  * characters, each in the deck because it appears in some of the learner's sorted words
  * (dal/shared/writingDeck.ts); the popover names those words, so the learner can see WHICH
  * words the character is from.
  *
- * - The card itself shows only the button, centred (owner, 2026-12-19; the first three words
- *   used to be printed on the card).
+ * - The card itself shows only the button (owner, 2026-12-19; the first three words
+ *   used to be printed on the card), on the right of the card's tool row beside Clear /
+ *   Undo / the assist key (WritingCardFace → `FaceToolRow`, 2026-12-21). It is a
+ *   `WritingCardKey` (below): a neutral HALF KEYCAP (theme/halfKeycap.ts — the Reader's
+ *   neutral pair: white face on a grey lip, owner 2026-12-21; it was a flat outlined
+ *   capsule labelled "More").
  * - The popover is a strip of pages swiped sideways (`useSwipePager`), 3 × 2 cards a page,
  *   most frequent word first (the server's order —
  *   VocabEntryDAL.findWritingSourceWordsForCharacters).
@@ -70,55 +75,93 @@ export default function WritingSourceWords({ words, maskChar, interactive }: Wri
     const { shown, size } = cardsFor(words);
 
     return (
-        <Box className="writing-source-words" sx={{ width: "100%", display: "flex", justifyContent: "center" }}>
-            <Box
-                component="button"
-                type="button"
+        <Box className="writing-source-words" sx={{ display: "flex" }}>
+            <WritingCardKey
                 ref={buttonRef}
                 className="writing-source-words__more"
-                aria-label={`More: ${shown.length} words with this character`}
-                aria-haspopup="dialog"
-                aria-expanded={open}
+                ariaLabel={`Used in: ${shown.length} words with this character`}
+                popup
+                expanded={open}
                 disabled={!interactive}
-                // Never let a press here reach the card: its click would submit /
-                // dismiss, its touch/mouse handlers would read a slipping press as a
-                // swipe attempt (useWritingFlashcard → swipeHandlers).
-                onMouseDown={stopPropagation}
-                onTouchStart={stopPropagation}
-                onClick={(e: React.MouseEvent) => {
-                    e.stopPropagation();
-                    if (interactive) setOpen(true);
-                }}
-                sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 0.25,
-                    height: MORE_HEIGHT,
-                    pl: 1,
-                    pr: 0.5,
-                    borderRadius: 999,
-                    // The app's button outline (CLAUDE.md § Buttons & cards).
-                    border: `1px solid ${COLORS.border}`,
-                    bgcolor: COLORS.cardFace,
-                    color: COLORS.textSecondary,
-                    fontFamily: "inherit",
-                    fontSize: SIZE.caption,
-                    fontWeight: WEIGHT.medium,
-                    cursor: interactive ? "pointer" : "default",
-                    WebkitTapHighlightColor: "transparent",
-                    "&:disabled": { color: COLORS.textSecondary },
-                }}
+                // An inert (peeking / flying) card draws the key as-is, not faded.
+                dimWhenDisabled={false}
+                onPress={() => setOpen(true)}
+                sx={{ gap: 0.25, pl: 1.25, pr: 0.75 }}
             >
-                More
+                Used in
                 <ChevronRight className="writing-source-words__more-icon" sx={{ fontSize: 16 }} />
-            </Box>
+            </WritingCardKey>
             <SourceWordsPopover open={open} onClose={close} anchorEl={buttonRef.current} words={shown} size={size} maskChar={maskChar} />
         </Box>
     );
 }
 
-/** The "More" button's height, px. */
-const MORE_HEIGHT = 26;
+/** A writing-card key's height, px (its 2px lip paints below this). */
+const CARD_KEY_HEIGHT = 26;
+
+/**
+ * WritingCardKey — one key of the writing-flp card's tool row (WritingCardFace →
+ * `FaceToolRow`): Clear, Undo, the level's assist key and "Used in". A neutral HALF KEYCAP
+ * (theme/halfKeycap.ts — the Reader's neutral pair: white face on a grey lip, which stands
+ * out on the cream card face). Its 2px lip paints below the box.
+ *
+ * Never lets a press reach the card: the card's click would submit / dismiss, and its
+ * touch / mouse handlers would read a slipping press as a swipe attempt
+ * (useWritingFlashcard → swipeHandlers).
+ *
+ * Layer: flp presentation (client). Referenced by: WritingCardFace.tsx, this file.
+ */
+export const WritingCardKey = forwardRef<HTMLButtonElement, {
+    className: string;
+    children: ReactNode;
+    onPress: () => void;
+    disabled?: boolean;
+    /** Fade the label while disabled (default). "Used in" turns this off: an inert card draws it as-is. */
+    dimWhenDisabled?: boolean;
+    ariaLabel?: string;
+    /** The key opens a dialog (aria-haspopup), currently `expanded`. */
+    popup?: boolean;
+    expanded?: boolean;
+    sx?: Record<string, unknown>;
+}>(function WritingCardKey({ className, children, onPress, disabled = false, dimWhenDisabled = true, ariaLabel, popup = false, expanded, sx }, ref) {
+    return (
+        <Box
+            component="button"
+            type="button"
+            ref={ref}
+            className={`writing-card-key ${className}`}
+            aria-label={ariaLabel}
+            aria-haspopup={popup ? "dialog" : undefined}
+            aria-expanded={popup ? expanded : undefined}
+            disabled={disabled}
+            onMouseDown={stopPropagation}
+            onTouchStart={stopPropagation}
+            onClick={(e: React.MouseEvent) => {
+                e.stopPropagation();
+                if (!disabled) onPress();
+            }}
+            sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 0.5,
+                height: CARD_KEY_HEIGHT,
+                px: 1,
+                color: COLORS.onSurface,
+                fontFamily: "inherit",
+                fontSize: SIZE.caption,
+                fontWeight: WEIGHT.semibold,
+                whiteSpace: "nowrap",
+                cursor: disabled ? "default" : "pointer",
+                WebkitTapHighlightColor: "transparent",
+                ...halfKeycapSx({ face: COLORS.white, lip: COLORS.grey, outline: COLORS.border }),
+                "&:disabled": { color: dimWhenDisabled ? COLORS.textFaint : COLORS.onSurface },
+                ...sx,
+            }}
+        >
+            {children}
+        </Box>
+    );
+});
 
 // ── The popover ─────────────────────────────────────────────────────────────────────
 
@@ -158,7 +201,7 @@ function stopPropagation(e: React.SyntheticEvent) {
 }
 
 /**
- * The source words, under the "More" button and centred in the phone frame like it. A DIM,
+ * The source words, under the "Used in" button and centred in the phone frame like it. A DIM,
  * so it portals to the phone frame (`useScreenOverlayHost`) behind a scrim that dims
  * everything, footer included. A WHITE sheet (SteppedHelpPopup's look), not card stock:
  * the word cards on it are cream and need the contrast (owner, 2026-12-19).

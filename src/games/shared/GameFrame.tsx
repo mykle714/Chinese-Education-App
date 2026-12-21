@@ -8,6 +8,7 @@ import { SIZE, TRACKING } from "../../theme/scale";
 import { ON_ACCENT_INK, ON_ACCENT_LINE, useGameSurfaceHue } from "./gameSurface";
 import TimerEyeToggle from "./TimerEyeToggle";
 import { GAME_FRAME_HOST_FADE_IN_MS, useGameFrameHost } from "./gameFrameExit";
+import { GAME_FONT } from "./gameFont";
 
 /**
  * GAME SURFACE CHROME (docs/SHELF_REDESIGN.md § A6, classes `.play` / `.hud` / `.timer`).
@@ -392,6 +393,8 @@ export const GameTimer: React.FC<GameTimerProps> = ({
                 // normal case, normal tracking, `Label`'s 1.2 line height. Only the
                 // COLOUR stays per game (`valueColor`, and the hue tint behind it).
                 ...DATA_TYPE,
+                // The game face, not DATA_TYPE's UI sans (tabular digits kept).
+                fontFamily: GAME_FONT,
                 fontSize: SIZE.bodyLg,
                 letterSpacing: TRACKING.normal,
                 fontVariantNumeric: "tabular-nums",

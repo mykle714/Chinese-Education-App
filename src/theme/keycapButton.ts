@@ -13,13 +13,13 @@ import { shadeHex } from "./shadeHex";
  * Used by: features/imposter (through imposterStyles.ts), features/launchDuel.
  */
 
-/** A keycap's lip depth, px. */
-const LIP_PX = 3;
+/** A keycap's lip depth, px. Exported for callers that must leave room below for the lip. */
+export const KEYCAP_LIP_PX = 3;
 
 /** The straight-lip keycap shadow for a face colour; `pressed` sinks it onto its lip. */
 export function keycapShadow(face: string, pressed = false): string {
     const wall = shadeHex(face, 0.12);
-    const lip = pressed ? 0 : LIP_PX;
+    const lip = pressed ? 0 : KEYCAP_LIP_PX;
     return [
         `inset 0 0 0 1px ${COLORS.border}`,
         roundedEdgeRimLightTop(face, 1),
@@ -41,9 +41,9 @@ export function keyButtonSx(fill: string): SxProps<Theme> {
         fontWeight: WEIGHT.semibold,
         textTransform: "none",
         minWidth: 0,
-        mb: `${LIP_PX}px`,
+        mb: `${KEYCAP_LIP_PX}px`,
         "&:hover": { backgroundColor: fill },
-        "&:active": { boxShadow: keycapShadow(fill, true), transform: `translateY(${LIP_PX}px)` },
+        "&:active": { boxShadow: keycapShadow(fill, true), transform: `translateY(${KEYCAP_LIP_PX}px)` },
         "&.Mui-disabled": { opacity: 0.45, color: COLORS.onSurface },
     };
 }

@@ -89,8 +89,8 @@ Regions cycle clockwise from the top-left corner. 500 ms/stroke is a starting va
   positioned parent; it grows out of the tapped cell (`origin` — in the Writing Grid, the cell's
   drawing area above the pinyin, `WritingGridBoard.tsx` → `cellAreaOf`, so the canvas lands on
   the cell's shadow / ink), and "tap out" shrinks it
-  back, then hands the ink back with `{ clockStarted }`. Used by the Writing Grid and the
-  writing flp.
+  back, then hands the ink back with `{ clockStarted }`. Used by the Writing Grid (the
+  writing flp used it too until 2026-12-21; its card cell is now written in directly, § 3).
 
 ---
 
@@ -316,12 +316,26 @@ the flip (owner 2026-12-20): it opens on the question face too, characters inclu
 learner can study the word before writing it (`FlashcardsLearnPage.tsx` → `moreInfoReady`).
 - **Level** = `writingLevelForMastery(entry.writingMastery)` = `min(floor(m) + 1, 8)` — the
   character's own writing count.
-- **Header** (both faces) — a row: on the left, "level · name" (`3 · Step-through`) · pinyin · dd stacked and
+- **Face** — every line on the card (header, "Used in", the look-alike notice) is set in the app's
+  Chinese face, 975 Maru SC (`FC_FONT_CJK` = `FONTS.cjk`), like the reading flp's card; the
+  pinyin reaches it through `TonedPronunciation`'s `fontFamily` prop (`WritingCardFace`,
+  `LookalikeNotice`). The "Tap the card to submit" prompt on the sky stays in the UI sans.
+- **Header** (both faces) — a row: on the left, pinyin over dd, stacked and
   left-aligned, the pinyin **tone-coloured per syllable** (`TonedPronunciation`,
   `src/components/TonedPronunciation.tsx`, shared with Memory Map's prompt); on the right,
   the card's **icon** (`WritingCardFace` → `headerIconId`: the largest-scale icon of a saved
   custom arrangement, else `iconId`; omitted when the card has none).
-- **Source words** (both faces) — under the header, a centred "More" button that opens the
+- **Cell furniture** (both faces, 2026-12-21) — the cell carries the Writing Notebook's
+  teal 米字格 guide (`src/components/handwriting/MiGridGuide.tsx`, drawn under the
+  `WritingStage`; thin lines, `MI_GRID_LINE_WIDTH` = 0.4 of the guide's 0–100 units against
+  its default 1) and, in its **bottom-right corner**, the level label "Level N  ·  name"
+  (`Level 3  ·  Step-through`, caption size, faint; `WritingCardFace` → `LEVEL_LABEL_INSET`).
+  The label was the header's top line until 2026-12-21. It ignores pointers, so ink can
+  cross it. Its two spaces each side of the dot are plain spaces under `white-space: pre`,
+  never NBSP (the CJK face draws NBSP ~1em wide on WebKit — `definitionUtils.ts` →
+  `DEFINITION_LIST_SEPARATOR`).
+- **Source words** (both faces) — the **"Used in"** key on the right of the tool row (below) (a neutral
+  half keycap, `theme/halfKeycap.ts`: white face, grey lip; 2026-12-21, was a flat "More" capsule) that opens the
   learner's words containing the character, masked on the front, unmasked on the back (§ 3b).
 - **Tap prompt** — one white line on the sky, just under the card (2026-12-19; it was the
   card's bottom row): `useWritingFlashcard` → `prompt`, drawn by `FlashCardSection` →
@@ -334,23 +348,45 @@ learner can study the word before writing it (`FlashcardsLearnPage.tsx` → `mor
   it takes the old 2×2 cell size instead — half the area — and the notice the other half
   (§ 3c). The per-character arrays the attempt carries (`inks`, `locked`, `results`, the
   mark's `perChar`) keep their shape and hold one entry.
-- **Front** — the header, the "More" button, then the cell. The cell PREVIEWS
-  what the editor first shows at the level (`levelPreview`, `levelBehavior.ts`): the outline
-  (looping on Trace) for Walk-through / Trace / Step-through, the first region for Sections,
-  nothing for Memorize / Flash / Blank / Timed (Memorize's outline is the editor's study phase, never
-  previewed: `levelPreview`, 2026-10-04) — with the learner's ink on top once written. Tap the cell →
-  `WritingFocusEditor` in a phone-sized Dialog. On level 8, a character whose clock started
-  is **locked** once its editor closes (reopening would reset the clock). There is **no
-  Submit button**: the line under the card reads "Tap the card to submit" followed by a small tap icon on its right
-  (`TouchApp`; the back's "Tap the card to continue" carries the same icon), and a tap on the card
+- **Tool row** (`WritingCardFace` → `FaceToolRow`, 2026-12-21) — the row between the header
+  and the cell: **Clear · Undo** on the left; the **"Used in"** key and the level's
+  **assist key** (Show on Step-through, Next on Sections, Flash on Flash) pushed to the right.
+  All are neutral half keycaps (`WritingSourceWords.tsx` → `WritingCardKey`). Every front face
+  draws the row (the peeking card's keys inert, the assist key at its resting label), so
+  nothing moves when a card is promoted; the back face keeps only "Used in", right-aligned.
+  Clear / Undo grey out with no ink, a locked cell, a check running or the card animating.
+- **Front** — the header, the tool row, then the cell. The learner **writes directly in the
+  cell** (2026-12-21; until then a cell tap opened `WritingFocusEditor` in a phone-sized
+  Dialog). On the interactive front card the cell is a drawable `WritingStage` scaled into
+  the cell (`WritingCanvas` maps screen px back into the `WRITING_FOCUS_SIZE` space, so ink
+  and recognition use the same coordinates as everywhere else), running the level exactly
+  as the editor did: `useWritingFlashcard` owns `useLevelGuide` (entered once per front card
+  in `resetAttempt` — so Memorize's study outline and Step-through's entry flash play when the
+  card becomes the front, and Flash's one look is one per card), Level 8's `useStrokeClock`
+  and the canvas handle, and passes them to the face as `drawing` (`WritingCardDrawing`).
+  They live in the hook because `FlashCardSection` remounts the front face on every wiggle;
+  each stroke is copied into `attempt.inks` (`handleInkChange`), which reseeds a remount.
+  Every press on the cell stops propagation, so a stroke never reaches the card's tap or its
+  swipe-attempt handlers. On level 8 the clock starts on the first stroke; when it runs out
+  the cell is **locked** (no strokes, no Clear / Undo) and counts as filled. A card that is
+  not the interactive front (the peeking card) PREVIEWS what the level first shows
+  (`levelPreview`, `levelBehavior.ts`): the outline (looping on Trace) for Walk-through /
+  Trace / Step-through, the first region for Sections, nothing for Memorize / Flash / Blank /
+  Timed (Memorize's outline is its study phase, shown only once the card is the front). There is **no
+  Submit button**, and no standing instruction for it either: "Tap the card to submit" (with a small
+  `TouchApp` tap icon on its right) fades in under the card only after the learner has sat
+  `SUBMIT_HINT_IDLE_MS` (5 s) on a filled, unsubmitted front
+  (`useWritingFlashcard` → `idleHint`; every stroke restarts the clock). The back's "Tap the card to
+  continue" carries the same icon and shows at once. A tap on the card
   body or anywhere else on the study area (`useWritingFlashcard.handleCardClick` via the
   gesture surface's `onTap`) verifies
   the character and flips the card — but only once the cell has ink (a level-8
   locked cell counts as filled, since it can never be reopened). Otherwise the card plays
   the core flp's `cardShake` wiggle (the hook's own `shakeNonce`, passed to
-  `FlashCardSection.shakeNonce` in place of `useCardDrag`'s) and the empty cell
-  pulses its **outline** (not its ground) `COLORS.orgMk` twice (`WritingCardFace.flashNonce` → `CellBox.flash`) to show the
-  learner what to fill. Orange, not red: red (the ✗ icon) already means "graded wrong".
+  `FlashCardSection.shakeNonce` in place of `useCardDrag`'s) and the line under the card
+  reads "Write the character in the white space" (no tap icon) until the cell is written.
+  Every new line under the card fades in (`PROMPT_FADE_S`); the cell itself no longer
+  flashes (its orange `orgMk` outline pulse was removed 2026-12-21).
 - **A check that could not run** (`useWritingFlashcard` → `handleSubmit`): when the
   recognizer request throws — network error, or the proxy's 502 when Google is down
   (docs/HANDWRITING_RECOGNITION.md: there is no fallback recognizer) — the card is **not
@@ -377,9 +413,9 @@ learner can study the word before writing it (`FlashcardsLearnPage.tsx` → `mor
   the character's **stroke-order animation looping** on that outline under the ink (every level; only on the
   interactive card, not the flying one). Its first pass waits out the flip (`WritingCardFace` →
   `loopDelayMs={TOWER_CARD_FLIP_MS}` → `HanziGuide.loopDelayMs`), so it does not start while the card is edge-on.
-  Tapping the **cell** zooms it (`useWritingFlashcard` → the `inspecting` Dialog): the outline with the stroke
-  order looping and **no ink**, a clean look at how the character is written; tapping **anywhere else** on the card
-  or the study area around it (the gesture surface's `onTap`) sends it off — right iff the character was correct.
+  Tapping **anywhere** — the cell included (`WritingCardFace` → `CellBox` is inert off the live front), the rest
+  of the card, or the study area around it (the gesture surface's `onTap`) — sends it off, right iff the
+  character was correct. There is no zoomed inspect view (removed 2026-12-21; it was the `inspecting` Dialog).
   The learner never drags. A wrong cell read as a listed look-alike gets the
   **look-alike notice** (§ 3c).
 - The dismissal calls `useWorkingLoop` → `handleCardDismiss(direction, { level, perChar })`,
@@ -435,7 +471,7 @@ names the other character and how to tell them apart.
 ### 3b. Source words
 
 Every writing card is a single character that is in the deck because it appears in some of
-the learner's sorted words (§ 3d). The card's centred **"More"** button opens a popover of those words, so
+the learner's sorted words (§ 3d). The card's **"Used in"** button (right side of the tool row, § 3) (a neutral half keycap; labelled "More" until 2026-12-21) opens a popover of those words, so
 the learner can see WHICH words the character is from (owner, 2026-11-22; popover-only since
 2026-12-19, when the three words printed on the card were removed. It replaced the hint
 pawn's used-in hint, which the writing world no longer has — [HINT_PAWN.md](./HINT_PAWN.md)).

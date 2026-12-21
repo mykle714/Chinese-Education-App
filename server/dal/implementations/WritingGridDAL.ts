@@ -68,7 +68,7 @@ export class WritingGridDAL implements IWritingGridDAL {
     const result = await this.dbManager.executeQuery(async (client) =>
       client.query(
         `
-        SELECT ve.id, ve."entryKey", ve."selectedSense",
+        SELECT ve.id, ve."entryKey", ve."selectedSense", ve."starterPackBucket",
                d.pronunciation AS pinyin, d.definitions->>0 AS definition, d."definitionClusters"
           FROM vocabentries_zh ve
           CROSS JOIN LATERAL (
@@ -93,6 +93,7 @@ export class WritingGridDAL implements IWritingGridDAL {
       definition: row.definition ?? null,
       definitionClusters: row.definitionClusters ?? null,
       selectedSense: row.selectedSense ?? null,
+      lent: row.starterPackBucket === 'provisional',
     }));
   }
 

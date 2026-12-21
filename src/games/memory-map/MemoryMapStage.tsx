@@ -4,6 +4,9 @@ import { GAME_FRAME_EXIT_CLEARANCE_PX } from "../shared/gameFrameExit";
 import {
     BREAK_END_HOLD_MS,
     BREAK_PROMPTS,
+    CONFIRM_HINT_IDLE_MS,
+    GAME_FONT,
+    GAME_HUE,
     GROWTH_TOAST_MS,
     PROMPT_AUDIO_GAP_MS,
     runResultTiers,
@@ -14,6 +17,7 @@ import ForeignText from "../../components/ForeignText";
 import MinimizablePopup from "../../components/MinimizablePopup";
 import MemoryMapWorld, { type ViewportSize } from "./MemoryMapWorld";
 import MemoryMapPrompt from "./MemoryMapPrompt";
+import MemoryMapLengthFilter from "./MemoryMapLengthFilter";
 import { GameFrame } from "../shared/GameFrame";
 import { GameCountdown } from "../shared/GameCountdown";
 import { useGameCountdown } from "../shared/useGameCountdown";
@@ -23,8 +27,12 @@ import { useAuth } from "../../AuthContext";
 import { DEFAULT_CHINESE_FONT_ID } from "../../types";
 import { useTTS } from "../../hooks/useTTS";
 import { isProvisional } from "../../utils/provisionalCards";
-import { COLORS } from "../../theme/colors";
-import { FONTS } from "../../theme/fonts";
+import ProvisionalCardsNotice from "../../components/ProvisionalCardsNotice";
+import ProvisionalSortOffer from "../../components/ProvisionalSortOffer";
+import { useMarkedLentWords } from "../../hooks/useMarkedLentWords";
+import { useProvisionalSortOffer } from "../../hooks/useProvisionalSortOffer";
+import type { Language } from "../../types";
+import { COLORS, RAMP } from "../../theme/colors";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import type { MemoryMapResponse, MemoryMapWord as MemoryMapWordData } from "../../api/memoryMap";
 import type { GameStageFrameProps } from "../types";
@@ -74,9 +82,20 @@ export interface MemoryMapStageProps {
  * the growth toast do NOT hold it.
  *
  * ── AND NO CARD BASELINE ─────────────────────────────────────────────────────
- * There is no entry in `CARD_BASELINES` and no provisional top-up (§ 10). A small library
- * is simply a small map. The break's adapter declines an empty map (`isPlayable`), so the
- * empty state below is only a defensive fallback.
+ * There is no entry in `CARD_BASELINES`, but the map still lends to stay full: when the
+ * learner's own cards cannot fill its slots, the server lends words
+ * (`MemoryMapService.selectOccupants`, docs/MEMORY_MAP_GAME.md § 2.1; Q12 was overruled
+ * 2026-10-06). The break's adapter declines an empty map (`isPlayable`), so the empty
+ * state below is only a defensive fallback.
+ *
+ * ── LENT WORDS: NOTICE, MARK, OFFER (docs/PROVISIONAL_CARDS.md § 5) ───────────
+ *   • The arrival notice opens when THIS break's load lent new words onto the map (the
+ *     lent ids in `newlyPlaced`) and lists them; the 3·2·1 waits for it. Lent words left on
+ *     the map from an earlier break are not announced again — the prompt's hourglass marks
+ *     them whenever one is asked.
+ *   • The keep offer lists only the lent words the player ANSWERED this break (any colour),
+ *     recorded through the run hook's `onWordResolved`. A lent word that only sits on the
+ *     map is not offered. The offer holds the break's report until it is answered.
  */
 const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
     Frame,
@@ -104,6 +123,9 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
     );
     const viewportAspect = viewport ? viewport.width / viewport.height : null;
 
+    // The lent words answered this break — the keep offer's list (see the docblock).
+    const markedLent = useMarkedLentWords();
+
     const run = useMemoryMapRun(user?.id, language, {
         prefetched,
         viewportAspect,
@@ -113,8 +135,11 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
         onCorrectMarkRecorded: (word) => {
             if (!isProvisional(word)) onCardClearedRef.current?.(word.vocabEntryId);
         },
+        // Every answered lent word, for the keep offer (a no-op on the learner's own).
+        onWordResolved: (word) => markedLent.note(word),
     });
-    // Narration: the committed word on every answer (§ 3.3b), and the new target's
+    // Narration: the committed word on a wrong tap or a failed prompt's lock-in — never a
+    // correct answer (§ 3.3b) — and the new target's
     // pronunciation each time a prompt appears (§ 3.1a). Both are AUTOMATIC
     // (`autoSpeakSentence`), so the app-wide autoplay setting mutes them. The prompt bar's
     // speaker (`replayTarget`) is the one MANUAL call and speaks in every mode.
@@ -172,7 +197,21 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
      * until then, true while counting, false after the release.
      */
     const [counting, setCounting] = useState<boolean | null>(null);
-    if (run.phase === "playing" && counting === null) setCounting(true);
+
+    /**
+     * The lent words THIS break's load placed (`newlyPlaced` ∩ lent), captured on the first
+     * `playing` render — `newlyPlaced` itself is cleared when the growth toast goes. Null
+     * until then. A non-empty list opens the arrival notice, and the countdown waits for it.
+     */
+    const [arrivedLent, setArrivedLent] = useState<string[] | null>(null);
+    if (run.phase === "playing" && arrivedLent === null) {
+        const placed = new Set(run.newlyPlaced);
+        setArrivedLent(run.words.filter((w) => placed.has(w.vocabEntryId) && isProvisional(w)).map((w) => w.entryKey));
+    }
+    const [noticeDismissed, setNoticeDismissed] = useState(false);
+    const noticeOpen = (arrivedLent?.length ?? 0) > 0 && !noticeDismissed;
+
+    if (run.phase === "playing" && counting === null && arrivedLent !== null && !noticeOpen) setCounting(true);
     const isCounting = counting === true && run.phase === "playing" && ending === null;
     const { paused: countdownBackgrounded } = useBackgroundPause(isCounting);
     const countdownStep = useGameCountdown({
@@ -202,6 +241,14 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
      */
     const [finderQuery, setFinderQuery] = useState("");
 
+    /**
+     * The length filter's choice (§ 3.8): 1–4 characters, or null. An input affordance
+     * like the finder, but it is NOT cleared on a new prompt (owner, 2026-12-21): it
+     * persists across answers until the player taps the lit key off. It lives for this
+     * Stage's mount only — never saved with the run.
+     */
+    const [lengthFilter, setLengthFilter] = useState<number | null>(null);
+
     // A selection belongs to ONE prompt. When the target changes — answered or skipped —
     // anything still armed is stale, and leaving it armed would mean the
     // player's next single tap answered the NEW question, which is the accident this
@@ -209,6 +256,8 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
     //
     // The word finder clears on the same beat (owner, 2026-11-04): a search written for
     // the last prompt would otherwise sit there lighting words for the next one.
+    // The length filter deliberately does NOT (§ 3.8): it is a standing preference,
+    // not a search for one prompt.
     useEffect(() => {
         setSelectedId(null);
         setFinderQuery("");
@@ -256,6 +305,13 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
         setSelectedId(null);
         const result = run.tapWord(word);
         if (result === "ignored") return;
+        // A CORRECT answer is silent (owner, 2026-12-21) — green or orange alike, so a word
+        // found after misses is silent too. The new prompt's word follows straight away
+        // (the prompt autoplay, § 3.1a), and hearing the found word first only delayed it.
+        // A wrong tap still speaks the tapped word (why it was wrong), and so does the
+        // failed prompt's lock-in: `tapWord` reports that as "correct" (it IS the target)
+        // but it seals red — the word the player could not find, worth hearing (§ 3.3b).
+        if (result === "correct" && !isLockIn) return;
         // Narration is the only sound on a tap — the app has no answer-feedback sound.
         speakWord(word);
     };
@@ -374,6 +430,21 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
         void tts.speakSentence(target.entryKey, target.pronunciation ?? undefined).catch(() => {});
     }
 
+    /**
+     * The confirm nudge (§ 3.3a): a word left ARMED with no further input for
+     * `CONFIRM_HINT_IDLE_MS` brings up "Tap the word again to confirm", for the player
+     * who tapped once and is waiting for the map to react. Any input that could mean the
+     * player is still busy — a new arming, the finder, the length filter — restarts the
+     * wait and hides the nudge; disarming (an answer, water, a new prompt) drops it.
+     */
+    const [confirmHint, setConfirmHint] = useState(false);
+    useEffect(() => {
+        setConfirmHint(false);
+        if (selectedId === null || ending) return;
+        const timer = window.setTimeout(() => setConfirmHint(true), CONFIRM_HINT_IDLE_MS);
+        return () => window.clearTimeout(timer);
+    }, [selectedId, finderQuery, lengthFilter, ending]);
+
     /** A tap on open water disarms — the map's "never mind" (§ 3.3a). */
     const handleTapWater = useCallback(() => setSelectedId(null), []);
 
@@ -387,9 +458,16 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
         if (quotaMet || (run.phase === "complete" && found > 0)) setEnding("done");
     }, [ending, quotaMet, run.phase, found]);
 
+    // End-of-break offer to keep the lent words the player answered (never the ones
+    // merely on the map). Opens as the break stops taking answers.
+    const sortOffer = useProvisionalSortOffer(ending !== null, markedLent.words);
+    const sortOfferPending = markedLent.words.length > 0 && !sortOffer.dismissed;
+
     const reportedRef = useRef(false);
     useEffect(() => {
-        if (!ending || reportedRef.current) return;
+        // The keep offer sits over this map, so the break cannot report (and shrink away)
+        // until the player has answered it.
+        if (!ending || reportedRef.current || sortOfferPending) return;
         const report = () => {
             if (reportedRef.current) return;
             reportedRef.current = true;
@@ -421,9 +499,10 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
         }
         const timer = window.setTimeout(report, BREAK_END_HOLD_MS);
         return () => window.clearTimeout(timer);
-        // Reads the final tallies at report time; keyed on the decision only.
+        // Reads the final tallies at report time; keyed on the decision (and the keep
+        // offer being answered) only.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ending]);
+    }, [ending, sortOfferPending]);
 
     /**
      * The break's Leave. Nothing is lost by leaving: the run is the saved one and every
@@ -431,13 +510,19 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
      * card), and one with none — or no map to play — simply closes.
      */
     const leaveBreak = useCallback(() => {
-        if (ending) return;
+        // Ended and still holding for the keep offer: Leave is its "not now".
+        if (ending) {
+            if (sortOfferPending) sortOffer.dismiss();
+            return;
+        }
         if (run.phase === "playing" && found > 0) {
             setEnding("left");
             return;
         }
         onDone();
-    }, [ending, run.phase, found, onDone]);
+        // `sortOffer.dismiss` is a fresh closure over stable setters.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [ending, run.phase, found, onDone, sortOfferPending]);
 
     const playing = run.phase === "playing" || run.phase === "complete";
 
@@ -480,10 +565,13 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
                    2026-10-06 until then. */
                 <GameFrame className="memory-map-stage__frame">
                     {/* The break draws Leave + the title top-left over the frame; the prompt
-                        starts below that row, as the other break games' boards do. */}
+                        starts below that row, as the other break games' boards do.
+                        Painted the game hue's tint (owner, 2026-12-21) — the prompt's
+                        controls row and the map's water are the same tint, so the header
+                        reads as Memory Map's band rather than as the break's white ground. */}
                     <Box
                         className="memory-map-stage__exit-clearance"
-                        sx={{ flexShrink: 0, height: GAME_FRAME_EXIT_CLEARANCE_PX }}
+                        sx={{ flexShrink: 0, height: GAME_FRAME_EXIT_CLEARANCE_PX, backgroundColor: RAMP[GAME_HUE].tint }}
                     />
                     <MemoryMapPrompt
                         definition={playing ? run.target?.definition ?? null : null}
@@ -491,12 +579,20 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
                         selectedSense={playing ? run.target?.selectedSense ?? null : null}
                         phase={run.promptPhase}
                         pronunciation={playing ? run.target?.pronunciation ?? null : null}
+                        lent={playing && run.target !== null && isProvisional(run.target)}
                         onSpeak={replayTarget}
                         speaking={run.target !== null && tts.speakingKey === run.target.entryKey}
                         onSkip={run.skipWord}
                         canSkip={playing && run.canSkip && !ending}
                         finderQuery={finderQuery}
                         onFinderChange={setFinderQuery}
+                        // The confirm nudge (§ 3.3a), as a light line under the definitions.
+                        confirmHint={confirmHint && run.phase === "playing"}
+                        // The length keys sit in the controls row beside the finder (§ 3.8).
+                        // Shown once there is a map.
+                        lengthFilter={
+                            playing && <MemoryMapLengthFilter value={lengthFilter} onChange={setLengthFilter} />
+                        }
                     />
                     <MemoryMapWorld
                         // While loading, the world is mounted EMPTY purely to be measured.
@@ -512,6 +608,7 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
                         flashing={run.flashing}
                         fading={run.fading}
                         finderQuery={finderQuery}
+                        lengthFilter={lengthFilter}
                         onTapWord={handleTapWord}
                         onTapWater={handleTapWater}
                         onViewportChange={handleViewportChange}
@@ -551,7 +648,7 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
                         borderRadius: "999px",
                         padding: "8px 16px",
                         fontSize: SIZE.caption,
-                        fontFamily: FONTS.sans,
+                        fontFamily: GAME_FONT,
                         pointerEvents: "none",
                     }}
                 >
@@ -576,12 +673,12 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
                             showPinyin
                             useToneColor
                         />
-                        <Typography sx={{ fontSize: SIZE.body, color: COLORS.textSecondary, mt: 1.5 }}>
+                        <Typography sx={{ fontFamily: GAME_FONT, fontSize: SIZE.body, color: COLORS.textSecondary, mt: 1.5 }}>
                             {inspecting.definition}
                         </Typography>
                         <Button
                             className="memory-map-inspect__close"
-                            sx={{ mt: 2 }}
+                            sx={{ mt: 2, fontFamily: GAME_FONT }}
                             variant="outlined"
                             fullWidth
                             onClick={() => setInspecting(null)}
@@ -596,9 +693,30 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
     );
 
     return (
-        <Frame title={TITLE} onExitRequest={leaveBreak}>
-            {content}
-        </Frame>
+        <>
+            <ProvisionalCardsNotice
+                open={noticeOpen}
+                onDismiss={() => setNoticeDismissed(true)}
+                surfaceName={TITLE}
+                words={arrivedLent ?? []}
+                itemizedBody="You're a few cards short for your map, so we've lent you these:"
+                language={language as Language}
+            />
+            <Frame title={TITLE} onExitRequest={leaveBreak}>
+                {content}
+                {/* Renders nothing unless the player answered a lent word this break. */}
+                <ProvisionalSortOffer
+                    open={sortOffer.open}
+                    words={markedLent.words}
+                    language={language as Language}
+                    onDismiss={sortOffer.dismiss}
+                    onNothingToOffer={sortOffer.dismiss}
+                    minimized={sortOffer.minimized}
+                    onMinimize={sortOffer.onMinimize}
+                    onRestore={sortOffer.onRestore}
+                />
+            </Frame>
+        </>
     );
 };
 

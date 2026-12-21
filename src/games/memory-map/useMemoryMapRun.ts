@@ -74,6 +74,14 @@ export interface MemoryMapRunOptions {
      */
     onCorrectMarkRecorded?: (word: MemoryMapWord) => void;
     /**
+     * A word was just answered — green, orange or red — and its mark is about to be sent.
+     * Fired synchronously, once per word, whatever the server then does with the mark. The
+     * Stage records lent words here for the end-of-break keep offer (`useMarkedLentWords`):
+     * only words the player actually answered are offered, never ones that were merely
+     * placed on the map.
+     */
+    onWordResolved?: (word: MemoryMapWord) => void;
+    /**
      * The game viewport's width ÷ height, or null until it has been measured. The load
      * WAITS for it: the first load of an unframed learner sends it to the server, which
      * packs (and stores) the map for that shape (docs/MEMORY_MAP_GAME.md § 2.4b). The
@@ -275,6 +283,7 @@ export function useMemoryMapRun(
         async (word: MemoryMapWord, outcome: WordOutcome) => {
             if (resolvingRef.current.has(word.vocabEntryId)) return;
             resolvingRef.current.add(word.vocabEntryId);
+            optionsRef.current.onWordResolved?.(word);
 
             setOutcomes((prev) => ({ ...prev, [word.vocabEntryId]: outcome }));
             setTries(0);

@@ -55,6 +55,13 @@ interface TowerStudyHeaderProps {
      * break's row has the one flame while it is up.
      */
     hidden: boolean;
+    /**
+     * A game break's card is on the stack (its title card, before Play, or its result card,
+     * after the run): the row's buttons — the pencil, undo and the audio chip — are not
+     * drawn, since none of them acts on a game card. The flame stays.
+     * (FlashcardsLearnPage → `breakUp`; docs/FLP_GAME_BREAKS.md § 5.)
+     */
+    buttonsHidden?: boolean;
 }
 
 /** The header's ink over the sky — the tower page header's (DeckTowerPage `headerTitleColor`). */
@@ -67,6 +74,7 @@ const TowerStudyHeader: React.FC<TowerStudyHeaderProps> = ({
     customizeDisabled,
     editMode,
     hidden,
+    buttonsHidden = false,
 }) => {
     // Only by day (towerSkyFlameKeyline.ts); MinutePointsFireBadge narrows it to blue.
     const flameKeyline = useTowerSkyFlameKeyline();
@@ -86,7 +94,7 @@ const TowerStudyHeader: React.FC<TowerStudyHeaderProps> = ({
         // during the dive, before the session claims the study surface at `studying`, and
         // would otherwise show the off-study full flame and then jump to the partial one.
         flameGauge
-        rightContent={
+        rightContent={buttonsHidden ? undefined : (
             <>
                 {/* First in the row, so undo and the chip stand in the same spots in the
                     writing world, where it is absent. */}
@@ -118,7 +126,7 @@ const TowerStudyHeader: React.FC<TowerStudyHeaderProps> = ({
                     ink={ON_SKY_INK}
                 />
             </>
-        }
+        )}
     />
     </Box>
     );

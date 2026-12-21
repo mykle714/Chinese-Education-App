@@ -9,8 +9,8 @@ import { ROUND_CORNERS } from "../theme/corners";
  * A lent (provisional) card is a real card the SERVER handed the learner so a surface
  * could reach its baseline — they never sorted it and do not own it yet
  * (docs/PROVISIONAL_CARDS.md). Until now the only place that fact was stated was the
- * pre-round notice, which on the streaming surfaces (Match Speed, flp, Hydra) cannot
- * even name the words. A learner mid-round therefore had no way to tell a borrowed
+ * pre-round notice, which on a streaming surface (Match Speed) cannot even name the
+ * words, and flp has no notice at all. A learner mid-round therefore had no way to tell a borrowed
  * word from one of their own. This badge is that tell, and it is deliberately ONE
  * icon used in both places: the learner meets it on the notice, then recognises it on
  * the cards.
@@ -29,7 +29,14 @@ import { ROUND_CORNERS } from "../theme/corners";
  * icon degrades to NO badge rather than a broken-image glyph on every card.
  *
  * Referenced by: src/components/ProvisionalCardsNotice.tsx,
- * src/games/match-speed/MatchSpeedCard.tsx.
+ * src/games/match-speed/MatchSpeedCard.tsx,
+ * src/features/flashcards/FlashcardsLearnPage/FlashCardSection.tsx (both card faces),
+ * src/games/word-search/WordSearchWordList.tsx, src/games/speed-reading/SpeedReadingPrompt.tsx,
+ * src/games/memory-map/MemoryMapPrompt.tsx.
+ *
+ * WHERE THE MARK MAY GO: never on anything that could point at the answer — a
+ * matchable pair, an option, a map word, a grid letter. Each site's comment says why its
+ * spot is safe.
  * Documented in docs/PROVISIONAL_CARDS.md § 5.
  */
 

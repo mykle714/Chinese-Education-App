@@ -1,3 +1,4 @@
+import { COLORS } from "../../../../theme/colors";
 import { SIZE } from "../../../../theme/scale";
 import { shadeHex } from "../../../../theme/shadeHex";
 import { PLATE_WALL_PX, towerPlateSx, type PlateTones } from "../../../../theme/towerPlate";
@@ -19,9 +20,19 @@ import { PLATE_WALL_PX, towerPlateSx, type PlateTones } from "../../../../theme/
  */
 export const SIDEWAYS_ACTIONS_MAX_PX = 340;
 
+/**
+ * Hand-tuned walls for faces where `shadeHex` (HSL lightness) fails to darken. Cyan is
+ * the case: HSL-darkening teaM pushes it toward neon #00FFFF, so its sides looked brighter
+ * than its face. Keyed by the face hex. Colours live in theme/colors.ts (`teaWallL/R`).
+ */
+const WALL_OVERRIDES: Record<string, { left: string; right: string }> = {
+    [COLORS.teaM]: { left: COLORS.teaWallL, right: COLORS.teaWallR },
+};
+
 /** A ramp hue as slab tones: the face is its mid tier, the wall a shade down. */
 export function hueTones(mid: string): PlateTones {
-    return { top: mid, left: shadeHex(mid, 0.1), right: shadeHex(mid, 0.2) };
+    const walls = WALL_OVERRIDES[mid] ?? { left: shadeHex(mid, 0.1), right: shadeHex(mid, 0.2) };
+    return { top: mid, ...walls };
 }
 
 /** A full-size plate button on an interim card's panel. */

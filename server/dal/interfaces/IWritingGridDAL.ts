@@ -31,6 +31,12 @@ export interface WritingCandidateWordRow {
   definition: string | null;
   definitionClusters: unknown[] | null;
   selectedSense: string | null;
+  /**
+   * The row is lent (`starterPackBucket = 'provisional'`, docs/PROVISIONAL_CARDS.md): it got
+   * here through `extraIds`, never the sorted clause. Superposition marks such a word with the
+   * lent hourglass; Writing Grid ignores it.
+   */
+  lent?: boolean;
 }
 
 /**

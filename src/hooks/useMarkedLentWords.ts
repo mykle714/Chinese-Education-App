@@ -55,7 +55,8 @@ export interface MarkedLentWords {
  * The ref is the authoritative accumulator (it is written from pointer/rAF paths where a
  * re-render per card would be pointless); the state exists only so the offer re-renders.
  *
- * Referenced by: MatchSpeedPage, HydraBubblesPage, useWorkingLoop (flp).
+ * Referenced by: MatchSpeedStage, useWorkingLoop (flp), MemoryMapStage (only the lent
+ * words the player answered, never the ones merely placed on the map).
  * Documented in docs/PROVISIONAL_CARDS.md § 5.
  */
 export function useMarkedLentWords(): MarkedLentWords {

@@ -111,10 +111,10 @@ persisted contracts and do not move:
   (`DEFAULT_SETTINGS.route`), and "passthrough" names the iOS audio-session
   mechanism — accurate, but nothing a learner can act on. The subtitle explains.
 
-**Skins.** Two, picked by `skin`. `"boxed"` is the flp's: the study header and a game break's
-header row draw the chip as the `outlined` `HeaderIconButton`'s 36 px box with the label in it
-(`pageHeaderSizing.ts` → `boxedChipSx`; docs/DECK_TOWER.md § Studying the tower → "The audio
-chip"). Every other surface uses the default, `"outlined"`: no fill in any state: the glyph
+**Skins.** Two, picked by `skin`. `"boxed"` is the flp study header's: it draws the chip as the
+`outlined` `HeaderIconButton`'s 36 px box with the label in it (`pageHeaderSizing.ts` →
+`boxedChipSx`; docs/DECK_TOWER.md § Studying the tower → "The audio chip"). Every other
+surface — a game break's header row included (since 2026-12-21) — uses the default, `"outlined"`: no fill in any state: the glyph
 and label in `ink`, bundled by a thin 1px pill outline in that same ink
 (`pageHeaderSizing.ts` → `outlinedChipSx`, also the skin of `PageHeader` → `HeaderActionChip`),
 12 px type / 15 px glyph (`OUTLINED_CHIP_TEXT_PX` / `OUTLINED_CHIP_ICON_PX`), the label in

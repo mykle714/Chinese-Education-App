@@ -24,7 +24,7 @@
  *
  * Presentation only: the host owns the guide, clock, ink and grading.
  * Used by: PracticeWritingPopup (single-char panel + focused 2×2 slot),
- * WritingFocusEditor (Writing Grid game, writing flp card) and NotebookCellEditor
+ * WritingFocusEditor (Writing Grid game) and NotebookCellEditor
  * (Writing Notebook — no header, `tools` footer).
  * Docs: docs/PRACTICE_WRITING.md § "The writing panel".
  */

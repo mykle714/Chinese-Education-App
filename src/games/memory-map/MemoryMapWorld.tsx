@@ -79,6 +79,11 @@ interface MemoryMapWorldProps {
      * contain it is dimmed (whole words, substring match). Empty: nothing is dimmed.
      */
     finderQuery: string;
+    /**
+     * The length filter's choice (§ 3.8), in characters, or null for none. Set: every
+     * word of a different length is dimmed, exactly as a finder non-match is.
+     */
+    lengthFilter: number | null;
     onTapWord: (word: MemoryMapWordData) => void;
     /** A tap that landed on open water — the map's "never mind" (§ 3.3a). */
     onTapWater: () => void;
@@ -166,6 +171,7 @@ const MemoryMapWorld: React.FC<MemoryMapWorldProps> = ({
     flashing,
     fading,
     finderQuery,
+    lengthFilter,
     onTapWord,
     onTapWater,
     onViewportChange,
@@ -310,7 +316,12 @@ const MemoryMapWorld: React.FC<MemoryMapWorldProps> = ({
                                         selected={selectedId === word.vocabEntryId}
                                         flashing={flashing.includes(word.vocabEntryId)}
                                         fading={fading.includes(word.vocabEntryId)}
-                                        dimmed={query !== "" && !word.entryKey.includes(query)}
+                                        dimmed={
+                                            (query !== "" && !word.entryKey.includes(query)) ||
+                                            // Characters, not UTF-16 units (Array.from), so a
+                                            // supplementary-plane hanzi counts once.
+                                            (lengthFilter !== null && Array.from(word.entryKey).length !== lengthFilter)
+                                        }
                                         onTap={onTapWord}
                                         layer={layer}
                                     />

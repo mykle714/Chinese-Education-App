@@ -3,6 +3,8 @@ import Icon from "../../components/Icon";
 import { COLORS } from "../../theme/colors";
 import { LEADING } from "../../theme/scale";
 import { boxedChipSx, HEADER_ICON_PX } from "../../components/pageHeaderSizing";
+import { HINT_BUTTON_MIN_WIDTH_PX } from "./constants";
+import { GAME_FONT } from "../shared/gameFont";
 
 interface SuperpositionHintButtonProps {
     /** Whole seconds until the next hint; 0 = no cooldown running. */
@@ -13,16 +15,10 @@ interface SuperpositionHintButtonProps {
 }
 
 /**
- * The button's floor width, px: wide enough for "Hint", so the countdown ("15s") never
- * shrinks it and the row does not shift as the cooldown runs out. A floor rather than a
- * fixed width, so a wider-than-expected face grows it instead of clipping the label.
- */
-const HINT_BUTTON_MIN_WIDTH_PX = 78;
-
-/**
- * The hint control in Leave's row, just left of the audio chip (GameFrame `exitRowTrailing`,
- * docs/FLP_GAME_BREAKS.md § 6). It wears that row's audio chip's box (`boxedChipSx`:
- * height, glyph size, type, ink) so the two read as one pair of header controls. The
+ * The hint control, in the tray's bottom-right corner (SuperpositionTray `corner`; it rode
+ * Leave's header row until 2026-12-21). It wears the header icon button's box (`boxedChipSx`:
+ * 36px tall, glyph size, type, ink), at least `HINT_BUTTON_MIN_WIDTH_PX` wide — the width the
+ * tray's last row stops short of. The
  * glyph's fill and the button's opacity carry the armed state, as Word Search's hint button
  * does. It stops its own press from reaching the board (which would start a drag); while
  * unarmed it lets a press through to any tile dragged up under it.
@@ -39,6 +35,7 @@ const SuperpositionHintButton: React.FC<SuperpositionHintButtonProps> = ({ secon
         onPointerDown={(event) => event.stopPropagation()}
         sx={{
             ...boxedChipSx(COLORS.iconColor),
+            fontFamily: GAME_FONT, // the game face, not the header chip's sans
             minWidth: HINT_BUTTON_MIN_WIDTH_PX,
             gap: "5px",
             lineHeight: LEADING.none,

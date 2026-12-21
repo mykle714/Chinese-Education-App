@@ -61,7 +61,7 @@ export interface Tile {
     lock: TileLock | null;
     /** Resting in its tray slot rather than on the board. A locked tile never is. */
     inTray: boolean;
-    /** Its tray slot, 0..n-1: fixed for the run, so a returned tile always goes home to the same well. */
+    /** Its tray slot, 0..n-1: fixed for the run, so a returned tile always goes home to the same spot. */
     slot: number;
 }
 
@@ -147,7 +147,7 @@ export interface PlacementZone {
     cols: number;
     rows: number;
     tileUnits: number;
-    /** Rows kept clear at the top (the word info), when the board has room. */
+    /** Rows kept clear at the top, when the board has room. */
     topUnits: number;
     /** Clear space kept from the other edges, when the board has room. */
     marginUnits: number;

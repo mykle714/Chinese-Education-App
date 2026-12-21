@@ -1714,8 +1714,8 @@ idle ──tap──▶ preparing ──(deal in + card measured)──▶ divin
   (`PAGE_HEADER_TITLE_FONT`). The label alone carries the state, centred in a box sized to the
   longest label (`fitLabels`), so cycling never resizes it. It is NOT a plate: it was a grey
   floor plate until 2026-10-26, stripped because a filled chip drew the eye off the card. A
-  game break's header row draws the same boxed chip at the same spot (FLP_GAME_BREAKS.md § 6);
-  every other surface keeps the outlined pill (docs/AUDIO_PLAYBACK.md § The chip). The row is
+  game break's header row draws the smaller outlined pill at the same spot instead
+  (FLP_GAME_BREAKS.md § 6), as does every other surface (docs/AUDIO_PLAYBACK.md § The chip). The row is
   `TOWER_STUDY_ROW_PX` tall, which the break row and the break games' top clearance derive from.
 - **Reduced motion** is not handled yet: the dive and the climb always play
   ([DEFERRED_WORK.md](./DEFERRED_WORK.md)).

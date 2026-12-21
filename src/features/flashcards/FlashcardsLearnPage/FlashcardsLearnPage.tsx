@@ -390,10 +390,11 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         },
     });
     cardsSeenSinkRef.current = cardsSeen.noteSeen;
-    // Undo stays live only on the break's card itself (it cancels the break). Past that
-    // the break is under way: undo would edit a card the learner can't see.
-    // The break's card on top is one more card in the stack, so everything the session does
-    // around a card (undo) carries on until Play or Skip takes it away.
+    // The header draws no undo button while any break phase is up (`buttonsHidden={breakUp}`,
+    // below), so this lock now matters only for an undo tapped just before the break card
+    // surfaced (useWorkingLoop queues a tap made mid-fly-out): one landing on the title card
+    // still cancels the break (useGameBreak → `noteUndone`). Past Play the break is under
+    // way, and undo would edit a card the learner can't see.
     const stackIsCards = gameBreak.phase === "cards" || gameBreak.phase === "title";
     // The out-of-ready-cards card locks undo too: the loop under it is being (or has been)
     // re-dealt, and the deal clears the snapshot anyway.
@@ -1029,9 +1030,9 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     chatOpen={chatOpen}
                 />
             )}
-            {/* Parked: the Deck Tower's own header is up (one PageHeader at a time). Undo
-                stays live on the break's title card (it cancels the break and brings the
-                last card back); it is locked once the game is playing. In edit mode the back
+            {/* Parked: the Deck Tower's own header is up (one PageHeader at a time). The
+                header's buttons are not drawn while a game break is up (its title card,
+                the game, its result card); Skip is the title card's way back. In edit mode the back
                 arrow first cancels the edit (discarding the draft, unpausing minute points). */}
             {!parked && (
                 <TowerStudyHeader
@@ -1044,6 +1045,8 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     // The break's area draws its own header row, flame included, from the grow
                     // on (GameBreakChrome): step aside so only one minute-points tick runs.
                     hidden={gameBreak.areaMounted}
+                    // The break's title and result cards are not words: no pencil, undo or chip.
+                    buttonsHidden={breakUp}
                 />
             )}
             <ContentArea

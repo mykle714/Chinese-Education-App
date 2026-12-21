@@ -28,7 +28,7 @@ stroke keeps its true place inside the tile, so an exact stack redraws the chara
 `src/games/superposition/constants.ts` → `GRID_UNIT_PX` (16) and `TILE_UNITS` (9, so 144px).
 Every board measure derives from these two. `PLACE_MARGIN_UNITS` (2, so 32px) is whole grid
 units, so it needs rescaling when the pitch changes: it keeps a tap-placed tray tile clear of the
-board edges and the word info. `TILE_OUTLINE_PX` (2) sets the tile outline. The tray has its own
+board edges. `TILE_OUTLINE_PX` (2) sets the tile outline. The tray has its own
 pixel sizes: `MINI_TILE_PX` (40), `TRAY_GAP_PX` (8), `TRAY_PADDING_PX` (32).
 
 ## Deal
@@ -46,9 +46,12 @@ Refused: a character shared between words or repeated in one (two identical stac
 
 ## Play
 
-- **Grid:** `SuperpositionBoard` fills the whole play area (the `GameFrame` panel's inset is
-  removed): the grid on top, which draws a dot on every grid intersection (the points a tile's
-  corner snaps to), and the tray under it (§ Tray). The grid takes whatever height the tray leaves.
+- **Layout:** the `GameFrame` panel's inset is removed, and the play area is three bands top to
+  bottom: the **word header** (`superposition__words-header` in `SuperpositionStage`, the word
+  info below, parted from the board by a `COLORS.rowBorder` hairline), the **grid**, and the
+  **tray** (§ Tray). `SuperpositionBoard` is only the grid and the tray, so a tile can never cover
+  the words. The grid is plain ground: tiles snap to `GRID_UNIT_PX` but the grid is not drawn
+  (its intersection dots went 2026-12-21). It takes whatever height the header and tray leave.
 - **Deal:** `dealToTray` puts every tile in the tray, one slot each, in shuffled order. The grid
   starts empty. Drags may go anywhere on the grid.
 - **Stack:** tiles at one exact `(x, y)`. An overlap at an offset is not a stack.
@@ -84,9 +87,11 @@ Refused: a character shared between words or repeated in one (two identical stac
   centred, 1/5 up from the bottom edge (`constants.ts` → `DRAG_GRIP_X_FRACTION`,
   `DRAG_GRIP_Y_FRACTION`; `SuperpositionBoard.tsx` → `handlePointerMove`) — keeping the stroke
   visible above the finger. A drop clears the selection.
-- **Hint button:** `SuperpositionHintButton`, on the Leave arrow's row, just left of the
-  break's audio chip (`GameFrame` → `exitRowTrailing`), and in that
-  chip's box (`boxedChipSx`) so the two read as a pair. A press outlines two tiles and inks their strokes in `RAMP.org.mark` (`board.ts` → `pickHintPair`, held by the
+- **Hint button:** `SuperpositionHintButton`, in the tray's bottom-right corner
+  (`SuperpositionBoard` `trayCorner` → `SuperpositionTray` `corner`, inset
+  `TRAY_CORNER_INSET_PX`; § Tray). It wears the header icon button's 36 px box
+  (`boxedChipSx`), at least `HINT_BUTTON_MIN_WIDTH_PX` wide. Until 2026-12-21 it rode the
+  Leave arrow's row beside the break's audio chip (`GameFrame` → `exitRowTrailing`). A press outlines two tiles and inks their strokes in `RAMP.org.mark` (`board.ts` → `pickHintPair`, held by the
   Stage as `hintedTileIds`). The pair belongs in one stack and is not in one yet; it reads `accepts`,
   so a lookalike swap counts. Locked tiles never qualify, and two lone loose tiles are
   preferred (a locked stack on the same cell does not count against "alone"); failing that, a tile in an unfinished pile can be picked, so a last tile can be
@@ -96,17 +101,19 @@ Refused: a character shared between words or repeated in one (two identical stac
   backgrounded. A hint has no effect on marks or the personal best. The button's armed state
   reads the board at rest: while a tile is lifted the Stage keeps the pair it had before the
   lift (`restingHintPair`), so hovering a tile over a stack doesn't change the button.
-- **Word info:** `SuperpositionHints`, drawn on the grid under the tiles, starting just below
+- **Word info:** `SuperpositionHints`, in the word header above the board, starting just below
   Leave's row (`GAME_FRAME_EXIT_CLEARANCE_PX` + `INFO_GAP_PX`): the words side by side across the top, each a column of toned pinyin (`TonedPronunciation`), dd (up to three lines)
-  and an audio button. Each finished character gets a small filled green `check_circle`
-  (`CHAR_CHECK_PX`, 14) under its own syllable, through `TonedPronunciation`'s
-  `renderBelowSyllable` slot; the slot is always reserved (hidden until finished) so the pinyin
-  never shifts. Syllables pair with characters by position, and a word whose syllable count
-  differs from its characters gets no per-syllable checks (`SuperpositionHints.tsx` →
-  `syllableChecks`). A larger check sits in a word's top corner once all its characters are
-  finished. Only the audio button takes input, so a tile lying over the info stays grabbable.
+  and an audio button, the columns parted by a `COLORS.rowBorder` hairline (the tray's own; the
+  row stretches so every divider runs the tallest word's height). A filled green `check_circle`
+  sits in a word's top corner once all its characters are finished. (Until 2026-12-21 each
+  finished character also got a small check under its syllable.) Only the audio button takes input. Until 2026-12-21 the
+  info was drawn on the grid itself, under the tiles.
+  A **lent** word (`SuperpositionWord.lent`, sent only when true) shows the lent hourglass
+  beside its audio button ([PROVISIONAL_CARDS.md](./PROVISIONAL_CARDS.md) § 5). The mark is
+  on the word's column, never on a tile, which would say which pieces belong to it. No arrival
+  notice and no keep offer.
 
-Colors (`constants.ts`, shared by the board, the tray and the word info): game hue `tea`; finished outline, character checks and word check `FINISHED_INK` (`RAMP.grn.mark`); selection and the tray's homing ring `SELECTED_INK` (`RAMP.pur.mark`); hint outline and stroke, on the board or a mini, `HINT_INK` (`RAMP.org.mark`).
+Colors (`constants.ts`, shared by the board, the tray and the word info): game hue `tea`; finished outline and word check `FINISHED_INK` (`RAMP.grn.mark`); selection and the tray's homing ring `SELECTED_INK` (`RAMP.pur.mark`); hint outline and stroke, on the board or a mini, `HINT_INK` (`RAMP.org.mark`).
 
 ## Tray
 
@@ -114,24 +121,31 @@ The band under the grid that every tile is dealt into (`SuperpositionTray.tsx`, 
 `tray.ts` → `trayLayout`). Built 2026-11-22.
 
 - **Slots:** one per tile, `MINI_TILE_PX` square, in rows that wrap at the board's width, each row
-  centred on its own. The tray's height follows its row count, and nothing scrolls, so it never
+  centred on its own. The **last** row stops `TRAY_LAST_ROW_RIGHT_PX` short of the tray's
+  right edge (`trayLayout`'s `lastRowRightPx`) and centres in that narrower span, so no mini
+  sits under the hint button in the bottom-right corner; a last row too long for the span
+  splits in two, the shorter half last. The reserve holds after the button goes (the run's end),
+  so the minis never shift. The tray's height follows its row count, and nothing scrolls, so it never
   competes with a drag. A tile's `slot` is set by the deal and fixed for the run.
 - **Order:** shuffled (`dealToTray`). Slots grouped by character would give the stacks away.
 - **Mini:** a tile in its slot (`Tile.inTray`) shows as an outlined white mini of itself
-  (`TileGlyph`, the same strokes the full tile draws), sitting flush in the well.
-- **Shadow:** a slot whose tile is out on the board shows as an empty **well**: the `COLORS.card`
-  empty-cell fill under `SHADOW.recessed`.
+  (`TileGlyph`, the same strokes the full tile draws), sitting flush in its slot.
+- **Empty spot:** a slot whose tile is out on the board shows as a **dashed outline** in
+  `COLORS.border` on the tray's own ground, no fill — an SVG stroke (`EmptySlotOutline`), since
+  CSS `dashed` cannot set its dash length: `EMPTY_SLOT_OUTLINE_PX` wide, `EMPTY_SLOT_DASH_PX` dashes,
+  `EMPTY_SLOT_GAP_PX` gaps. It was a
+  recessed well (`COLORS.card` under `SHADOW.recessed`) until 2026-12-21.
 - **Out:** a drag from a mini lifts its tile onto the grid at the drag grip. A **tap** on a mini
   places it on the grid at `placementSpot`: the spot nearest the bottom centre (next to the tray)
-  that overlaps no board tile, below the word info. On a full board it takes the nearest spot no
+  that overlaps no board tile, `PLACE_MARGIN_UNITS` clear of the grid's edges. On a full board it takes the nearest spot no
   tile sits on exactly, so a tap never builds a stack. Stacking stays a drop. A tap placement is
   not judged.
 - **Back:** a loose tile released **anywhere over the tray** goes home to its own slot
   (`sendToTray`). While one hangs over the tray, the tile fades (`HOMING_TILE_OPACITY`) and its
-  well rings in `SELECTED_INK`. Over the tray a dragged tile does not snap: it hovers under the
+  spot rings in `SELECTED_INK`. Over the tray a dragged tile does not snap: it hovers under the
   finger in pixels (`SuperpositionBoard` → `trayHover` / `hoverShift`, clamped to the board),
   while its grid x/y stay at the last snapped cell. A drag that starts on a mini takes the tile
-  out of the tray at once, so its slot shows the empty well. A **locked** stack hovers whole
+  out of the tray at once, so its slot shows the empty spot. A **locked** stack hovers whole
   but dropped over the tray is refused: it goes back to the cell it was lifted from, and gets
   no fade or ring. A cancelled pointer leaves a tile at its last snapped cell on the grid.
 - **In the rules:** a tray tile is in no stack and no pile. `stackKey` gives it a key of its own
@@ -140,7 +154,7 @@ The band under the grid that every tile is dealt into (`SuperpositionTray.tsx`, 
   show in `HINT_INK`.
 - **One pointer handler:** the board's handler covers grid and tray, and hit-tests the same
   slot rects the tray draws (`slotAt`), so a press can start on one and end on the other.
-- **On a win:** the tray stays, every slot an empty well.
+- **On a win:** the tray stays, every slot an empty spot.
 
 ## Stroke parts
 

@@ -15,8 +15,9 @@ const CANVAS_SIZE = WRITING_FOCUS_SIZE;
 /**
  * WritingFocusEditor — a focused writing panel for ONE character at one level.
  *
- * Shared by the Writing Grid game's Phase 2 (src/games/writing-grid) and the writing
- * flp card (FlashcardsLearnPage/useWritingFlashcard) — docs/WRITING_PRACTICE_REWORK.md §§ 2–3. It fills
+ * Used by the Writing Grid game's Phase 2 (src/games/writing-grid) —
+ * docs/WRITING_PRACTICE_REWORK.md § 2. (The writing flp card used it too until 2026-12-21;
+ * its cell is now written in directly — useWritingFlashcard / WritingCardFace.) It fills
  * its positioned parent (`position: absolute; inset: 0`), so a host either places it
  * over its own board or inside a phone-sized Dialog.
  *

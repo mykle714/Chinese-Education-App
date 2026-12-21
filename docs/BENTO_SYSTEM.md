@@ -1,8 +1,10 @@
 # Bento System
 
-Shared menu primitive (`src/components/bento/`). Its live callers are
-`src/features/follows/FollowBody.tsx` (the AccountSheet's Friends tab) and
-`src/features/reader/TextSidebar.tsx` (the Reader list's New document tile). `/` is the Deck
+Shared menu primitive (`src/components/bento/`). Its one live caller is
+`src/features/follows/FollowBody.tsx` (the AccountSheet's Follow tab, with its
+`FollowActionTiles`). Two files read `TILE_VARIANTS` only for its proportions:
+`src/features/deckTower/TowerMenuRow.tsx` (`compact`, the Friends tile slots) and
+`src/pages/account/AccountPane.tsx` (`hero`, the profile card's 2.39 : 1 aspect). `/` is the Deck
 Tower, not a hub (see [NAVIGATION.md](./NAVIGATION.md)).
 
 All three hub pages that used to be built on it were deleted on 2026-11-06: the Menu

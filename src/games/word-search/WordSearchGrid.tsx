@@ -4,7 +4,6 @@ import ForeignText from "../../components/ForeignText";
 import { type CPCDSize } from "../../components/CPCDRow";
 import { stripParentheses } from "../../utils/definitionUtils";
 import { getToneColor } from "../../utils/toneColors";
-import { FONTS } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
 import { COLORS } from "../../theme/colors";
 import {
@@ -21,6 +20,7 @@ import { pickDrillRung } from "../../utils/segmentDrill";
 import { wordOutlinePath } from "./wordOutlinePath";
 import { boardCellSide, boardNaturalHeight } from "./boardMetrics";
 import { staggerFadeIn } from "../shared/staggerFadeIn";
+import { GAME_FONT } from "../shared/gameFont";
 
 /**
  * An open review of a found word, narrowed to the drill rung the player has tapped
@@ -1159,7 +1159,7 @@ const WordSearchGrid = forwardRef<WordSearchGridHandle, WordSearchGridProps>(({
                             fontSize: SIZE.caption,
                             lineHeight: 1.3,
                             color: "text.primary",
-                            fontFamily: FONTS.sans,
+                            fontFamily: GAME_FONT,
                             textAlign: "center",
                             wordBreak: "break-word",
                         }}

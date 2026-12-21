@@ -114,7 +114,11 @@ const WritingCanvas = forwardRef<WritingCanvasHandle, WritingCanvasProps>(functi
   styleRef.current = { strokeColor, strokeWidth, hideCommittedInk };
   toolRef.current = { tool, eraserRadius };
 
-  const notifyChange = () => onInkChange?.(inkRef.current);
+  // Read through a ref: the pointer handlers are bound once at mount, so a direct
+  // closure would keep calling the FIRST render's callback.
+  const inkChangeRef = useRef(onInkChange);
+  inkChangeRef.current = onInkChange;
+  const notifyChange = () => inkChangeRef.current?.(inkRef.current);
 
   useImperativeHandle(
     ref,
@@ -229,7 +233,11 @@ const WritingCanvas = forwardRef<WritingCanvasHandle, WritingCanvasProps>(functi
 
     const pointFromEvent = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
-      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      // Ink lives in the canvas's `size` space. A canvas drawn under a CSS scale (the
+      // writing flp card's cell, docs/WRITING_PRACTICE_REWORK.md § 3) has a smaller
+      // on-screen rect, so map screen px back into that space; 1 when unscaled.
+      const scale = rect.width > 0 ? size / rect.width : 1;
+      return { x: (e.clientX - rect.left) * scale, y: (e.clientY - rect.top) * scale };
     };
 
     const onDown = (e: PointerEvent) => {

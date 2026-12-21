@@ -2,6 +2,7 @@ import { Box } from "@mui/material";
 import Icon from "../../components/Icon";
 import { COLORS } from "../../theme/colors";
 import { TEXT } from "../../theme/typography";
+import { GAME_FONT } from "../shared/gameFont";
 
 /**
  * SuperpositionExitButton — inspection's exit: a solid-ink "Exit →" pill pinned to the
@@ -51,6 +52,7 @@ const SuperpositionExitButton: React.FC<SuperpositionExitButtonProps> = ({ onCli
             backgroundColor: COLORS.onSurface,
             color: COLORS.white,
             ...TEXT.bodyEmph,
+            fontFamily: GAME_FONT, // the game face, not TEXT's UI sans
             lineHeight: 1,
             cursor: "pointer",
             transformOrigin: "100% 100%",

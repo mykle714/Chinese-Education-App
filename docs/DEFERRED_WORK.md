@@ -957,14 +957,6 @@ integration suite also cannot re-test the already-applied migrations.
 **Trigger:** the next time someone sets up a dev box from scratch, or wants the
 integration suite to replay every migration.
 
-### 75. ~~Decide whether `users."isValidator"` outlives the data-validation system~~ — RESOLVED 2026-12-21
-
-The owner chose to move the lazy-enrichment gate to feature testers + admins
-(`server/services/LazyEnrichmentService.ts` → `canUserTriggerEnrichment`); held-back
-migration 226 drops the column with the `validations` table
-([DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md](./DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md)).
-Delete this entry once 226 is on PPE.
-
 ## Recently closed
 
 ### 69. Build the Imposter game (phase 1) (closed 2026-12-12 — built)

@@ -4,8 +4,8 @@ Every scheduled job on PPE records each run in one table, so a job that has stop
 running or keeps failing is visible from the database and from one command, instead of
 only in a log file nobody reads.
 
-**Status:** deployed to PPE 2026-12-21 (migration **225**, `8d0f044`). The oracle shard rows
-are verified by [CRON_HEARTBEATS_DEPLOY_RUNBOOK.md](./CRON_HEARTBEATS_DEPLOY_RUNBOOK.md) until it is retired.
+**Status:** deployed to PPE 2026-12-21 (migration **225**, `8d0f044`); every job, both oracle
+shards included, verified writing clean heartbeats.
 
 ## 1. The table
 

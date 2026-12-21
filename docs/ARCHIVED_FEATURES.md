@@ -14,7 +14,7 @@ table, no cron step. Start from the archive branch's `archive/REVIVAL.md`, not f
 | **Schema** | `archive/schema.sql` on that branch: `pg_dump --schema-only -t validations` from dev (no data kept, by decision) |
 | **Docs** | `docs/DATA_VALIDATION_SYSTEM.md` lives only on the branch |
 | **Drop migration** | `database/migrations/226-drop-data-validation.sql` — applied on PPE 2026-12-21 after the new code was verified; the table's 42 rows are dumped at `server/backups/validations-pre-226-20261221.dump` on PPE |
-| **Deploy** | [DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md](./DATA_VALIDATION_REMOVAL_DEPLOY_RUNBOOK.md) (temporary) |
+| **Deploy** | Deployed to PPE 2026-12-21 (`8d0f044`); the retired runbook's record is the 2026-12-21 entry in [DEPLOY_RUNBOOKS.md](./DEPLOY_RUNBOOKS.md) § "Deploy history and lessons" |
 
 ```bash
 git fetch origin archive/data-validation

@@ -1,4 +1,5 @@
 import { roundedEdgeFillet, roundedEdgeRimLight } from "./roundedEdge";
+import { THICK_OUTLINE_PX, thickOutlineLayers } from "./thickOutline";
 
 /**
  * towerKeycap — the box-shadow of a td HTML keycap standing on the sky: a DIAGONAL wall,
@@ -27,6 +28,8 @@ export interface TowerKeycapMetrics {
     wallPx: number;
     /** How far the cast shadow reaches past an UP key's wall, right and down, px. */
     castReachPx: number;
+    /** Add a thick outline behind the key (thickOutline.ts; the `/thick-outlines` test page). */
+    outlined?: boolean;
 }
 
 /** The key's shadow with its face `sunk` px down-right of its UP position. */
@@ -41,5 +44,5 @@ export function towerKeyShadow(
     const fillet = wallPx > 0 ? [roundedEdgeFillet(face, wall)] : [];
     const steps = Array.from({ length: wallPx }, (_, i) => `${i + 1}px ${i + 1}px 0 ${wall}`);
     const cast = metrics.wallPx + metrics.castReachPx - sunk;
-    return [roundedEdgeRimLight(face), ...fillet, ...steps, `${cast}px ${cast}px 0 ${groundShadow}`].join(", ");
+    return [roundedEdgeRimLight(face), ...fillet, ...steps, ...(metrics.outlined ? thickOutlineLayers(wall, wallPx) : []), `${cast}px ${cast}px 0 ${metrics.outlined ? THICK_OUTLINE_PX : 0}px ${groundShadow}`].join(", ");
 }

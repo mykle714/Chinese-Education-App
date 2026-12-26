@@ -45,7 +45,7 @@ import { CardFaceSide, ChineseBlock, EnglishBlock } from "../card/CardFace";
 import { LentCardBadge } from "../../../components/LentCardBadge";
 import { isProvisional } from "../../../utils/provisionalCards";
 import BreakCardLayer from "./gameBreak/BreakCardLayer";
-import ReadyOutCardLayer, { type AnotherSetOffer, type ReadyOutKind } from "./ReadyOutCardLayer";
+import ReadyOutCardLayer, { type AnotherSetOffer, type LendCardActions, type ReadyOutKind } from "./ReadyOutCardLayer";
 import CardsSeenMilestoneBurst from "./CardsSeenMilestoneBurst";
 import type { StackMilestone } from "./useCardsSeenMilestone";
 import { cardThrowSteps } from "./cardThrow";
@@ -174,6 +174,8 @@ interface FlashCardSectionProps {
     readyOutBacking?: Exclude<ReadyOutKind, "pending"> | null;
     /** Another focus set to offer on the `done` card, top or backing (ReadyOutCardLayer `another`). Memoised by the page. */
     readyOutAnother?: AnotherSetOffer | null;
+    /** The `lend` card's ways out, top or backing (ReadyOutCardLayer `lend`). Memoised by the page. */
+    readyOutLend?: LendCardActions | null;
     /** The top card finished flying off. Must be stable (the memo). */
     onReadyOutCardGone?: () => void;
     /**
@@ -608,6 +610,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
     readyOutLook,
     readyOutBacking = null,
     readyOutAnother = null,
+    readyOutLend = null,
     onReadyOutCardGone,
     milestoneBurst = null,
 }) => {
@@ -770,7 +773,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                     )}
                     {readyOutBacking && (
                         // Before the slots in the DOM, at z-index 0: every card draws over it.
-                        <ReadyOutCardLayer key="backing" kind={readyOutBacking} another={readyOutAnother} backing onGone={noop} />
+                        <ReadyOutCardLayer key="backing" kind={readyOutBacking} another={readyOutAnother} lend={readyOutLend} backing onGone={noop} />
                     )}
                     {/* Also while a card is still flying: the last card's reply can empty the
                         loop mid-flight, and unmounting the stack then cut the card off. */}
@@ -1112,7 +1115,7 @@ const FlashCardSection: React.FC<FlashCardSectionProps> = ({
                         </Card>
                     )}
                     {readyOutCard && (
-                        <ReadyOutCardLayer key={readyOutCard} kind={readyOutCard} look={readyOutLook} another={readyOutAnother} onGone={onReadyOutCardGone ?? noop} />
+                        <ReadyOutCardLayer key={readyOutCard} kind={readyOutCard} look={readyOutLook} another={readyOutAnother} lend={readyOutLend} onGone={onReadyOutCardGone ?? noop} />
                     )}
                     {/* The every-25 celebration — over everything in the frame, the break's
                         card included (a milestone can land as a break opens). Taps pass through. */}

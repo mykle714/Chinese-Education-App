@@ -57,9 +57,9 @@ There is **no hamburger / nav drawer** and **no desktop sidebar** (both removed 
 
 2. **Deck** (`/`, `src/features/deckTower/DeckTowerPage.tsx` → `DeckTowerPage`) — the
    Deck Tower ([DECK_TOWER.md](./DECK_TOWER.md)), in a non-scrolling `MobileTabScreen`
-   whose title names the world on screen. Its header carries, around the minute-points
+   with no header title (2026-12-22). Its header carries, besides the minute-points
    flame:
-   - right of the flame (`headerTrailingActions`): the learner's **profile picture**
+   - at the left edge (`headerLeadingContent`): the learner's **profile picture**
      (`src/features/deckTower/DeckTowerAvatar.tsx` → `DeckTowerAvatar`, over
      `src/components/HeaderAvatarButton.tsx`) → raises the **AccountSheet**
      (`src/pages/AccountSheet.tsx`), a maximizable `SheetPanel` with three tabs: Account,
@@ -130,7 +130,7 @@ There is **no hamburger / nav drawer** and **no desktop sidebar** (both removed 
    - Dashed from td's menu row (`DeckTowerPage` → `dashTo`): `/discover/sort/:language` and
      `/community` → Back dashes back onto the tower world they were opened from
      (`state.exitTo`, NodePage `exitDash`); a deep link falls back to the slide.
-   - Friends drill-in (`/friends/challenges`), opened from the AccountSheet's Follow tab → back one history
+   - Challenges (`/friends/challenges`), opened from the Menu popover's Challenges row → back one history
      entry (`navigateBackOr(navigate, "/")`), landing on the page the sheet was over with
      the sheet closed. (They used to `slideNavigate("/friends")`.)
    - Deck (td) drill-ins → back to `/`: Add Cards

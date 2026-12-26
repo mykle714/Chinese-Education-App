@@ -11,6 +11,7 @@ import { LEARNING_HUE } from "../../../utils/categoryColors";
 import { useSwipeCommit, type SwipeDirection } from "../../../hooks/useSwipeCommit";
 import { cardThrowSteps, swipePose } from "./cardThrow";
 import { hueTones, plateButtonSx } from "./gameBreak/interimCardPlate";
+import { formatMinutesAsDuration } from "../../../utils/formatDuration";
 
 /**
  * Which interim card is on the stack once the learner's own off-cooldown cards are spent
@@ -19,9 +20,12 @@ import { hueTones, plateButtonSx } from "./gameBreak/interimCardPlate";
  *   pending — the session's lend switch has just come on and the re-deal is in flight, so
  *          it is not yet known whether lent words are coming (`lend`) or nothing is
  *          (`done`). A blank card, with a spinner only if the deal is slow.
- *   lend — "You're out of cards!": the session's lend switch has just come on and
- *          the loop under this card is lent words. "Got it!", a tap or a swipe sends it
- *          off and study carries on.
+ *   lend — "End of the deck!" ("Empty deck!" when the visit had no card at all): the
+ *          session's lend switch has just come on and the loop under this card is lent
+ *          words. Three numbered plates, blue / green / red (the Follow tab's tile hues):
+ *          "1. Continue studying" (or a swipe) sends it off and study carries on on the
+ *          lent words; "2. Add more cards" leaves for acp; "3. Call it a day!" leaves for
+ *          the Deck Tower, captioned with when the next own card comes off cooldown.
  *   done — the loop has nothing more to deal (a focused world, which never lends,
  *          or a dictionary with nothing left to lend), celebrated with a confetti burst as it
  *          lands (ConfettiBurst). "Done for the day!", title only: it stays put, and the
@@ -34,15 +38,54 @@ export type ReadyOutKind = "pending" | "lend" | "done";
 /** Copy per worded kind. Kept here, with the face, so the doc can cite one place.
  *  `done` is title-only by design: the confetti carries the moment, no subtext. */
 const COPY: Record<Exclude<ReadyOutKind, "pending">, { title: string; body?: string }> = {
+    // Title only: the three plates under it say what the learner can do next.
     lend: {
-        title: "You're out of cards!",
-        // "The green rectangle" is the Deck Tower's sort platform (the acp's way in).
-        body: "Here are some new words for now. Add more with the green rectangle on the home screen.",
+        title: "End of the deck!",
     },
     done: {
         title: "Done for the day!",
     },
 };
+
+/** The `lend` card's title when the visit started with no card at all (`LendCardActions.emptyDeck`). */
+const EMPTY_DECK_TITLE = "Empty deck!";
+
+/**
+ * The `lend` card's plates: label (copy in one place, like COPY) and hue. Numbered, in
+ * sentence case, each its own colour — blue / green / red, the hues of the Follow tab's
+ * Search / Follows / Leaderboard tiles (FollowActionTiles) — so the three read as a list of
+ * choices rather than one leading button. The hues encode no valence.
+ */
+const LEND_PLATES = {
+    continue: { label: "1. Continue studying", tones: hueTones(RAMP.blu.mid) },
+    addCards: { label: "2. Add more cards", tones: hueTones(RAMP.grn.mid) },
+    callItADay: { label: "3. Call it a day!", tones: hueTones(RAMP.red.mid) },
+} as const;
+
+/**
+ * The `lend` card's two ways out, from the page (FlashcardsLearnPage → `readyOutLend`).
+ * "Continue" needs nothing from the page: it is this card flying off.
+ */
+export interface LendCardActions {
+    /** The visit ran dry before showing a single card: the title reads "Empty deck!". */
+    emptyDeck: boolean;
+    /** Epoch ms the next own card comes off cooldown; null = none within 24 h (no caption). */
+    nextReadyAt: number | null;
+    /** Leave for Add Cards (acp). Absent → the plate is drawn dead. */
+    onAddCards?: () => void;
+    /** Leave for the Deck Tower (the page's back exit). */
+    onCallItADay: () => void;
+}
+
+/** How often the cooldown caption re-reads the clock while the card is up. */
+const CAPTION_TICK_MS = 30_000;
+
+/** "2h 15m" / "4m": whole minutes, rounded UP so the caption never reads 0m early. */
+function formatUntil(readyAt: number, now: number): string | null {
+    const ms = readyAt - now;
+    if (ms <= 0) return null;
+    return formatMinutesAsDuration(Math.ceil(ms / 60_000));
+}
 
 /** The `done` card's title when a focus set is spent but another can be dealt. */
 const SET_COMPLETE_TITLE = "Set complete!";
@@ -58,6 +101,22 @@ export interface AnotherSetOffer {
 
 /** Clear space between the panel's edge and the card's content (GameBreakCard's PANEL_PAD). */
 const PANEL_PAD = "calc(var(--card-stock-inset, 0px) + 16px)";
+/**
+ * The `lend` card's plates: sentence case (the plate print's uppercase + tracking is undone)
+ * at SIZE.subtitle, a step up from `plateButtonSx`'s SIZE.body — the labels are short. The
+ * fixed 46px becomes a floor, so a label that wraps on a narrow card still fits.
+ */
+const WRAPPING_PLATE_SX = {
+    height: "auto",
+    minHeight: 46,
+    px: 2,
+    py: 1,
+    lineHeight: 1.25,
+    textAlign: "center",
+    textTransform: "none",
+    letterSpacing: "normal",
+    fontSize: SIZE.subtitle,
+} as const;
 /** The snap-back of a swipe that didn't commit (BreakCardLayer's). */
 const SNAP_BACK_TRANSITION = `transform ${CARD_FLY_OUT_MS / 2}ms ease`;
 
@@ -72,9 +131,10 @@ function prefersReducedMotion(): boolean {
  * the deck's cards, and it marks nothing: no mark, no undo, no tower count.
  *
  * `lend`: takes every touch over the stack (the lent card under it cannot be dragged
- * while it is up). A swipe either way flies it off from where the finger let go; a tap
- * anywhere on it — "Got it!" included — throws it off (cardThrow.ts). `onGone` fires
- * when the flight ends.
+ * while it is up). A swipe either way flies it off from where the finger let go — the
+ * card's own gesture, so it means "Continue" — and the Continue plate throws it off
+ * (cardThrow.ts). A tap elsewhere on the card does nothing: with three plates on it, a
+ * stray tap must not pick one. `onGone` fires when the flight ends.
  * `done` and `pending`: static — the card cannot be swiped or tapped away. A `done` card with
  * `another` has its one button, and is thrown off once those cards are dealt.
  *
@@ -99,7 +159,9 @@ const ReadyOutCardLayer: React.FC<{
     look?: Exclude<ReadyOutKind, "pending">;
     /** Another focus set to offer on a `done` face (drawn, but dead, on a backing or pending card). */
     another?: AnotherSetOffer | null;
-}> = ({ kind, onGone, backing = false, look, another = null }) => {
+    /** The `lend` face's ways out (drawn, but dead, on a backing or pending card). */
+    lend?: LendCardActions | null;
+}> = ({ kind, onGone, backing = false, look, another = null, lend = null }) => {
     // Only a real (top) `lend` card can be sent off.
     const sendable = kind === "lend" && !backing;
     const layerRef = useRef<HTMLDivElement | null>(null);
@@ -161,15 +223,29 @@ const ReadyOutCardLayer: React.FC<{
     };
 
     const face = kind === "pending" ? look ?? null : kind;
+    // The cooldown caption counts down while the card is up (one tick a half-minute).
+    const [now, setNow] = useState(() => Date.now());
+    const nextReadyAt = face === "lend" ? lend?.nextReadyAt ?? null : null;
+    useEffect(() => {
+        if (nextReadyAt === null) return;
+        setNow(Date.now());
+        const timer = window.setInterval(() => setNow(Date.now()), CAPTION_TICK_MS);
+        return () => window.clearInterval(timer);
+    }, [nextReadyAt]);
+    const nextCooldown = nextReadyAt === null ? null : formatUntil(nextReadyAt, now);
+    // The plates act only on the real top `lend` card, never mid-flight.
+    const lendLive = sendable && leaving === null;
     const offer = face === "done" ? another : null;
-    const copy = face === null ? null : offer ? { title: SET_COMPLETE_TITLE, body: undefined } : COPY[face];
+    const copy = face === null ? null
+        : offer ? { title: SET_COMPLETE_TITLE, body: undefined }
+        : face === "lend" && lend?.emptyDeck ? { ...COPY.lend, title: EMPTY_DECK_TITLE }
+        : COPY[face];
     return (
         <Box
             ref={layerRef}
             className={`flp-ready-out-card flp-ready-out-card--${kind}${backing ? " flp-ready-out-card--backing" : ""}`}
             data-swipe-id={backing ? undefined : "ready-out-card"}
             {...(sendable ? swipeHandlers : {})}
-            onClick={backing ? undefined : throwOff}
             sx={{
                 position: "absolute",
                 inset: 0,
@@ -213,14 +289,41 @@ const ReadyOutCardLayer: React.FC<{
                             )}
                         </Box>
                         {face === "lend" && (
-                            // A tap here is a tap on the card (it bubbles to `throwOff`); the
-                            // plate is the affordance, the whole card is the target.
-                            <ButtonBase
-                                className="flp-ready-out-card__got-it"
-                                sx={{ ...plateButtonSx(hueTones(RAMP[LEARNING_HUE].mid)), width: "100%" }}
-                            >
-                                Got it!
-                            </ButtonBase>
+                            <Box className="flp-ready-out-card__lend-actions" sx={{ display: "flex", flexDirection: "column", gap: 1, width: "100%" }}>
+                                <ButtonBase
+                                    className="flp-ready-out-card__continue-plate"
+                                    disabled={!lendLive}
+                                    onClick={throwOff}
+                                    sx={{ ...plateButtonSx(LEND_PLATES.continue.tones), ...WRAPPING_PLATE_SX, width: "100%" }}
+                                >
+                                    {LEND_PLATES.continue.label}
+                                </ButtonBase>
+                                <ButtonBase
+                                    className="flp-ready-out-card__add-cards-plate"
+                                    disabled={!lendLive || !lend?.onAddCards}
+                                    onClick={lend?.onAddCards}
+                                    sx={{ ...plateButtonSx(LEND_PLATES.addCards.tones), ...WRAPPING_PLATE_SX, width: "100%" }}
+                                >
+                                    {LEND_PLATES.addCards.label}
+                                </ButtonBase>
+                                <ButtonBase
+                                    className="flp-ready-out-card__done-plate"
+                                    disabled={!lendLive}
+                                    onClick={lend?.onCallItADay}
+                                    sx={{ ...plateButtonSx(LEND_PLATES.callItADay.tones), ...WRAPPING_PLATE_SX, width: "100%" }}
+                                >
+                                    {LEND_PLATES.callItADay.label}
+                                </ButtonBase>
+                                {nextCooldown && (
+                                    // Under the plate it explains, clear of its 5px wall.
+                                    <Typography
+                                        className="flp-ready-out-card__next-cooldown"
+                                        sx={{ mt: 0.25, fontSize: SIZE.caption, lineHeight: LEADING.normal, color: COLORS.textSecondary }}
+                                    >
+                                        Your next card comes off cooldown in {nextCooldown}
+                                    </Typography>
+                                )}
+                            </Box>
                         )}
                         {offer && (
                             <ButtonBase

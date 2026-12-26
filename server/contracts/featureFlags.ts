@@ -67,7 +67,7 @@ export const FEATURE_FLAGS = {
    * Study Challenge — the weekly head-to-head between friends
    * (docs/STUDY_CHALLENGE.md). Gates `/api/studyChallenges/*`, the `?challengeId=`
    * challenge-board branch on `/api/onDeck/gamePool` + `/wordSearchGrid`, the three
-   * `/friends/challenges*` routes, the Challenges tile + badge on /friends, and
+   * `/friends/challenges*` routes, the Menu popover's Challenges row, and
    * the per-pair block toggle on a user profile.
    *
    * NOT gated: the hourly `database/cron/expire-study-challenges.sql` maintenance
@@ -139,7 +139,7 @@ export const FEATURE_FLAGS = {
    * Standalone game pages: the ROUTED games' own pages (`/games/word-search`,
    * `/games/match-speed`). A CLIENT-ONLY route gate. Off, `ROUTED_GAMES`
    * (src/games/registry.ts) is empty, so no game route is mounted and nothing in the
-   * route table, `originLabelFor` or the route tests enumerates one. The Games hub that
+   * route table or the route tests enumerates one. The Games hub that
    * launched them (`/games`, GamesPage) was deleted 2026-11-06 along with its Menu row,
    * so with this flag on the pages would be reachable only by typed URL (and by Study
    * Challenge's `challengeLaunch`, itself flagged off).

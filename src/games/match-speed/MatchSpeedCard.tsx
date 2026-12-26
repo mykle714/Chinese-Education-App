@@ -276,7 +276,8 @@ const MatchSpeedCard: React.FC<MatchSpeedCardProps> = ({
                 WebkitTapHighlightColor: "transparent",
             }}
         >
-            {isLent && <LentCardBadge className="match-speed__card-lent-badge" />}
+            {/* Top-LEFT corner (2026-12-22); the other corner sites stay top-right. */}
+            {isLent && <LentCardBadge className="match-speed__card-lent-badge" left={3} />}
             {isForeign ? (
                 // ForeignText is the public container — never CPCDRow/CPCDBlock
                 // directly. It picks cpcd vs plain text from the language, so this

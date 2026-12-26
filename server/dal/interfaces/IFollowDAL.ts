@@ -33,6 +33,13 @@ export interface IFollowDAL {
   listFollowers(userId: string, client?: PoolClient): Promise<FollowUserSummary[]>;
 
   /**
+   * The new-follower notification's numbers: how many follows of `userId` are newer than
+   * `since` (every follow when `since` is null), and the newest follow's time. Counts the
+   * same people `listFollowers` shows (no guests). Served by `follows_followee_idx`.
+   */
+  countFollowersSince(userId: string, since: Date | null, client?: PoolClient): Promise<{ count: number; latestFollowedAt: string | null }>;
+
+  /**
    * Accounts whose username — or display name, case-insensitively — STARTS WITH `prefix`,
    * for the Search tile. Excludes the viewer and every account blocked in EITHER direction
    * (the block hides each from the other's search). `prefix` arrives already normalised

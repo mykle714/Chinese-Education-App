@@ -6,7 +6,7 @@ import { useAuth } from "../../../AuthContext";
 import type { Language } from "../../../types";
 import ProvisionalSortOffer from "../../../components/ProvisionalSortOffer";
 import { ContentArea, MoreInfoPill } from "./styled";
-import type { AnotherSetOffer, ReadyOutKind } from "./ReadyOutCardLayer";
+import type { AnotherSetOffer, LendCardActions, ReadyOutKind } from "./ReadyOutCardLayer";
 import { afterNextPaint } from "../../../utils/afterNextPaint";
 import { useEventCallback } from "../../../hooks/useEventCallback";
 import { TOWER_CARD_FLIP_MS } from "../constants";
@@ -406,17 +406,29 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
     // own) is the moment:
     //   - lend switch OFF → turn it on and re-deal (`pending`). `enableLend` flips `loading`
     //     in the same batch, so the next render already waits on the new deal;
-    //   - the re-deal lands with cards → `lend`: "You're out of cards!", over the
-    //     first lent word; swiped or tapped off, study carries on;
+    //   - the re-deal lands with cards → `lend`: "End of the deck!", over the first lent
+    //     word, with three plates — Continue (or a swipe) sends it off and study carries on
+    //     on the lent words; "Add more cards" leaves for acp; "Call it a day!" is the back
+    //     exit (`readyOutLend` below);
     //   - nothing to deal even with the switch on (a focused world or the writing world never lends; or the
     //     dictionary has nothing left) → `done`: "Done for the day!" (+ confetti), which stays,
     //     or "Set complete!" with a "Do another N" button (`readyOutAnother` below).
     // A visit that starts dry (a tap on the empty tower) goes straight down this path.
     // The tower is not told any of it: its count is its own and simply stands at 0.
     const loopDry = !parked && !loading && !hasCard && gameBreak.phase === "cards";
+    // Whether this visit has shown a card yet. A visit that runs dry WITHOUT one (a tap on
+    // an empty tower) titles the lend card "Empty deck!" instead of "End of the deck!"
+    // (`readyOutEmptyDeck`). Declared before the dry effect so a card in the same commit
+    // counts; cleared by the parking effect when the visit ends.
+    const visitSawCard = useRef(false);
+    useEffect(() => {
+        if (!parked && hasCard) visitSawCard.current = true;
+    }, [parked, hasCard]);
+    const [readyOutEmptyDeck, setReadyOutEmptyDeck] = useState(false);
     useEffect(() => {
         if (!loopDry) return;
         if (!lendMode) {
+            setReadyOutEmptyDeck(!visitSawCard.current);
             setReadyOut("pending");
             enableLend();
             return;
@@ -541,6 +553,18 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
         }
         leaveSession();
     }, [provisionalReviewed, leaveSession]);
+
+    // The "End of the deck!" card's ways out (ReadyOutCardLayer `lend`): "Call it a day!" is
+    // the back exit (so the keep offer is queued exactly as the corner plate would), "Add
+    // more cards" leaves the tower for acp — no keep offer there: acp is where cards are added.
+    const towerNextReadyAt = tower.nextReadyAt ?? null;
+    const towerOnAddCards = tower.onAddCards;
+    const readyOutLend = useMemo<LendCardActions>(() => ({
+        emptyDeck: readyOutEmptyDeck,
+        nextReadyAt: towerNextReadyAt,
+        onAddCards: towerOnAddCards,
+        onCallItADay: handleBack,
+    }), [readyOutEmptyDeck, towerNextReadyAt, towerOnAddCards, handleBack]);
 
     // ── Advanced-toolbar reservation ──────────────────────────────────────────
     // The three-row advanced toolbar is an absolute overlay, so it takes no flow height. These
@@ -760,6 +784,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
             resetLend();
             setReadyOut(null);
             setAnotherDeal(null);
+            visitSawCard.current = false;
         }
         wasParked.current = parked;
     // `gameBreak.reset` changes with the break's phase; only the edge matters here.
@@ -1175,6 +1200,7 @@ const FlashcardsLearnPage: React.FC<FlashcardsLearnPageProps> = ({ tower }) => {
                     readyOutLook={readyOutLook}
                     readyOutBacking={readyOutBacking}
                     readyOutAnother={readyOutAnother}
+                    readyOutLend={readyOutLend}
                     onReadyOutCardGone={onReadyOutCardGone}
                     milestoneBurst={cardsSeen.stackMilestone}
                     showPinyinColor={showPinyinColor}

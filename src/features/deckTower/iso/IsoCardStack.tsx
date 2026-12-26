@@ -1,12 +1,13 @@
-import React, { useMemo } from "react";
+import React, { useContext, useMemo } from "react";
 import IsoSolid from "./IsoSolid";
 import IsoShadow from "./IsoShadow";
-import IsoCard from "./IsoCard";
+import IsoCard, { type IsoCardShape } from "./IsoCard";
 import { IsoCardSnow, type SnowCover } from "./IsoSnowCap";
 import { CARD_THICKNESS, cardStackMetrics, seamHeights } from "./cardStackMetrics";
 import { frontContour, prism, toOpenPath, type WorldRect } from "./geometry";
 import type { IsoSurface } from "./light";
-import { useIsoPalette, useIsoProjector } from "./sceneContext";
+import { IsoOutlineContext, useIsoPalette, useIsoProjector } from "./sceneContext";
+import { thickOutlineColor } from "../../../theme/thickOutline";
 
 /**
  * IsoCardStack — a deck of N cards stacked into a tower (docs/ISO_ART_FRAMEWORK.md
@@ -52,9 +53,11 @@ interface IsoCardStackProps {
      * hiding the print. It rides the top card up through a build-up. Undefined: bare.
      */
     snow?: SnowCover;
+    /** The top card's softness (IsoCard `shape`). Omitted: the standard stock. */
+    cardShape?: IsoCardShape;
 }
 
-const IsoCardStack: React.FC<IsoCardStackProps> = ({ rect, count, surface, shadowReceiver, progress = 1, label, bandColor, figure, printOpacity, snow }) => {
+const IsoCardStack: React.FC<IsoCardStackProps> = ({ rect, count, surface, shadowReceiver, progress = 1, label, bandColor, figure, printOpacity, snow, cardShape }) => {
     const proj = useIsoProjector();
     const palette = useIsoPalette();
     const metrics = useMemo(() => cardStackMetrics(count), [count]);
@@ -64,6 +67,14 @@ const IsoCardStack: React.FC<IsoCardStackProps> = ({ rect, count, surface, shado
     const body = useMemo(
         () => (bodyHeight > 0.001 ? prism(proj, rect, baseZ, baseZ + bodyHeight) : null),
         [proj, rect, bodyHeight, baseZ]
+    );
+
+    // One outline round the whole stack (IsoScene `outlinePx`), not one per part: the top card's
+    // own would draw a thick line across the deck.
+    const outlinePx = useContext(IsoOutlineContext);
+    const silhouette = useMemo(
+        () => (outlinePx > 0 ? prism(proj, rect, baseZ, baseZ + bodyHeight + metrics.topThickness).hull : null),
+        [outlinePx, proj, rect, baseZ, bodyHeight, metrics.topThickness]
     );
 
     // Seams sit on a fixed, evenly spaced grid (cardStackMetrics.ts → `seamHeights`,
@@ -90,6 +101,10 @@ const IsoCardStack: React.FC<IsoCardStackProps> = ({ rect, count, surface, shado
     return (
         <g className="iso-card-stack">
             {shadowReceiver !== null && <IsoShadow footprint={rect} casterZ={baseZ} receiver={shadowReceiver ?? surface} className="iso-card-stack__shadow" />}
+            {silhouette && (
+                <path className="iso-card-stack__outline" d={silhouette} fill="none" stroke={thickOutlineColor(palette.card.right)} strokeWidth={2 * outlinePx} strokeLinejoin="round" />
+            )}
+            <IsoOutlineContext.Provider value={0}>
             {body && (
                 <IsoSolid geometry={body} material={palette.card} className="iso-card-stack__body">
                     {seams && (
@@ -113,7 +128,9 @@ const IsoCardStack: React.FC<IsoCardStackProps> = ({ rect, count, surface, shado
                 figure={String(shown)}
                 caption={shown === 1 ? "card" : "cards"}
                 printOpacity={printOpacity}
+                shape={cardShape}
             />
+            </IsoOutlineContext.Provider>
             {snow && <IsoCardSnow rect={rect} z={baseZ + bodyHeight + metrics.topThickness} cover={snow} />}
         </g>
     );

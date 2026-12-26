@@ -113,6 +113,7 @@ import { isFeatureEnabled } from "../../server/contracts/featureFlags";
  *   • penalty (`penaltyMinutes > 0`, not met)   → the NET (earned − penalty): `−N` in
  *                                                  `dangerInk` (ink); a net ≥ 0 in grey
  *                                                  (user, 2026-12-12: "just show the sum")
+ *   Every figure is SIGNED (user, 2026-12-24): `+N` above zero, `−N` below, a bare `0`.
  *   • quiet   (tracked, nothing moved)          → no minutes figure (blank)
  *   • inactive (no data yet: before first activity) → no minutes figure (blank)
  * WEEKDAY LABELS LIVE IN THE HEADER (user, 2026-12-12: "break the dow labels out of their
@@ -234,6 +235,12 @@ interface CellFigure {
     ink: string;
 }
 
+/** Minutes as a signed change: `+N` gained, `−N` (a true minus sign) lost, a bare `0`. */
+function signedMinutes(minutes: number): string {
+    if (minutes > 0) return `+${minutes}`;
+    return minutes < 0 ? `−${-minutes}` : "0";
+}
+
 /**
  * A cell's one figure: the date; or (minutes mode) the day's minutes. A PENALTY day shows its
  * NET — minutes earned minus the minutes the inactivity penalty took. A day can carry both
@@ -255,16 +262,16 @@ function cellFigure(
     if (!day) return null;
     switch (tone) {
         case "met":
-            return { kind: "minutes", text: String(day.minutesEarned), ink: bracketPaintFor(day.minutesEarned).ink };
+            return { kind: "minutes", text: signedMinutes(day.minutesEarned), ink: bracketPaintFor(day.minutesEarned).ink };
         case "under":
-            return { kind: "minutes", text: String(day.minutesEarned), ink: COLORS.textSecondary };
+            return { kind: "minutes", text: signedMinutes(day.minutesEarned), ink: COLORS.textSecondary };
         case "penalty": {
             const net = day.minutesEarned - day.penaltyMinutes;
             // A net loss in `dangerInk`, the framework's negative-delta role (ink in v2;
             // colors.ts). A floor-absorbed penalty can leave the day at or above zero → grey.
             return net < 0
-                ? { kind: "penalty", text: `−${-net}`, ink: COLORS.dangerInk }
-                : { kind: "penalty", text: String(net), ink: COLORS.textSecondary };
+                ? { kind: "penalty", text: signedMinutes(net), ink: COLORS.dangerInk }
+                : { kind: "penalty", text: signedMinutes(net), ink: COLORS.textSecondary };
         }
         default:
             return null;

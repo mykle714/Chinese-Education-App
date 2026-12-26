@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import IsoSolid from "./IsoSolid";
 import IsoShadow from "./IsoShadow";
 import IsoLevitate from "./IsoLevitate";
-import { flatPath, insetRect, prism, type WorldRect } from "./geometry";
+import { filletedPrism, flatPath, insetRect, prism, type EdgeFillet, type WorldRect } from "./geometry";
 import type { IsoSurface } from "./light";
 import type { PlatformTone } from "./palette";
 import { useIsoPalette, useIsoProjector } from "./sceneContext";
@@ -39,6 +39,12 @@ interface IsoPlatformProps {
     /** Slab thickness in world units. */
     thickness: number;
     /**
+     * Round the slab's top edge over (geometry.ts → `filletedPrism`), lit in the rim tone, in
+     * place of the thin rim line: the floor then starts `run` in from the edge. A module
+     * constant, please — the geometry is memoized on it.
+     */
+    fillet?: EdgeFillet;
+    /**
      * The surface far below that the platform's shadow falls on. Omitted = no ground
      * shadow: a platform floating over DOM content rather than a sky plane (the flp's
      * hint pawn, docs/HINT_PAWN.md) has no surface to paint one on. The shadow is drawn
@@ -70,14 +76,17 @@ interface IsoPlatformProps {
     fadeChildren?: boolean;
 }
 
-/** World-unit width of the light bevel line round the top edge. Exported so a scene can keep things off it (towerPlatforms.ts → each layout's `roam`). */
+/** World-unit width of the light bevel line round the top edge (a slab with no `fillet`). Exported so a scene can keep things off it (towerPlatforms.ts → each layout's `roam`). */
 export const RIM_WIDTH = 0.16;
 
-const IsoPlatform: React.FC<IsoPlatformProps> = ({ rect, thickness, ground, floating = false, decals, groundDecals, children, tone, bodyClassName, bodyStyle, bobPaused = false, fadeStyle, fadeChildren = true }) => {
+const IsoPlatform: React.FC<IsoPlatformProps> = ({ rect, thickness, fillet, ground, floating = false, decals, groundDecals, children, tone, bodyClassName, bodyStyle, bobPaused = false, fadeStyle, fadeChildren = true }) => {
     const proj = useIsoProjector();
     const palette = useIsoPalette();
     const slabTone = tone ?? { material: palette.platform, rim: palette.platformRim };
-    const slab = useMemo(() => prism(proj, rect, -thickness, 0), [proj, rect, thickness]);
+    const slab = useMemo(
+        () => (fillet ? filletedPrism(proj, rect, -thickness, 0, fillet) : prism(proj, rect, -thickness, 0)),
+        [proj, rect, thickness, fillet]
+    );
 
     const shadow = ground ? (
         <g className="iso-platform__fade" style={fadeStyle}>
@@ -87,9 +96,15 @@ const IsoPlatform: React.FC<IsoPlatformProps> = ({ rect, thickness, ground, floa
     const body = (
         <g className={bodyClassName ? `iso-platform ${bodyClassName}` : "iso-platform"} style={bodyStyle}>
             <g className="iso-platform__fade" style={fadeStyle}>
-                <IsoSolid geometry={slab} material={{ ...slabTone.material, top: slabTone.rim }} className="iso-platform__slab">
+                <IsoSolid
+                    geometry={slab}
+                    material={fillet ? slabTone.material : { ...slabTone.material, top: slabTone.rim }}
+                    filletLight={slabTone.rim}
+                    className="iso-platform__slab"
+                >
                     <g className="iso-platform__deck">
-                        <path className="iso-platform__floor" d={flatPath(proj, insetRect(rect, RIM_WIDTH), 0)} fill={slabTone.material.top} />
+                        {/* A filleted slab's own top IS the floor; otherwise the floor is laid inside the rim. */}
+                        {!fillet && <path className="iso-platform__floor" d={flatPath(proj, insetRect(rect, RIM_WIDTH), 0)} fill={slabTone.material.top} />}
                         {decals}
                     </g>
                 </IsoSolid>

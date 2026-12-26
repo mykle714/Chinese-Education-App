@@ -22,7 +22,7 @@ import { useEventCallback } from "../../../hooks/useEventCallback";
  *  2. The icon editor is closed (the card must not move under an edit gesture).
  *  3. Then, by where it landed:
  *     - on the front card → always (the pre-surface behaviour: the card's own controls
- *       either stop propagation themselves — SensePicker, WritingSourceWords, EipAddKey —
+ *       either stop propagation themselves — SensePicker, WritingCardKey, EipAddKey —
  *       or are part of the card's press, as before);
  *     - anywhere else in the card frame → never. That is a different card on top (the
  *       game break's card, the out-of-ready-cards card) or the frame showing through a

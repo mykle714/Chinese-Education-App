@@ -2,23 +2,19 @@ import { displayName } from "../../utils/displayName";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, IconButton, Typography, useMediaQuery } from "@mui/material";
 import { keyframes } from "@mui/material/styles";
-import { Bento, BentoTile } from "../../components/bento";
+import { Bento } from "../../components/bento";
 import { SectionCard } from "../../components/primitives";
 import Icon from "../../components/Icon";
 import PersonRow from "./PersonRow";
 import FollowActionTiles from "./FollowActionTiles";
 import FollowExpandedDetail from "./FollowExpandedDetail";
 import SearchUsersBody from "./SearchUsersBody";
-import FollowingBody from "./FollowingBody";
-import FollowersBody from "./FollowersBody";
+import FollowListsBody from "./FollowListsBody";
 import { FOLLOW_VIEW_ORDER, type FollowView } from "./followView";
 import { useFollowProfiles } from "./useFollowProfiles";
 import { fetchFollowLeaderboard } from "../../api/follows";
-import { fetchChallengeBadge } from "../../api/studyChallenges";
-import { isFeatureEnabled } from "../../../server/contracts/featureFlags";
 import type { FollowLeaderboardEntry } from "../../api/follows";
 import { useAuth } from "../../AuthContext";
-import { useSlideNavigate } from "../../hooks/useSlideNavigate";
 import { COLORS, RAMP, type RampHue } from "../../theme/colors";
 import { FONTS, DATA_TYPE } from "../../theme/fonts";
 import { SIZE, WEIGHT } from "../../theme/scale";
@@ -56,9 +52,9 @@ const NON_PODIUM_HUE: RampHue = "grey";
 /** The view swap's slide (docs/FOLLOW_FEATURE.md § "The action tiles"). */
 const VIEW_SLIDE_MS = 280;
 const VIEW_SLIDE_EASING = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-/** The incoming view enters from the RIGHT (moving forward in tile order)… */
+/** The incoming view enters from the RIGHT (moving rightward in tile order)… */
 const slideInFromRight = keyframes`from { transform: translateX(100%); } to { transform: translateX(0); }`;
-/** …or from the LEFT (moving back toward the leaderboard, position 0). */
+/** …or from the LEFT (moving leftward, toward Search). */
 const slideInFromLeft = keyframes`from { transform: translateX(-100%); } to { transform: translateX(0); }`;
 
 /** The section's ground: the podium band's MID tier, or the grey MID tier below 4th. */
@@ -124,6 +120,12 @@ function VelocityStat({ velocity }: { velocity: number }) {
     );
 }
 
+interface FollowBodyProps {
+    /** Whether this is the AccountSheet tab on screen. The pane stays mounted when it is not,
+     *  so FollowListsBody needs this to know the learner has left the Followers list. */
+    active: boolean;
+}
+
 /**
  * FollowBody (docs/FOLLOW_FEATURE.md) — the AccountSheet's Follow tab (FriendsBody until
  * the friend system became a follow system, 2026-12-14). It shows
@@ -135,18 +137,17 @@ function VelocityStat({ velocity }: { velocity: number }) {
  * wallet. The server owns the ranking — this page never re-sorts, so what it draws
  * is always the ranks the server assigned.
  *
- * The board itself is READ-ONLY. Three tiles across the top (FollowActionTiles — a toggle
- * group) swap the area below them for one of the three action bodies — "Search" (find
- * people and follow them), "Following" (who you follow, with Unfollow) and "Followers"
- * (who follows you, with Follow back and Block) — so no mutation sits on a ranking row.
- * No tile selected = the leaderboard.
+ * The board itself is READ-ONLY. Three tiles across the top (FollowActionTiles — a radio
+ * group, exactly one selected) swap the area below them: "Search" (find people and follow
+ * them), "Follows" (FollowListsBody — Following / Followers sub-tabs, with Unfollow,
+ * Follow back and Block) and "Leaderboard" (this board, the DEFAULT). So no mutation sits
+ * on a ranking row.
  *
  * ── THE SWAP SLIDES BY TILE ORDER ─────────────────────────────────────────────
- * The four views sit on a carousel: leaderboard 0, Search 1, Following 2, Followers 3
- * (`FOLLOW_VIEW_ORDER`). The incoming view slides in from the right when it is further
- * along than the outgoing one, from the left when it is nearer the start — so deselecting
- * a tile always brings the leaderboard back from the left. Only the incoming view animates
- * (the outgoing one is simply replaced), and reduced-motion skips the slide.
+ * The three views sit on a carousel in tile order: Search 0, Follows 1, Leaderboard 2
+ * (`FOLLOW_VIEW_ORDER`). The incoming view slides in from the right when its tile is right
+ * of the outgoing one's, from the left otherwise. Only the incoming view animates (the
+ * outgoing one is simply replaced), and reduced-motion skips the slide.
  *
  * ── A ROW EXPANDS IN PLACE ────────────────────────────────────────────────────
  * Tapping any row, your own included (user, 2026-12-19), opens FollowExpandedDetail inside it
@@ -163,20 +164,20 @@ function VelocityStat({ velocity }: { velocity: number }) {
  * three NodePages; since 2026-11-13 the same tiles select an in-place body instead. The
  * face is unchanged: ghost glyph, one-word label, and the count in the tile `pin`.
  *
- * The tiles keep the Send / Accept / Remove hues (blu / grn / red; user 2026-12-14).
+ * The tiles keep the Send / Accept / Remove hues (blu / grn / red; user 2026-12-14). The
+ * selected one wears an ink ring (toggleTileSx; user 2026-12-22).
  */
-function FollowBody() {
-    const slideNavigate = useSlideNavigate();
+function FollowBody({ active }: FollowBodyProps) {
     const { user, isAuthenticated } = useAuth();
 
     const [entries, setEntries] = useState<FollowLeaderboardEntry[]>([]);
-    const [challengeCount, setChallengeCount] = useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
 
-    // Which view is below the tiles, and where the previous one sat on the carousel — the
-    // slide direction is the sign of the move (see the header).
+    // Which view is below the tiles (the leaderboard by default — the rightmost tile), and
+    // where the previous one sat on the carousel: the slide direction is the sign of the
+    // move (see the header). `slideFrom` starts null so the first paint does not slide.
     const [view, setView] = useState<FollowView>("board");
     const [slideFrom, setSlideFrom] = useState<"left" | "right" | null>(null);
     const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -196,22 +197,10 @@ function FollowBody() {
     useEffect(() => {
         let cancelled = false;
         if (!hasLoadedRef.current) setLoading(true);
-        Promise.all([
-            fetchFollowLeaderboard(),
-            // The challenge badge must not be able to fail the whole page: it is the
-            // newer of the two reads and the least important to the screen's purpose,
-            // so it degrades to 0 rather than replacing the leaderboard with an error.
-            // Skipped entirely when the Study Challenge flag is off
-            // (server/contracts/featureFlags.ts): the endpoint is not mounted, so the
-            // request would 404 into the .catch above and cost a round trip to learn 0.
-            isFeatureEnabled("studyChallenge")
-                ? fetchChallengeBadge().catch(() => ({ count: 0 }))
-                : Promise.resolve({ count: 0 }),
-        ])
-            .then(([board, badge]) => {
+        fetchFollowLeaderboard()
+            .then((board) => {
                 if (cancelled) return;
                 setEntries(board.entries);
-                setChallengeCount(badge.count);
                 setError(null);
                 hasLoadedRef.current = true;
             })
@@ -236,12 +225,13 @@ function FollowBody() {
         retryBoardProfile(userId);
     }, [retryBoardProfile]);
 
-    /** Select a tile (or deselect the selected one), choosing the slide direction from the move. */
-    const toggleView = useCallback((next: Exclude<FollowView, "board">) => {
+    /** Select a tile, choosing the slide direction from the move. Re-tapping the selected
+     *  tile is a no-op: one tile is always selected, so there is nothing to deselect to. */
+    const selectView = useCallback((next: FollowView) => {
         setView((current) => {
-            const target: FollowView = current === next ? "board" : next;
-            setSlideFrom(FOLLOW_VIEW_ORDER[target] > FOLLOW_VIEW_ORDER[current] ? "right" : "left");
-            return target;
+            if (current === next) return current;
+            setSlideFrom(FOLLOW_VIEW_ORDER[next] > FOLLOW_VIEW_ORDER[current] ? "right" : "left");
+            return next;
         });
     }, []);
 
@@ -262,22 +252,6 @@ function FollowBody() {
         }
     }, [myHandle]);
 
-    /**
-     * A tile that is a real anchor AND slides — the Challenges tile, the one remaining
-     * drill-in here (the other three select in-place bodies now).
-     *
-     * `to` gives it the link affordances every Bento tile in the app has — middle-click,
-     * open-in-new-tab, a status-bar URL, keyboard focus — while the intercepted click
-     * runs the drill-in slide transition. A
-     * modified click (⌘/ctrl/middle) never reaches `preventDefault`, so it still opens a
-     * tab the way a link should.
-     */
-    const slideTo = (path: string) => (e: React.MouseEvent) => {
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-        e.preventDefault();
-        slideNavigate(path);
-    };
-
     return (
             <Box className="follow-page">
 
@@ -286,41 +260,9 @@ function FollowBody() {
                     destructive control sits on a ranking row where it can be mis-tapped
                     while reading scores. Equal thirds, all thumb-reachable. */}
                 <Bento className="follow-page__actions" columns={3}>
-                    <FollowActionTiles view={view} onToggle={toggleView} />
-
-                    {/* Study Challenges (docs/STUDY_CHALLENGE.md § 1) — a fourth drill-in,
-                        on its own full-width row rather than as a fourth equal quarter,
-                        because it is a FEATURE rather than one of the three follow-list
-                        actions, and squeezing it into that row would make all four labels
-                        unreadable. Its own row is also what buys it a subtitle.
-
-                        ⚠️ THE BADGE IS THE ONLY WAY A CHALLENGE IS EVER ANNOUNCED. There
-                        are no notifications of any kind — no push, no email, no native
-                        badge — so this pin, and the row's own dot inside it, are the
-                        entire discovery mechanism (Q48). Hence `pinTone="alert"`: a count
-                        that blends into its tile is a notification nobody sees. The count
-                        is deliberately LANGUAGE-BLIND — a challenge in a language the
-                        viewer is not currently studying is invisible on the challenges
-                        page itself, and this pin is the one thread back to it. */}
-                    {/* Not for a GUEST: a challenge shows you to your opponent, and a guest is
-                        never shown to anyone (docs/GUEST_MODE.md; StudyChallengeService refuses it). */}
-                    {isFeatureEnabled("studyChallenge") && !user?.isGuest && <BentoTile
-                        className="follow-page__challenges-tile"
-                        title="Challenges"
-                        // The subtitle says what the feature IS, not what this tile is for.
-                        // A learner who has never tapped it cannot act on "the only place a
-                        // challenge is announced" — that is a fact about the badge, and the
-                        // badge is already doing the announcing.
-                        subtitle="A nine-word head-to-head, issued Monday, played Friday"
-                        hue="org"
-                        icon="swords"
-                        variant="low"
-                        fullWidth
-                        pin={challengeCount > 0 ? challengeCount : undefined}
-                        pinTone="alert"
-                        to="/friends/challenges"
-                        onClick={slideTo("/friends/challenges")}
-                    />}
+                    <FollowActionTiles view={view} onSelect={selectView} />
+                    {/* No Challenges tile since 2026-12-22: Study Challenges is its own Menu
+                        popover row (components/menuPopover/menuDestinations.ts). */}
                 </Bento>
 
                 {/* The swapped area. `key={view}` remounts the incoming view so its slide
@@ -337,8 +279,7 @@ function FollowBody() {
                             : undefined}
                     >
                         {view === "search" && <SearchUsersBody onChanged={handleFollowsChanged} />}
-                        {view === "following" && <FollowingBody onChanged={handleFollowsChanged} />}
-                        {view === "followers" && <FollowersBody onChanged={handleFollowsChanged} />}
+                        {view === "follows" && <FollowListsBody onChanged={handleFollowsChanged} active={active} />}
                         {view === "board" && <>
                             {/* Your own @username — the handle Search finds you by (it replaced the
                                 friend code, 2026-12-14). Filled with the org MID
@@ -447,7 +388,7 @@ function FollowBody() {
                                             detail={<FollowExpandedDetail language={entry.language} profileState={boardProfiles[entry.userId]} />}
                                             // The board is read-only: the row's only right-hand
                                             // element is the score it is ranked on. Unfollowing
-                                            // lives behind the Following tile.
+                                            // lives behind the Follows tile.
                                             actions={<VelocityStat velocity={entry.velocity} />}
                                         />
                                     ))}

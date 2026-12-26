@@ -3,7 +3,7 @@ import { FONTS } from "../../theme/fonts";
 import { LEADING, SIZE, WEIGHT } from "../../theme/scale";
 
 /**
- * Shared `sx` fragments for the Follow tab, its three action bodies and the Blocked accounts
+ * Shared `sx` fragments for the Follow tab, its action bodies and the Blocked accounts
  * page (docs/FOLLOW_FEATURE.md).
  *
  * Kept out of the page components so each of those files exports only its
@@ -12,7 +12,7 @@ import { LEADING, SIZE, WEIGHT } from "../../theme/scale";
  */
 
 // ⚠️ `navButtonSx` and `cornerBadgeSx` lived here until the shelf redesign's entry 8.
-// FollowBody's three action buttons are `BentoTile`s now (a toggle group since 2026-11-13 —
+// FollowBody's three action buttons are `BentoTile`s now (a radio group since 2026-12-22 —
 // FollowActionTiles.tsx). Do not reinstate either; if another screen needs a counted
 // destination, it needs a Bento tile (its `pin`).
 // (`sendButtonSx`, `acceptButtonSx`, `declineButtonSx` and `withdrawButtonSx` went with the

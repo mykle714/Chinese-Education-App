@@ -176,16 +176,13 @@ interface MobileTabScreenProps {
     arrowDirection?: "down" | "left";
     // Extra header actions rendered flush-right in the header.
     headerExtraActions?: ReactNode;
-    // Rendered to the RIGHT of the minute-points flame (PageHeader `trailingContent`).
-    // The Deck Tower's profile picture (DeckTowerAvatar) is its only user.
-    headerTrailingActions?: ReactNode;
     // Header title ink, forwarded to PageHeader's `titleColor`. The Deck Tower, and acp (via NodePage).
     headerTitleColor?: string;
     // Allow the header's minute-points flame its faint white glow (PageHeader `flameKeyline`),
     // for a header over a coloured scene. The Deck Tower only (its day sky).
     headerFlameKeyline?: boolean;
     // Left-side header node after the back arrow (PageHeader `leadingContent`). Sentence
-    // Tiles' game page only (via NodePage).
+    // Tiles' game page (via NodePage) and the Deck Tower (its profile picture, DeckTowerAvatar).
     headerLeadingContent?: ReactNode;
     // Title scale override, forwarded to PageHeader. Pass "dense" when
     // `headerExtraActions` carries three or more controls — the title drops to 21px (dense)
@@ -248,7 +245,6 @@ const MobileTabScreen: React.FC<MobileTabScreenProps> = ({
     onBack,
     arrowDirection = "down",
     headerExtraActions,
-    headerTrailingActions,
     headerTitleColor,
     headerFlameKeyline,
     headerLeadingContent,
@@ -296,7 +292,6 @@ const MobileTabScreen: React.FC<MobileTabScreenProps> = ({
                         arrowDirection={arrowDirection}
                         size={headerSize}
                         extraActions={headerExtraActions}
-                        trailingActions={headerTrailingActions}
                         titleColor={headerTitleColor}
                         flameKeyline={headerFlameKeyline}
                         leadingContent={headerLeadingContent}

@@ -4,6 +4,7 @@ import Icon from "../Icon";
 import { COLORS } from "../../theme/colors";
 import { FONTS, DATA_TYPE } from "../../theme/fonts";
 import { SHADOW } from "../../theme/shadows";
+import { notificationBadgeFaceSx, OVERFLOW_FONT_PX } from "../notificationBadgeFace";
 
 /**
  * CardShell — the rounded, shadowed body every Bento-family card shares: the 19px
@@ -140,31 +141,24 @@ export const CardShell: React.FC<CardShellProps> = ({
                             top: alertPin ? CARD_SHELL.alertPinOffset : CARD_SHELL.pinTop,
                             [side]: alertPin ? CARD_SHELL.alertPinOffset : CARD_SHELL.pinSide,
                             zIndex: 1,
-                            ...DATA_TYPE,
-                            fontSize: 10,
-                            // An alert pin is a solid chip and needs a proper minimum size:
-                            // a one-digit count in a pill sized by its padding renders as an
-                            // oval, not the circle a notification badge is read as.
-                            // The classic notification badge: `COLORS.notificationRed` under
-                            // white, floating over the corner (offset above). It was
-                            // `dangerInk`, which the v2 palette turned black.
+                            // An alert pin IS the app's notification badge — the same face as
+                            // every other count (src/components/NotificationBadge.tsx →
+                            // `notificationBadgeFaceSx`: notificationRed, white digits, white
+                            // ring), floating over the corner (offset above).
                             ...(alertPin
                                 ? {
-                                    color: COLORS.white,
-                                    background: COLORS.notificationRed,
-                                    boxShadow: SHADOW.rest,
-                                    fontWeight: 600,
-                                    minWidth: 20,
-                                    textAlign: "center",
-                                    padding: "4px 6px",
-                                    lineHeight: 1.2,
+                                    ...notificationBadgeFaceSx,
+                                    // The "99+" overflow label shrinks to fit the circle.
+                                    ...(typeof pin.node === "string" && pin.node.endsWith("+") ? { fontSize: OVERFLOW_FONT_PX } : {}),
                                 }
                                 : {
+                                    ...DATA_TYPE,
+                                    fontSize: 10,
+                                    borderRadius: "999px",
                                     color: COLORS.onSurface,
                                     background: COLORS.frost,
                                     padding: "4px 8px",
                                 }),
-                            borderRadius: "999px",
                         }}
                 >
                     {pin.node}

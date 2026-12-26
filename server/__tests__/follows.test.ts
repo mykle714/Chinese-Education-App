@@ -30,6 +30,7 @@ function makeFollowDAL(log: CallLog, overrides: Partial<IFollowDAL> = {}): IFoll
     isFollowing: async () => false,
     listFollowing: async () => [],
     listFollowers: async () => [],
+    countFollowersSince: async () => ({ count: 0, latestFollowedAt: null }),
     searchUsers: async (viewer, prefix) => { log.push(`search(${viewer},${prefix})`); return []; },
     ...overrides,
   };

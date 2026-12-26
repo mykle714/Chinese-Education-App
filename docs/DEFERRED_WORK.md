@@ -502,7 +502,7 @@ study time**, not with open tabs.
 |---|---|---|---|
 | 0 | **No measurement yet.** PPE has `pg_stat_statements` (`docker-compose.ppe.yml`, `track=all`); dev's `docker-compose.yml` does not, so query cost cannot be profiled locally | Checked | Read the top queries by `total_exec_time` plus table row counts on PPE; add `pg_stat_statements` to the dev compose too |
 | 1 | **The replacement-card refill inside every mark.** `FlashcardMarkService.applyMark` → `OnDeckVocabService.getNextLibraryCardWithFallback` can call `fetchFlpCandidates` up to ~8 times. Each call is a whole-deck `DICT_JOIN` read filtered on `barCategoryExpr` (JSONB, unindexable), returning heavy JSONB columns, then the enrichment pipeline. About 15–30 SQL statements per correct swipe. (The working-loop deal had the same shape — five or more such reads per deal, ~0.7 s on a 400-card dev deck — and since 2026-11-08 reads its candidates once: `loadFlpDealPool`, ~0.25 s) | Inferred (call count from code shape); the deal measured | Read only the needed band; select narrow columns for ranking and fetch the winner's full row afterwards; a stored generated column + index for `compute_core_category` (it is IMMUTABLE) |
-| 2 | **Pre-warm stamps fan out per cold word.** The deal's enrichment no longer fans out: since 2026-11-09 related words, used-in and the writing card's source words are one query each per deal (`VocabEntryDAL.findRelatedBySharedCharactersForWords` / `findUsedInForCharacters` / `findWritingSourceWordsForCharacters`), and no caller holds an outer client (`OnDeckVocabDAL`). What remains: `CardAudioService.prewarm` takes one pool client per **freshly synthesized** card for its `ttsVoice` stamp, in parallel (a cache hit takes none). Only a deal full of never-heard words reaches ~10 at once; the pool is `max: 20` with a 2s connect timeout (`server/db-config.ts`) | Checked (`CardAudioService`) | Collect the misses and stamp them in one `UPDATE … FROM unnest(…)`, or drop the stamp — nothing reads `ttsVoice` |
+| 2 | **Pre-warm stamps fan out per cold word.** The deal's enrichment no longer fans out: since 2026-11-09 related words and used-in are one query each per deal (`VocabEntryDAL.findRelatedBySharedCharactersForWords` / `findUsedInForCharacters`), and no caller holds an outer client (`OnDeckVocabDAL`). What remains: `CardAudioService.prewarm` takes one pool client per **freshly synthesized** card for its `ttsVoice` stamp, in parallel (a cache hit takes none). Only a deal full of never-heard words reaches ~10 at once; the pool is `max: 20` with a 2s connect timeout (`server/db-config.ts`) | Checked (`CardAudioService`) | Collect the misses and stamp them in one `UPDATE … FROM unnest(…)`, or drop the stamp — nothing reads `ttsVoice` |
 | 3 | ~~**Full scan per single-character card.**~~ **Closed 2026-11-09.** The used-in lists' pass 2 (`usedInSql` in `VocabEntryDAL.ts`; its writing twin `writingUsedInSql` was removed 2026-11-22) now filters through `charsContainClause`, which the GIN expression index `idx_dictionaryentries_zh_word1_chars` (`string_to_array(word1, NULL)`, migration 186) serves | Measured on dev: 人 26 → 4 ms; a six-character batch ~150 → 6 ms; identical rows to the old `position` filter over the 200 commonest characters. `pg_trgm` was rejected: a trigram index cannot narrow a one-character pattern (35 ms, slower than the scan) | — |
 | 4 | **TTS pre-warm blocks the request on a cold word.** The pre-warm (`CardAudioService.prewarm`) awaits synthesis before the flp deal, game boards and acp refills respond. The cache now persists across deploys (the `cow_tts_cache` volume, `TTS_CACHE_DIR`), a hit is a single `fs.access` with no DB write (`TTSService.ensureCached`), and Google calls time out at 8 s (`GOOGLE_TTS_TIMEOUT_MS`). A word nobody has heard yet still costs one synchronous upstream call in the request | Checked | Longer term, a shared object store (see item 13); or pre-warm in the background and let the client's own request synthesize |
 | 5 | **API JSON is not compressed.** `nginx.conf` `gzip_types` leaves out `application/json` and `image/svg+xml`, and the server has no `compression` middleware. The worst case is `GET /api/onDeck/collectionCards`: a whole deck with no paging, enriched (substring extraction + `findMultipleByWord1` + greedy segmentation per example sentence) and sorted on the client | Checked (gzip); payload size inferred | Add both types to `gzip_types`; then consider paging or trimming fields for `collectionCards`. (`libraryCards` has the same shape but no caller, see item 35) |
@@ -956,6 +956,19 @@ snapshotting `cow_db`'s schema instead.
 integration suite also cannot re-test the already-applied migrations.
 **Trigger:** the next time someone sets up a dev box from scratch, or wants the
 integration suite to replay every migration.
+
+### 75. Study Challenges lost its notification badge when it moved to the Menu popover
+
+**What:** the pending-challenge count (`fetchChallengeBadge`) rode the Follow tab's Challenges
+tile pin, the ONLY way a challenge is announced (docs/STUDY_CHALLENGE.md Q48). On 2026-12-22
+Challenges became a Menu popover row (`src/components/menuPopover/menuDestinations.ts`), which
+has no badge. Restore it as a numbered `NotificationBadge` on the row, summed onto the footer's
+Menu tab (every parent shows the sum of its children — docs/designGuidelines.md
+§ "Notification badges"). The count stays language-blind (docs/FOLLOW_FEATURE.md § "The badge
+chain").
+**Why deferred:** the `studyChallenge` flag is OFF (user: "keep the flag off").
+**Cost to leave:** none while the flag is off; with it on, challenges arrive unannounced.
+**Trigger:** before turning `studyChallenge` on.
 
 ## Recently closed
 

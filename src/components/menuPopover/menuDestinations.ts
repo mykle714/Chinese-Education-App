@@ -74,6 +74,16 @@ export function useMenuDestinations(): MenuDestinations {
         ...(isFeatureEnabled("arena")
             ? [routeDest("arena", "/arena", "Arena", "emoji_events", "yel")]
             : []),
+        // Study Challenges (docs/STUDY_CHALLENGE.md § 1) — its ONLY entry point since
+        // 2026-12-22 (it was a tile on the AccountSheet's Follow tab). Flag OFF. Not for a
+        // GUEST: a challenge shows you to your opponent, and a guest is never shown to anyone
+        // (docs/GUEST_MODE.md). `org` + `swords` are the hue and glyph its tile wore.
+        // ⚠️ The tile carried the pending-challenge count, the ONLY way a challenge is
+        // announced; this row has no badge yet — see docs/DEFERRED_WORK.md before turning the
+        // flag on.
+        ...(isFeatureEnabled("studyChallenge") && !user?.isGuest
+            ? [routeDest("challenges", "/friends/challenges", "Challenges", "swords", "org")]
+            : []),
         // No Community row since 2026-12-07: Community is a key in the Deck Tower's menu row
         // (DeckTowerPage → `menuItems`, docs/DECK_TOWER.md § "The menu row").
         // No Friends row: the `/friends` page was deleted 2026-11-06, and Friends lives only
@@ -102,7 +112,13 @@ export function useMenuDestinations(): MenuDestinations {
         // (users.isAdmin, migration 168). TesterDashboardPage applies the same pair as a
         // route bounce (docs/NAVIGATION.md § Tester Dashboard).
         ...(testingFeatures || user?.isAdmin
-            ? [routeDest("tester-dashboard", "/tester-dashboard", "Tester Dashboard", "dashboard", "blu")]
+            ? [
+                  routeDest("tester-dashboard", "/tester-dashboard", "Tester Dashboard", "dashboard", "blu"),
+                  // The rounder td + cards page look, beside today's (features/softShapes) — its ONLY entry point.
+                  routeDest("soft-shapes", "/soft-shapes", "Soft Shapes", "rounded_corner", "gld"),
+                  // Today's assets with thick outlines (features/thickOutlines) — its ONLY entry point.
+                  routeDest("thick-outlines", "/thick-outlines", "Thick Outlines", "border_color", "pur"),
+              ]
             : []),
     ];
 

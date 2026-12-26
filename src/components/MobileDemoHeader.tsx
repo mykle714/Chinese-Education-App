@@ -26,16 +26,13 @@ interface MobileDemoHeaderProps {
     arrowDirection?: "down" | "left";
     // Title scale override. Only "dense" is ever worth passing — see PageHeader.
     size?: PageHeaderSize;
-    // Forwarded to PageHeader's `trailingContent` (right of the flame). Deck Tower
-    // only (its avatar, DeckTowerAvatar).
-    trailingActions?: ReactNode;
     // Forwarded to PageHeader's `titleColor`. Deck Tower only (white over its sky).
     titleColor?: string;
     // Forwarded to PageHeader's `flameKeyline` (faint white glow behind a blue flame). Deck
     // Tower only (its day sky).
     flameKeyline?: boolean;
     // Forwarded to PageHeader's `leadingContent` (left, after the back arrow, outside its tap
-    // area). Sentence Tiles' game page only (its scores).
+    // area). Sentence Tiles' game page (its scores) and the Deck Tower (its avatar).
     leadingContent?: ReactNode;
 }
 
@@ -46,7 +43,6 @@ const MobileDemoHeader: React.FC<MobileDemoHeaderProps> = ({
     extraActions,
     arrowDirection = "down",
     size,
-    trailingActions,
     titleColor,
     flameKeyline,
     leadingContent,
@@ -58,7 +54,6 @@ const MobileDemoHeader: React.FC<MobileDemoHeaderProps> = ({
         arrowDirection={arrowDirection}
         size={size}
         rightContent={extraActions}
-        trailingContent={trailingActions}
         titleColor={titleColor}
         flameKeyline={flameKeyline}
         leadingContent={leadingContent}

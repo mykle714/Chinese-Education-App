@@ -47,9 +47,8 @@ import { FONTS } from "../../theme/fonts";
  * (CLAUDE.md § "Buttons & cards").
  *
  * Used by: FollowBody (+ FollowActionTiles, its toggle tiles). `TILE_VARIANTS` alone is also
- * read for its proportions: `compact` by TowerMenuRow (the Friends tile slots), `hero` by
- * pages/account/AccountPane.tsx (the profile card's aspect). (MenuPage, the hp, and
- * GamesPage were deleted 2026-11-06.)
+ * read for its proportions: `compact` by TowerMenuRow (the Friends tile slots).
+ * (MenuPage, the hp, and GamesPage were deleted 2026-11-06.)
  */
 
 /**
@@ -191,15 +190,15 @@ export interface BentoTileProps {
      */
     onClick?: (e: React.MouseEvent) => void;
     /**
-     * Set for a tile that is a TOGGLE rather than a destination — the Friends tab's
+     * Set for a tile that is a TOGGLE rather than a destination — the Follow tab's
      * action tiles (features/follows/FollowActionTiles.tsx). Drives `aria-pressed`;
-     * the look of "selected" is the host's (FollowActionTiles passes a press-and-latch scale in `sx`).
+     * the look of "selected" is the host's (FollowActionTiles passes toggleTileSx's ink ring in `sx`).
      * Leave undefined on every navigating tile.
      */
     pressed?: boolean;
     /**
      * Extra styles merged AFTER the tile's own, so a host can replace the resting drop
-     * shadow or add a selection scale (FollowActionTiles). Not for re-skinning the
+     * shadow or add a selection ring (FollowActionTiles). Not for re-skinning the
      * face: the face is the family's, and changing it per call site is the drift
      * `CardShell` exists to stop.
      */

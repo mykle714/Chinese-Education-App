@@ -21,7 +21,7 @@ writing bar), [PROVISIONAL_CARDS.md](./PROVISIONAL_CARDS.md) (hidden character r
 | 2a | Personal bests (every game but Memory Map) | `game_personal_bests`, `src/games/shared/usePersonalBest.ts` |
 | 3 | Writing flp (single characters) | `?world=writing`, `FlashcardsLearnPage/useWritingFlashcard.tsx` + `WritingCardFace.tsx` |
 | 3a | Writing mastery lives on characters | migration 170, `FlashcardMarkService.applyWritingResult` |
-| 3b | Source words | `FlashcardsLearnPage/WritingSourceWords.tsx`, `VocabEntryDAL.findWritingSourceWordsForCharacters` |
+| 3b | Source words (removed 2026-12-22) | — |
 | 3d | The writing deck (what the flp deals and counts) | `server/dal/shared/writingDeck.ts` |
 
 ---
@@ -316,7 +316,7 @@ the flip (owner 2026-12-20): it opens on the question face too, characters inclu
 learner can study the word before writing it (`FlashcardsLearnPage.tsx` → `moreInfoReady`).
 - **Level** = `writingLevelForMastery(entry.writingMastery)` = `min(floor(m) + 1, 8)` — the
   character's own writing count.
-- **Face** — every line on the card (header, "Used in", the look-alike notice) is set in the app's
+- **Face** — every line on the card (header, the look-alike notice) is set in the app's
   Chinese face, 975 Maru SC (`FC_FONT_CJK` = `FONTS.cjk`), like the reading flp's card; the
   pinyin reaches it through `TonedPronunciation`'s `fontFamily` prop (`WritingCardFace`,
   `LookalikeNotice`). The "Tap the card to submit" prompt on the sky stays in the UI sans.
@@ -334,9 +334,6 @@ learner can study the word before writing it (`FlashcardsLearnPage.tsx` → `mor
   cross it. Its two spaces each side of the dot are plain spaces under `white-space: pre`,
   never NBSP (the CJK face draws NBSP ~1em wide on WebKit — `definitionUtils.ts` →
   `DEFINITION_LIST_SEPARATOR`).
-- **Source words** (both faces) — the **"Used in"** key on the right of the tool row (below) (a neutral
-  half keycap, `theme/halfKeycap.ts`: white face, grey lip; 2026-12-21, was a flat "More" capsule) that opens the
-  learner's words containing the character, masked on the front, unmasked on the back (§ 3b).
 - **Tap prompt** — one white line on the sky, just under the card (2026-12-19; it was the
   card's bottom row): `useWritingFlashcard` → `prompt`, drawn by `FlashCardSection` →
   `belowCard` inside the card frame. The slot reserves its height above the More Info pill
@@ -349,11 +346,17 @@ learner can study the word before writing it (`FlashcardsLearnPage.tsx` → `mor
   (§ 3c). The per-character arrays the attempt carries (`inks`, `locked`, `results`, the
   mark's `perChar`) keep their shape and hold one entry.
 - **Tool row** (`WritingCardFace` → `FaceToolRow`, 2026-12-21) — the row between the header
-  and the cell: **Clear · Undo** on the left; the **"Used in"** key and the level's
-  **assist key** (Show on Step-through, Next on Sections, Flash on Flash) pushed to the right.
-  All are neutral half keycaps (`WritingSourceWords.tsx` → `WritingCardKey`). Every front face
-  draws the row (the peeking card's keys inert, the assist key at its resting label), so
-  nothing moves when a card is promoted; the back face keeps only "Used in", right-aligned.
+  and the cell: **Clear · Undo** on the left; the level's **assist key** (Show on
+  Step-through, Next on Sections, Flash on Flash) pushed to the right. All are neutral half
+  keycaps (`theme/halfKeycap.ts`: white face, grey lip; `WritingCardKey.tsx` →
+  `WritingCardKey`). Every front face draws the row (the peeking card's keys inert, the
+  assist key at its resting label), so nothing moves when a card is promoted; the back face
+  draws it empty, its height floor (`TOOL_ROW_HEIGHT`) keeping the cell in place across the
+  flip. (The "Used in" key on the right was removed 2026-12-22, § 3b.)
+  The assist key **never changes size** within a card (owner, 2026-12-22): it is as wide as
+  the widest text it can show (its label, the cooldown count `"6s"`, `"Used"`; levelBehavior
+  → `assistLabelVariants`), laid invisibly under the live one (`WritingCardKey` → `sizeTo`),
+  with tabular digits, so turning into a timer and back does not resize it.
   Clear / Undo grey out with no ink, a locked cell, a check running or the card animating.
 - **Front** — the header, the tool row, then the cell. The learner **writes directly in the
   cell** (2026-12-21; until then a cell tap opened `WritingFocusEditor` in a phone-sized
@@ -468,53 +471,26 @@ names the other character and how to tell them apart.
 - Tests: `src/__tests__/lookalikes.test.ts` (lookup contract; every listed character has
   `hanzi-writer-data` strokes).
 
-### 3b. Source words
+### 3b. Source words (removed 2026-12-22)
 
-Every writing card is a single character that is in the deck because it appears in some of
-the learner's sorted words (§ 3d). The card's **"Used in"** button (right side of the tool row, § 3) (a neutral half keycap; labelled "More" until 2026-12-21) opens a popover of those words, so
-the learner can see WHICH words the character is from (owner, 2026-11-22; popover-only since
-2026-12-19, when the three words printed on the card were removed. It replaced the hint
-pawn's used-in hint, which the writing world no longer has — [HINT_PAWN.md](./HINT_PAWN.md)).
+The writing card used to carry a **"Used in"** key on the right of its tool row (labelled
+"More" until 2026-12-21) that opened a popover of the learner's sorted words containing the
+character, as mini cards with the character masked as `?` on the front. The owner removed it
+on 2026-12-22, together with its data: the server no longer attaches
+`VocabEntry.writingSourceWords` to writing cards (`VocabEntryDAL.findWritingSourceWordsForCharacters`
+was deleted). Every bar now gets only the regular `usedIn` the eip shows
+(`OnDeckVocabService` → `enrichMultipleWithUsedIn`).
 
-| question | decision |
-|---|---|
-| which words | the learner's sorted words containing the character (not its own 1-character card), **up to 2 characters** — the `micro` card's cap. A character whose words are ALL longer shows them on `compact` cards instead (`WritingSourceWords` → `cardsFor`). No dictionary words: they are the deck's reason for the character |
-| order | most frequent first: `frequencyScore DESC NULLS LAST`, then shortest, then `entryKey` |
-| layout | pages of 3 × 2 mini cards on td's card stock (`STILL_CARD_STOCKS`), swiped sideways (`useSwipePager`; the arrow keys too), with `PageDots` when there is more than one page |
-| mask | the character is drawn as `?` (`MiniCard` / `ForeignText` → `maskChar`) except at levels **1–3** (Walk-through / Trace / Step-through), whose card front already previews the whole character — `levelBehavior.ts` → `previewShowsWholeCharacter(mode)`. **Front face only** — the back is the reveal and always shows the character (`WritingCardFace` → `maskChar`; changed 2026-12-07, was both faces) |
-| none | a character in the deck only as the learner's own 1-character card has no source words, and no button |
-| tap | the word cards are **inert** (the eip is gated until submit on the writing flp). The button and the popover stop every press from reaching the card, whose click submits / dismisses and whose touch handlers read a slipping press as a swipe attempt (`useWritingFlashcard` → `swipeHandlers`) |
+The writing card therefore no longer tells the learner which of their words a character
+comes from; the eip's used-in tab (More Info, open on the question face too) is the
+remaining way to see it. The hint pawn's used-in hint, which the key replaced on
+2026-11-22, was not restored ([HINT_PAWN.md](./HINT_PAWN.md)).
 
-**Popover.** A dim, so it portals to the phone frame (`useScreenOverlayHost`; the scrim
-dims everything, footer included — `src/components/overlayHost.ts` § "THE RULE FOR A DIM").
-It is a white sheet (`COLORS.white`, `SHADOW.popover`) so the cream word cards stand out on it,
-under the button and centred in the frame, pulled up when it would not fit
-below (its height is arithmetic: `popoverHeight`). Closes on a scrim tap or Escape, and when
-the card stops being interactive. React events bubble through a portal to the React parent,
-so the portal root stops click / mousedown / touch events.
-
-Data path: the writing bar's loop and refill (`getDistributedWorkingLoop`,
-`getNextLibraryCardWithFallback`) pass `bar` into `enrichMultipleWithUsedIn`. On `writing` it
-attaches `VocabEntry.writingSourceWords` from
-`VocabEntryDAL.findWritingSourceWordsForCharacters` (one query for every single-character
-card in the batch, no limit — the whole list travels with the card, so the popover needs no
-request), alongside the regular `usedIn` the eip still uses after submit. Every other bar
-omits the field.
-
-Code:
-- `server/dal/implementations/VocabEntryDAL.ts` → `findWritingSourceWordsForCharacters`,
-  `toUsedInItem` (row mapper shared with the used-in reads)
-- `server/services/OnDeckVocabService.ts` → `enrichMultipleWithUsedIn`
-- `server/contracts/wire.ts` → `VocabEntry.writingSourceWords`
-- `src/features/flashcards/FlashcardsLearnPage/WritingSourceWords.tsx` → `WritingSourceWords`
-  (the button), `SourceWordsPopover`; mounted by `WritingCardFace.tsx`
+Pieces built for the popover that are left with no caller (kept, not deleted):
 - `src/components/miniCardFace.ts` → the `micro` size, `MICRO_CARD_MAX_CHARS`
-  ([CARD_LIBRARY.md](./CARD_LIBRARY.md) § "The micro face"); `src/components/PageDots.tsx`
-- `src/components/ForeignText.tsx` → `maskChar` prop (row layout only) →
-  `src/components/CPCDRow.tsx` → `CPCDRowItem.masked`, `MaskedCharMark`. The mask is a plain
-  `?` in `FONTS.sans` in a 1em-wide box (the advance of the CJK glyph it replaces), so the
-  row's spacing and pinyin centring don't shift; it takes the glyph colour and copies as `?`
-  under `tapToCopy`
+  ([CARD_LIBRARY.md](./CARD_LIBRARY.md) § "The micro face")
+- `src/components/MiniCard.tsx` / `src/components/ForeignText.tsx` → `maskChar` →
+  `src/components/CPCDRow.tsx` → `CPCDRowItem.masked`, `MaskedCharMark`
 
 ### 3d. The writing deck (what the flp deals and counts)
 

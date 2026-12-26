@@ -283,7 +283,8 @@ interface PageHeaderProps {
     // A node drawn on the LEFT, right after the back arrow + title — and OUTSIDE the back
     // group, so tapping it does not go back. For a page whose header names itself with
     // something richer than a string. Today: Sentence Tiles' game page (the two scores,
-    // SentenceTilesGamePage → HeaderScores), whose `title` is empty.
+    // SentenceTilesGamePage → HeaderScores) and the Deck Tower (the profile picture,
+    // DeckTowerAvatar), both with an empty `title`.
     leadingContent?: React.ReactNode;
 }
 
@@ -428,11 +429,9 @@ const PageHeader: React.FC<PageHeaderProps> = ({
                 (GameBreakChrome), so the flp hides its study header, flame included
                 (TowerStudyHeader `hidden`), for exactly the phases the break's area is up.
 
-                EXCEPTION (2026-10-09): `trailingContent` renders AFTER the flame. A panel's
-                header passes its down key; the only PAGE that uses it is
-                the Deck Tower (the profile picture that raises the
-                AccountSheet), so on td alone the flame sits one control in from the
-                corner. */}
+                EXCEPTION (2026-10-09): `trailingContent` renders AFTER the flame. Only a
+                panel's header passes it (its down key); no PAGE does since the Deck
+                Tower's profile picture moved to the left (2026-12-22, `leadingContent`). */}
             <Box
                 className="page-header__right-content"
                 sx={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: `${spec.rightGap}px` }}

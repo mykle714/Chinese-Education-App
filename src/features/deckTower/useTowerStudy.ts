@@ -225,6 +225,10 @@ export function useTowerStudy(opts: {
      * (`FlpTowerHost.readyBandCounts`, for the hint pawn's deck-review line). Undefined until loaded.
      */
     readyBandCounts: Record<TowerWorldId, Readonly<Record<string, number>> | undefined>;
+    /** Each world's next cooldown release, epoch ms or null (`FlpTowerHost.nextReadyAt`). */
+    nextReadyAt: Record<TowerWorldId, number | null>;
+    /** Leave the session for acp (`FlpTowerHost.onAddCards`). Stable or not: read at tap time. */
+    onAddCards: () => void;
 }): TowerStudy {
     const { unit, card } = opts;
     const [phase, setPhase] = useState<TowerStudyPhase>("idle");
@@ -621,6 +625,11 @@ export function useTowerStudy(opts: {
     const studiedAnotherSize = world !== null && studiedFocused ? opts.anotherSetSizes[world] : 0;
     // The studied world's ready band counts, for its host (a dep below, like the focus switch).
     const studiedReadyCounts = world !== null ? opts.readyBandCounts[world] : undefined;
+    // The studied world's next cooldown release, for its "End of the deck!" card.
+    const studiedNextReadyAt = world !== null ? opts.nextReadyAt[world] : null;
+    // Read through a ref so the host stays memoised while the caller passes a fresh closure.
+    const onAddCardsRef = useRef(opts.onAddCards);
+    onAddCardsRef.current = opts.onAddCards;
     const sessions: TowerStudySession[] = useMemo(
         () =>
             mountedWorlds.map((w) => {
@@ -645,12 +654,14 @@ export function useTowerStudy(opts: {
                     focused: studiedFocused,
                     anotherSet: studiedAnotherSize > 0 ? { size: studiedAnotherSize, deal: handlesFor(w).dealAnother } : undefined,
                     readyBandCounts: studiedReadyCounts,
+                    nextReadyAt: studiedNextReadyAt,
+                    onAddCards: () => onAddCardsRef.current(),
                 };
                 return { world: w, key, host };
             }),
         // `handlesFor` / `parkedHostFor` read refs and stable callbacks only.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [mountedWorlds, dealKeys, world, phase, studiedFocused, studiedAnotherSize, studiedReadyCounts]
+        [mountedWorlds, dealKeys, world, phase, studiedFocused, studiedAnotherSize, studiedReadyCounts, studiedNextReadyAt]
     );
 
     const e = easeDive(u);

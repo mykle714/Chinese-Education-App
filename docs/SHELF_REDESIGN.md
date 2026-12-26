@@ -719,10 +719,9 @@ Hydra want for their in-header toggles (see entries 13 and 16).
   draws flame-then-gear, and that one ordering was traded for a fixed position app-wide.
   All ~12 per-page call sites were deleted; pages no longer import it.
   **One exception to "flame last" (2026-10-09): `trailingContent`.** `PageHeader` renders
-  it after the flame, and only the Deck Tower passes it (through `MobileTabScreen`
-  `headerTrailingActions`: `DeckTowerAvatar`, the profile picture that raises the
-  AccountSheet, in the far corner). So on td alone the flame sits one control in from
-  the edge.
+  it after the flame, and only panel headers pass it (their down key). The Deck Tower's
+  profile picture used to sit there (via `MobileTabScreen` `headerTrailingActions`, now
+  removed) until it moved to the header's left edge on 2026-12-22.
   Keep one `PageHeader` per page (one flame to look at; since 2026-12-12 the minute clock
   runs once in `MinutePointsProvider`, so a second badge no longer double-counts), and
   the badge renders `null` when signed out.

@@ -8,9 +8,7 @@ import { COLORS } from "../theme/colors";
  * strip is turned by swiping it.
  *
  * Layer: presentation (src/components).
- * Used by: SteppedHelpPopup (the step pager), the writing flp's source-words popover
- * (features/flashcards/FlashcardsLearnPage/WritingSourceWords.tsx).
- * Referenced by docs/WRITING_PRACTICE_REWORK.md § 3b.
+ * Used by: SteppedHelpPopup (the step pager).
  */
 export default function PageDots({ count, current, className }: { count: number; current: number; className: string }) {
     return (

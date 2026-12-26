@@ -23,7 +23,7 @@ import type { Language } from "../types";
  * collapse to opposite corners in different colors so they never read as one thing:
  * the end popup to the top-right in the neutral card color, this one to the TOP-LEFT
  * in the blue accent (its minimize button matches its puck). Minimizing it is the
- * "not right now, but don't take it away" answer; "Not now" dismisses it outright.
+ * "not right now, but don't take it away" answer; "No thanks" dismisses it outright.
  * On flp there is no game field to return to: the back arrow leaves at once and the
  * popup opens on the Deck Tower once the climb-out lands; it is not minimizable — see
  * FlashcardsLearnPage → `handleBack`.
@@ -50,7 +50,7 @@ export interface ProvisionalSortOfferProps {
     words: string[];
     /** Study language — selects which sort flow to open. */
     language: Language;
-    /** "Not now" — the caller decides what dismissal means (close, or leave the page). */
+    /** "No thanks" — the caller decides what dismissal means (close, or leave the page). */
     onDismiss: () => void;
     /**
      * The lookup came back with nothing to offer, so no popup will appear and no one can
@@ -69,7 +69,7 @@ export interface ProvisionalSortOfferProps {
      * the 1200s) passes its own value.
      */
     zIndex?: number;
-    /** Label of the dismiss button. Default "Not now". */
+    /** Label of the dismiss button. Default "No thanks". */
     dismissLabel?: string;
     /** Render in place rather than at the frame — see MinimizablePopup's `inPlace`. */
     inPlace?: boolean;
@@ -86,7 +86,7 @@ const ProvisionalSortOffer: React.FC<ProvisionalSortOfferProps> = ({
     onMinimize,
     onRestore,
     zIndex = 210,
-    dismissLabel = "Not now",
+    dismissLabel = "No thanks",
     inPlace,
 }) => {
     const navigate = useNavigate();
@@ -111,6 +111,7 @@ const ProvisionalSortOffer: React.FC<ProvisionalSortOfferProps> = ({
     // to what is genuinely still provisional, so the sort flow can't open on a card that
     // is no longer offerable.
     const offerWords = entries.map((entry) => entry.entryKey);
+    const single = offerWords.length === 1;
 
     const handleSort = (): void => {
         onNavigate?.();
@@ -148,15 +149,16 @@ const ProvisionalSortOffer: React.FC<ProvisionalSortOfferProps> = ({
                 className="provisional-sort-offer__title"
                 sx={{ fontSize: SIZE.heading, fontWeight: WEIGHT.bold, color: COLORS.onSurface }}
             >
-                Keep {offerWords.length === 1 ? "this card" : `these ${offerWords.length} cards`}?
+                {/* Count-free: the grid below shows how many. */}
+                Keep {single ? "this card" : "these cards"}?
             </Typography>
             <Typography
                 className="provisional-sort-offer__body"
                 sx={{ fontSize: SIZE.body, color: COLORS.textSecondary, lineHeight: 1.4 }}
             >
-                You just played with {offerWords.length === 1 ? "this borrowed card" : "these borrowed cards"}.
-                Sort {offerWords.length === 1 ? "it" : "them"} to move
-                {offerWords.length === 1 ? " it" : " them"} into your deck — your progress comes along.
+                {single
+                    ? "We lent you this card, do you want to continue studying it?"
+                    : "We lent you these cards, do you want to continue studying them?"}
             </Typography>
 
             <ProvisionalCardGrid entries={entries} maxHeight={200} ground={popupSurface} />
@@ -179,7 +181,7 @@ const ProvisionalSortOffer: React.FC<ProvisionalSortOfferProps> = ({
                         "&:hover": { backgroundColor: COLORS.infoInk },
                     }}
                 >
-                    Sort {offerWords.length === 1 ? "this card" : "these cards"}
+                    {single ? "Add the card" : "Add the cards"}
                 </Button>
                 <Button
                     className="provisional-sort-offer__dismiss-btn"

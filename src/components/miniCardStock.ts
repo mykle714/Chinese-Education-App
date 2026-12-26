@@ -137,7 +137,7 @@ const panelWall = (face: string, wall: string, depth: StockDepth) => [
     roundedEdgeFillet(face, wall),
     ...wallSteps(depth.wall).map((k) => `${k}px ${k}px 0 ${wall}`),
 ];
-const panelCastShadow = (groundShadow: string, lift: number, depth: StockDepth) => {
+export const panelCastShadow = (groundShadow: string, lift: number, depth: StockDepth) => {
     const growth = 1 + (HELD_SHADOW_GROWTH - 1) * lift;
     const offset = (depth.wall + depth.reach * growth).toFixed(2);
     const blur = (depth.blur * growth).toFixed(2);

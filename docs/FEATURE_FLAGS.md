@@ -160,7 +160,7 @@ Deck Tower, and their standalone pages would otherwise sit at reachable URLs wit
 
 | Layer | Site |
 |---|---|
-| Client | `src/games/registry.ts` → `ROUTED_GAMES` is `[]` while off. Through it: `GAME_ROUTE_META` (`routeMeta.ts`), `GAME_COMPONENTS` (`routes/registry.ts`), `GAME_ROUTES`, `originLabelFor`, and the route tests. The registry rows keep their `route` + `Component`, so `isRoutedGame` still tells routed from break-only |
+| Client | `src/games/registry.ts` → `ROUTED_GAMES` is `[]` while off. Through it: `GAME_ROUTE_META` (`routeMeta.ts`), `GAME_COMPONENTS` (`routes/registry.ts`), `GAME_ROUTES`, and the route tests. The registry rows keep their `route` + `Component`, so `isRoutedGame` still tells routed from break-only |
 | Server | **Not gated.** `/api/games/speedReading/*` and the pool endpoints are shared with the flp breaks |
 | Entry points | None to hide: the hub and its Menu row are deleted. Study Challenge's `src/games/runtime/challengeLaunch.ts` still names the two routes; it is reachable only while `studyChallenge` is on, so turning that on needs this on too |
 
@@ -252,7 +252,7 @@ inherit a default and vanish from the hub.
 
 | Layer | Site |
 |---|---|
-| Client | `src/games/registry.ts` → `GAME_REGISTRY = ALL_GAMES.filter((g) => isGameEnabled(g.gameId))`. **One chokepoint.** `ROUTED_GAMES` (the games with a `route`, further gated by `standaloneGames` — § 2h), and through it `GAME_ROUTE_META` in `routeMeta.ts`, `GAME_COMPONENTS` in `routes/registry.ts`, `GAME_ROUTES`, `originLabelFor` and the route tests, all derive from this array; so do the flp game-break candidates, which is the ONLY surface a break-only game (Speed Reading, Memory Map, Writing Grid, Superposition) has |
+| Client | `src/games/registry.ts` → `GAME_REGISTRY = ALL_GAMES.filter((g) => isGameEnabled(g.gameId))`. **One chokepoint.** `ROUTED_GAMES` (the games with a `route`, further gated by `standaloneGames` — § 2h), and through it `GAME_ROUTE_META` in `routeMeta.ts`, `GAME_COMPONENTS` in `routes/registry.ts`, `GAME_ROUTES` and the route tests, all derive from this array; so do the flp game-break candidates, which is the ONLY surface a break-only game (Speed Reading, Memory Map, Writing Grid, Superposition) has |
 | Server | `server/server.ts` → a game with its own router is mounted only when its flag is on: `if (isGameEnabled('writing-grid'))`, `if (isGameEnabled('superposition'))`. Games served by shared endpoints (the onDeck pools, `/api/games/speedReading/*`, `/api/memoryMap/*`) are not gated server-side |
 | Tips | `src/data/tips.ts` — a tip naming a game carries `game: "<slug>"` (Word Search) and is filtered by `isGameEnabled`. Not derived from `GAME_REGISTRY`, so it is a second client site to remember |
 

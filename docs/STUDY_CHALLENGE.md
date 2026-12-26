@@ -1,6 +1,6 @@
 # Study Challenge
 
-> **Guest accounts** ([GUEST_MODE.md](./GUEST_MODE.md)): a guest can neither challenge nor be challenged (`StudyChallengeService.requireChallengeable`), and the Follow tab hides the Challenges tile from it (`FollowBody`).
+> **Guest accounts** ([GUEST_MODE.md](./GUEST_MODE.md)): a guest can neither challenge nor be challenged (`StudyChallengeService.requireChallengeable`), and the Menu popover hides the Challenges row from it (`menuDestinations.ts`).
 
 A weekly head-to-head between two friends: agree on a set of words on Monday, study
 them all week, then play the same three games against that set and compare scores.
@@ -24,8 +24,8 @@ ends an in-flight challenge (§ 6). The Q-log below is left as the record of wha
 [FEATURE_FLAGS.md](./FEATURE_FLAGS.md). Everything described below is built and
 unchanged, but unreachable: `/api/studyChallenges/*` is not mounted, the `?challengeId=`
 challenge-board branch on `/api/onDeck/*` falls through to an ordinary pool, the three
-`/friends/challenges*` routes are filtered out of the route table, and the Challenges
-tile + badge are hidden.
+`/friends/challenges*` routes are filtered out of the route table, and the Menu popover's
+Challenges row is hidden (it has no badge yet — [DEFERRED_WORK.md](./DEFERRED_WORK.md) § 75).
 **Two things are deliberately NOT gated**: the hourly
 `database/cron/expire-study-challenges.sql` pass keeps running so challenges that were
 already live still resolve rather than hanging mid-week, and no `study_challenges` row is
@@ -168,7 +168,7 @@ Consequences the design must carry:
 
 ### Where it lives in the app
 
-A new **Challenges page reached from the friends list** (`FollowBody`, the AccountSheet's Friends tab since the `/friends` page was deleted 2026-11-06) — a NodePage under the friends
+A new **Challenges page reached from the Menu popover's Challenges row** (`menuDestinations.ts`, since 2026-12-22; before that a tile on the AccountSheet's Follow tab) — a NodePage under the friends
 drill-in ([UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md)), `/friends/challenges`. It is the single surface for the
 whole lifecycle: invitations to answer, accepted challenges awaiting Friday, the test
 entry point, and finished results. No new home-hub row and no push infrastructure — the

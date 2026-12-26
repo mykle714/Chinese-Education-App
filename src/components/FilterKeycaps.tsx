@@ -5,8 +5,10 @@ import { COLORS } from "../theme/colors";
 import { FONTS } from "../theme/fonts";
 import { WEIGHT } from "../theme/scale";
 import { keycapPressSx } from "../theme/keycapPress";
+import { THICK_OUTLINE_PX } from "../theme/thickOutline";
 import { towerKeyShadow } from "../theme/towerKeycap";
 import { GROUND_SHADOW_VAR } from "./miniCardStock";
+import { SOFT_KEY_CAST_PX, SOFT_KEY_GAP_PX, softKeySx } from "./softKeycap";
 
 /**
  * FilterKeycaps — a row of TWO-STATE KEYCAPS over a card grid: keys that, once pressed,
@@ -51,8 +53,8 @@ const CAST_REACH_PX = 4;
 export const FILTER_KEYCAP_CAST_PX = WALL_UP_PX + CAST_REACH_PX;
 
 /** The keycap's shadow with its face `sunk` px down-right of its UP position. */
-const keyShadow = (face: string, wall: string, sunk: number) =>
-    towerKeyShadow(face, wall, sunk, { wallPx: WALL_UP_PX, castReachPx: CAST_REACH_PX }, GROUND_SHADOW_VAR);
+const keyShadow = (face: string, wall: string, sunk: number, outlined: boolean) =>
+    towerKeyShadow(face, wall, sunk, { wallPx: WALL_UP_PX, castReachPx: CAST_REACH_PX, outlined }, GROUND_SHADOW_VAR);
 
 export interface FilterKeycapEntry {
     /** Stable id; also the key's class modifier (`${classPrefix}__key--${key}`). */
@@ -81,9 +83,13 @@ interface FilterKeycapsProps {
     ariaLabel: string;
     /** Class prefix for every element, e.g. `tower-filter-keys`. */
     classPrefix: string;
+    /** Drawn as a soft mini card on its side (softKeycap.ts; the `/soft-shapes` test page). Default false. */
+    soft?: boolean;
+    /** Add a thick outline (the `/thick-outlines` test page). Default false. */
+    outlined?: boolean;
 }
 
-const FilterKeycaps = memo(function FilterKeycaps({ entries, activeKey, onToggle, ariaLabel, classPrefix }: FilterKeycapsProps) {
+const FilterKeycaps = memo(function FilterKeycaps({ entries, activeKey, onToggle, ariaLabel, classPrefix, soft = false, outlined = false }: FilterKeycapsProps) {
     return (
         <Box
             className={classPrefix}
@@ -92,7 +98,11 @@ const FilterKeycaps = memo(function FilterKeycaps({ entries, activeKey, onToggle
             // The bottom padding is the keys' wall + cast shadow, which paint outside the box
             // (they reach FILTER_KEYCAP_CAST_PX right as well; the host's side padding holds
             // that). The gap leaves 3px of ground between one key's cast shadow and the next key.
-            sx={{ display: "flex", gap: `${FILTER_KEYCAP_CAST_PX + 3}px`, pb: `${FILTER_KEYCAP_CAST_PX}px` }}
+            sx={{
+                display: "flex",
+                gap: `${soft ? SOFT_KEY_GAP_PX : FILTER_KEYCAP_CAST_PX + 3 + (outlined ? 2 * THICK_OUTLINE_PX : 0)}px`,
+                pb: `${soft ? SOFT_KEY_CAST_PX : FILTER_KEYCAP_CAST_PX}px`,
+            }}
         >
             {entries.map((entry) => {
                 const latched = activeKey === entry.key;
@@ -125,8 +135,8 @@ const FilterKeycaps = memo(function FilterKeycaps({ entries, activeKey, onToggle
                             fontFamily: FONTS.sans,
                             WebkitTapHighlightColor: "transparent",
                             ...keycapPressSx({
-                                restShadow: keyShadow(face, wall, restSunk),
-                                pressedShadow: keyShadow(face, wall, WALL_UP_PX),
+                                restShadow: keyShadow(face, wall, restSunk, outlined),
+                                pressedShadow: keyShadow(face, wall, WALL_UP_PX, outlined),
                                 // Latch and press both move along the wall's (1, 1) diagonal.
                                 restX: restSunk,
                                 restY: restSunk,
@@ -135,6 +145,7 @@ const FilterKeycaps = memo(function FilterKeycaps({ entries, activeKey, onToggle
                             }),
                             // Only the fill eases (the mute); the press itself snaps.
                             transition: "background-color 160ms ease",
+                            ...(soft ? softKeySx(face, wall, latched) : {}),
                         }}
                     >
                         <Icon

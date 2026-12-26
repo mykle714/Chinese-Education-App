@@ -111,7 +111,7 @@ describe("shell classification matches the old MOBILE_DEMO_PATHS behaviour", () 
     // Flag-gated (server/contracts/featureFlags.ts): with the feature off the path is
     // not a route at all, so it has no shell to assert.
     ...(isFeatureEnabled("community") ? ["/community"] : []),
-    "/tester-dashboard", "/settings",
+    "/tester-dashboard", "/soft-shapes", "/thick-outlines", "/settings",
     "/discover/sort/zh", "/discover/sort/es",
     "/reader/abc-123",
     ...ROUTED_GAMES.map((g) => g.route),
@@ -155,6 +155,8 @@ describe("footer tab matches the old FOOTER_ROUTES behaviour", () => {
     ["/discover/sort/zh", undefined],
     ["/reader/abc", undefined],
     ["/tester-dashboard", undefined],
+    ["/soft-shapes", undefined],
+    ["/thick-outlines", undefined],
     ["/settings", undefined],
     ["/login", undefined],
   ];
@@ -173,6 +175,8 @@ describe("page transitions match the old NODE/LEAF tables", () => {
   ];
   const LEAF = [
     "/tester-dashboard",
+    "/soft-shapes",
+    "/thick-outlines",
     "/settings",
   ];
   const NO_SLIDE = ["/", "/lessons", "/dictionary", "/login"];

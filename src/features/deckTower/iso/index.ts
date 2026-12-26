@@ -18,7 +18,7 @@ export { default as IsoText, INK_CENTRE_DY } from "./IsoText";
 
 // Objects
 export { default as IsoPlatform, RIM_WIDTH } from "./IsoPlatform";
-export { default as IsoCard } from "./IsoCard";
+export { default as IsoCard, type IsoCardShape } from "./IsoCard";
 export { default as IsoCardStack } from "./IsoCardStack";
 export { default as IsoCardImprint, type CardImprintPrint } from "./IsoCardImprint";
 export { default as IsoFloorPrint } from "./IsoFloorPrint";

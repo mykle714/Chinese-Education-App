@@ -1,6 +1,8 @@
 import { COLORS } from "./colors";
+import { softEdge } from "./roundedEdge";
 import { shadowInk } from "./shadows";
 import { shadeHex } from "./shadeHex";
+import { THICK_OUTLINE_PX, thickOutlineLayers } from "./thickOutline";
 import { KEYCAP_POP_TRANSITION, keycapPressSx } from "./keycapPress";
 
 /** The release's springy curve: the tower plate's pop (keycapPress.ts → KEYCAP_POP_TRANSITION), minus its duration. */
@@ -33,7 +35,8 @@ const POP_EASING = KEYCAP_POP_TRANSITION.slice(KEYCAP_POP_TRANSITION.indexOf(" "
  * one-wall rule, towerPlate.ts). The default stays the diagonal (`walls: "diagonal"`).
  *
  * No hairline rounded edge (roundedEdge.ts): its rim light read as a second outline on the
- * face (owner, 2026-12-08 — an exception to designGuidelines.md § "The rounded edge").
+ * face (owner, 2026-12-08 — an exception to designGuidelines.md § "The rounded edge"). A
+ * caller may instead ask for the wide, blurred SOFT EDGE (`softEdgePx`; the `/soft-shapes` test page).
  *
  * AT NIGHT THE SHADOW DARKENS: ink at the day alpha has no contrast on the near-navy night
  * sky, so its alpha rises from `CAST_ALPHA_DAY` to `CAST_ALPHA_NIGHT` with `nightShare`
@@ -76,6 +79,10 @@ export interface FloatingPlateOptions {
     walls?: FloatingPlateWalls;
     /** The wall's colour (default: the face shaded down by `WALL_SHADE`). For a hue with its own wall token (`gld` → `gldFrame`). */
     wall?: string;
+    /** Roll the face over into its wall across this many px (roundedEdge.ts → `softEdge`). Default: a flat face. */
+    softEdgePx?: number;
+    /** Add a thick outline behind the plate (thickOutline.ts; the `/thick-outlines` test page). Default false. Diagonal plates only. */
+    outlined?: boolean;
 }
 
 /** A floating plate's wall sides: "diagonal" = right AND bottom (the default); "down" = bottom only (ONE-SIDED). */
@@ -101,9 +108,10 @@ const castInkFor = (nightShare: number) => shadowInk(CAST_ALPHA_DAY + (CAST_ALPH
  * (one step per px — it travels with the face, so it never shrinks), then the cast shadow,
  * whose offset shrinks by `sunk` so it stays put on the ground.
  */
-function plateShadow(wall: string, castPx: number, sunk: number, nightShare: number, walls: FloatingPlateWalls): string {
+function plateShadow(wall: string, castPx: number, sunk: number, nightShare: number, walls: FloatingPlateWalls, edge: string[], outlined: boolean): string {
     const cast = castPx - sunk;
-    return [...plateFaceShadow(wall, walls), `${along(walls, cast)} 0 ${castInkFor(nightShare)}`].join(", ");
+    // `edge` is inset and the wall outset, so they never overlap; the outline ring stays on top.
+    return [...plateFaceShadow(wall, walls), ...edge, ...(outlined ? thickOutlineLayers(wall, FLOATING_PLATE_WALL_PX) : []), `${along(walls, cast)} 0 ${outlined ? THICK_OUTLINE_PX : 0}px ${castInkFor(nightShare)}`].join(", ");
 }
 
 /**
@@ -176,15 +184,19 @@ export function floatingPlateSx({
     pressTravelPx = FLOATING_PLATE_PRESS_TRAVEL_PX,
     walls = "diagonal",
     wall: wallColor,
+    softEdgePx = 0,
+    outlined = false,
 }: FloatingPlateOptions) {
     const wall = wallColor ?? shadeHex(face, WALL_SHADE);
     const castPx = plateCastPx(castGapPx);
+    const edge = softEdgePx > 0 ? softEdge(face, wall, softEdgePx) : [];
+    const shadowAt = (sunk: number) => plateShadow(wall, castPx, sunk, nightShare, walls, edge, outlined);
     return {
         border: "none",
         backgroundColor: face,
         ...keycapPressSx({
-            restShadow: plateShadow(wall, castPx, 0, nightShare, walls),
-            pressedShadow: plateShadow(wall, castPx, pressTravelPx, nightShare, walls),
+            restShadow: shadowAt(0),
+            pressedShadow: shadowAt(pressTravelPx),
             // Toward the shadow: down the diagonal, or straight down on a one-sided plate.
             pressedX: walls === "down" ? 0 : pressTravelPx,
             pressedY: pressTravelPx,

@@ -11,7 +11,8 @@ import { CARD_SURFACE_RADIUS } from "../../theme/surfaces";
 import { floatingPlateSx, plateCastPx } from "../../theme/floatingPlate";
 import { prefersReducedMotion } from "./iso";
 import { TOWER_TYPE_SX } from "./towerType";
-import { NOTIFY_DOT_SX } from "./towerMenuShared";
+import { NOTIFY_BADGE_POSITION_SX } from "./towerMenuShared";
+import NotificationBadge from "../../components/NotificationBadge";
 import {
     FLIGHT_STAGGER_MS,
     SHOOT_OUT_EASE,
@@ -75,11 +76,12 @@ import {
  * `HOP_PERIOD_MS`. No key hops at present (Add Cards did on low core Learning until
  * 2026-12-14; its red dot replaced it). None under reduced motion.
  *
- * NOTIFICATIONS. Any item can raise `notify`: its key wears a plain red dot
- * (`COLORS.notificationRed`, the app's badge red, ringed in white so it separates from the
- * face) on its top-right corner. No count — the dot only says "something is here". The dot
- * rides the key's face, so it sinks with the press. While the row is tucked away the
- * header's toggle carries the dot for every hidden key (TowerMenuToggle § NOTIFICATIONS).
+ * NOTIFICATIONS. Any item can raise `notifyCount`: its key wears the app's numbered
+ * NotificationBadge (src/components/NotificationBadge.tsx — every notification shows a
+ * number, user 2026-12-22; a plain dot until then) on its top-right corner. An item with
+ * nothing to count passes 1. The badge rides the key's face, so it sinks with the press.
+ * While the row is tucked away the header's toggle carries the SUM of the hidden keys'
+ * counts (TowerMenuToggle § NOTIFICATIONS).
  *
  * TUCKING (owner, 2026-12-08). `shown` false puts the row away into the header's menu
  * toggle (`toggleRef`): each key SHRINKS and SHOOTS into the toggle's centre — a small
@@ -116,8 +118,8 @@ export interface TowerMenuItem {
     comingSoon?: boolean;
     /** Jump periodically to call for attention (see header § HOP). */
     hopping?: boolean;
-    /** Something waits behind this item (see header § NOTIFICATIONS). A flag, not a count. */
-    notify?: boolean;
+    /** How many things wait behind this item (see header § NOTIFICATIONS); 0/absent = none. */
+    notifyCount?: number;
 }
 
 interface TowerMenuRowProps {
@@ -139,6 +141,10 @@ interface TowerMenuRowProps {
     shown: boolean;
     /** The header's menu toggle: where a tucking key flies to, and shoots back out from. */
     toggleRef: React.RefObject<HTMLElement | null>;
+    /** Much rounder keys with a wide soft top edge (the `/soft-shapes` test page). Default false. */
+    soft?: boolean;
+    /** Add a thick outline to the keys (the `/thick-outlines` test page). Default false. */
+    outlined?: boolean;
 }
 
 /** Gap between a screen edge and the outer keys, px (the bento's page gutter, as on Friends). */
@@ -151,6 +157,9 @@ const CAST_PX = plateCastPx();
 const TOP_GAP_PX = 6;
 /** A key's corner radius, px — the app's card radius. */
 const KEY_RADIUS_PX = CARD_SURFACE_RADIUS;
+/** The soft-shape experiment's keys (`soft`): their corner radius, and how far the rounded top edge reaches in, px. */
+const SOFT_KEY_RADIUS_PX = 28;
+const SOFT_KEY_EDGE_PX = 7;
 /** The glyph's size, px. */
 const ICON_PX = 22;
 
@@ -184,15 +193,15 @@ const hop = keyframes`
 `;
 
 /** A plate's `sx` (header § KEYS): the shared floating plate (theme/floatingPlate.ts) on the item's hue. */
-function menuKeySx(hue: RampHue, nightShare: number) {
+function menuKeySx(hue: RampHue, nightShare: number, soft: boolean, outlined: boolean) {
     return {
-        ...floatingPlateSx({ face: RAMP[hue].mid, nightShare }),
-        borderRadius: `${KEY_RADIUS_PX}px`,
+        ...floatingPlateSx({ face: RAMP[hue].mid, nightShare, softEdgePx: soft ? SOFT_KEY_EDGE_PX : 0, outlined }),
+        borderRadius: `${soft ? SOFT_KEY_RADIUS_PX : KEY_RADIUS_PX}px`,
         color: COLORS.onSurface,
     } as const;
 }
 
-const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive, nightShare, shown, toggleRef }) => {
+const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive, nightShare, shown, toggleRef, soft = false, outlined = false }) => {
     const reducedMotion = prefersReducedMotion();
     // Per key, by index: the slot that holds its place in the row, and the wrapper that flies.
     const slotRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -319,7 +328,7 @@ const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive, n
                                 else item.onTap?.();
                             }}
                             sx={{
-                                ...menuKeySx(item.hue, nightShare),
+                                ...menuKeySx(item.hue, nightShare, soft, outlined),
                                 position: "relative",
                                 pointerEvents: interactive && shown ? "auto" : "none",
                                 width: "100%",
@@ -353,7 +362,7 @@ const TowerMenuRow: React.FC<TowerMenuRowProps> = ({ items, busy, interactive, n
                             >
                                 {item.label}
                             </Box>
-                            {item.notify && <Box component="span" className="tower-menu-row__notify-dot" sx={NOTIFY_DOT_SX} />}
+                            <NotificationBadge count={item.notifyCount ?? 0} className="tower-menu-row__notify-badge" sx={NOTIFY_BADGE_POSITION_SX} />
                             {comingSoon.bubble?.key === item.key && (
                                 <ComingSoonBubble
                                     key={comingSoon.bubble.id}

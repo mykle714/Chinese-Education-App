@@ -432,6 +432,13 @@ Whether the notice can **name** the words is a per-surface property, shared as
 | Match Speed | no — generic message | deals from a rolling buffer |
 | flp | no notice — the flp's out-of-ready-cards card announces lent cards (DECK_TOWER.md § Running out of ready cards) | working loop refills as you go |
 
+The copy (title "Borrowed cards", one "Let's play" button): itemized — "You don't have
+enough cards to play \<game\>. We're lending you these cards:" over the grid; generic —
+"You don't have enough cards to play \<game\>. We're lending you some!". Nothing under it
+explains the hourglass: the heading wears it large, and the in-round mark does the rest
+(until 2026-12-22 a footnote read "The [hourglass] marks them. Keep any you like at the
+end.").
+
 An itemized notice shows a **grid of the app's real mini vocab cards, two per row**,
 one per lent card (`src/components/ProvisionalCardGrid.tsx`). The cards are
 `MiniVocabCard` itself — the same 92×132 thumbnail the Deck Tower's cards page,
@@ -513,8 +520,7 @@ module rather than naming an id each.
 | Site | Form |
 |---|---|
 | `ProvisionalCardsNotice` heading | 30px icon beside the title |
-| `ProvisionalCardsNotice` footnote | 15px inline: "The [hourglass] marks them. Keep any you like at the end." Every caller marks its lent words, so the footnote does not say where |
-| `MatchSpeedCard` | 13px `LentCardBadge` on a translucent disc, top-right corner, **foreign face only** |
+| `MatchSpeedCard` | 13px `LentCardBadge` on a translucent disc, **top-left** corner (`left={3}`, since 2026-12-22), **foreign face only** |
 | flp card (`FlashCardSection` → `CardFaceSide.cornerBadge`) | 16px `LentCardBadge`, top-right of the printed panel, **both faces** (the writing flp's faces too); dropped on the back face while the fie canvas is up |
 | `WordSearchWordList` | 14px `LentCardIcon` right after the lent word's gloss — never on the grid |
 | `SpeedReadingPrompt` | 18px `LentCardIcon` (14px on a sentence round) after the pinyin — never on an option |
@@ -526,8 +532,8 @@ show no arrival notice and no keep offer.
 
 **Memory Map's notice and offer** (`MemoryMapStage`): the notice opens only when the
 break's own load lent NEW words onto the map (the lent ids in `MemoryMapResponse.newlyPlaced`),
-lists them, and uses its own body sentence (`itemizedBody`: "You're a few cards short for
-your map, so we've lent you these:"); the 3·2·1 waits for it. Lent words left on the map by
+lists them, and uses its own body sentence (`itemizedBody`: "You don't have enough cards to
+fill your map. We're lending you these cards:"); the 3·2·1 waits for it. Lent words left on the map by
 an earlier break are not announced again. The keep offer lists only the lent words the
 player **answered** this break, any colour (`useMarkedLentWords`, fed by
 `useMemoryMapRun`'s `onWordResolved`) — a lent word that only sits on the map is never
@@ -554,8 +560,10 @@ and `POST /api/icons8/15850/ensure` there if it does not.
 
 ### After the round — `src/components/ProvisionalSortOffer.tsx`
 
-The same table comes back as a **popup** asking *"Keep these N cards?"*, with
-**Sort these cards** / **Not now**. This is the best possible moment to ask: the learner
+The same table comes back as a **popup** asking *"Keep these cards?"* — "We lent you these
+cards, do you want to continue studying them?" — with **Add the cards** / **No thanks**
+(singular: "Keep this card?" / "…this card, do you want to continue studying it?" / **Add
+the card**). The title carries no count: the grid shows it. This is the best possible moment to ask: the learner
 just spent a whole round with those words. Accepting opens the sort flow in set mode
 (§ 7) on exactly those words, which ends on its own completion popup (§ 7).
 
@@ -608,7 +616,7 @@ The offer collapses to a **top-left** corner puck in ink (`COLORS.infoInk`, whit
 its last caller on 2026-11-23.)
 
 Minimizing the offer is the "not right now, but don't take it away" answer — it lives on
-as the corner puck for the rest of the round; **Not now** dismisses it for good. The
+as the corner puck for the rest of the round; **No thanks** dismisses it for good. The
 collapse/restore mechanics live in `src/components/MinimizablePopup.tsx`. The scrim covers
 the **entire screen**, the game's header included: `MinimizablePopup` portals it to the
 phone frame (`useScreenOverlayHost`), while the puck docks into the game panel's corner
@@ -622,8 +630,8 @@ borrowed card (`provisionalReviewed`, not the loop's untouched tail — see the 
 above), the tap also queues the offer with those words snapshot, and it opens on the Deck
 Tower the moment the climb-out lands — the session's `parked` edge, since a climbed-out
 session stays mounted, parked, under the tower and the popup portals to the phone frame.
-A visit that reviewed no lent card queues nothing. **Sort these cards** goes to the sort
-flow; **Not now** just closes it. Before 2026-12-07 the offer instead *intercepted* the
+A visit that reviewed no lent card queues nothing. **Add the cards** goes to the sort
+flow; **No thanks** just closes it. Before 2026-12-07 the offer instead *intercepted* the
 first Back tap (a one-shot `exitOfferShown` gate with a **Leave anyway** button, and a
 `PawnLoader` while the lookup ran); stopping the exit to ask felt wrong, so it moved to
 the landing page. There is no loader now — nobody is waiting on the lookup — and an empty
@@ -734,23 +742,19 @@ How it ends depends on whether the learner resolved anything (`resolvedCount`, s
 
 | Case | Behaviour |
 |---|---|
-| At least one card sorted/skipped | The page holds still on **`ProvisionalSortDonePopup`** (`src/components/ProvisionalSortDonePopup.tsx`) — a non-minimizable popup over an otherwise empty board. Its exits are **Back to \<origin\>** and, only when the origin is not already the Deck Tower, **Go to Deck Tower** (`/`, main world; `onDeckTower`). |
+| At least one card sorted/skipped | The page holds still on **`ProvisionalSortDonePopup`** (`src/components/ProvisionalSortDonePopup.tsx`) — a non-minimizable popup over an otherwise empty board: **All added!**, no body, one **Exit** button to the Deck Tower (`/`, main world; `onExit`), wherever the offer was accepted. |
 | Nothing resolved (the set was already empty) | Silent exit, exactly as before — there is nothing to confirm. |
 
 The popup exists because the old unconditional `navigate(-1)` fired on the same beat as
 the last card leaving the board: the learner's final sort read as the card vanishing under
 an instant route change, with no acknowledgement that anything landed.
 
-**Back** runs `exitToOrigin`: `navigate(-1)` normally, falling back to the recorded origin
-and then `/` (the Deck Tower) when this page is the first history entry (deep-link or reload). The
-same callback backs the NodePage back arrow in this state, so there is one exit path.
-
-**Naming the origin.** `ProvisionalSortOffer` appends `&from=<pathname>` when it opens the
-flow, and `originLabelFor` (`src/utils/originLabel.ts`) turns that into a label — game
-titles read out of `ROUTED_GAMES` (so a renamed game renames the button; empty while the
-`standaloneGames` flag is off, so no game origin matches today), plus a small map for the
-non-game origins (`PAGE_LABELS`: only `/`, labelled "Deck Tower" — the td-hosted flp). An unrecognised or missing
-origin degrades to a plain **Go back**.
+The NodePage back arrow in this state still runs `exitToOrigin`: `navigate(-1)` normally,
+falling back to the recorded origin (`ProvisionalSortOffer` appends `&from=<pathname>`) and
+then `/` when this page is the first history entry (deep-link or reload). Until 2026-12-22
+the popup named its button after that origin ("Back to Word Search", via the deleted
+`src/utils/originLabel.ts`) and added **Go to Deck Tower**; the three variants were merged
+into the one Exit.
 
 `words` narrows the set to one round's cards; omitting it offers every outstanding
 provisional card. The server **intersects** whatever is asked for with what the learner
@@ -854,7 +858,7 @@ others, admits lent rows by id when it has to borrow.
 | Client (shared) | `src/components/ProvisionalCardsNotice.tsx`, `src/components/ProvisionalSortOffer.tsx` | the pre-round notice; the end-of-round offer popup (which records `?from=` for the exit) |
 | Client (shared) | `src/components/LentCardBadge.tsx` | `LENT_ICON_ID` + the two forms of the borrowed mark (`LentCardIcon`, `LentCardBadge`) — § 5 |
 | Client (shared) | `src/hooks/useMarkedLentWords.ts` | which lent words a session actually REVIEWED — the source for every offer on a streaming surface (§ 5) |
-| Client (shared) | `src/components/ProvisionalSortDonePopup.tsx`, `src/utils/originLabel.ts` | the set-mode completion popup (Back to \<origin\> / Go to Deck Tower) and its origin label |
+| Client (shared) | `src/components/ProvisionalSortDonePopup.tsx` | the set-mode completion popup ("All added!" / Exit) |
 
 ---
 

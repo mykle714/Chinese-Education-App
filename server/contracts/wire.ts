@@ -1687,14 +1687,6 @@ export interface VocabEntryBase {
   /** Single-char zh only: multi-char words containing this character. Computed at runtime. */
   usedIn?: UsedInItem[] | null;
   /**
-   * Writing-flp cards only (`?world=writing`), single-char zh: EVERY sorted word of the
-   * learner's containing this character (any length, most frequent first) — the words the
-   * character is in the writing deck for. The card shows the first 3, its "See all"
-   * popover the rest — docs/WRITING_PRACTICE_REWORK.md § 3b. Absent on every other bar.
-   * Computed at runtime (VocabEntryDAL.findWritingSourceWordsForCharacters).
-   */
-  writingSourceWords?: UsedInItem[] | null;
-  /**
    * Pre-warm result from TTSService.synthesize — false means synthesis failed and the
    * client should fall back to Web Speech. Absent means no prewarm ran (treat as true).
    */

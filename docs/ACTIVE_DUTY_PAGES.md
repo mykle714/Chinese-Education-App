@@ -48,6 +48,8 @@ Referenced code: `src/routes/routeMeta.ts` → `ROUTE_META`, `FLAGGED_OFF_PATHS`
 | `/imposter` | `ImposterPage` | Menu popover → **Imposter** (footerless; Back returns. Flag `imposter`, ON; row shown only to feature testers with testing features switched on — `useTestingFeatures`; the server closes the socket for non-testers) | 2026-12-12 |
 | `/launch-duel` | `LaunchDuelPage` | Menu popover → **Launch** (footerless; flag `launchDuel`, ON; row shown only to feature testers with testing features switched on; the server closes the socket for anyone else) | 2026-12-19 |
 | `/tester-dashboard` | `TesterDashboardPage` (tdp) | Menu popover → gated **Tester Dashboard** row (testers / admins only) | 2026-11-10 |
+| `/soft-shapes` | `SoftShapesPage` (test page) | Menu popover → gated **Soft Shapes** row (testers / admins only) | 2026-12-25 |
+| `/thick-outlines` | `ThickOutlinesPage` (test page) | Menu popover → gated **Thick Outlines** row (testers / admins only) | 2026-12-25 |
 | `/login` | `LoginPage` (+ steps in `src/pages/login/`) | not tapped to: every signed-out launch and every ended session lands here (`ProtectedRoute`, the interceptor, `logout`, `deleteAccount`); td avatar → AccountSheet → Log out | 2026-11-14 |
 | `/register` | `RegisterRedirect` → `/login` | old links only (sign-up lives on `/login` since 2026-11-14) | 2026-11-14 |
 | `/settings/account` | `AccountSecurityPage` (shell around `AccountSecurityBody`) | ⚠️ **NO ENTRY POINT since 2026-12-14** — SettingsBody's Account & security row now slides `AccountSecurityBody` in place inside the AccountSheet's Settings tab instead of navigating here. Deprecation decision pending with the owner. | 2026-12-14 |
@@ -73,7 +75,7 @@ is the decision.
 
 | Route / surface | Flag | Entry chain once on |
 |---|---|---|
-| `/friends/challenges`, `/friends/challenges/history`, `/friends/challenges/:challengeId` | `studyChallenge` | AccountSheet → Follow tab → Challenges |
+| `/friends/challenges`, `/friends/challenges/history`, `/friends/challenges/:challengeId` | `studyChallenge` | Menu popover → Challenges |
 | `/voice`, `/voice/:sessionId` | `voiceAssistant` | Menu popover → Voice |
 | Routed game pages (`src/games/registry.ts`: `/games/word-search`, `/games/match-speed`) | `standaloneGames` | none today: the Games hub was deleted 2026-11-06. Both games run as flp breaks inside td. (Bubble Match, Hydra Bubbles and Bucket Drop, which had no break, were archived 2026-11-23 — [ARCHIVED_FEATURES.md](./ARCHIVED_FEATURES.md).) |
 

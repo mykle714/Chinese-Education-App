@@ -33,7 +33,7 @@
 // Read by: src/reading/readerStyles.ts → `readerKeySx` (every Reader pill / icon key),
 // src/reading/ReaderMoreInfoKey.tsx → `ReaderKeycapButton`,
 // src/features/flashcards/FlashcardsLearnPage/EipAddKey.tsx (`thickness="half"`, the Reader's rdb).
-// src/features/flashcards/FlashcardsLearnPage/WritingSourceWords.tsx → `WritingCardKey` (the writing flp card's tool row: Clear, Undo, assist, "Used in").
+// src/features/flashcards/FlashcardsLearnPage/WritingCardKey.tsx → `WritingCardKey` (the writing flp card's tool row: Clear, Undo, assist).
 // src/games/memory-map/MemoryMapLengthFilter.tsx (Memory Map's latching 1–4 length keys).
 // Docs: docs/designGuidelines.md § "The half keycap"; docs/USER_DOCUMENT_FEATURE_SUMMARY.md § Look.
 

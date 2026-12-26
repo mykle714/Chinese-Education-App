@@ -58,11 +58,11 @@ describe("splitHintKeywords band markup", () => {
 
 describe("pawnHintFor with a deck-review key", () => {
     it("is said in every world", () => {
-        const entry = { id: 7, entryKey: "我", writingSourceWords: [{ entryKey: "我们" }] } as VocabEntry;
+        const entry = { id: 7, entryKey: "我" } as VocabEntry;
         for (const world of ["core", "reading", "writing"] as const) {
             expect(pawnHintFor(world, entry, "1|7")).toMatchObject({ kind: "deck-review", key: "deck-review|1|7" });
         }
-        // Writing has no card hint of its own (the card shows its source words itself).
+        // Writing has no card hint of its own.
         expect(pawnHintFor("writing", entry, null)).toBeNull();
     });
 });

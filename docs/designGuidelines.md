@@ -116,9 +116,26 @@ cyoa story toolbar that shares them; `EipAddKey thickness="half"` (the Reader's 
 `/reader` home's Documents / Journal keys (14px corner) and its document keys — whole grid cards
 and list rows as hued half keycaps (`features/reader/readerDocumentKey.ts`, 16px corner). A
 half keycap can be card-sized: the lip stays 2px whatever the face's size. Outside the Reader:
-the writing flp's **"Used in"** key (`WritingSourceWords`, neutral white on grey), Study Group
+the writing flp card's tool-row keys (`WritingCardKey`: Clear, Undo, assist; neutral white on grey), Study Group
 chat's gold Send key, and Memory Map's latching **1–4 length keys** in its prompt's controls row
 (`games/memory-map/MemoryMapLengthFilter.tsx` — white on grey off, blue mid latched on).
+
+### Notification badges
+
+Every notification is ONE mark: `src/components/NotificationBadge.tsx` (face in
+`notificationBadgeFace.ts` → `notificationBadgeFaceSx`): `COLORS.notificationRed` (outside the
+ramp on purpose), white bold 10px digits, a 2px white ring, a **20px circle — always a circle, never a pill**
+(user, 2026-12-22) — the face spreads `ROUND_CORNERS` (`src/theme/corners.ts`), because without it
+the app-wide `corner-shape: superellipse` rule (`src/index.css`) draws the 50% radius as a squircle in
+Chromium; counts above 99 read "99+" at 7px so they fit. Rules (user, 2026-12-22):
+* **Always a number.** There is no plain dot. A surface with nothing to count shows 1.
+* **A parent shows the sum of its children.** The td menu toggle sums its keys; td's avatar
+  sums the AccountSheet's tabs; the Follow tab sums its tiles.
+* On a segmented tab the label stays centred and the badge hangs off its right side, out of flow
+  (`SheetSegmentedTabs` → `LabelAnchor`).
+* A BentoTile's `pinTone="alert"` pin renders the same face (CardShell).
+Users: TowerMenuRow, TowerMenuToggle, HeaderAvatarButton, SheetSegmentedTabs (`badge`),
+FollowActionTiles (tile pin).
 
 ## Constructs
 You can understand the different constructs of this project by inspecting the tables in the Database Schema section below.

@@ -20,6 +20,7 @@ const router = Router();
 router.get('/api/follows/leaderboard', authenticateToken, handle(followsController.getLeaderboard, followsController));
 router.get('/api/follows/following', authenticateToken, handle(followsController.getFollowing, followsController));
 router.get('/api/follows/followers', authenticateToken, handle(followsController.getFollowers, followsController));
+router.get('/api/follows/followers/new-count', authenticateToken, handle(followsController.getNewFollowerCount, followsController));
 router.get('/api/follows/search', authenticateToken, handle(followsController.search, followsController));
 router.put('/api/follows/:userId', authenticateToken, handle(followsController.follow, followsController));
 router.delete('/api/follows/:userId', authenticateToken, handle(followsController.unfollow, followsController));

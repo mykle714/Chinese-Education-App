@@ -302,6 +302,26 @@ Widths are viewBox px, which the scenes keep at about screen px (like the 1px wa
 On a white or cream top (the notebook, card stock) the rim light is barely visible, as on
 the HTML card stock.
 
+### The soft edge (a wide fillet, opt-in)
+
+`geometry.ts` → `filletedPrism`, `EdgeFillet`, `FilletGeometry`; `IsoSolid.tsx` (`filletLight`).
+
+A solid built with `filletedPrism` instead of `prism` has a real rounded top edge, a
+quarter-ellipse `run` in and `drop` down, drawn as `steps` flat slices stacked bottom to top.
+The front of each slice blends wall → top as the surface turns up; the back is a highlight
+(`filletLight`, else the rim light's tone) fading into the top. It replaces the hairline
+(`IsoSolid` draws one or the other). Opt-in: `IsoPlatform` `fillet`, `IsoCard` `shape`,
+`IsoCardStack` `cardShape`. Only the test page passes them ([SOFT_SHAPES.md](./SOFT_SHAPES.md)).
+
+### The thick outline (opt-in per scene)
+
+`sceneContext.ts` → `IsoOutlineContext`; `IsoScene` `outlinePx`; `IsoSolid.tsx`; `IsoCardStack.tsx`.
+
+With `outlinePx` set, every `IsoSolid` strokes its silhouette (`hull`) behind itself in a deeper
+shade of its wall, so its own drawing is unchanged. `IsoCardStack` draws one outline round the
+whole stack. Shapes not drawn by `IsoSolid` (pawn, weather, `IsoCardRuns`) get none. Only the
+test page passes it ([THICK_OUTLINES.md](./THICK_OUTLINES.md)).
+
 | Solid | Edge |
 |---|---|
 | `IsoCard` (every top card: IsoCardStack's, IsoCardRuns', TowerCoverCard's) | yes |

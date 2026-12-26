@@ -268,6 +268,73 @@ export interface PrismGeometry {
      */
     topFront: string;
     topBack: string;
+    /** The rounded top edge (`filletedPrism` only): IsoSolid paints it between walls and top. */
+    fillet?: FilletGeometry;
+}
+
+/** How a solid's top edge is rounded over: a quarter-ellipse from the wall to the top face. */
+export interface EdgeFillet {
+    /** How far in from the footprint the top face starts, world units. */
+    run: number;
+    /** How far below the top face the wall ends, world units. */
+    drop: number;
+    /** Slices the curve is drawn in. */
+    steps: number;
+}
+
+/** The rounded edge as flat slices, bottom to top, each covering all but the edge of the last. */
+export interface FilletGeometry {
+    /** Slice outline, and how far its surface has turned: 0 = facing out like the wall, 1 = up like the top. */
+    slices: { d: string; turn: number }[];
+    /**
+     * A screen line across the solid from its lit (back) edges to its shaded (front) ones.
+     * It runs square to the line joining the two side corners and blends over their arcs.
+     */
+    lightAxis: { x1: number; y1: number; x2: number; y2: number };
+}
+
+/**
+ * A `prism` whose top edge is ROUNDED OVER by `fillet`: the walls stop `drop` below `zTop`,
+ * the top face is inset by `run`, and `fillet.slices` fills the curve between. The slices are
+ * flat outlines stacked bottom to top (painter's order), so the silhouette rounds too.
+ */
+export function filletedPrism(proj: Projector, rect: WorldRect, zBottom: number, zTop: number, fillet: EdgeFillet): PrismGeometry {
+    const { run, steps } = fillet;
+    // A solid thinner than the fillet rounds over its whole height.
+    const drop = Math.min(fillet.drop, zTop - zBottom);
+    const body = prism(proj, rect, zBottom, zTop - drop);
+    const topPts = projectOutline(proj, roundedRectWorld(insetRect(rect, run)), zTop);
+    const edges = splitChains(topPts);
+    const sliceAt = (angle: number) => projectOutline(proj, roundedRectWorld(insetRect(rect, run * (1 - Math.cos(angle)))), zTop - drop * (1 - Math.sin(angle)));
+    const stepAngle = Math.PI / 2 / steps;
+    const outlines = Array.from({ length: steps }, (_, k) => sliceAt(k * stepAngle));
+    const hullPts = convexHull([...projectOutline(proj, roundedRectWorld(rect), zBottom), ...outlines.flat(), ...topPts]);
+
+    const left = proj.project(rect.x, rect.y + rect.d, zTop);
+    const right = proj.project(rect.x + rect.w, rect.y, zTop);
+    const length = Math.hypot(right.x - left.x, right.y - left.y) || 1;
+    // Left → right turned a quarter clockwise on screen (y down) points at the front.
+    const toFront = { x: -(right.y - left.y) / length, y: (right.x - left.x) / length };
+    const mid = { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
+    const reach = Math.max(1, rect.r * proj.scaleAt(rect.x + rect.w / 2, rect.y + rect.d / 2, zTop) * 0.6);
+    return {
+        ...body,
+        top: toPath(topPts),
+        hull: toPath(hullPts),
+        topFront: toOpenPath(trimChainEnds(edges.front)),
+        topBack: toOpenPath(trimChainEnds(edges.back)),
+        bounds: boundsOf(hullPts),
+        fillet: {
+            // Each slice is toned for the middle of the strip it leaves showing.
+            slices: outlines.map((pts, k) => ({ d: toPath(pts), turn: Math.sin((k + 0.5) * stepAngle) })),
+            lightAxis: {
+                x1: mid.x - toFront.x * reach,
+                y1: mid.y - toFront.y * reach,
+                x2: mid.x + toFront.x * reach,
+                y2: mid.y + toFront.y * reach,
+            },
+        },
+    };
 }
 
 export function prism(proj: Projector, rect: WorldRect, zBottom: number, zTop: number): PrismGeometry {

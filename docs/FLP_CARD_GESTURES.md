@@ -145,7 +145,7 @@ once. The surface then picks the presses that belong to the card:
 |---|---|
 | Outside the surface's DOM: a portaled eip, Compare sheet, Dialog (the writing focus editor), tooltip or game break area. React still bubbles these presses to `ContentArea`. | Never |
 | Anywhere, while the icon editor is open | Never |
-| On the front card (`cardRef`) | Always, as before the surface. The card's own controls either stop propagation (SensePicker, WritingSourceWords, EipAddKey, a writing cell's click) or belong to the card's press. |
+| On the front card (`cardRef`) | Always, as before the surface. The card's own controls either stop propagation (SensePicker, WritingCardKey, EipAddKey, a writing cell's click) or belong to the card's press. |
 | Elsewhere in `.mobile-demo-card-frame`: the break's card, the out-of-ready-cards card, or the frame showing through a hidden front | Never |
 | On a control off the card (`SURFACE_EXCLUDE`): buttons, links, inputs, `[role=button]`, the More Info pill, the hint pawn, or anything marked `data-card-gesture="off"` | Never |
 | On bare surface | Only while `outsideLive` holds: not parked, the stack not covered, no break card on top (`stackHold` null or `"due"`), no out-of-ready-cards card, no vacated front, no last-card return in flight, no eip or Compare open, and a front card exists |

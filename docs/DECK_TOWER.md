@@ -28,7 +28,7 @@ the floor's snow; the pawn wading and its channel; flakes falling in front of th
 Sub-document: [HINT_PAWN.md](./HINT_PAWN.md): the flp's **hint pawn**, a pawn on a tiny
 platform in the world's colour, in the session's bottom-left corner, which speaks the front
 card's hint (main and reading: a wrong-streak study tip after 3 misses in a row; writing
-has no card hint since 2026-11-22 — its card names its source words itself). Arrives on a session's first hint, can be swiped
+has no card hint since 2026-11-22). Arrives on a session's first hint, can be swiped
 away for the rest of the td visit (`useHintPawnVisit`), and has a per-device switch in Settings.
 
 Sub-document: [LAUNCH_SCREEN.md](./LAUNCH_SCREEN.md): the **launch screen**, the app
@@ -77,7 +77,7 @@ Parent: [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md) (sub-documents table).
 
 | Layer | File | Role |
 |---|---|---|
-| Page | `src/features/deckTower/DeckTowerPage.tsx` → `DeckTowerPage` | Picks the shown worlds, reads their counts, fits the viewBox to the world on screen (`scene` memo), runs one build-up per world (always at full height now) and the corner fixtures' grow-in, handles the world swipe and the scroll height shared across worlds, inside `MobileTabScreen` — whose header carries the world title (`title`, white via `headerTitleColor`) and is lifted above the scroller (`wrapHeader`) so its controls are tappable |
+| Page | `src/features/deckTower/DeckTowerPage.tsx` → `DeckTowerPage` | Picks the shown worlds, reads their counts, fits the viewBox to the world on screen (`scene` memo), runs one build-up per world (always at full height now) and the corner fixtures' grow-in, handles the world swipe and the scroll height shared across worlds, inside `MobileTabScreen` — whose header has no title (§ No title) and is lifted above the scroller (`wrapHeader`) so its controls are tappable |
 | Shared logic | `src/hooks/useScrollEdgeBand.ts` → `useScrollEdgeBand`, `ScrollEdgeBand.takeOver` | What each end of td's two page scrollers does — the drawn rubber band (tower top, cards bottom) or the page boundary the pager follows (tower bottom, cards top) — and the home's top (§ Scrolling: two pages) |
 | Shared utility | `src/utils/wheelInput.ts` → `createWheelGestureReader`, `isNotchedWheel`, `wheelPushPx` | What a wheel stream means — where one gesture ends and the next begins, when it has turned into momentum, mouse wheel vs trackpad — read the same way by the ends and the pull home. Tested: `src/__tests__/wheelGesture.test.ts` |
 | Page view | `src/features/deckTower/DeckTowerPlatform.tsx` → `DeckTowerPlatform`, `STARTLE_AT_CARDS` | The platform in one world's colours, with its tower, pawn(s) (depth-sorted, `pawnDepthRanks`), floor plate |
@@ -86,7 +86,7 @@ Parent: [UX_AND_NAVIGATION.md](./UX_AND_NAVIGATION.md) (sub-documents table).
 | Page logic | `src/features/deckTower/useWorldPan.ts` → `useWorldPan`, `WorldPanView` | The camera dash between worlds: which world is drawn, the scene's slide, speed-line strength, the blending palette (§ Worlds → The pan) |
 | Page | `src/features/deckTower/SpeedLines.tsx` → `SpeedLines`; `src/features/deckTower/WorldDots.tsx` → `WorldDots` | The dash's streaks; the bottom-centre world dots (which world is on screen; a tap pans there) |
 | Page logic | `src/features/deckTower/useBuildProgress.ts` → `useBuildProgress`, `buildTimeline` | A tower's build-up, 0 → 1 (or straight to 1 when `animate` is false — every caller passes false since 2026-11-09, so no tower builds up) |
-| Page | `src/features/deckTower/DeckTowerAvatar.tsx` → `DeckTowerAvatar` (skin: `src/minutePoints/dailyBanking/BankingAvatarButton.tsx` → `BankingAvatarButton` over `src/components/HeaderAvatarButton.tsx` → `HeaderAvatarButton`, whose only skin is a floating plate — `src/theme/floatingPlate.ts` → `floatingPlateSx`, td's menu-row skin, on the blue MID face — the size of the AccountSheet's avatar square (`ACCOUNT_AVATAR_PX` 48, `ACCOUNT_AVATAR_RADIUS_PX` 15, shared with `src/pages/account/AccountPane.tsx`), its cast shadow darkened by `TowerLight.nightShare`) | The learner's profile picture in the header's far-right corner (`headerTrailingActions`, right of the minute-points flame); a tap raises the `AccountSheet` (`src/pages/AccountSheet.tsx`). It is the daily banking run's ember destination (§ Daily banking) |
+| Page | `src/features/deckTower/DeckTowerAvatar.tsx` → `DeckTowerAvatar` (skin: `src/minutePoints/dailyBanking/BankingAvatarButton.tsx` → `BankingAvatarButton` over `src/components/HeaderAvatarButton.tsx` → `HeaderAvatarButton`, whose only skin is a floating plate — `src/theme/floatingPlate.ts` → `floatingPlateSx`, td's menu-row skin, on the blue MID face — the size of the AccountSheet's avatar square (`ACCOUNT_AVATAR_PX` 48, `ACCOUNT_AVATAR_RADIUS_PX` 15, shared with `src/pages/account/AccountPane.tsx`), its cast shadow darkened by `TowerLight.nightShare`) | The learner's profile picture at the header row's left edge (`headerLeadingContent`, where the title was; moved from the far-right corner 2026-12-22); a tap raises the `AccountSheet` (`src/pages/AccountSheet.tsx`). It is the daily banking run's ember destination (§ Daily banking) |
 | Page | `src/features/deckTower/GuestBanner.tsx` → `GuestBanner` (button: `src/components/guest/CreateAccountButton.tsx`) | A GUEST account's permanent notice under the header row, in the header layer (`header-controls`), with a gold Create account button to `/login`; renders nothing for an account ([GUEST_MODE.md](./GUEST_MODE.md) § 5) |
 | Page | `src/features/deckTower/TowerMenuRow.tsx` → `TowerMenuRow`, `TowerMenuItem`; `DeckTowerPage` → `menuItems`, `towerExit` | The menu row under the header: equal wide keycaps across the screen (Add Cards, Word Map, Community) (§ The menu row) |
 | Page | `src/features/deckTower/TowerMenuToggle.tsx` → `TowerMenuToggle`; `useTowerMenuShown.ts`; `towerMenuShared.ts` | The header's menu toggle, a bare glyph at the screen's horizontal centre: tucks the menu row into itself and shoots it back out; carries hidden keys' notification dots (§ The menu row) |
@@ -217,12 +217,10 @@ far taller than the screen. The page never zooms out to fit it:
   section's bottom on the screen's). The page opens on it. A refit within a world (its count
   arriving) re-snaps to it; arriving in another world keeps the height of the
   world left (§ Worlds → "Scroll height").
-- **Title.** The page header's own title is the world on screen's `TowerWorld.title`
-  ("Flashcards", "Reading" or "Writing"; until 2026-10-19 it named
-  the deck, and the count subtitle was removed 2026-10-17), at the standard hub size
-  (28px since the 2026-11-05 header scale-up) in white (`ISO.white`, through `MobileTabScreen` `headerTitleColor` →
-  `PageHeader` `titleColor`) so it reads on the sky and on space. Until 2026-10-24 it was
-  a separate 40px title block under a dark "Deck" header. The header is lifted above the
+- **No title.** The page header draws no title (owner, 2026-12-22: `MobileTabScreen`
+  `title=""`, for which `PageHeader` renders no title node); its row carries only the menu
+  toggle, the flame and the avatar (on the left, `headerLeadingContent`). Until then it showed the world on screen's
+  `TowerWorld.title` ("Flashcards", "Reading" or "Writing") in white. The header is lifted above the
   scroller (`wrapHeader`, `z-index: 2` over the scroller's 1), so the
   minute-points flame and the profile picture (`DeckTowerAvatar`) are tappable; the trade-off is that a drag starting
   on the header strip does not scroll the tower. A tall tower scrolls up behind it.
@@ -419,8 +417,7 @@ A world whose goal is off is skipped, and if it goes off while it is on screen t
   3. `IN_MS` (300): the new world's scene slides in from the near side (ease-out) and the
      streaks die away.
   The camera travels toward the destination, so going right (main → writing) the scene
-  leaves to the left. The header title does NOT ride with it: it stays put and its text
-  swaps when the drawn world switches (phase 2, while no scene is on screen).
+  leaves to the left.
 - **Arriving.** The platform is keyed by world, so it mounts fresh with its pawn standing.
   Every world's tower is kept built whether on screen or not, at full height
   (`useBuildProgress` `animate` false). Main's
@@ -436,8 +433,7 @@ A world whose goal is off is skipped, and if it goes off while it is on screen t
   keeps the pager on it, and its scroller (not keyed by world) keeps the learner's place in
   the next world's cards. Not persisted: a page open starts on the tower, on the platform.
 - **Its own deck.** Every world's tower is that world's bar's Learning deck (off cooldown),
-  named on the plate and the top card; the page title names the world (`TowerWorld.title`),
-  switching mid-pan while no scene is on screen.
+  named on the plate and the top card.
 - **Sky travellers everywhere.** Clouds, wind and space appear in every world, at the
   same card heights, around that world's tower. Clouds follow the weather (only under
   `cloudy`, in any world). Wind and space are earned in EVERY world: wind blows only once
@@ -594,9 +590,11 @@ column of square keys in the top-right corner with a pull tab that slid it off s
 - **Tucking: the header's menu toggle** (`src/features/deckTower/TowerMenuToggle.tsx` →
   `TowerMenuToggle`; `useTowerMenuShown.ts` → `useTowerMenuShown`; `towerMenuShared.ts` →
   `towerMenuTuckMs`, `NOTIFY_DOT_SX`; the flight constants in `src/theme/tuckFlight.ts`, shared with Sentence Tiles' judge-limit popup; `TowerMenuRow` § TUCKING;
-  owner, 2026-12-08). A **bare 30px glyph** — no circle, no outline (owner, 2026-12-08; an
-  exception to CLAUDE.md § Buttons & cards) — in the header's title ink (`skyInk`), at the
-  **exact horizontal centre of the screen** on the header's row, inside a 46px tap target.
+  owner, 2026-12-08). A **bare glyph** — no circle, no outline (owner, 2026-12-08; an
+  exception to CLAUDE.md § Buttons & cards) — in td's sky ink (`skyInk`), at the
+  **exact horizontal centre of the screen** on the header's row. Sized (owner, 2026-12-22)
+  to the avatar plate: a 48px glyph (`ACCOUNT_AVATAR_PX`; the grid draws 32px of it) in a
+  48px tap target.
   It is passed as PageHeader `rightContent` (MobileTabScreen `headerExtraActions`) but placed
   `position: absolute; left: 50%; translateX(-50%)` against the full-width header layer, with
   no `top`, so the right slot's `align-items: center` still centres it on the row
@@ -617,10 +615,16 @@ column of square keys in the top-right corner with a pull tab that slid it off s
   `deckTower.menuShown` in localStorage (`"0"` tucked, `"1"` out), shown when unset. (The
   old tray's `deckTower.menuTray.collapsed` key is not read; a stale value is harmless.)
   The toggle renders only while `menuItems` is non-empty.
-- **Notifications pass through the toggle.** While the row is tucked and any key has
-  `notify`, the toggle wears the same red dot (`menuNotify` in `DeckTowerPage`), popping up
-  as the last key lands; out, the dot is back on its key and off the toggle. The toggle's
-  `notify` prop is a plain flag, so another source can drive it later.
+- **Notifications are numbered and pass through the toggle.** A key's `notifyCount` draws the
+  app's numbered `NotificationBadge` (`src/components/NotificationBadge.tsx`; a plain red dot
+  until 2026-12-22) on its corner — Add Cards passes 1 while short of cards due today. While
+  the row is tucked, the toggle wears the SUM of the keys' counts (`menuNotifyCount` in
+  `DeckTowerPage`), popping up as the last key lands and shrinking with its last number;
+  out, each badge is back on its key and off the toggle.
+- **The account avatar's badge** (`DeckTowerAvatar` → `BankingAvatarButton` →
+  `HeaderAvatarButton` `notifyCount`) is the sum of the AccountSheet's tab counts — today the
+  Follow tab's new followers ([FOLLOW_FEATURE.md](./FOLLOW_FEATURE.md) § "New-follower
+  notifications").
 - **Where it lives.** In flow inside the header layer (`wrapHeader`), after the header and
   any feature-tester rows (testers see it lower down). So it fades and unmounts with the
   header on a study's dive, hides with it under the card view, and leaves with the tower
@@ -1833,10 +1837,11 @@ settles (`resolveRecount` finds no figure) and shows the retry imprint too.
 (`MarkFlashcardRequest.lend`), `src/features/flashcards/FlashcardsLearnPage/useWorkingLoop.ts`
 (`lendMode`, `enableLend`, `resetLend`), `FlashcardsLearnPage.tsx` (`readyOut`, `loopDry`,
 `onReadyOutCardGone`, `readyOutNext`, `readyOutBacking`, `readyOutLook`, the parking effect),
-`ReadyOutCardLayer.tsx` (`ReadyOutKind`, the copy, `backing`, `look`),
-`FlashCardSection.tsx` (`readyOutCard`, `readyOutBacking`, `readyOutLook`),
-`gameBreak/interimCardPlate.ts` (the "Got it!" plate),
-`useTowerStudy.ts` (`onMarked` / `onUndone` with `lent`; `focusedWorlds` → `FlpTowerHost.focused`; `readyBandCounts` → `FlpTowerHost.readyBandCounts`, read by the hint pawn's deck-review line — docs/HINT_PAWN.md § Deck review).
+`ReadyOutCardLayer.tsx` (`ReadyOutKind`, the copy, `LEND_PLATES`, `LendCardActions`, `backing`, `look`),
+`FlashCardSection.tsx` (`readyOutCard`, `readyOutBacking`, `readyOutLook`, `readyOutLend`),
+`gameBreak/interimCardPlate.ts` (the `lend` card's three plates),
+`useTowerStudy.ts` (`onMarked` / `onUndone` with `lent`; `focusedWorlds` → `FlpTowerHost.focused`; `readyBandCounts` → `FlpTowerHost.readyBandCounts`, read by the hint pawn's deck-review line — docs/HINT_PAWN.md § Deck review; `nextReadyAt` → `FlpTowerHost.nextReadyAt`; `onAddCards` → `FlpTowerHost.onAddCards`),
+`src/hooks/useFlpReadyCounts.ts` (`nextReleaseAt`), `DeckTowerPage.tsx` (`addCardsFromStudy`).
 
 The tower is studied **to the bottom**. The flp serves the learner's own **off-cooldown**
 cards and nothing else until they are spent — so every right swipe takes one off the tower,
@@ -1862,11 +1867,27 @@ announced by a card in the stack:
   and shows the **`pending`** card. It wears the face the backing card promised (below,
   `readyOutLook`: `done` in a focused world, else `lend`) but stays static until the deal
   lands; with no face it is blank card stock, with a spinner only if the deal is slow.
-- **`lend`** — the re-deal came back with cards: "You're out of cards! / We'll show you some
-  new words for now. Tap on the green rectangle on the home screen to add more cards." with a **Got it!** plate in the Learning hue
-  (`LEARNING_HUE`). A tap anywhere on the card (the plate included) throws it off; a swipe
-  either way flies it off from the release point. It marks nothing and has no undo. Study
-  then carries on with lent words. Off-cooldown cards still come first: a card coming off
+- **`lend`** — the re-deal came back with cards: "End of the deck!" (title only) — or
+  **"Empty deck!"** when the visit ran dry before showing a single card, i.e. a tap on an
+  empty tower (`visitSawCard`, captured as `readyOutEmptyDeck` when the switch turns on;
+  `LendCardActions.emptyDeck`). Under it three numbered plates in sentence case (the plate
+  print's uppercase is undone) at `SIZE.subtitle` (18px, a step up from the other interim
+  plates), each its own hue — blue / green / red, the Follow tab's tile
+  hues (`LEND_PLATES`); they wrap rather than clip (46px is their floor, not their height):
+  - **1. Continue studying** (blue) throws the card off; a swipe
+    either way does the same from the release point. Study then carries on with lent words.
+  - **2. Add more cards** (green) leaves the session for acp (`FlpTowerHost.onAddCards` →
+    DeckTowerPage `addCardsFromStudy`, the menu row's Add Cards dash). No keep offer is
+    queued: acp is where cards are added.
+  - **3. Call it a day!** (red) is the back exit (`handleBack`: the climb-out, and the keep offer if
+    lent cards were reviewed). Under it, "Your next card comes off cooldown in 2h 15m": the
+    world's next release from the tower's ready counts (`useFlpReadyCounts` →
+    `nextReleaseAt`, its 24 h schedule; `FlpTowerHost.nextReadyAt`), whole minutes rounded
+    up, re-read every 30 s. No cooling card within 24 h → no caption.
+
+  A tap elsewhere on the card does nothing (until 2026-12-22 the card had one "Got it!" plate
+  and a tap anywhere threw it off; with three choices a stray tap must not pick one). It
+  marks nothing and has no undo. Off-cooldown cards still come first: a card coming off
   cooldown mid-visit rejoins the loop through the ordinary refill before any lent card.
 - **`done`** — nothing to deal even with the switch on: a focused world (it never lends —
   [FOCUS_MODE.md](./FOCUS_MODE.md)), the writing world (it never lends either: its deck is

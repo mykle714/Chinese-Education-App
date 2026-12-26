@@ -94,6 +94,11 @@ export const COLORS = {
     // → `hueTones` (Superposition's Play plate and glyph token).
     teaWallL: "#40E4E8", // oklch(84%   0.13   197)
     teaWallR: "#17D0D7", // oklch(78%   0.13   199)
+    // Green plate walls, hand-tuned for the same reason as tea's: HSL-darkening grnM barely
+    // darkens it (L 90.5 → 84) and pushes it neon. These sit as far below grnM as blu/red's
+    // shadeHex walls sit below theirs (interimCardPlate.ts → WALL_OVERRIDES).
+    grnWallL: "#85E294", // oklch(83.5% 0.14   148)
+    grnWallR: "#68D07F", // oklch(77.5% 0.15   149)
 
     // `moss` (2026-11-22) — a leafy "nature" green, OUTSIDE the design's v2 ramp. Asked for
     // as "some nature green" for Sentence Tiles (docs/SENTENCE_TILES_GAME.md § "Pages"), its
@@ -424,8 +429,8 @@ export const COLORS = {
     // text — 3.6:1, the convention every phone badge uses; bold 10px digits carry it.
     // No ramp red is saturated enough to read as "notification" (redMk is a pastel).
     //
-    // Used by: src/components/bento/CardShell.tsx (the `pinTone="alert"` pin — the Friends
-    // tab's Accept and Challenges tiles).
+    // Used by: src/components/notificationBadgeFace.ts — the app's one numbered notification
+    // badge (NotificationBadge, and CardShell's `pinTone="alert"` pin).
     notificationRed: "#FF3B30",
 } as const;
 

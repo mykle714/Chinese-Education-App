@@ -67,6 +67,24 @@ export function fetchFollowers(): Promise<FollowUserSummary[]> {
     return withFallback(apiGet<FollowUserSummary[]>('/api/follows/followers'), 'Could not load your followers');
 }
 
+/** Mirrors server/types/follows.ts → NewFollowerCountResponse. */
+export interface NewFollowerCountResponse {
+    count: number;
+    /** ISO time of the newest follow (a SERVER time), or null with no followers. */
+    latestFollowedAt: string | null;
+}
+
+/**
+ * Followers newer than `since` (every follower without it) + the newest follow's time —
+ * the new-follower notification (src/hooks/useNewFollowerCount.ts).
+ */
+export function fetchNewFollowerCount(since: string | null): Promise<NewFollowerCountResponse> {
+    return withFallback(
+        apiGet<NewFollowerCountResponse>('/api/follows/followers/new-count', { params: since ? { since } : {} }),
+        'Could not load new followers'
+    );
+}
+
 /**
  * Live prefix search over usernames and display names (the Search tile). The server
  * ignores a query under two characters (returns []), so this is safe to call per keystroke;

@@ -12,7 +12,7 @@ import { useAuth } from "../../AuthContext";
  * Following (docs/FOLLOW_FEATURE.md § "The action tiles") — everyone the viewer follows,
  * each row with a red Unfollow box. It replaced RemoveFollowBody (2026-12-14).
  *
- * A BODY, not a page: FollowBody slides it in while the Following tile is selected. The
+ * A BODY, not a page: FollowListsBody shows it under its Following sub-tab. The
  * board above it is exactly this list plus the viewer, ranked, so Unfollow lives here
  * rather than on a ranking row where it could be mis-tapped while reading scores.
  *

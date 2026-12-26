@@ -1054,7 +1054,7 @@ platform (a miniature of the Comfortable bin) was replaced by the menu tray on 2
 
 The Learning tally pill's yellow "you arrived short of cards" halo went with the tally
 (§5.3). The "short of cards" signal now lives on acp's entry point instead: td's menu row
-Add Cards key wears a red notification dot while the core world is under the due-today
+Add Cards key wears a notification badge reading 1 while the core world is under the due-today
 target — the §5.4 goal line's own condition (`DeckTowerPage` → `addCardsNotify`;
 [DECK_TOWER.md](./DECK_TOWER.md) § "The menu row"). It hopped on low core Learning until 2026-12-14. The glow recipe
 (`src/theme/lowSupplyGlow.ts`) outlived it as the dictionary cdp's `LearningToggle` add nudge
@@ -1081,7 +1081,7 @@ about every card due. Cooling cards are filtered to the 04:00 boundary on the cl
 the response's 24 h `upcoming` schedule. The visit's sorts are added on the client from the
 bins' session decks (§5.3), so Undo is accounted for, and nothing is re-read. The read is
 `src/features/discover/useDueTodayCount.ts` → `useDueTodayCount`, shared with td's Add Cards
-notification dot, which is up exactly while a learner would arrive on the **Goal** line
+notification badge, which is up exactly while a learner would arrive on the **Goal** line
 (core due today under 25; not gated on the soft intro — [DECK_TOWER.md](./DECK_TOWER.md)
 § "The menu row").
 

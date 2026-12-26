@@ -2,9 +2,8 @@
 
 Shared menu primitive (`src/components/bento/`). Its one live caller is
 `src/features/follows/FollowBody.tsx` (the AccountSheet's Follow tab, with its
-`FollowActionTiles`). Two files read `TILE_VARIANTS` only for its proportions:
-`src/features/deckTower/TowerMenuRow.tsx` (`compact`, the Friends tile slots) and
-`src/pages/account/AccountPane.tsx` (`hero`, the profile card's 2.39 : 1 aspect). `/` is the Deck
+`FollowActionTiles`). One other file reads `TILE_VARIANTS`, only for its proportions:
+`src/features/deckTower/TowerMenuRow.tsx` (`compact`, the Friends tile slots). `/` is the Deck
 Tower, not a hub (see [NAVIGATION.md](./NAVIGATION.md)).
 
 All three hub pages that used to be built on it were deleted on 2026-11-06: the Menu
@@ -107,10 +106,10 @@ Games hub's win-count pill and has no caller today. **`pinSide="left"`** (defaul
 `"right"`) puts the pin in the tile's top-LEFT corner, clear of the ghost glyph that
 bleeds off the top-right. Code: `src/components/bento/Bento.tsx` → `BentoTile`.
 
-**`pressed` + `sx`** — for a tile that is a TOGGLE rather than a destination: the Friends
-tab's Send / Accept / Remove tiles (`src/features/follows/FollowActionTiles.tsx`). `pressed`
+**`pressed` + `sx`** — for a tile that is a TOGGLE rather than a destination: the Follow
+tab's Search / Follows / Leaderboard tiles (`src/features/follows/FollowActionTiles.tsx`). `pressed`
 drives `aria-pressed`; `sx` is merged after the tile's own styles so the host can add the
-selected tile's press-and-latch scale. Not for re-skinning the face. Code: `src/components/bento/Bento.tsx` →
+selected tile's ink ring (`src/components/bento/toggleTileSx.ts` → `toggleTileSx`). Not for re-skinning the face. Code: `src/components/bento/Bento.tsx` →
 `BentoTileProps.pressed`, `BentoTileProps.sx`.
 
 ### Colour: tiles take a hue KEY, not a colour

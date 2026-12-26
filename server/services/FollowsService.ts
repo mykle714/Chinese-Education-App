@@ -14,6 +14,7 @@ import type {
   FollowLeaderboardEntry,
   FollowLeaderboardResponse,
   FollowUserSummary,
+  NewFollowerCountResponse,
 } from '../types/follows.js';
 import { UUID_RE } from '../shared/uuid.js';
 
@@ -75,6 +76,24 @@ export class FollowsService {
   async listFollowers(userId: string): Promise<FollowUserSummary[]> {
     if (!userId) throw new ValidationError('User ID is required');
     return this.followDAL.listFollowers(userId);
+  }
+
+  /**
+   * The new-follower notification (docs/FOLLOW_FEATURE.md § "New-follower notifications"):
+   * followers newer than `since`, an ISO time the client sent back from an earlier answer's
+   * `latestFollowedAt`. Absent / empty = count every follower. A value that is not a date
+   * is the client's bug, so it is refused rather than read as "never seen".
+   */
+  async countNewFollowers(userId: string, since: unknown): Promise<NewFollowerCountResponse> {
+    if (!userId) throw new ValidationError('User ID is required');
+    let sinceDate: Date | null = null;
+    if (typeof since === 'string' && since !== '') {
+      sinceDate = new Date(since);
+      if (Number.isNaN(sinceDate.getTime())) throw new ValidationError('since must be an ISO timestamp');
+    } else if (since !== undefined && since !== '') {
+      throw new ValidationError('since must be an ISO timestamp');
+    }
+    return this.followDAL.countFollowersSince(userId, sinceDate);
   }
 
   /** The accounts the viewer has blocked (Settings → Blocked accounts). */

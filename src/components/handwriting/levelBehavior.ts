@@ -70,6 +70,20 @@ export interface LevelBehavior {
 /** What a `uses`-capped assist button reads once its presses are spent. */
 export const USED_LABEL = "Used";
 
+/**
+ * Every text an assist button can show over its life (useLevelGuide → `assistLabel`):
+ * its resting label, the longest cooldown count (`"6s"` — whole seconds, so the first
+ * tick is the widest), and `USED_LABEL` when it is `uses`-capped. A key sizes itself to
+ * the widest of these so it never changes size as it turns into a timer and back
+ * (owner, 2026-12-22). Referenced by: WritingCardFace.tsx → FaceToolRow.
+ */
+export function assistLabelVariants(button: NonNullable<LevelBehavior["button"]>): string[] {
+  const variants = [button.label];
+  if (button.cooldownMs > 0) variants.push(`${Math.ceil(button.cooldownMs / 1000)}s`);
+  if (button.uses !== undefined) variants.push(USED_LABEL);
+  return variants;
+}
+
 export const LEVEL_BEHAVIOR: Record<WritingMode, LevelBehavior> = {
   // Outline stays up and only the next stroke to write animates, on repeat. Strokes
   // snap into place when they match it (2026-10-04, replacing Watch's slot).

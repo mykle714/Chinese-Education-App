@@ -20,47 +20,81 @@ Status: **built on dev, not yet deployed** (migration **219** applied on dev onl
 ## 1. Surfaces
 
 One sheet tab, a Settings body, and the Challenges page (§ 1b). The tab (`FollowBody`) shows the
-**leaderboard** (§ 1a); three **action tiles** across its top (a toggle group) swap the area below
-them for one of three action bodies, in place, with no navigation.
+**leaderboard** (§ 1a); three **action tiles** across its top (a radio group, exactly one selected) swap the area
+below them for one of three views, in place, with no navigation. **Leaderboard** is selected by
+default.
 
 | View | Component | What it is |
 |---|---|---|
-| *(none selected)* | `src/features/follows/FollowBody.tsx` | The follow **leaderboard** (§ 1a), read-only. Above it, the viewer's own **@username** in a card filled with `RAMP.org.mid` (transparent border) under a centred **"Your username"** header, with a bare copy icon hung off its right edge (copies `@handle`). A row **expands in place** (§ "Expand in place"). |
+| **Leaderboard** selected (default) | `src/features/follows/FollowBody.tsx` | The follow **leaderboard** (§ 1a), read-only. Above it, the viewer's own **@username** in a card filled with `RAMP.org.mid` (transparent border) under a centred **"Your username"** header, with a bare copy icon hung off its right edge (copies `@handle`). A row **expands in place** (§ "Expand in place"). |
 | **Search** selected | `src/features/follows/SearchUsersBody.tsx` | A **"Find people"** card with a live search field (`Username or name`), and the results below it: each row shows `@handle` (+ " · Follows you") and a pill — **Follow** (`bluM`, `followButtonSx`) / **Follow back** (`grnM`, `followBackButtonSx`) or **Following** (white; tapping it unfollows). The only place a follow of a stranger starts. |
-| **Following** selected | `src/features/follows/FollowingBody.tsx` | Everyone the viewer follows, each row with a red **Unfollow** box (`redM`, 10px radius). |
-| **Followers** selected | `src/features/follows/FollowersBody.tsx` | Everyone who follows the viewer, each row with **Follow back** (`grnM` pill, `followBackButtonSx`, only while not already following) and a red **Block** box. Block takes **two taps** — the first turns it into **Confirm** for 3 s (`BLOCK_CONFIRM_MS`). |
+| **Follows** selected | `src/features/follows/FollowListsBody.tsx` | A second-level tab selector — the same sunken segmented track as the AccountSheet's own tabs (`src/components/sheet/SheetSegmentedTabs.tsx`) — with **Following** · **Followers**, opening on Following. The sub-tab is the body's local state, so it resets each time the Follows tile is re-selected. |
+| ↳ **Following** sub-tab | `src/features/follows/FollowingBody.tsx` | Everyone the viewer follows, each row with a red **Unfollow** box (`redM`, 10px radius). |
+| ↳ **Followers** sub-tab | `src/features/follows/FollowersBody.tsx` | Everyone who follows the viewer, each row with **Follow back** (`grnM` pill, `followBackButtonSx`, only while not already following) and a red **Block** box. Block takes **two taps** — the first turns it into **Confirm** for 3 s (`BLOCK_CONFIRM_MS`). |
 | Settings → **Blocked accounts** | `src/features/follows/BlockedAccountsBody.tsx` | A chevron row in Settings (`src/pages/settings/SettingsBody.tsx` → `SettingsDrillInRow`, just above Account & security) slides this body in **in place**, the same drill-in as Account & security (a "‹ Back" row slides back; `SettingsView = 'blocked'`). One `SettingsSection` card (`block` glyph, "Blocked accounts", a description of what a block does and that unblocking doesn't restore follows) holding the rows, each with a blue **Unblock** pill (`bluM`). |
 
 ### The action tiles
 
 `src/features/follows/FollowActionTiles.tsx`, rendered as cells of `FollowBody`'s 3-column
-`Bento`. Code: `src/components/bento/toggleTileSx.ts` → `toggleTileSx`, `FollowActionTiles`, `FollowBody` → `toggleView`,
+`Bento`. Code: `src/components/bento/toggleTileSx.ts` → `toggleTileSx`, `FollowActionTiles`, `FollowBody` → `selectView`, `FollowListsBody`,
 `followView.ts` → `FollowView` / `FOLLOW_VIEW_ORDER`.
 
-* **Face** = `BentoTile` `compact` tiles: **Search** `blu` (`person_search`), **Following**
-  `grn` (`how_to_reg`), **Followers** `red` (`group`), ramp MID, ghost glyph, one-word
-  title, resting `SHADOW.rest`. The hues are the ones Send / Accept / Remove wore (kept by
-  the user, 2026-12-14); they no longer encode valence. **No pin**: the Accept tile's
+* **Face** = `BentoTile` `compact` tiles, left to right: **Search** `blu` (`person_search`),
+  **Follows** `grn` (`group` — the old Followers tile's glyph), **Leaderboard** `red`
+  (`leaderboard`); ramp MID, ghost glyph, one-word title, resting `SHADOW.rest`. The hues are
+  the ones Send / Accept / Remove wore (kept by the user, 2026-12-14); they do not encode
+  valence. (Until 2026-12-22 the tiles were Search / Following (`how_to_reg`) / Followers,
+  with the leaderboard as the "none selected" state.) **No pin**: the Accept tile's
   incoming-request count went with the requests, and a "new followers" count would need a
   seen-state the app doesn't store.
-* **Selected** = a **two-state button: state by colour, press by size** (2026-11-17). With none
-  selected all three wear their hue's `mid` tier. Once one is selected it KEEPS its `mid`
-  fill and the other two fade over 220 ms to a blend halfway between their hue's `surface`
-  and `tint` tiers (`theme/shadeHex.ts` → `mixHex`, weight `DIM_TOWARD_TINT` = 0.5); their
-  ghost glyphs fade 0.15 → 0.07 (`DIMMED_GHOST_OPACITY`). The tap plays the Community page's
-  **squish** (`theme/floatingPlate.ts` → `playFloatingPlateSquish`, 2026-12-13).
-  `prefers-reduced-motion` drops the fades and skips the squish.
-* **Contract**: at most one tile selected. Tapping the selected tile deselects it (back to
-  the leaderboard); tapping another moves the selection across.
-* **Slide**: the four views sit on a carousel: leaderboard 0, Search 1, Following 2,
-  Followers 3. The incoming view slides in from the right when it is further along than the
-  outgoing one and from the left otherwise (280 ms, remounted by `key={view}` inside an
+* **Selected** = a 2px **ink ring** (`COLORS.onSurface`), drawn as an inset box-shadow over
+  `SHADOW.rest` so the face does not shift (`toggleTileSx` → `SELECTED_RING_PX`). Every tile
+  keeps its full `mid` fill whether selected or not, and a tap has no motion (user,
+  2026-12-22 — it replaced the sibling fade to a `surface`↔`tint` blend and the Community
+  squish).
+* **Contract**: exactly one tile selected. Tapping another moves the selection across;
+  tapping the selected tile does nothing (`FollowBody` → `selectView`).
+* **Slide**: the three views sit on a carousel in tile order: Search 0, Follows 1,
+  Leaderboard 2. The incoming view slides in from the right when its tile is right of the
+  outgoing one's and from the left otherwise (280 ms, remounted by `key={view}` inside an
   `overflow: hidden` viewport); `prefers-reduced-motion` skips it.
 * **Refresh**: every body takes `onChanged` (`FollowActionBodyProps`), called after a
   follow, unfollow or block; `FollowBody` re-reads the leaderboard (`reloadTick`) without
   flashing "Loading…".
-* The **Challenges** tile (flag `studyChallenge`, OFF) is still a navigating `BentoTile` on
-  its own full-width row under the tiles (§ 1b).
+* **No Challenges tile** since 2026-12-22: Study Challenges moved to its own Menu popover row
+  (§ 1b).
+
+### New-follower notifications
+
+Someone following you raises a numbered badge (`src/components/NotificationBadge.tsx`) on four
+surfaces, each a parent of the one before it: the **Followers** sub-tab → the **Follows** tile
+(tile `pin`, `pinTone="alert"`) → the AccountSheet's **Follow** tab (`SheetSegmentedTabs` tab
+`badge`) → td's **account avatar** (`HeaderAvatarButton` `notifyCount`, from `DeckTowerAvatar`).
+Every parent shows the SUM of its children's counts; today the new-follower count is the only
+child, so all four show the same number.
+
+Code: `src/hooks/useNewFollowerCount.ts` → `useNewFollowerCount` (count + `markSeen`),
+`src/api/follows.ts` → `fetchNewFollowerCount`, `FollowsService.countNewFollowers` →
+`FollowDAL.countFollowersSince`; readers `FollowListsBody`, `FollowActionTiles`,
+`AccountSheet`, `DeckTowerAvatar`.
+
+* **Counted**: followers whose `follows."createdAt"` is newer than this device's seen mark (the
+  same people `listFollowers` shows — no guests). A block deletes the follow, so a blocked
+  follower stops counting.
+* **Cleared on leaving** (user, 2026-12-24): the badges stay up while the Followers list is on
+  screen; leaving it calls `markSeen`, which clears all four surfaces at once. Leaving = the
+  Following sub-tab, another tile, another AccountSheet tab (`FollowBody` `active` goes false;
+  the pane stays mounted) or closing the sheet. Killing or reloading the app mid-visit does not
+  count as leaving. The mark is the newest follow as of **arrival** (`readFollowersMark`), so a
+  follow that lands while the list is open stays counted (it is not in the list on screen).
+* **Seen mark is per device** (user, 2026-12-22): localStorage
+  `follows.followersSeenAt.<userId>`, no schema change. The stored value is the server's
+  `latestFollowedAt`, never the device clock. A device with no mark adopts the newest follow as
+  seen on its first read (count 0), so existing followers never arrive as "new" on a new
+  device; a viewer with no followers stores the epoch, so their first follower counts.
+* **One store**: the avatar and the sheet are separate trees, so the count is a module-level
+  store (`useSyncExternalStore`): one request serves every reader. Re-read when a reader mounts
+  and on window focus; keyed on `user?.id`, never `token`. Off for guests.
 
 **Person rows on the bodies are inert** (no `onPersonPress`); only the board's rows expand.
 
@@ -132,7 +166,7 @@ It shows **one** `LibraryShelfPanel` for the friend's **active language** (the l
 Not shown, by decision: the old page header's lines — the @handle (moved up into the
 row's always-visible subtitle, 2026-11-22) and "Studying 🇨🇳 CN · friends since …"
 (dropped 2026-11-22; the panel's flag title already names the language) — the Reading / Writing goal badges, any relationship control
-(unfollow is behind the Following tile, block behind Followers) and the community designs grid.
+(unfollow and block are behind the Follows tile's Following / Followers sub-tabs) and the community designs grid.
 
 Data: `GET /api/users/:userId/profile` (`src/api/userProfile.ts` → `fetchUserProfile`;
 server contract in [USER_PROFILE_PAGE.md](./USER_PROFILE_PAGE.md)), **prefetched for every
@@ -177,7 +211,9 @@ Specified by [STUDY_CHALLENGE.md](./STUDY_CHALLENGE.md) § 1, and shipped with t
 feature. (This section said "not built" until 2026-08-22; the page had in fact been
 live since 2026-08-17 and only the scored rounds were missing.)
 
-A NodePage, reached by a fourth top-row button on the Friends tab, listing the viewer's
+A NodePage, reached by the **Challenges** row of the Menu popover
+(`src/components/menuPopover/menuDestinations.ts`; a tile on the Follow tab until 2026-12-22 —
+the route kept its `/friends/` prefix), listing the viewer's
 Study Challenges: awaiting your response, accepted and waiting for Friday, open now, and
 recently finished.
 
@@ -199,11 +235,13 @@ A pending challenge is announced **only** by an in-app badge chain the user walk
 no push, no email ([STUDY_CHALLENGE.md](./STUDY_CHALLENGE.md) § 1, Q48):
 
 ```
-Account sheet → Follow tab  →  Challenges tile pin  →  the individual person's row
+Menu popover → Challenges row  →  the individual person's row
 ```
 
-`FollowBody` fetches the count (`fetchChallengeBadge`, only while the flag is on) beside
-the leaderboard; a failure degrades to 0 rather than failing the board.
+⚠️ **Broken by the 2026-12-22 move, flag OFF:** the count rode the Follow tab's Challenges
+tile pin; the Menu row has no badge yet, so nothing fetches `fetchChallengeBadge`. Restoring
+it (a numbered badge on the row, summed onto the footer Menu tab) is
+[DEFERRED_WORK.md](./DEFERRED_WORK.md) § 75 and must land before the flag is turned on.
 
 ⚠️ **The badge must NOT be language-scoped, even though the page is.** Everything else
 about vocabulary is scoped to the learner's active language, and the Challenges *page*
@@ -266,12 +304,12 @@ heading: it starts directly under the username card (`src/features/follows/Follo
 * Ranks 1–4 tint the whole section (`leadingFill`, `FollowBody.tsx` → `rankFill`) in the utcm band colours, best band for the best rank — 1 Mastered (blu), 2 Comfortable (grn), 3 Target (yel), 4 Unfamiliar (red) — read from `BAND_HUES` (`src/utils/categoryColors.ts`) at the MID tier; rank 5 and below take the ramp's achromatic `grey` at the same MID tier (`NON_PODIUM_HUE`, user 2026-11-14; white until then). (A gold/silver/bronze top three in org / blu / red until 2026-11-13.)
   No `markOutline` ring: it was mandatory on the small unoccupied chip, but the section is
   already bounded by the row outline and the divider.
-* The three top **tiles** (Search `blu`, Following `grn`, Followers `red`) are `BentoTile`s
-  (`variant="compact"`, `columns={3}`) since entry 8, a toggle group since 2026-11-13
+* The three top **tiles** (Search `blu`, Follows `grn`, Leaderboard `red`) are `BentoTile`s
+  (`variant="compact"`, `columns={3}`) since entry 8, a radio group since 2026-12-22
   (§ 1 "The action tiles"). They replaced the friends-only `navButtonSx` /
   `cornerBadgeSx` fragments (both deleted).
 * **Ranking is the server's**: the client never re-sorts, and the board has no
-  mutations of its own — unfollowing happens behind the Following tile, so the ranks on
+  mutations of its own — unfollowing happens behind the Follows tile, so the ranks on
   screen are always exactly the ranks the server assigned.
 * A viewer who follows nobody still gets a **board**, not an empty state: the server always
   includes the viewer's own row, so the leaderboard renders with that single row and
@@ -349,6 +387,7 @@ Decisions worth knowing:
 | GET | `/api/follows/leaderboard` | `FollowLeaderboardResponse` — `{entries, windowDays}`: viewer + everyone they follow, ranked |
 | GET | `/api/follows/following` | `FollowUserSummary[]` — newest follow first. Also Sentence Tiles' opponent picker. |
 | GET | `/api/follows/followers` | `FollowUserSummary[]` — newest follower first |
+| GET | `/api/follows/followers/new-count?since=` | `NewFollowerCountResponse` — `{count, latestFollowedAt}`: followers newer than `since` (all without it) + the newest follow's ISO time (§ "New-follower notifications") |
 | GET | `/api/follows/search?q=` | `FollowUserSummary[]` — § "Search" |
 | PUT | `/api/follows/:userId` | 204 — follow (idempotent) |
 | DELETE | `/api/follows/:userId` | 204 — unfollow (idempotent) |

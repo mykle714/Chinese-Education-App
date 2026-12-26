@@ -753,6 +753,9 @@ const DeckTowerPage: React.FC = () => {
     const climbedOut = useRef<(world: TowerWorldId, cards: number) => void>(() => {});
     // The study session's "Do another" (docs/FOCUS_MODE.md § 3a); defined with the levers below.
     const dealAnotherInStudy = useRef<(world: TowerWorldId) => Promise<number>>(() => Promise.resolve(0));
+    // The flp's "End of the deck!" card → "Add more cards": straight to acp, the same dash as
+    // the menu row's Add Cards key. A ref because `dashTo` is declared further down.
+    const addCardsFromStudy = useRef<() => void>(() => {});
     const study = useTowerStudy({
         unit: UNIT,
         card: LAYOUT.card,
@@ -775,6 +778,13 @@ const DeckTowerPage: React.FC = () => {
             reading: readyCounts.reading.loaded ? readyCounts.reading.counts : undefined,
             writing: readyCounts.writing.loaded ? readyCounts.writing.counts : undefined,
         },
+        // For the flp's "End of the deck!" card (docs/DECK_TOWER.md § "Running out of ready cards").
+        nextReadyAt: {
+            core: readyCounts.core.nextReleaseAt,
+            reading: readyCounts.reading.nextReleaseAt,
+            writing: readyCounts.writing.nextReleaseAt,
+        },
+        onAddCards: () => addCardsFromStudy.current(),
     });
     const studying = (id: TowerWorldId) => study.active && study.world === id;
     // While a session is up the footer slides away, the edge swipe is blocked (a game-like
@@ -796,7 +806,7 @@ const DeckTowerPage: React.FC = () => {
     // "Short of cards": the CORE world's cards due today (useDueTodayCount — focus ignored,
     // cooling cards released before 04:00 counted in) under DUE_TODAY_TARGET. The same rule
     // that puts acp's "Sort at least N new cards…" goal line on its sky, so the Add Cards
-    // dot (`menuItems` below) is up exactly when acp would ask for cards. Core only, on
+    // badge (`menuItems` below) is up exactly when acp would ask for cards. Core only, on
     // every world: it is about the learner's card supply, not the world on screen. Re-read
     // each time the core ready counts settle (`version`: arrival, and every post-mark
     // reload); held until the first one has, so the page makes one read on open, not two.
@@ -947,19 +957,21 @@ const DeckTowerPage: React.FC = () => {
         const dash = { lineColor: light.wash(ISO.wind) };
         slideNavigate(path, { dash: { ...dash, from }, state: { exitTo: towerExit(worldId), dash } });
     };
+    addCardsFromStudy.current = () => dashTo(sortPath);
     // Whether the menu row is out or tucked into the header's toggle (remembered per device).
     const towerMenu = useTowerMenuShown();
     // The menu row's keys, left to right (docs/DECK_TOWER.md § "The menu row").
     const menuItems: TowerMenuItem[] = [
         {
-            // Add Cards (acp). In with the world pan's dash (`dashTo`). Its red dot is up while the
-            // core world is short of cards due today (`addCardsNotify`).
+            // Add Cards (acp). In with the world pan's dash (`dashTo`). Its notification badge reads
+            // 1 while the core world is short of cards due today (`addCardsNotify`) — one alert,
+            // not a card count (user, 2026-12-22: every badge shows a number).
             key: "sort",
             label: "Add Cards",
             icon: "style",
             // Orange since 2026-12-14 (swapped with Community's key, which took green).
             hue: "org",
-            notify: addCardsNotify,
+            notifyCount: addCardsNotify ? 1 : 0,
             onTap: () => dashTo(sortPath),
         },
         // Word Map — the map of all words, not built yet: a tap raises a "Coming soon!" bubble
@@ -1899,27 +1911,27 @@ const DeckTowerPage: React.FC = () => {
     const headerInteractive = !study.active && !cardViewUp;
 
     // The header's menu toggle (TowerMenuToggle) tucks the menu row into itself and shoots it
-    // back out (TowerMenuRow § TUCKING). While the row is tucked, a hidden key's notification
-    // dot passes through to the toggle.
+    // back out (TowerMenuRow § TUCKING). While the row is tucked, the hidden keys' notification
+    // counts pass through to the toggle, summed.
     const menuToggleRef = useRef<HTMLButtonElement>(null);
-    const menuNotify = !towerMenu.shown && menuItems.some((item) => item.notify);
+    const menuNotifyCount = towerMenu.shown ? 0 : menuItems.reduce((sum, item) => sum + (item.notifyCount ?? 0), 0);
 
     return (
         // The banking run waits for the launch screen to go (it is stamped seen as it starts).
         // So does the home screen, until the learner first leaves it.
         <DailyBankingProvider held={bankingHeld}>
             <MobileTabScreen
-                // The world's title ("Flashcards", "Reading", "Writing")
-                // is the header's title. It stays put through a pan and swaps text mid-pan,
-                // while no scene is on screen; the deck shown is named by the plate and the
-                // top card. White, so it reads on the sky and on space.
-                title={world.title}
-                headerTitleColor={skyInk}
+                // No title (owner, 2026-12-22): the header row carries only the menu toggle,
+                // the flame and the avatar. The deck shown is named by the plate and the top
+                // card. (PageHeader draws no title node for an empty string.)
+                title=""
                 // The header flame shows TODAY's minutes; the bank printed on the platform's floor
                 // (TowerBankPrint) stops at yesterday, so it does not replace the flame. The
                 // blue flame does not read on the day sky: let it glow.
                 headerFlameKeyline={skyFlameKeyline}
-                headerTrailingActions={<DeckTowerAvatar nightShare={light.nightShare} />}
+                // The profile picture on the LEFT of the header row (owner, 2026-12-22), where
+                // the title used to be (PageHeader `leadingContent`).
+                headerLeadingContent={<DeckTowerAvatar nightShare={light.nightShare} />}
                 // The menu row's toggle, at the screen's horizontal centre on the header's row
                 // (passed as PageHeader `rightContent`, then absolutely placed — TowerMenuToggle
                 // § PLACEMENT). Only when there is a row to tuck. Then, in flow (so directly
@@ -1932,7 +1944,7 @@ const DeckTowerPage: React.FC = () => {
                                 ref={menuToggleRef}
                                 shown={towerMenu.shown}
                                 onToggle={towerMenu.toggle}
-                                notify={menuNotify}
+                                notifyCount={menuNotifyCount}
                                 catchMs={towerMenuTuckMs(menuItems.length)}
                                 color={skyInk}
                             />

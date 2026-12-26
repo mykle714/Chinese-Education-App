@@ -10,6 +10,7 @@ import FollowBody from "../features/follows/FollowBody";
 import AccountPane from "./account/AccountPane";
 import SettingsBody from "./settings/SettingsBody";
 import { useAuth } from "../AuthContext";
+import { useNewFollowerCount } from "../hooks/useNewFollowerCount";
 import { COLORS } from "../theme/colors";
 import { SAFE_BOTTOM } from "../theme/safeArea";
 
@@ -51,11 +52,15 @@ const TAB_LABELS = ["General", "Follow", "Settings"] as const;
 /** The Settings tab — where a guest opens (docs/GUEST_MODE.md). */
 const SETTINGS_TAB_INDEX = TAB_LABELS.indexOf("Settings");
 
-// The selector, one per panel: its segments never change, so it is built once.
-const SELECTOR_TABS = TAB_LABELS.map((label) => ({
-    label,
-    className: `account-sheet__tab account-sheet__tab--${label.toLowerCase()}`,
-}));
+// The selector's segments. Each tab's `badge` is the SUM of the notifications inside it
+// (NotificationBadge: a parent aggregates its children) — today only Follow has any: its
+// new followers (useNewFollowerCount). The avatar on td wears the sum of these.
+const selectorTabs = (badges: Partial<Record<(typeof TAB_LABELS)[number], number>>) =>
+    TAB_LABELS.map((label) => ({
+        label,
+        className: `account-sheet__tab account-sheet__tab--${label.toLowerCase()}`,
+        badge: badges[label] ?? 0,
+    }));
 
 // Each pane is its own scroll region, so a tab keeps its scroll position. `pan-y`, NOT
 // `none`: SheetPanel picks resize-vs-scroll on a gesture's first committed move and
@@ -193,6 +198,7 @@ function AccountSheet({ onClose }: AccountSheetProps) {
     // the avatar is where a learner looks for "my account", and for a guest the one thing to
     // do there is finish it. Read once, at open: finishing the account navigates away anyway.
     const { user } = useAuth();
+    const { count: newFollowerCount } = useNewFollowerCount();
     const [openedAsGuest] = useState(() => !!user?.isGuest);
     const firstTab = openedAsGuest ? SETTINGS_TAB_INDEX : 0;
     const [selected, setSelected] = useState(firstTab);
@@ -243,7 +249,7 @@ function AccountSheet({ onClose }: AccountSheetProps) {
                     />
                     <SheetSegmentedTabs
                         className="account-sheet__tabs"
-                        tabs={SELECTOR_TABS}
+                        tabs={selectorTabs({ Follow: newFollowerCount })}
                         selected={selected}
                         onSelect={selectTab}
                         dragBind={bindHeaderDrag}
@@ -254,7 +260,7 @@ function AccountSheet({ onClose }: AccountSheetProps) {
                         onSelect={selectTab}
                         onWarm={warmNeighbours}
                         visited={visited}
-                        panes={[<AccountPane />, <FollowBody />, <SettingsBody onBeforeLogout={onClose} initialView={openedAsGuest ? 'account' : 'main'} />]}
+                        panes={[<AccountPane />, <FollowBody active={TAB_LABELS[selected] === "Follow"} />, <SettingsBody onBeforeLogout={onClose} initialView={openedAsGuest ? 'account' : 'main'} />]}
                     />
                 </>
             )}

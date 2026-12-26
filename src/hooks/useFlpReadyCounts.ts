@@ -43,6 +43,12 @@ export interface FlpReadyCountsState extends Omit<FlpReadyCounts, "upcoming"> {
     pendingReleases: number;
     /** Count the next `n` due releases into `counts`. */
     applyReleases: (n: number) => void;
+    /**
+     * Epoch ms the next still-cooling card comes off cooldown, or null when none does within
+     * the schedule's 24 h horizon. Read by the flp's "End of the deck!" card ("Your next card
+     * comes off cooldown in …" — ReadyOutCardLayer, via `FlpTowerHost.nextReadyAt`).
+     */
+    nextReleaseAt: number | null;
 }
 
 /** `setTimeout`'s ceiling (~24.8 days); the schedule's horizon is 24 h, well inside it. */
@@ -150,5 +156,7 @@ export function useFlpReadyCounts(world: FlpWorld = "core"): FlpReadyCountsState
         version,
         pendingReleases: due - applied,
         applyReleases,
+        // `upcoming[due]` is the card the one timer above is waiting on.
+        nextReleaseAt: upcoming[due]?.readyAt ?? null,
     };
 }

@@ -134,6 +134,30 @@ export class FollowDAL implements IFollowDAL {
     return rows;
   }
 
+  async countFollowersSince(userId: string, since: Date | null, client?: PoolClient): Promise<{ count: number; latestFollowedAt: string | null }> {
+    this.requireId(userId, 'userId');
+    const { rows } = await this.run<{ count: number; latestFollowedAt: Date | null }>(client, (c) =>
+      c.query(
+        // Truncated to ms because `since` is a JS Date's precision: compared in microseconds,
+        // the very follow the mark was taken from would count as newer than its own mark.
+        `SELECT COUNT(*) FILTER (WHERE $2::timestamptz IS NULL
+                                    OR date_trunc('milliseconds', f."createdAt") > $2)::int AS count,
+                MAX(f."createdAt") AS "latestFollowedAt"
+           FROM follows f
+           JOIN users u ON u.id = f."followerId"
+          WHERE f."followeeId" = $1
+            -- The same people listFollowers shows: never a guest (docs/GUEST_MODE.md).
+            AND u."claimedAt" IS NOT NULL`,
+        [userId, since]
+      )
+    );
+    const row = rows[0];
+    return {
+      count: row?.count ?? 0,
+      latestFollowedAt: row?.latestFollowedAt ? new Date(row.latestFollowedAt).toISOString() : null,
+    };
+  }
+
   async searchUsers(viewerId: string, prefix: string, limit: number, client?: PoolClient): Promise<FollowUserSummary[]> {
     this.requireId(viewerId, 'viewerId');
     if (!prefix) return [];

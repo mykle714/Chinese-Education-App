@@ -249,13 +249,4 @@ export interface IVocabEntryDAL extends IBaseDAL<VocabEntry, VocabEntryCreateDat
     language: string,
     limit?: number
   ): Promise<Map<string, UsedInItem[]>>;
-  /**
-   * Writing-flp source words per single character: every sorted word of the learner's
-   * containing it (any length, not the character itself), most frequent first, no limit.
-   */
-  findWritingSourceWordsForCharacters(
-    userId: string,
-    chars: string[],
-    language: string
-  ): Promise<Map<string, UsedInItem[]>>;
 }

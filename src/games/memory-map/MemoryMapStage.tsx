@@ -699,7 +699,7 @@ const MemoryMapStage: React.FC<MemoryMapStageProps> = ({
                 onDismiss={() => setNoticeDismissed(true)}
                 surfaceName={TITLE}
                 words={arrivedLent ?? []}
-                itemizedBody="You're a few cards short for your map, so we've lent you these:"
+                itemizedBody="You don't have enough cards to fill your map. We're lending you these cards:"
                 language={language as Language}
             />
             <Frame title={TITLE} onExitRequest={leaveBreak}>

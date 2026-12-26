@@ -28,7 +28,6 @@ import { fetchStarterPacks, fetchNextPack, sortCard, skipPack, undoSort, amendSo
 import { useBinCardMove } from "./useBinCardMove";
 import { fetchProvisionalSortSet } from "../../api/provisional";
 import ProvisionalSortDonePopup from "../../components/ProvisionalSortDonePopup";
-import { originLabelFor } from "../../utils/originLabel";
 import { lookupVocabEntry } from "../../api/dictionary";
 import { stripParentheses } from "../../utils/definitionUtils";
 import type { Language, DiscoverCard, SortPack } from "../../types";
@@ -1648,9 +1647,9 @@ const AddCardsPage: React.FC = () => {
     // shows a message when `exhausted`, and a fixed set never is).
     //
     // How it ends depends on whether the learner actually did anything:
-    //  • they sorted/skipped at least one card → stop on ProvisionalSortDonePopup and let
-    //    them choose the exit (back to the game/flp that offered the set, or the Deck Tower). An
-    //    instant route change here read as "the last card just vanished".
+    //  • they sorted/skipped at least one card → stop on ProvisionalSortDonePopup ("All
+    //    added!", one Exit to the Deck Tower). An instant route change here read as "the
+    //    last card just vanished".
     //  • the set came back already empty (every card sorted in another tab) → there is
     //    nothing to confirm, so leave silently the way this page always did.
     //
@@ -2115,16 +2114,7 @@ const AddCardsPage: React.FC = () => {
         return (
             <NodePage title="Add Cards" onBack={exitToOrigin} {...groundChrome}>
                 <ContentArea className="add-cards__content add-cards__content--set-complete">
-                    <ProvisionalSortDonePopup
-                        originLabel={originLabelFor(originPath)}
-                        onBack={exitToOrigin}
-                        // Opened from the tower, the back button already goes there.
-                        onDeckTower={
-                            originPath === "/"
-                                ? undefined
-                                : () => navigate("/", { state: { towerWorld: "core" } })
-                        }
-                    />
+                    <ProvisionalSortDonePopup onExit={() => navigate("/", { state: { towerWorld: "core" } })} />
                 </ContentArea>
             </NodePage>
         );

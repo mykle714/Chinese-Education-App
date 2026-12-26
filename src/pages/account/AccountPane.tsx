@@ -6,7 +6,6 @@ import MonthlyCalendar from "../../components/MonthlyCalendar";
 import IconPickerDialog from "../../components/IconPickerDialog";
 import BankBanner from "../../minutePoints/BankBanner";
 import { Row, RowList, SectionRule } from "../../components/primitives";
-import { TILE_VARIANTS } from "../../components/bento/Bento";
 import { API_BASE_URL } from "../../constants";
 import { useAuth } from "../../AuthContext";
 import { useCategoryCounts } from "../../hooks/useCategoryCounts";
@@ -44,15 +43,6 @@ import {
  * Depended on by: AccountSheet, docs/SHELF_REDESIGN.md entry 5, docs/VELOCITY.md,
  * docs/MASTERY_REWORK.md.
  */
-
-/**
- * The profile card's width : height — borrowed from the Bento HERO tile (user,
- * 2026-12-21; it was the iPhone 17 Pro camera plateau's ~1.8 : 1 until then, which read
- * too tall). A hero tile spans both bento columns, so on the 390px reference phone it is
- * 390 − 2×16 (the bento's side padding) = 358px wide by `TILE_VARIANTS.hero.minHeight`
- * (150) tall ≈ 2.39 : 1. Derived from the bento's own numbers so the two stay in step.
- */
-const PROFILE_CARD_ASPECT = (390 - 2 * 16) / TILE_VARIANTS.hero.minHeight;
 
 /** The profile card's width, as a share of the row list's width (user, 2026-12-21). */
 const PROFILE_CARD_WIDTH = "70%";
@@ -203,16 +193,13 @@ function AccountPane() {
                             // Row's own card outline, no lip. Earlier that day it was a raised
                             // straight-lip keycap (theme/keycapButton.ts → keycapShadow).
                             //
-                            // Shaped like a Bento hero tile (user): PROFILE_CARD_ASPECT
-                            // wide-to-tall, at PROFILE_CARD_WIDTH of the
-                            // row list's width (full width was far too big — user, 2026-12-21),
-                            // so the height shrinks with it. Centred in the list (user, 2026-12-21).
-                            // The avatar + name stay vertically centred inside it.
+                            // PROFILE_CARD_WIDTH of the row list's width, centred in it (user,
+                            // 2026-12-21). No set height: the card is just as tall as the Row's own
+                            // padding around the avatar + name (user, 2026-12-24).
                             sx={{
                                 backgroundColor: RAMP.org.mid,
                                 width: PROFILE_CARD_WIDTH,
                                 alignSelf: "center",
-                                aspectRatio: `${PROFILE_CARD_ASPECT}`,
                             }}
                         />
                     </RowList>

@@ -30,6 +30,21 @@ export interface FollowUserSummary extends PublicUserIdentity {
   followsViewer: boolean;
 }
 
+/**
+ * GET /api/follows/followers/new-count — the "someone followed you" notification
+ * (docs/FOLLOW_FEATURE.md § "New-follower notifications"). The SEEN time lives on the
+ * device (client localStorage), so the server only counts against the `since` it is given.
+ */
+export interface NewFollowerCountResponse {
+  /** Followers whose follow is newer than `since` (all followers when `since` is absent). */
+  count: number;
+  /**
+   * ISO time of the viewer's newest follow, or null with no followers. The client stores
+   * THIS as its seen mark — a server time, so the device's clock never skews the count.
+   */
+  latestFollowedAt: string | null;
+}
+
 /** One account the viewer has blocked (Settings → Blocked accounts). */
 export interface BlockedUserSummary extends PublicUserIdentity {
   /** ISO timestamp of the block. */

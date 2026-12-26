@@ -3,7 +3,7 @@ import IsoSolid from "./IsoSolid";
 import IsoSpacedText from "./IsoSpacedText";
 import IsoText from "./IsoText";
 import IsoCardWordPrint, { type IsoCardWord } from "./IsoCardWordPrint";
-import { faceTransform, flatPath, insetRect, prism, type WorldRect } from "./geometry";
+import { faceTransform, flatPath, filletedPrism, insetRect, prism, type EdgeFillet, type WorldRect } from "./geometry";
 import { useIsoPalette, useIsoProjector } from "./sceneContext";
 import { FONTS } from "../../../theme/fonts";
 import { WEIGHT } from "../../../theme/scale";
@@ -52,6 +52,15 @@ interface IsoCardProps {
      * over `printOpacity` 0, which those draw their bare cards with.
      */
     word?: IsoCardWord;
+    /** Round the card further than the standard stock (the `/soft-shapes` test page). A module constant: the geometry is memoized on it. */
+    shape?: IsoCardShape;
+}
+
+/** A card's softness: its rounded top edge and its printed panel's corner. (Its own corner is `rect.r`.) */
+export interface IsoCardShape {
+    fillet: EdgeFillet;
+    /** The panel's and head band's corner radius, world units (standard: `PANEL_RADIUS`). */
+    panelRadius: number;
 }
 
 /**
@@ -73,17 +82,20 @@ interface IsoCardProps {
 const FACE_PAD = 0.34;
 const PANEL_RADIUS = 0.24;
 const BAND_DEPTH = 1.05;
-const BAND_RADIUS = PANEL_RADIUS;
 
-const IsoCard: React.FC<IsoCardProps> = ({ rect, z, thickness, figure, label, caption, bandColor, printOpacity = 1, word }) => {
+const IsoCard: React.FC<IsoCardProps> = ({ rect, z, thickness, figure, label, caption, bandColor, printOpacity = 1, word, shape }) => {
     const proj = useIsoProjector();
     const palette = useIsoPalette();
     const bandFill = bandColor ?? palette.cardBand;
-    const geometry = useMemo(() => prism(proj, rect, z, z + thickness), [proj, rect, z, thickness]);
+    const geometry = useMemo(
+        () => (shape ? filletedPrism(proj, rect, z, z + thickness, shape.fillet) : prism(proj, rect, z, z + thickness)),
+        [proj, rect, z, thickness, shape]
+    );
+    const panelRadius = shape?.panelRadius ?? PANEL_RADIUS;
     const faceZ = z + thickness;
 
-    const band: WorldRect = { x: rect.x + FACE_PAD, y: rect.y + FACE_PAD, w: rect.w - 2 * FACE_PAD, d: BAND_DEPTH, r: BAND_RADIUS };
-    const panel: WorldRect = { ...insetRect(rect, FACE_PAD), r: PANEL_RADIUS };
+    const band: WorldRect = { x: rect.x + FACE_PAD, y: rect.y + FACE_PAD, w: rect.w - 2 * FACE_PAD, d: BAND_DEPTH, r: panelRadius };
+    const panel: WorldRect = { ...insetRect(rect, FACE_PAD), r: panelRadius };
     const cx = rect.x + rect.w / 2;
     // The figure + caption centre on the panel below the band, or on the whole panel
     // when there is no band.

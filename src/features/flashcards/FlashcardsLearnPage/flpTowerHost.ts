@@ -59,6 +59,17 @@ export interface FlpTowerHost {
      * parked host, and before the counts have loaded.
      */
     readyBandCounts?: Readonly<Record<string, number>>;
+    /**
+     * Epoch ms the world's next cooling card comes off cooldown (useFlpReadyCounts
+     * `nextReleaseAt`), or null when none does within 24 h. Printed under the "End of the
+     * deck!" card's "Call it a day!" plate (ReadyOutCardLayer). Absent on a parked host.
+     */
+    nextReadyAt?: number | null;
+    /**
+     * Leave the session for Add Cards (acp) — the "End of the deck!" card's "2. Add more
+     * cards" plate. Absent on a parked host.
+     */
+    onAddCards?: () => void;
     /** The learner left the session (the corner exit plate). */
     onExit: () => void;
     /**

@@ -8,6 +8,7 @@ import { requireUserId, handleControllerError } from '../utils/controllerUtils.j
  *   GET    /api/follows/leaderboard      → FollowLeaderboardResponse
  *   GET    /api/follows/following        → FollowUserSummary[]
  *   GET    /api/follows/followers        → FollowUserSummary[]
+ *   GET    /api/follows/followers/new-count?since= → NewFollowerCountResponse
  *   GET    /api/follows/search?q=        → FollowUserSummary[]
  *   PUT    /api/follows/:userId          → 204 (follow; idempotent)
  *   DELETE /api/follows/:userId          → 204 (unfollow; idempotent)
@@ -62,6 +63,10 @@ export class FollowsController {
 
   getFollowers(req: Request, res: Response) {
     return this.sendRead(req, res, 'getFollowers', (id) => this.followsService.listFollowers(id));
+  }
+
+  getNewFollowerCount(req: Request, res: Response) {
+    return this.sendRead(req, res, 'getNewFollowerCount', (id) => this.followsService.countNewFollowers(id, req.query.since));
   }
 
   search(req: Request, res: Response) {

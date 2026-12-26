@@ -1,13 +1,20 @@
-/** Which view the Follow tab shows. Order = the slide order (the leaderboard is position 0). */
-export type FollowView = "board" | "search" | "following" | "followers";
+/**
+ * Which view the Follow tab shows — one per action tile, left to right. Order = the tile
+ * order = the slide order (docs/FOLLOW_FEATURE.md § "The action tiles"). One is always
+ * selected; the leaderboard is the default.
+ */
+export type FollowView = "search" | "follows" | "board";
 
 /** Carousel position of each view — drives the slide direction in FollowBody. */
-export const FOLLOW_VIEW_ORDER: Record<FollowView, number> = { board: 0, search: 1, following: 2, followers: 3 };
+export const FOLLOW_VIEW_ORDER: Record<FollowView, number> = { search: 0, follows: 1, board: 2 };
+
+/** The Follows tile's own sub-tabs (FollowListsBody), left to right. */
+export type FollowListView = "following" | "followers";
 
 /**
- * The props contract shared by the Follow tab's three action bodies — SearchUsersBody,
- * FollowingBody and FollowersBody — which FollowBody slides in while one of its action
- * tiles is selected (docs/FOLLOW_FEATURE.md § "The action tiles").
+ * The props contract shared by the Follow tab's action bodies — SearchUsersBody,
+ * FollowListsBody and the FollowingBody / FollowersBody it hosts — which FollowBody slides
+ * in while their tile is selected (docs/FOLLOW_FEATURE.md § "The action tiles").
  *
  * These live in their own file because each component module may export only its
  * component (the react-refresh rule — see followStyles.ts).

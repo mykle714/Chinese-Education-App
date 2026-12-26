@@ -31,6 +31,12 @@ export function useIsoPalette(): IsoPalette {
 }
 
 /**
+ * Width of the outline behind every solid of a scene, viewBox px (IsoScene `outlinePx`), read by
+ * IsoSolid. 0, the default: none. A stack sets it to 0 for its own parts and outlines the whole.
+ */
+export const IsoOutlineContext = createContext(0);
+
+/**
  * The scene's ambient wash itself, for a component that passes its OWN colours (a deck's
  * band, a world's platform) down to objects: it washes them with this first. Outside a
  * washed scene it is the identity.

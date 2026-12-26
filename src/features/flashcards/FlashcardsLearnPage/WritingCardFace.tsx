@@ -5,8 +5,9 @@ import WritingStage from "../../../components/handwriting/WritingStage";
 import ResultStamp from "../../../components/handwriting/ResultStamp";
 import MiGridGuide from "../../../components/handwriting/MiGridGuide";
 import {
-    guideFades, LEVEL_BEHAVIOR, levelHasGuide, levelPreview, previewShowsWholeCharacter, regionClipPath, WRITING_FOCUS_SIZE,
+    assistLabelVariants, guideFades, LEVEL_BEHAVIOR, levelHasGuide, levelPreview, regionClipPath, WRITING_FOCUS_SIZE,
 } from "../../../components/handwriting/levelBehavior";
+import type { LevelBehavior } from "../../../components/handwriting/levelBehavior";
 import type { Ink, WritingCanvasHandle } from "../../../components/handwriting/types";
 import { resolveDisplayDefinition, resolveDisplayPronunciation } from "../../../utils/definitionUtils";
 import { WRITING_LEVELS } from "../../../../server/contracts/writingLevels";
@@ -19,7 +20,7 @@ import GlossText from "../../../components/GlossText";
 import { iconImageUrl } from "../../../cardIcons/cardIconLayout";
 import type { LookalikeMatch } from "../../../components/handwriting/lookalikes";
 import LookalikeNotice from "./LookalikeNotice";
-import WritingSourceWords, { WritingCardKey } from "./WritingSourceWords";
+import WritingCardKey from "./WritingCardKey";
 import { resolveCardLook } from "../../../cardIcons/cardLook";
 
 /**
@@ -33,9 +34,8 @@ import { resolveCardLook } from "../../../cardIcons/cardLook";
  *
  *   FRONT  a header row — tone-coloured pinyin over the dd on the left, the
  *          card's icon on the right (`headerIconId`) — then the TOOL ROW (`FaceToolRow`):
- *          Clear · Undo on the left, the "Used in" button (WritingSourceWords: a popover of
- *          the learner's words containing the character, masked) and the level's assist key
- *          (Show / Next / Flash) on the right — then the one cell, as large as the space
+ *          Clear · Undo on the left, the level's assist key (Show / Next / Flash) on the
+ *          right — then the one cell, as large as the space
  *          left allows (`useCellSize`). The cell carries the notebook's teal 米字格 guide
  *          (MiGridGuide, under the stage) and the level label ("Level N  ·  name") in its
  *          bottom-right corner, on both faces. The learner WRITES IN THE CELL itself (since
@@ -51,7 +51,7 @@ import { resolveCardLook } from "../../../cardIcons/cardLook";
  *          (`levelPreview`): the outline for Walk-through / Trace / Step-through, the first
  *          region for Sections, nothing for Memorize / Flash / Blank / Timed (Memorize's
  *          outline is its study phase, shown only once the card is the front).
- *   BACK   the same layout, except the source words show the character unmasked; the cell shows the learner's ink over the WHOLE outline with
+ *   BACK   the same layout, with the tool row empty (nothing to edit); the cell shows the learner's ink over the WHOLE outline with
  *          its ✓ / ✗, the stroke-order animation looping on the outline behind the ink
  *          (from the end of the flip; every level, only on the interactive card). When the ink
  *          was read as a listed look-alike (`lookalike`) LookalikeNotice sits at the
@@ -135,11 +135,6 @@ export default function WritingCardFace({
     const { gridRef, cellPx, areaPx } = useCellSize(notice !== null);
     // The notice's width: the old 2×2 block's (two cells and a gap).
     const noticeWidth = cellPx * 2 + CELL_GAP;
-    // Source words mask the character on the FRONT unless the level already previews all
-    // of it (levels 1–3), where a ? would hide nothing. The BACK is the reveal (the whole
-    // outline sits behind the ink), so it never masks.
-    const maskChar = back || previewShowsWholeCharacter(spec.mode) ? undefined : character;
-
     const result = back && results ? (results[0] ? "correct" : "wrong") : null;
     const ink = inks[0] ?? [];
     // The live canvas: the interactive front card only (the host passes `drawing` there).
@@ -210,13 +205,10 @@ export default function WritingCardFace({
                 )}
             </Box>
 
-            {/* Clear · Undo on the left (front only); Used in + the assist key on the right. */}
-            <FaceToolRow back={back} drawing={live} restingAssistLabel={behavior.button?.label ?? null}>
-                {/* Which of the learner's words the character is from (renders nothing when none). */}
-                <WritingSourceWords words={entry.writingSourceWords ?? []} maskChar={maskChar} interactive={interactive} />
-            </FaceToolRow>
+            {/* Clear · Undo on the left, the assist key on the right (front only). */}
+            <FaceToolRow back={back} drawing={live} assistButton={behavior.button} />
 
-            {/* The grid AREA fills the space under the "Used in" button; the one
+            {/* The grid AREA fills the space under the tool row; the one
                 cell inside is as large as it allows (useCellSize), centred. */}
             <Box ref={gridRef} className="writing-card-face__grid-area" sx={{ flex: 1, minHeight: 0, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", py: `${GRID_AREA_PAD_Y}px` }}>
             <Box
@@ -354,19 +346,18 @@ export default function WritingCardFace({
 }
 
 /**
- * The row between the header and the cell: Clear · Undo on the left (front only), the
- * "Used in" key and the level's assist key on the right (owner, 2026-12-21: "Clear Undo ←
- * → Used in", the assist key in the same row). Every front face draws the row, so the
- * peeking card's layout matches the front card's and nothing moves when it is promoted;
- * only the live front card's keys are enabled. The back face (graded, nothing to edit)
- * keeps only the Used in key, still right-aligned.
+ * The row between the header and the cell: Clear · Undo on the left, the level's assist
+ * key on the right (owner, 2026-12-21). Every front face draws the row, so the peeking
+ * card's layout matches the front card's and nothing moves when it is promoted; only the
+ * live front card's keys are enabled. The back face (graded, nothing to edit) draws the
+ * row EMPTY — its height floor (`TOOL_ROW_HEIGHT`) keeps the cell where it was, so the
+ * flip does not move it. The "Used in" key that sat on the right was removed 2026-12-22.
  */
-function FaceToolRow({ back, drawing, restingAssistLabel, children }: {
+function FaceToolRow({ back, drawing, assistButton }: {
     back: boolean;
     drawing: WritingCardDrawing | null;
-    /** The level's assist key label at rest (null = the level has no assist key). */
-    restingAssistLabel: string | null;
-    children: React.ReactNode;
+    /** The level's assist button (LEVEL_BEHAVIOR → `button`; null = the level has none). */
+    assistButton: LevelBehavior["button"];
 }) {
     const editDisabled = !drawing || drawing.editDisabled;
     return (
@@ -383,19 +374,21 @@ function FaceToolRow({ back, drawing, restingAssistLabel, children }: {
                     </WritingCardKey>
                 </Box>
             )}
-            <Box className="writing-card-face__info-keys" sx={{ ml: "auto", display: "flex", alignItems: "center", gap: 0.75 }}>
-                {children}
-                {!back && restingAssistLabel !== null && (
-                    <WritingCardKey
-                        className="writing-card-face__assist"
-                        disabled={!drawing?.assist || drawing.assist.disabled}
-                        onPress={() => drawing?.assist?.onPress()}
-                    >
-                        {/* The peeking card has no live guide: it shows the level's resting label. */}
-                        {drawing?.assist?.label ?? restingAssistLabel}
-                    </WritingCardKey>
-                )}
-            </Box>
+            {!back && assistButton && (
+                <WritingCardKey
+                    className="writing-card-face__assist"
+                    disabled={!drawing?.assist || drawing.assist.disabled}
+                    onPress={() => drawing?.assist?.onPress()}
+                    // Fixed width: sized to the widest text the key can show (label, the
+                    // cooldown count, "Used"), so turning into a timer never resizes it.
+                    sizeTo={assistLabelVariants(assistButton)}
+                    // Pushed to the row's right end.
+                    sx={{ ml: "auto" }}
+                >
+                    {/* The peeking card has no live guide: it shows the level's resting label. */}
+                    {drawing?.assist?.label ?? assistButton.label}
+                </WritingCardKey>
+            )}
         </Box>
     );
 }
@@ -415,7 +408,7 @@ const TOOL_ROW_HEIGHT = 28;
 
 /** Gap between the cell and the look-alike notice, px — also subtracted when sizing the cell beside one. */
 const CELL_GAP = 12;
-/** Vertical gap between the face's rows (header, "Used in", grid area), px. */
+/** Vertical gap between the face's rows (header, tool row, grid area), px. */
 const FACE_ROW_GAP = 8;
 /** The grid area's top/bottom padding, px. */
 const GRID_AREA_PAD_Y = 8;

@@ -142,9 +142,9 @@ bottom anchor (`DEFINITION_FLOOR`, or above the strip), so a one-line gloss sits
 two-line one fills it (`MiniCard` → `wrapDefinitionBand`, 2026-12-21); the other faces keep the
 bottom anchor. Two characters is the cap: the
 caller puts longer words on another size (one that slips through is set at `xxs` and wrapped).
-Regular chrome: 8px corner, 4px stock wall. Only caller: the writing flp's "More" popover
-(`WritingSourceWords.tsx`, WRITING_PRACTICE_REWORK.md § 3b), the first user of
-`MiniCard maskChar`. acp excludes it from its pack sizes (`AddCardsPage` → `PackCardSize`).
+Regular chrome: 8px corner, 4px stock wall. **No caller since 2026-12-22**: its one caller,
+the writing flp's "Used in" popover (also the only user of `MiniCard maskChar`), was removed
+(WRITING_PRACTICE_REWORK.md § 3b). acp excludes it from its pack sizes (`AddCardsPage` → `PackCardSize`).
 
 ### Long words on the mini card
 

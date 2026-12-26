@@ -10,7 +10,7 @@ A session with no hint-worthy card never
 sees the pawn.
 
 Parent: [DECK_TOWER.md](./DECK_TOWER.md) (the flp runs only inside td). Related:
-[WRITING_PRACTICE_REWORK.md](./WRITING_PRACTICE_REWORK.md) § 3b (the source words that replaced the writing world's used-in hint),
+[WRITING_PRACTICE_REWORK.md](./WRITING_PRACTICE_REWORK.md) § 3b (the source words that replaced the writing world's used-in hint, themselves removed 2026-12-22),
 [ISO_ART_FRAMEWORK.md](./ISO_ART_FRAMEWORK.md) (§ IsoPawn, § IsoPlatform),
 [BEGINNER_KEYBOARD.md](./BEGINNER_KEYBOARD.md) § 6z-4 (the shared hint-bubble motion).
 

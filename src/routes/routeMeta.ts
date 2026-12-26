@@ -277,6 +277,20 @@ const PAGE_ROUTES: RouteMeta[] = [
     note: "Feature-tester (with testing features on) or admin only; the page bounces everyone else and Menu hides its tile.",
   },
   {
+    path: "/soft-shapes",
+    access: "any",
+    shell: "frame",
+    chrome: "leaf",
+    note: "Test page for the softer, rounder shapes (features/softShapes). Same gate as /tester-dashboard.",
+  },
+  {
+    path: "/thick-outlines",
+    access: "any",
+    shell: "frame",
+    chrome: "leaf",
+    note: "Test page for thick outlines on today's assets (features/thickOutlines). Same gate as /tester-dashboard.",
+  },
+  {
     path: "/settings",
     access: "open",
     shell: "frame",

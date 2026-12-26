@@ -16,7 +16,8 @@ import { getBreakdownItems } from "../../../../utils/breakdownUtils";
  * Main (core) and reading have `wrong-streak`, a study tip shown only on a card whose last
  * `WRONG_STREAK_LENGTH` marks in the world were all wrong. Writing has no card hint of its
  * own: its used-in hint was dropped on 2026-11-22, when the writing card started naming
- * the words its character comes from itself (WritingSourceWords.tsx). Every world
+ * the words its character comes from itself (a "Used in" key, itself removed 2026-12-22 —
+ * docs/WRITING_PRACTICE_REWORK.md § 3b). Every world
  * also has `deck-review`, a session-level line said on a dive's first card when most of the
  * deck is review (Comfortable + Mastered); it outranks the card's own hint. A card with
  * no hint returns null and the pawn says nothing (it is mounted in every world, owner's
@@ -180,7 +181,7 @@ export function pawnHintFor(world: FlpWorld, entry: VocabEntry | null, deckRevie
     if (deckReviewKey) return deckReviewHint(deckReviewKey);
     switch (world) {
         case "writing":
-            // The card names its source words itself (WritingSourceWords.tsx).
+            // No card hint (the used-in hint went 2026-11-22; WRITING_PRACTICE_REWORK.md § 3b).
             return null;
         case "core":
         case "reading":

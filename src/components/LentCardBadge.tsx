@@ -96,23 +96,28 @@ export interface LentCardBadgeProps {
      */
     top?: number | string;
     right?: number | string;
+    /**
+     * Set to sit in the top-LEFT corner instead: `right` is then ignored. Match Speed's
+     * cards use it (top-left since 2026-12-22).
+     */
+    left?: number | string;
 }
 
 /**
  * The corner badge form: the icon on a soft disc, absolutely positioned into the
- * top-right of whatever it is placed in. The host must be `position: relative`.
+ * top-right of whatever it is placed in (top-left with `left`). The host must be `position: relative`.
  *
  * `pointerEvents: none` is load-bearing on a game card — the badge sits inside the
  * card's own tap target, and a badge that swallowed a pointerdown would read to the
  * player as a tap that did not register.
  */
-export const LentCardBadge: React.FC<LentCardBadgeProps> = ({ size = 13, className, top = 3, right = 3 }) => (
+export const LentCardBadge: React.FC<LentCardBadgeProps> = ({ size = 13, className, top = 3, right = 3, left }) => (
     <span
         className={className ? `lent-card-badge ${className}` : "lent-card-badge"}
         style={{
             position: "absolute",
             top,
-            right,
+            ...(left !== undefined ? { left } : { right }),
             display: "flex",
             alignItems: "center",
             justifyContent: "center",

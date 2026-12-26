@@ -1,30 +1,32 @@
 import { BentoTile, toggleTileSx } from "../../components/bento";
+import { notificationBadgeLabel } from "../../components/notificationBadgeFace";
 import type { RampHue } from "../../theme/colors";
-import { playFloatingPlateSquish } from "../../theme/floatingPlate";
 import type { FollowView } from "./followView";
+import { useNewFollowerCount } from "../../hooks/useNewFollowerCount";
 
 /**
- * FollowActionTiles — the Follow tab's Search / Following / Followers tiles
+ * FollowActionTiles — the Follow tab's Search / Follows / Leaderboard tiles
  * (docs/FOLLOW_FEATURE.md § "The action tiles"): the 3-up `compact` bento tiles (hue,
- * ghost glyph, one-word title), acting as a toggle group instead of navigating.
+ * ghost glyph, one-word title), acting as a radio group instead of navigating.
  *
- * Contract: at most one tile selected. Tapping the selected tile deselects it (back to the
- * leaderboard); tapping another moves the selection across. The host (FollowBody) owns
- * the state and the slide; this file only draws it.
+ * Contract: EXACTLY one tile selected (Leaderboard by default). Tapping another moves the
+ * selection across; tapping the selected tile does nothing. The host (FollowBody) owns the
+ * state and the slide; this file only draws it.
  *
- * The selected / dimmed states are the shared toggle-tile system
- * (src/components/bento/toggleTileSx.ts). A tap plays the Community keys' SQUISH
- * (theme/floatingPlate.ts → `playFloatingPlateSquish`: narrower-and-taller, then spring
- * back; user 2026-12-13) — no press while the finger is down.
+ * The selected look is the shared toggle-tile ring (src/components/bento/toggleTileSx.ts):
+ * an ink border on the selected tile, every tile at its full MID fill, no tap motion
+ * (user, 2026-12-22 — it replaced the sibling fade + Community squish).
  * The hues are the ones the Send / Accept / Remove tiles wore before the follow system
- * (blu / grn / red, kept by the user 2026-12-14). They no longer encode valence: none of
- * the three bodies is destructive (Block lives on Followers rows, Unblock in Settings).
+ * (blu / grn / red, kept by the user 2026-12-14). They do not encode valence.
+ *
+ * The Follows tile's pin is the new-follower count (useNewFollowerCount), the sum of its
+ * sub-tabs' notifications — today only Followers has any.
  *
  * Layer: feature view (src/features/follows). Rendered by FollowBody, inside its Bento grid.
  */
 
 interface ActionTile {
-    view: Exclude<FollowView, "board">;
+    view: FollowView;
     title: string;
     hue: RampHue;
     icon: string;
@@ -32,19 +34,23 @@ interface ActionTile {
 
 const TILES: ActionTile[] = [
     { view: "search", title: "Search", hue: "blu", icon: "person_search" },
-    { view: "following", title: "Following", hue: "grn", icon: "how_to_reg" },
-    { view: "followers", title: "Followers", hue: "red", icon: "group" },
+    // The old Followers tile's glyph (user, 2026-12-22): this tile holds both lists.
+    { view: "follows", title: "Follows", hue: "grn", icon: "group" },
+    { view: "board", title: "Leaderboard", hue: "red", icon: "leaderboard" },
 ];
 
 interface FollowActionTilesProps {
-    /** The selected view, or "board" when no tile is selected. */
+    /** The selected view. */
     view: FollowView;
-    /** Select a tile, or deselect it when it is the selected one. */
-    onToggle: (view: Exclude<FollowView, "board">) => void;
+    /** Select a tile (a no-op for the selected one). */
+    onSelect: (view: FollowView) => void;
 }
 
 /** A fragment, not a wrapper: the tiles are cells of the host's Bento grid. */
-function FollowActionTiles({ view, onToggle }: FollowActionTilesProps) {
+function FollowActionTiles({ view, onSelect }: FollowActionTilesProps) {
+    const { count: newFollowerCount } = useNewFollowerCount();
+    // Each tile's notification count — a parent wears the sum of its children's.
+    const badgeFor = (tile: FollowView) => (tile === "follows" ? newFollowerCount : 0);
     return (
         <>
             {TILES.map((tile) => {
@@ -58,12 +64,10 @@ function FollowActionTiles({ view, onToggle }: FollowActionTilesProps) {
                         icon={tile.icon}
                         variant="compact"
                         pressed={selected}
-                        onClick={(e) => {
-                            // The tap's whole motion: squish the tile, then flip the view.
-                            playFloatingPlateSquish(e.currentTarget as HTMLElement);
-                            onToggle(tile.view);
-                        }}
-                        sx={toggleTileSx(view !== "board" && !selected, tile.hue)}
+                        pin={badgeFor(tile.view) > 0 ? notificationBadgeLabel(badgeFor(tile.view)) : undefined}
+                        pinTone="alert"
+                        onClick={() => onSelect(tile.view)}
+                        sx={toggleTileSx(selected)}
                     />
                 );
             })}

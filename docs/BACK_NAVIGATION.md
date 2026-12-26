@@ -229,5 +229,5 @@ None: the Dictionary page never navigates away to show a result (it raises the e
 | Rule 2 | `src/games/runtime/ChallengeRoundScoreboard.tsx`; access bounce in `TesterDashboardPage`; `WordSearchPage` launch guard |
 | Rule 4 | `src/games/runtime/useGameBack.ts`; `useChallengeRound.ts` (unmount / `pagehide` finalise); `IWSceneEditorPage.tsx` → `handleBack`; `FlashcardsLearnPage.tsx` → `handleBack` + `ProvisionalSortOffer` |
 | § 3.1 acp / flp rows | `AddCardsPage.tsx` → `leave`, `dashBack`; `DeckTowerPage.tsx` → `towerExit`; `FlashcardsLearnPage.tsx` → `leaveSession` (`tower.onExit`) |
-| Rule 6 | `ChallengeHistoryPage.tsx` (`state.from`) → `ChallengeDetailPage.tsx` (`backTo`); `ProvisionalSortOffer` → `AddCardsPage.tsx` (`?from=`, `originLabelFor`) |
+| Rule 6 | `ChallengeHistoryPage.tsx` (`state.from`) → `ChallengeDetailPage.tsx` (`backTo`); `ProvisionalSortOffer` → `AddCardsPage.tsx` (`?from=`, the page back arrow) |
 | § 3.1 Inventory | every `onBack=` in `src/` (`grep -rn "onBack={" src`) |

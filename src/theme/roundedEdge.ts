@@ -109,3 +109,21 @@ export const roundedEdgeFilletDown = (face: string, wall: string) =>
  */
 export const roundedEdgeRimLightTop = (face: string, insideRingPx = 0) =>
     `inset 0 ${RIM_LIGHT_PX + insideRingPx}px 0 0 ${rimLightColor(face)}`;
+
+/**
+ * THE SOFT EDGE (soft-shape experiment, 2026-12-25; only the `/soft-shapes` test page turns it on): a WIDE fillet round the top face of a
+ * diagonal-wall object, in place of the 1px rim light — the face rolls over into its wall
+ * rather than meeting it at a line. Two blurred inset shadows: a highlight along the lit
+ * top-left edges and the wall's tone along the bottom-right ones. Blurred, so neither reads
+ * as a second outline (the reason the hairline was dropped from the floating plates).
+ * `fillPx` is about how far in from the edge the roll reaches. The iso scene's form of the
+ * same thing is iso/geometry.ts → `filletedPrism`.
+ * Used by, when passed `softEdgePx`: theme/floatingPlate.ts (the soft menu keys).
+ */
+export const softEdge = (face: string, wall: string, fillPx: number) => {
+    const offset = fillPx / 2;
+    return [
+        `inset ${offset}px ${offset}px ${offset}px ${rimLightColor(face)}`,
+        `inset ${-offset}px ${-offset}px ${fillPx}px ${wall}`,
+    ];
+};

@@ -19,10 +19,12 @@ interface BankingAvatarButtonProps {
     onClick: () => void;
     /** td's night share, forwarded to the plate's cast shadow (HeaderAvatarButton). */
     nightShare?: number;
+    /** Forwarded to HeaderAvatarButton's notification badge. */
+    notifyCount?: number;
     className?: string;
 }
 
-function BankingAvatarButton({ onClick, nightShare, className }: BankingAvatarButtonProps) {
+function BankingAvatarButton({ onClick, nightShare, notifyCount, className }: BankingAvatarButtonProps) {
     const frame = useBankingFrame();
     const anchorRef = useBankingAnchorRef("avatar");
     return (
@@ -30,6 +32,7 @@ function BankingAvatarButton({ onClick, nightShare, className }: BankingAvatarBu
             className={className}
             onClick={onClick}
             nightShare={nightShare}
+            notifyCount={notifyCount}
             glowPx={frame?.glowPx ?? 0}
             // The halo holds the colour of the last ember to land; before the first lands
             // there is no glow to colour, so the default orange never shows.

@@ -6,6 +6,7 @@ import { FONTS } from "../../theme/fonts";
 import { WEIGHT } from "../../theme/scale";
 import { SHADOW } from "../../theme/shadows";
 import { TAB_SWIPE_TRANSITION } from "./sheetStyled";
+import NotificationBadge from "../NotificationBadge";
 
 /**
  * SheetSegmentedTabs — a sheet's tab selector, as the Tower Tier 2 design draws the eip's
@@ -16,7 +17,12 @@ import { TAB_SWIPE_TRANSITION } from "./sheetStyled";
  * Replaced the shelf system's underlined `.tabs2` (2026-10-29). In the eip the word trail
  * above is bare breadcrumb text, so this is the panel's one filled control.
  *
- * Layer: shared presentational. Depended on by: InfoCardPanelBody, AccountSheet.
+ * A tab may carry a notification `badge` count: the app's NotificationBadge, hung off
+ * the label's right side (not on a corner, where the track's rounded edge would cut it). It
+ * is out of flow, so the label stays centred in its segment with or without a badge.
+ *
+ * Layer: shared presentational. Depended on by: InfoCardPanelBody, AccountSheet,
+ * FollowListsBody.
  * Docs: docs/EIP_SHEET_GESTURES.md § Telescope, § Page-style sheet header.
  */
 
@@ -93,6 +99,10 @@ const Segment = styled(Box)({
     position: "relative",
     zIndex: 1,
     flex: 1,
+    // Centres the label alone; a notification badge hangs off it (LabelAnchor).
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
     textAlign: "center",
     padding: "7px 2px",
     borderRadius: 9,
@@ -103,8 +113,17 @@ const Segment = styled(Box)({
     background: "transparent",
 });
 
+// Shrink-wraps the label and is the badge's positioning context, so the badge sits just
+// right of the text without taking part in the segment's centring.
+const LabelAnchor = styled(Box)({
+    position: "relative",
+});
+
+const BADGE_GAP = 6;
+
 interface SheetSegmentedTabsProps {
-    tabs: readonly { label: string; className?: string }[];
+    /** `badge`: a notification count drawn after the label; 0 / absent = none. */
+    tabs: readonly { label: string; className?: string; badge?: number }[];
     selected: number;
     onSelect: (index: number) => void;
     colors?: SheetSegmentedTabsColors;
@@ -132,20 +151,32 @@ function SheetSegmentedTabs({ tabs, selected, onSelect, colors = DEFAULT_COLORS,
                     onClick={() => onSelect(index)}
                     className={tab.className}
                 >
-                    {/* Design `.tabs b`: 14px semibold, ink when selected. */}
-                    <Typography
-                        className="sheet-segmented-tabs__label"
-                        sx={{
-                            fontSize: 14,
-                            fontWeight: WEIGHT.semibold,
-                            color: selected === index ? colors.ink : colors.muted,
-                            fontFamily: FONTS.sans,
-                            userSelect: "none",
-                            lineHeight: 1,
-                        }}
-                    >
-                        {tab.label}
-                    </Typography>
+                    <LabelAnchor className="sheet-segmented-tabs__label-anchor">
+                        {/* Design `.tabs b`: 14px semibold, ink when selected. */}
+                        <Typography
+                            className="sheet-segmented-tabs__label"
+                            sx={{
+                                fontSize: 14,
+                                fontWeight: WEIGHT.semibold,
+                                color: selected === index ? colors.ink : colors.muted,
+                                fontFamily: FONTS.sans,
+                                userSelect: "none",
+                                lineHeight: 1,
+                            }}
+                        >
+                            {tab.label}
+                        </Typography>
+                        <NotificationBadge
+                            count={tab.badge ?? 0}
+                            className="sheet-segmented-tabs__badge"
+                            sx={{
+                                position: "absolute",
+                                left: `calc(100% + ${BADGE_GAP}px)`,
+                                top: "50%",
+                                transform: "translateY(-50%)",
+                            }}
+                        />
+                    </LabelAnchor>
                 </Segment>
             ))}
         </Track>

@@ -64,7 +64,7 @@ export type MiniCardSize = "regular" | "compact" | "large" | "micro";
  * word of at most MICRO_CARD_MAX_CHARS characters; a caller with longer words draws those
  * on another size (a longer word still renders, smaller and wrapped, but crowds the gloss).
  *
- * Only caller: the writing flp's "More" popover (WritingSourceWords.tsx).
+ * No caller since 2026-12-22 (its one caller, the writing flp's "Used in" popover, was removed).
  * Referenced by docs/CARD_LIBRARY.md § "The micro face" and docs/WRITING_PRACTICE_REWORK.md § 3b.
  */
 export const MICRO_CARD_MAX_CHARS = 2;

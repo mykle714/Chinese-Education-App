@@ -88,7 +88,7 @@ interface ForeignTextBaseProps {
     // in place of the glyph, keeping its pinyin and its cell width (CPCDRowItem.masked).
     // Row layout only: block and inline layouts ignore it, as does Latin-script plain
     // text. High-level API only (`text`); `items` callers set `masked` per item.
-    // Used by the writing flp card's source words (FlashcardsLearnPage/WritingSourceWords.tsx,
+    // No caller since the writing flp card's source words were removed (2026-12-22,
     // docs/WRITING_PRACTICE_REWORK.md § 3b).
     maskChar?: string;
     // Font for every LATIN glyph this renders: the cpcd pinyin overlay (all three

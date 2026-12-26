@@ -6,10 +6,11 @@ import { COLORS } from "../theme/colors";
 import { FONTS } from "../theme/fonts";
 import { WEIGHT } from "../theme/scale";
 import { floatingPlateSx } from "../theme/floatingPlate";
+import NotificationBadge from "./NotificationBadge";
 
-// The signed-in learner's profile picture as a header button, in the Deck Tower
-// header's far-right corner (MobileTabScreen `headerTrailingActions`, right of the
-// minute-points flame). The host decides what a tap does — td raises the AccountSheet
+// The signed-in learner's profile picture as a header button, at the Deck Tower
+// header's LEFT edge (MobileTabScreen `headerLeadingContent`; moved from the far-right
+// corner, right of the flame, 2026-12-22). The host decides what a tap does — td raises the AccountSheet
 // (there is no /account page; Dictionary took its footer slot on 2026-10-09).
 //
 // Its only caller is `BankingAvatarButton` (src/minutePoints/dailyBanking), rendered by
@@ -36,6 +37,11 @@ import { floatingPlateSx } from "../theme/floatingPlate";
 // `BankingAvatarButton` subscribes to the run and forwards `glowPx`, so the run's
 // per-frame updates stay inside that leaf.
 //
+// NOTIFICATIONS: `notifyCount` hangs the app's numbered NotificationBadge off the plate's
+// top-right corner — the SUM of the AccountSheet's tab counts (today only the Follow tab's
+// new followers; DeckTowerAvatar computes it). It is a sibling of the button, not a child:
+// the button clips its content (`overflow: hidden`) to keep the icon on the face.
+//
 // Docs: docs/DECK_TOWER.md (§ "Layers"), docs/DAILY_MINUTE_BANKING.md (glow),
 // docs/SHELF_REDESIGN.md (flame position).
 /** The avatar square's side, px — shared with the AccountSheet's avatar (AccountPane). */
@@ -59,8 +65,13 @@ interface HeaderAvatarButtonProps {
     buttonRef?: (node: HTMLElement | null) => void;
     /** Night's share of the light, 0 → 1: deepens the plate's cast shadow (td's `TowerLight.nightShare`). Default 0. */
     nightShare?: number;
+    /** The notification count on the plate's corner (see NOTIFICATIONS); 0 / omitted = none. */
+    notifyCount?: number;
     className?: string;
 }
+
+/** How far the notification badge overhangs the plate's top-right corner, px. */
+const BADGE_OVERHANG_PX = 6;
 
 function HeaderAvatarButton({
     onClick,
@@ -68,6 +79,7 @@ function HeaderAvatarButton({
     glowColor = COLORS.fireActive,
     buttonRef,
     nightShare = 0,
+    notifyCount = 0,
     className,
 }: HeaderAvatarButtonProps) {
     const { user } = useAuth();
@@ -138,6 +150,11 @@ function HeaderAvatarButton({
                     initial
                 )}
             </Box>
+            <NotificationBadge
+                count={notifyCount}
+                className="header-avatar-button__notify-badge"
+                sx={{ position: "absolute", top: -BADGE_OVERHANG_PX, right: -BADGE_OVERHANG_PX }}
+            />
         </Box>
     );
 }

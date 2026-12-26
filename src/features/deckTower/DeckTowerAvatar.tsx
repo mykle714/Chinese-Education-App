@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import BankingAvatarButton from "../../minutePoints/dailyBanking/BankingAvatarButton";
 import AccountSheet from "../../pages/AccountSheet";
+import { useNewFollowerCount } from "../../hooks/useNewFollowerCount";
 
 /**
- * DeckTowerAvatar — the learner's profile picture in the Deck Tower header's far-right
- * corner (MobileTabScreen `headerTrailingActions`;
+ * DeckTowerAvatar — the learner's profile picture at the Deck Tower header's left edge
+ * (MobileTabScreen `headerLeadingContent`, where the title used to be; owner, 2026-12-22;
  * docs/DECK_TOWER.md § "Layers"). A tap raises the AccountSheet — the app's only
  * route to Account, Settings and sign-out.
  *
@@ -19,6 +20,10 @@ import AccountSheet from "../../pages/AccountSheet";
  * destination and wears its flame-orange glow (docs/DAILY_MINUTE_BANKING.md § 3) — td
  * mounts the `DailyBankingProvider`. The glow is a layer behind the plate.
  *
+ * NOTIFICATIONS: the avatar wears the SUM of the AccountSheet's tab counts (every parent
+ * aggregates its children's — NotificationBadge). Today that is only the Follow tab's new
+ * followers (useNewFollowerCount); add any future tab's count here.
+ *
  * Layer: page-private component (feature module `src/features/deckTower`); data comes
  * from AuthContext via HeaderAvatarButton / AccountSheet, the run from DailyBankingContext.
  *
@@ -32,12 +37,14 @@ interface DeckTowerAvatarProps {
 
 const DeckTowerAvatar: React.FC<DeckTowerAvatarProps> = ({ nightShare }) => {
     const [accountOpen, setAccountOpen] = useState(false);
+    const { count: newFollowerCount } = useNewFollowerCount();
     return (
         <>
             <BankingAvatarButton
                 className="deck-tower-page__avatar-button"
                 onClick={() => setAccountOpen(true)}
                 nightShare={nightShare}
+                notifyCount={newFollowerCount}
             />
             {/* Portaled to the frame's overlay host by SheetPanel, so where it sits in
                 this tree does not affect its geometry. */}

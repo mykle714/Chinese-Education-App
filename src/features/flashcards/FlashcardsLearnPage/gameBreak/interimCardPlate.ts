@@ -7,7 +7,7 @@ import { PLATE_WALL_PX, towerPlateSx, type PlateTones } from "../../../../theme/
  * interimCardPlate — the plate buttons on the flp's INTERIM cards: the cards that sit in
  * the word stack without being words. Shared by the game break's title card
  * (GameBreakCard.tsx: Skip / Play) and results card (GameBreakResultCard.tsx: Continue), and the out-of-ready-cards card
- * (../ReadyOutCardLayer.tsx: "Got it!", "Do another N"). They are the tower's floor-plate push button
+ * (../ReadyOutCardLayer.tsx: the "End of the deck!" card's three plates, "Do another N"). They are the tower's floor-plate push button
  * (src/theme/towerPlate.ts), cut full-size for a card panel.
  *
  * Docs: docs/FLP_GAME_BREAKS.md § 5, docs/DECK_TOWER.md § "Running out of ready cards".
@@ -21,12 +21,17 @@ import { PLATE_WALL_PX, towerPlateSx, type PlateTones } from "../../../../theme/
 export const SIDEWAYS_ACTIONS_MAX_PX = 340;
 
 /**
- * Hand-tuned walls for faces where `shadeHex` (HSL lightness) fails to darken. Cyan is
- * the case: HSL-darkening teaM pushes it toward neon #00FFFF, so its sides looked brighter
- * than its face. Keyed by the face hex. Colours live in theme/colors.ts (`teaWallL/R`).
+ * Hand-tuned walls for faces where `shadeHex` (HSL lightness) fails to darken. Cyan and
+ * green are the cases. Cyan: HSL-darkening teaM pushes it toward neon #00FFFF, so its sides looked brighter
+ * than its face; green barely darkens (L 90.5 → 84). Keyed by the face hex. Colours live in theme/colors.ts
+ * (`teaWallL/R`, `grnWallL/R`). Applies to every green plate: the game break cards of a
+ * green-hued game too.
  */
 const WALL_OVERRIDES: Record<string, { left: string; right: string }> = {
     [COLORS.teaM]: { left: COLORS.teaWallL, right: COLORS.teaWallR },
+    // Green: HSL-darkening grnM barely darkens it and goes neon (the "End of the deck!"
+    // card's green plate stood out against its blue and red neighbours).
+    [COLORS.grnM]: { left: COLORS.grnWallL, right: COLORS.grnWallR },
 };
 
 /** A ramp hue as slab tones: the face is its mid tier, the wall a shade down. */

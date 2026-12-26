@@ -1159,65 +1159,6 @@ export class VocabEntryDAL extends BaseDAL<VocabEntry, VocabEntryCreateData, Voc
   }
 
   /**
-   * The writing flp's SOURCE WORDS for every single character in `chars` at once: ALL of
-   * the learner's own sorted words containing the character (any length — idioms too —
-   * but not the character's own card), most frequent first (`frequencyScore DESC NULLS
-   * LAST`, then shortest, then `entryKey`). No dictionary words and no limit: the card
-   * shows the first 3 and its "See all" popover the rest, so the whole list travels with
-   * the card. These are the words that put the character in the writing deck
-   * (dal/shared/writingDeck.ts), so a deck character always has at least one — unless it
-   * is only in the deck as the learner's own 1-character card.
-   *
-   * Feeds `VocabEntry.writingSourceWords` (client: FlashcardsLearnPage/WritingSourceWords).
-   * Chinese-only. Keys of the result are the characters asked for; one with no words maps
-   * to []. Non-single-character inputs are ignored.
-   *
-   * Referenced by: OnDeckVocabService.enrichMultipleWithUsedIn (writing bar only).
-   * Docs: docs/WRITING_PRACTICE_REWORK.md § 3b "Source words".
-   */
-  async findWritingSourceWordsForCharacters(
-    userId: string,
-    chars: string[],
-    language: string
-  ): Promise<Map<string, UsedInItem[]>> {
-    const byChar = new Map<string, UsedInItem[]>();
-    if (language !== 'zh') return byChar;
-    const unique = [...new Set(chars.filter((c) => !!c && [...c].length === 1))];
-    if (unique.length === 0) return byChar;
-    for (const c of unique) byChar.set(c, []);
-
-    const result = await this.dbManager.executeQuery<UsedInRow & { forChar: string }>(async (client) =>
-      client.query(`
-        SELECT c.ch AS "forChar",
-               ve.id AS "vocabEntryId",
-               ve."entryKey",
-               de.pronunciation,
-               de.definition,
-               de."definitionClusters",
-               ve."selectedSense",
-               de."frequencyScore"
-          FROM unnest($2::text[]) AS c(ch)
-          JOIN vocabentries_zh ve
-            ON ve."userId" = $1
-           AND ve.language = 'zh'
-           AND ve."entryKey" <> c.ch
-           AND position(c.ch IN ve."entryKey") > 0
-           -- The learner's own words: the deck is built from sorted words only.
-           AND ${vetSortedClause()}
-          LEFT JOIN LATERAL (
-            SELECT pronunciation, definitions->>0 AS definition, "definitionClusters", "frequencyScore"
-              FROM dictionaryentries_zh
-             WHERE word1 = ve."entryKey" AND language = 'zh'
-             LIMIT 1
-          ) de ON true
-         ORDER BY c.ch, de."frequencyScore" DESC NULLS LAST, char_length(ve."entryKey") ASC, ve."entryKey" ASC
-      `, [userId, unique])
-    );
-    for (const row of result.recordset) byChar.get(row.forChar)?.push(toUsedInItem(row));
-    return byChar;
-  }
-
-  /**
    * The eip used-in preview (offset 0) for EVERY single character in `chars`, in ONE
    * query: `unnest(chars)` LATERAL-joined to the same per-character query
    * `findUsedInForCharacter` runs, so each character gets exactly the rows the single

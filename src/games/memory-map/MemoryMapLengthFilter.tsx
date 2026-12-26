@@ -32,7 +32,7 @@ const DIGIT_STROKE_PX = 0.75;
  * the player nothing they could not read off the bar.
  *
  * The keys are LATCHING half keycaps (theme/halfKeycap.ts): OFF is a white key raised on
- * its grey lip (the writing flp's tool-row pair, WritingSourceWords → `WritingCardKey`);
+ * its grey lip (the writing flp's tool-row pair, WritingCardKey.tsx → `WritingCardKey`);
  * ON is pressed flush and filled with the game hue's MID tier, the Reader's filled-key face
  * (readerStyles.ts → `readerKeySx` with a hue). One key at most is ON.
  *

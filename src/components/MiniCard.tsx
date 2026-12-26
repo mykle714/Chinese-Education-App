@@ -92,7 +92,7 @@ export interface MiniCardProps extends Omit<BoxProps, "children"> {
     masteryBar?: MasteryBar | null;
     /**
      * The face's footprint — `regular` (92×132, every surface), `large` (146×210), `micro`
-     * (74×106, word and gloss only, the writing flp's "Used in" popover) or `compact` (78×112,
+     * (74×106, word and gloss only; no caller since 2026-12-22) or `compact` (78×112,
      * only the acp dock, for a pack that won't fit across at regular — a 4-card pack on a
      * phone; AddCardsPage → `dockCardSize`). See MINI_CARD_DIMENSIONS
      * in miniCardFace.ts; the contents re-lay per size via MINI_CARD_CONTENT_LAYOUT (same file).

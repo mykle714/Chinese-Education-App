@@ -139,7 +139,7 @@ const ALL_GAMES: GameDef[] = [
  * Filtering HERE is the single client-side chokepoint for a per-game flag, and it is
  * what the block comment above promises: the route metadata
  * (`GAME_ROUTE_META` in routes/routeMeta.ts), the component bindings
- * (`GAME_COMPONENTS` in routes/registry.ts), `GAME_ROUTES`, `originLabelFor` and the
+ * (`GAME_COMPONENTS` in routes/registry.ts), `GAME_ROUTES` and the
  * route tests ALL derive from this array, so one filter removes a game from the hub,
  * from the router and from every test that enumerates games, with no other edit.
  *
@@ -160,7 +160,7 @@ export function isRoutedGame(game: GameDef): game is RoutedGameDef {
 
 /**
  * The enabled games whose own route is MOUNTED — what the route table
- * (`GAME_ROUTE_META`, `GAME_COMPONENTS`), `originLabelFor` and the route tests read.
+ * (`GAME_ROUTE_META`, `GAME_COMPONENTS`) and the route tests read.
  * Break-only games are absent: they have no page to mount.
  *
  * EMPTY while the `standaloneGames` feature flag is off (server/contracts/featureFlags.ts):

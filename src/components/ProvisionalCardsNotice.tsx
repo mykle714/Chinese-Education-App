@@ -38,12 +38,12 @@ import { SHADOW } from "../theme/shadows";
  * because refusing would mean not playing — the exact outcome the baseline rework
  * removed.
  *
- * THE FOOTNOTE TEACHES THE MARK
+ * THE MARK IS SHOWN, NOT EXPLAINED
  * Every surface that shows this notice marks its lent words in-round with the hourglass
- * (`LentCardIcon` / `LentCardBadge`), each in its own place — a card corner, beside a
- * gloss, on the prompt — so the footnote shows the icon and says it marks them, without
- * saying where. A future caller that does NOT mark its lent words must not reuse this
- * footnote as is: it would promise a mark the learner never sees.
+ * (`LentCardIcon` / `LentCardBadge`). The heading wears the same icon, large, so the
+ * in-round mark is already familiar; no sentence explains it (the explaining footnote,
+ * and its "Keep any you like at the end", were dropped 2026-12-22 — the end-of-round
+ * offer, ProvisionalSortOffer, makes that point when it matters).
  *
  * Referenced by: MatchSpeedStage, SpeedReadingStage, WordSearchStage, MemoryMapStage
  * (its own body sentence, `itemizedBody`). flp has no arrival notice (its out-of-cards card
@@ -166,26 +166,11 @@ const ProvisionalCardsNotice: React.FC<ProvisionalCardsNoticeProps> = ({
                     }}
                 >
                     {itemized
-                        ? itemizedBody ?? `You're a few cards short for ${surfaceName}, so we've lent you these:`
-                        : `You're a few cards short for ${surfaceName}, so we've lent you some.`}
+                        ? itemizedBody ?? `You don't have enough cards to play ${surfaceName}. We're lending you these cards:`
+                        : `You don't have enough cards to play ${surfaceName}. We're lending you some!`}
                 </p>
 
                 {itemized && <ProvisionalCardGrid entries={previewEntries} maxHeight={190} ground={COLORS.infoCard} />}
-
-                <p
-                    className="provisional-notice__footnote"
-                    style={{
-                        margin: 0,
-                        fontFamily: uiFont,
-                        fontSize: SIZE.body,
-                        lineHeight: 1.4,
-                        color: COLORS.textSecondary,
-                    }}
-                >
-                    The{' '}
-                    <LentCardIcon size={15} className="provisional-notice__inline-icon" />{' '}
-                    marks them. Keep any you like at the end.
-                </p>
 
                 <button
                     type="button"

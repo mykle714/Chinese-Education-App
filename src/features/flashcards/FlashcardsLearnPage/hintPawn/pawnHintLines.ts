@@ -32,7 +32,7 @@
  *
  * ⚠️ No kind uses the cpcd variant today: its one user, the writing world's used-in hint,
  * was removed on 2026-11-22 when the writing card started naming its source words itself
- * (FlashcardsLearnPage/WritingSourceWords.tsx). Kept for the next kind that lists words.
+ * (a "Used in" key, itself removed 2026-12-22). Kept for the next kind that lists words.
  */
 export const CPCD_LINE_MAX_CHARS = 33;
 

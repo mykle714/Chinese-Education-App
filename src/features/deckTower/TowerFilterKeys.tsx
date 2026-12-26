@@ -44,9 +44,13 @@ interface TowerFilterKeysProps {
     activeKey: string | null;
     /** Latch a key, or lift it when it is the latched one (`toggleCardsFilter`). */
     onToggle: (entry: BuiltinCollectionEntry) => void;
+    /** FilterKeycaps `soft` (the `/soft-shapes` test page). */
+    soft?: boolean;
+    /** FilterKeycaps `outlined` (the `/thick-outlines` test page). */
+    outlined?: boolean;
 }
 
-const TowerFilterKeys = memo(function TowerFilterKeys({ entries, count, activeKey, onToggle }: TowerFilterKeysProps) {
+const TowerFilterKeys = memo(function TowerFilterKeys({ entries, count, activeKey, onToggle, soft, outlined }: TowerFilterKeysProps) {
     const keys = useMemo<FilterKeycapEntry[]>(
         () =>
             entries.map((entry) => {
@@ -57,11 +61,12 @@ const TowerFilterKeys = memo(function TowerFilterKeys({ entries, count, activeKe
                     label: entry.label,
                     glyph: collectionGlyph(entry.ref),
                     face: deck.band,
-                    wall: plateWall(deck, deck.band),
+                    // Learning's plate wall is far darker than the standard one; blurred into a soft side it reads as dirt.
+                    wall: soft ? bandMaterial(deck.band).right : plateWall(deck, deck.band),
                     figure: { value: count(entry) },
                 };
             }),
-        [entries, count]
+        [entries, count, soft]
     );
     const handleToggle = useCallback(
         (key: FilterKeycapEntry) => {
@@ -70,7 +75,7 @@ const TowerFilterKeys = memo(function TowerFilterKeys({ entries, count, activeKe
         },
         [entries, onToggle]
     );
-    return <FilterKeycaps entries={keys} activeKey={activeKey} onToggle={handleToggle} ariaLabel="Filter cards" classPrefix="tower-filter-keys" />;
+    return <FilterKeycaps entries={keys} activeKey={activeKey} onToggle={handleToggle} ariaLabel="Filter cards" classPrefix="tower-filter-keys" soft={soft} outlined={outlined} />;
 });
 
 export default TowerFilterKeys;

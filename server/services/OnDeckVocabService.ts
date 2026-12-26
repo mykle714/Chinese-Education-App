@@ -514,40 +514,28 @@ export class OnDeckVocabService {
 
   /**
    * For every single-character zh entry, attach up to 4 multi-char words containing the
-   * character (user's vet first, then det fallback) as `usedIn`. On the WRITING bar also
-   * attach `writingSourceWords` — every sorted word of the learner's containing the
-   * character, most frequent first — the words the writing card names as where the
-   * character comes from (docs/WRITING_PRACTICE_REWORK.md § 3b). Multi-char and non-zh
+   * character (user's vet first, then det fallback) as `usedIn`. Multi-char and non-zh
    * entries pass through: they use the precomputed `breakdown` map for the bt tab.
    *
-   * One query per list for the whole batch (`findUsedInForCharacters` /
-   * `findWritingSourceWordsForCharacters`), so a deal holds at most two pool clients here
-   * rather than up to two per card (docs/DEFERRED_WORK.md, scaling table item 2).
+   * One query for the whole batch (`findUsedInForCharacters`), so a deal holds one pool
+   * client here rather than one per card (docs/DEFERRED_WORK.md, scaling table item 2).
    * Best-effort: a failed read ships the cards without the list.
    */
-  private async enrichMultipleWithUsedIn(userId: string, entries: VocabEntry[], world: MasteryWorldId = 'core'): Promise<VocabEntry[]> {
+  private async enrichMultipleWithUsedIn(userId: string, entries: VocabEntry[]): Promise<VocabEntry[]> {
     const isSingleZhChar = (e: VocabEntry) => e.language === 'zh' && [...e.entryKey].length === 1;
     const chars = entries.filter(isSingleZhChar).map(e => e.entryKey);
     if (chars.length === 0) return entries;
 
     let usedInByChar: Map<string, UsedInItem[]>;
-    let sourceWordsByChar: Map<string, UsedInItem[]> | undefined;
     try {
-      [usedInByChar, sourceWordsByChar] = await Promise.all([
-        this.vocabEntryDAL.findUsedInForCharacters(userId, chars, 'zh', 4),
-        world === 'writing'
-          ? this.vocabEntryDAL.findWritingSourceWordsForCharacters(userId, chars, 'zh')
-          : Promise.resolve(undefined),
-      ]);
+      usedInByChar = await this.vocabEntryDAL.findUsedInForCharacters(userId, chars, 'zh', 4);
     } catch (error) {
       console.error(`Failed to find usedIn for ${chars.length} cards:`, error);
       return entries;
     }
     return entries.map(entry => {
       if (!isSingleZhChar(entry)) return entry;
-      const usedIn = usedInByChar.get(entry.entryKey) ?? [];
-      const writingSourceWords = sourceWordsByChar?.get(entry.entryKey);
-      return writingSourceWords ? { ...entry, usedIn, writingSourceWords } : { ...entry, usedIn };
+      return { ...entry, usedIn: usedInByChar.get(entry.entryKey) ?? [] };
     });
   }
 
@@ -842,7 +830,7 @@ export class OnDeckVocabService {
     // Enrich only the chosen card (candidates were fetched un-enriched).
     const enriched = await this.enrichEntriesPipeline([winner], language);
     const withRelated = await this.enrichMultipleWithRelatedWords(userId, enriched);
-    const withUsedIn = await this.enrichMultipleWithUsedIn(userId, withRelated, world);
+    const withUsedIn = await this.enrichMultipleWithUsedIn(userId, withRelated);
     return withUsedIn[0];
   }
 
@@ -1142,7 +1130,7 @@ export class OnDeckVocabService {
     // Run the three-stage enrichment pipeline, then add related words + single-char usedIn
     const enriched = await this.enrichEntriesPipeline(dealt, language);
     const withRelated = await this.enrichMultipleWithRelatedWords(userId, enriched);
-    const withUsedIn = await this.enrichMultipleWithUsedIn(userId, withRelated, world);
+    const withUsedIn = await this.enrichMultipleWithUsedIn(userId, withRelated);
 
     // Pre-warm the TTS disk cache for every card before responding. The client
     // still fetches MP3s via /api/tts/synthesize after this returns, but those

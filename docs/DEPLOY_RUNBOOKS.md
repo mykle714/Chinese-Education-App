@@ -16,7 +16,7 @@ CLAUDE.md § "Nonstandard deploys need a temp runbook"; the deploy procedure its
 > `schema_migrations` and `migrate.sh --dry-run`, and treat any disagreement as this
 > file (or the runbook banner) being stale.
 
-PPE is current through migration **223** (2026-12-20). Latest code deploy: `5cb55da` (2026-12-20).
+PPE is current through migration **226** (2026-12-21). Latest code deploy: `faf61b9b` (2026-12-25).
 
 ## Open runbooks
 
@@ -35,6 +35,8 @@ PPE is current through migration **223** (2026-12-20). Latest code deploy: `5cb5
 | [GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md](./GLOSS_CONFUSABILITY_PHASE2_RUNTIME_RUNBOOK.md) | Gloss phase-2 half B, the runtime guard (**no migration**) | Deployed 2026-08-24; infrastructure checks passed | Someone must open a real game board and confirm it fills rather than coming back short (the one over-blocking symptom the checks cannot see) |
 
 ## Deploy history and lessons
+
+Deployed 2026-12-25 (`faf61b9b`), **no migrations**, no runbook. Ships new-follower notifications (`GET /api/follows/followers/new-count`, docs/FOLLOW_FEATURE.md), Challenges' move from the Follow tab to the Menu popover (flag still OFF), the writing card without its source-word list, Deck Tower menu polish, and the tester-only `/soft-shapes` and `/thick-outlines` pages. Health passed, all three containers are up, the site answers 200, `new-count` → 401 (mounted), all six cron jobs healthy, `install-timers.sh` re-run. No new env vars. **Lesson:** on a loaded dev box the CPU-heavy server tests (`memoryMapSpawn`, `memoryMapLayout`, `arenaWeek`) can hit vitest's 5 s timeout. Re-run the suite with `npx vitest run --maxWorkers=3` from `server/` before treating a timeout as a regression.
 
 Deployed 2026-12-21 (`8d0f044`; the batch commit is `a00f35d`), migrations **224** (`mark_requests`) and **225** (`cron_heartbeats`), applied by hand before the rebuild, plus the held-back contract **226** (drop `validations` + `users."isValidator"`), applied after the new code was verified and the old oracle rounds had finished. Runbooks DATA_VALIDATION_REMOVAL and CRON_HEARTBEATS, both fully verified and deleted: step 1 found 3 validators, all also testers/admins (nobody lost lazy enrichment); the 42-row `validations` table was dumped to `server/backups/validations-pre-226-20261221.dump` on PPE before 226; V1–V6 passed (both oracle shards ran clean rounds on the new scripts after the drop); `install-timers.sh` re-rendered `cow-maintenance` with three `run-sql-job.sh` steps, and all six heartbeat rows read clean. The PPE checker still shows a never-succeeded job's first run as STALE (fixed in `8f620a1`, ships with the next deploy). Ships the Data Validation removal, cron heartbeats + `check-cron-health`, idempotent mark retries, and the property/integration/WebKit test suites. No new env vars. **Lesson:** the first rebuild failed on PPE *after* `down`, so the site was offline until the old images were restarted with `up -d` (no `--build`). The backend image's `tsc` compiled `__tests__/`: `server/.dockerignore`'s unanchored `*.test.ts` matched only at the context root, and the property tests import `fast-check`, which only the root `package.json` has. Fixed in `8d0f044` (`__tests__`, `vitest*.config.ts`, `**/*.test.ts`). `/deploy` now builds both production images in the Step 1 gate, and its server block builds before `down`.
 

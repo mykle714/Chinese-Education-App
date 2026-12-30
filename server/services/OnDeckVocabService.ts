@@ -603,8 +603,8 @@ export class OnDeckVocabService {
    * countdown; that mode was removed — docs/DEFERRED_WORK.md § 31.)
    *
    * Deliberately the narrowest possible read — `id` + `typedMarkHistory` only, no
-   * dictionary join, no enrichment pipeline (see `getBuiltinCollectionCards`, which
-   * needs both for DISPLAY and is why the old decks page's card count used to be slow). Every
+   * dictionary join, no enrichment pipeline (`getBuiltinCollectionCards` needs the
+   * join for DISPLAY, though not the pipeline). Every
    * figure here is computed from `typedMarkHistory` alone, so nothing else is fetched.
    *
    * The counting/cooldown arithmetic itself is the SHARED contract
@@ -680,8 +680,10 @@ export class OnDeckVocabService {
       throw new ValidationError('User ID is required');
     }
 
-    const rows = await this.onDeckVocabDAL.findBuiltinCollectionCards(userId, language, collection);
-    return await this.enrichEntriesPipeline(rows, language);
+    // No `enrichEntriesPipeline`: it decorates sentences, long definitions and synonyms,
+    // which this list read does not select. A card opened from the grid fetches its full
+    // entry by id. See docs/CARD_LIBRARY.md § "What the library read returns".
+    return await this.onDeckVocabDAL.findBuiltinCollectionCards(userId, language, collection);
   }
 
   /**

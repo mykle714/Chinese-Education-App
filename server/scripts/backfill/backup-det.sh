@@ -53,7 +53,7 @@ echo "✅ Backup written: $OUT ($(numfmt --to=iec "$SIZE"))"
 # Rotation covers EVERY det-*.sql.gz, labeled ones included: the skill passes a label on
 # every routine round ("-oracle-run", "-prepass-round3", ...), so exempting labeled dumps
 # would exempt essentially all of them and prune nothing. If you need a dump to survive,
-# move it out of this directory.
+# move it out of this directory (a copy named round-* here lasts only until 10 newer exist).
 #
 # ⚠️ KEEP=1 means the surviving dump is the state before the MOST RECENT round only. A bad
 # round not caught before the next one starts has its pre-image deleted, and the corruption
@@ -65,6 +65,21 @@ if (( ${#ROTATING[@]} > KEEP )); then
   for old in "${ROTATING[@]:$KEEP}"; do
     rm -f -- "$old"
     echo "🧹 Pruned old backup: $(basename "$old")"
+  done
+fi
+
+# Oracle rounds copy their dump to round-<UTC timestamp>.shard-<n>-<of>.sql.gz so it outlives
+# the KEEP=1 rotation above. Those copies are ~80 MB each and a few dozen are made per day, so
+# they get their own limit: the newest ROUND_BACKUP_KEEP (default 10), counted across both
+# shards. Sorted by NAME, not mtime: the timestamp in it survives a copy or a touch. A round
+# makes its copy after this script returns, so one extra can exist until the next backup.
+# current-round.* and any other file here are never pruned.
+ROUND_KEEP="${ROUND_BACKUP_KEEP:-10}"
+mapfile -t ROUND_COPIES < <(ls -1 "$OUT_DIR"/round-*.sql.gz 2>/dev/null | sort -r || true)
+if (( ${#ROUND_COPIES[@]} > ROUND_KEEP )); then
+  for old in "${ROUND_COPIES[@]:$ROUND_KEEP}"; do
+    rm -f -- "$old"
+    echo "🧹 Pruned old round copy: $(basename "$old")"
   done
 fi
 

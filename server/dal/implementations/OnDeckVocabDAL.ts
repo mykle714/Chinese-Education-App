@@ -9,7 +9,7 @@ import {
   builtinCollectionClause, type BuiltinCollectionId, typeCategoryExpr, vetSortedClause,
   WRITING_MASTERY_SELECT,
 } from '../shared/vetTable.js';
-import { DICT_COLS, DICT_JOIN } from '../shared/dictJoin.js';
+import { DICT_COLS, DICT_LIST_COLS, DICT_JOIN } from '../shared/dictJoin.js';
 import { usingDesignSelect } from '../shared/usingDesign.js';
 import { writingDeckFrom, materializeWritingIds } from '../shared/writingDeck.js';
 
@@ -200,7 +200,7 @@ export class OnDeckVocabDAL implements IOnDeckVocabDAL {
     userId: string, language: string, collection: BuiltinCollectionId
   ): Promise<VocabEntry[]> {
     return this.rows<VocabEntry>(`
-      SELECT ve.*, ${DICT_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}, ${CORE_CATEGORY_SELECT}
+      SELECT ve.*, ${DICT_LIST_COLS}, ${WRITING_MASTERY_SELECT}, ${usingDesignSelect(language)}, ${CORE_CATEGORY_SELECT}
       FROM ${vetReadFrom(language)} ${DICT_JOIN}
       WHERE ve."userId" = $1
       AND ve."language" = $2

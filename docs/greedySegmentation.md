@@ -197,7 +197,8 @@ Returns all library cards (`starterPackBucket = 'library'`). No client caller
 ### `GET /api/onDeck/collectionCards`
 Returns the cards of one built-in collection (`?collection=` `all`, a Learning bar or a
 Mastered bar). The client reads only `all` — see [CARD_LIBRARY.md](./CARD_LIBRARY.md).
-- **Response:** `VocabEntry[]`
+Does **not** run the enrichment pipeline.
+- **Response:** `VocabEntry[]` without `exampleSentences`, long definition, breakdown or synonyms
 
 ### `GET /api/onDeck/masteredCounts`
 Per-bar mastered card counts for the active language.

@@ -933,6 +933,8 @@ sloppy run is worse than no run at all.
   accounting in `server/scripts/backfill/shared/lib/runner.js`.
 - PPE invocation shim: `server/scripts/backfill/run-ppe.sh` (incl. the
   `server/db-config.ts:15` SSL-sentinel override).
-- Backup: `server/scripts/backfill/backup-det.sh`.
+- Backup: `server/scripts/backfill/backup-det.sh` — also prunes `server/backups/`: the
+  newest 1 `det-*` dump (`DET_BACKUP_KEEP`) and the newest 10 `round-*` copies across all
+  shards (`ROUND_BACKUP_KEEP`) survive; other files there are never pruned.
 - Word selection, pipeline order, verification SQL: `.claude/commands/mark-discoverable.md`.
 - Staleness model: `staleClause()` in run-log.js + the backfill-staleness skill.

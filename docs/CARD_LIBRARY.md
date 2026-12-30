@@ -50,6 +50,22 @@ The client filters the loaded `all` library locally (`useCardLibrary` → `cards
 using `barCategory` against the lens bar); `GET /api/onDeck/collectionCards` is called
 only for `all`.
 
+## What the library read returns
+
+`OnDeckVocabDAL.findBuiltinCollectionCards`, `server/dal/shared/dictJoin.ts` →
+`DICT_LIST_COLS`, `OnDeckVocabService.getBuiltinCollectionCards`.
+
+`GET /api/onDeck/collectionCards` has no paging, so its rows carry only what a list needs:
+the whole vet row, `DICT_LIST_COLS` (pronunciation, definition, `definitionClusters`,
+`iconId`, `frequencyScore` and small scalars), `writingMastery`, the design in use and the
+category. It leaves out `exampleSentences`, `longDefinition`, `longDefinitionCitations`,
+`breakdown`, `breakdownElaboration` and `synonyms`, and does not run the enrichment
+pipeline. `TowerCardView` shows the grid's row at once, then fetches the full entry from
+`/api/vocabEntries/:id`; its eip stays locked until that arrives.
+
+A list surface that needs a new dictionary field adds it to `DICT_LIST_COLS`, after
+checking its size. `typedMarkHistory` is the largest column left in the payload.
+
 ## Counts
 
 `builtinCollectionCount(ref, categoryCounts, masteredCounts)` derives each figure from the

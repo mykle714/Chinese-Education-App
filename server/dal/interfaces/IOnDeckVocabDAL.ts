@@ -149,7 +149,10 @@ export interface IOnDeckVocabDAL {
   /** The user's whole sorted deck, newest first. DICT-joined. */
   findSortedCards(userId: string, language: string): Promise<VocabEntry[]>;
 
-  /** One built-in collection's sorted cards, newest first. DICT-joined. */
+  /**
+   * One built-in collection's sorted cards, newest first. DICT-joined with the LIST
+   * columns only (`DICT_LIST_COLS`): no sentences, long definition, breakdown or synonyms.
+   */
   findBuiltinCollectionCards(
     userId: string, language: string, collection: BuiltinCollectionId
   ): Promise<VocabEntry[]>;

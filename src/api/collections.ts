@@ -1,6 +1,8 @@
 /**
  * collections.ts — the client's typed read of a BUILT-IN collection's cards
- * (all / learn-now / mastered-*), as the shared enriched `VocabEntry[]`.
+ * (all / learn-now / mastered-*), as LIST-shaped `VocabEntry[]`: no example
+ * sentences, long definition, breakdown or synonyms (docs/CARD_LIBRARY.md § "What the
+ * library read returns"). Fetch `/api/vocabEntries/:id` for a card's full entry.
  *
  * Per docs/FRONTEND_LAYERING.md §3.2 it does NOT take a `token`: it goes through
  * src/api/http.ts, which resolves the Authorization header at call time — so a
@@ -16,7 +18,7 @@ import { apiGet, withFallback } from './http';
 import type { VocabEntry } from '../types';
 import type { BuiltinCollection } from '../features/flashcards/collectionRef';
 
-/** Every card in one built-in collection, in the shared enriched shape. */
+/** Every card in one built-in collection, in the list shape (see the file header). */
 export function fetchCollectionCards(collection: BuiltinCollection): Promise<VocabEntry[]> {
     return withFallback(
         apiGet<VocabEntry[]>('/api/onDeck/collectionCards', { params: { collection } }),

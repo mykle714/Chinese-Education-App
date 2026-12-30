@@ -9,14 +9,24 @@
 // `definitionClusters` is the orthogonal sense-cluster column — zh since migration 90,
 // es since migration 123 (docs/DEFINITION_CLUSTERS.md). NULL for entries not yet
 // clustered. Drives the flp sense-picker dropdown (EnglishBlock).
-export const DICT_COLS =
+//
+// Split in two so a LIST read can leave out the heavy half:
+//   - DICT_LIST_COLS: what a card tile, search, sort and the card's own faces read.
+//   - DICT_DETAIL_COLS: what only the eip reads. `exampleSentences` alone is about half of
+//     a card's stored size, and Postgres does not de-TOAST a column nobody selects.
+// Referenced by docs/CARD_LIBRARY.md § "What the library read returns".
+export const DICT_LIST_COLS =
   `de.script, de.pronunciation, de.tone, de."difficulty", de."maxCharStrokeCount", de."partsOfSpeech", ` +
   `de."frequencyScore", ` +
-  `de.breakdown, de."breakdownElaboration", de.synonyms, de."exampleSentences", ` +
-  `de."longDefinition", de."longDefinitionCitations", ` +
   `de."iconId", ` +
   `de."definitionClusters", ` +
   `de.definition`;
+
+const DICT_DETAIL_COLS =
+  `de.breakdown, de."breakdownElaboration", de.synonyms, de."exampleSentences", ` +
+  `de."longDefinition", de."longDefinitionCitations"`;
+
+export const DICT_COLS = `${DICT_LIST_COLS}, ${DICT_DETAIL_COLS}`;
 
 // The columns selected inside each branch of the lateral join. Kept identical
 // (same names + order) across both per-language tables so the UNION ALL below

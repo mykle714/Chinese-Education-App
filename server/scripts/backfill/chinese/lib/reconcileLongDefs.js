@@ -39,7 +39,7 @@ import { mapPool } from './reconcileSenses.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const EST = { in: 700, out: 25 };
-const SONNET_PER_MTOK = { input: 3, output: 15 }; // mirrors run-log.js PRICING_PER_MTOK['claude-sonnet-4-6']
+const SONNET_PER_MTOK = { input: 3, output: 15 }; // mirrors shared/lib/pricing.js PRICING_PER_MTOK['claude-sonnet-4-6']
 
 const LONGDEF_MAPPER_SYSTEM = `A Chinese dictionary entry's list of senses was revised. One of its learner explanations still points at a sense label from the OLD list, which no longer exists. You decide which CURRENT sense that explanation describes.
 

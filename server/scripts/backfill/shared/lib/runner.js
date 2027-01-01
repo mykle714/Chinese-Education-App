@@ -18,12 +18,17 @@
  *     (50% of standard token price), poll until it ends, then apply results.
  *     Use for full-table runs where wall-clock latency doesn't matter.
  *     Prompt caching still applies within a batch (best-effort).
+ *     With plan credits in use (creditGate.js) the entries go out as one or more
+ *     batches, each sized to what still fits the month's budget at worst-case cost.
  *
  * Referenced by: scripts under scripts/backfill/{chinese,spanish}/,
  * README_BACKFILL_SCRIPT.md, docs (backfill sections).
  */
 
-const BATCH_POLL_MS = 60_000; // batches typically finish within an hour; poll each minute
+import { costOf } from './pricing.js';
+
+// Batches typically finish within an hour; poll each minute. Overridable for tests.
+const BATCH_POLL_MS = Number(process.env.BACKFILL_BATCH_POLL_MS) || 60_000;
 
 function labelFor(row) {
   // Best-effort per-row label for progress lines (zh uses word1, es rows too).
@@ -69,16 +74,48 @@ async function runSerial({ anthropic, entries, buildRequest, handleResponse, thr
  * @returns {{updated: number, failed: number}}
  */
 async function runBatched({ anthropic, entries, buildRequest, handleResponse, accrueUsage }) {
+  const gate = anthropic.creditGate ?? null;
   const byCustomId = new Map();
-  const requests = entries.map((row) => {
+  let pending = entries.map((row) => {
     const customId = `row-${row.id}`;
     byCustomId.set(customId, row);
     return { custom_id: customId, params: buildRequest(row) };
   });
 
+  let updated = 0;
+  let failed = 0;
+  // One pass without a gate. With one, each pass sends as many requests as fit, and the
+  // next pass has more room, because worst-case reservations shrink to the real cost.
+  while (pending.length) {
+    const claim = gate?.reserveBatch(pending) ?? { count: pending.length, held: null };
+    if (claim.count === 0) {
+      console.log(`\n${updated} updated, ${failed} failed, ${pending.length} not sent.`);
+      await gate.stop(claim.reason);
+    }
+    const requests = pending.slice(0, claim.count);
+    pending = pending.slice(claim.count);
+    const result = await runOneBatch({ anthropic, requests, byCustomId, handleResponse, accrueUsage, gate, held: claim.held });
+    updated += result.updated;
+    failed += result.failed;
+  }
+  return { updated, failed };
+}
+
+/** Submit one batch, wait for it, apply its results, and settle its credit reservation. */
+async function runOneBatch({ anthropic, requests, byCustomId, handleResponse, accrueUsage, gate, held }) {
   console.log(`📦 Submitting batch of ${requests.length} requests (50% batch pricing)...`);
-  const batch = await anthropic.messages.batches.create({ requests });
+  let batch;
+  try {
+    batch = await anthropic.messages.batches.create({ requests });
+  } catch (err) {
+    // Refused with an HTTP status: nothing was queued. A dropped connection may have
+    // queued it, so that reservation stays counted.
+    if (held && err?.status) gate.ledger.settle(held, 0, { calls: 0, error: err.status });
+    throw err;
+  }
   console.log(`   batch id: ${batch.id}`);
+  // If this process dies while polling, the id in the ledger is how to find the results.
+  if (held) gate.ledger.note(held, { batchId: batch.id });
 
   let status = batch;
   while (status.processing_status !== 'ended') {
@@ -91,24 +128,31 @@ async function runBatched({ anthropic, entries, buildRequest, handleResponse, ac
 
   let updated = 0;
   let failed = 0;
+  // null once any result has no known price: the reservation then stands as the cost.
+  let costUsd = 0;
   for await (const result of await anthropic.messages.batches.results(batch.id)) {
     const row = byCustomId.get(result.custom_id);
+    if (result.result.type === 'succeeded') {
+      const { model, usage } = result.result.message;
+      accrueUsage?.(model, usage, { batch: true });
+      const cost = costOf(model, usage, { batch: true });
+      costUsd = cost === null || costUsd === null ? null : costUsd + cost;
+    }
     if (!row) { console.warn(`   ⚠️ unknown custom_id ${result.custom_id}`); continue; }
     if (result.result.type !== 'succeeded') {
       console.log(`  ${labelFor(row)} FAILED: batch result ${result.result.type}`);
       failed++;
       continue;
     }
-    const message = result.result.message;
-    accrueUsage?.(message.model, message.usage);
     try {
-      const ok = await handleResponse(row, message);
+      const ok = await handleResponse(row, result.result.message);
       if (ok) { updated++; } else { console.log(`  ${labelFor(row)} FAILED: unusable model output`); failed++; }
     } catch (err) {
       console.log(`  ${labelFor(row)} FAILED: ${err.message}`);
       failed++;
     }
   }
+  if (held) gate.ledger.settle(held, costUsd, { calls: requests.length, batchId: batch.id });
   return { updated, failed };
 }
 

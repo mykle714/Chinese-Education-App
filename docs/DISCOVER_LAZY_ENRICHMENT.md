@@ -690,6 +690,7 @@ still surfaced *after* that step's batch completes and *before* the dependent
 - `server/scripts/backfill/chinese/backfill-process-definitions-array.js` — lead-gloss cleanup.
 - `server/scripts/backfill/shared/lib/runner.js` — serial/batch execution engine (`runBackfill`).
 - `server/scripts/backfill/spanish/backfill-frequency-score.js` — reference batch-ported script.
-- `server/scripts/backfill/run-log.js` — pricing table, `enrichmentLog` stamps.
+- `server/scripts/backfill/run-log.js` — usage log, `enrichmentLog` stamps.
+- `server/scripts/backfill/shared/lib/pricing.js` — list-price table (`PRICING_PER_MTOK`, `costOf`).
 - `server/logs/backfill-runs.jsonl` — source of the actuals in §4.
 - `.claude/commands/mark-discoverable.md` — the pipeline skill whose §A3 steps gain `--batch`.

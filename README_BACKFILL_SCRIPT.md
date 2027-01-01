@@ -196,7 +196,9 @@ builds on a small shared layer instead of copy-pasting boilerplate:
 | `shared/lib/cli.js` | `parseBackfillArgs()` — the standard `--spot-check` / `--batch` / `--words=a,b` flags; `wordsWhereClause(column, words, params)` — a **parameterized** `AND col = ANY($n)` filter (never string-built SQL). |
 | `shared/lib/json.js` | `parseModelJson()` / `extractJsonSlice()` — fence-stripping + balanced-brace JSON extraction from model output (string-aware; replaces the old per-script regexes). |
 | `shared/lib/runner.js` | `runBackfill({ anthropic, entries, batch, buildRequest, handleResponse, accrueUsage })` — the per-entry execution engine with two modes (below) and the standard completion summary. |
-| `run-log.js` | `initRunLog()` (now also returns `accrueUsage` for batch-mode usage accounting), `cachedSystem()` (prompt-caching system block), `stampEntryRun` provenance stamping, cost estimation. |
+| `run-log.js` | `initRunLog()` (now also returns `accrueUsage` for batch-mode usage accounting), `cachedSystem()` (prompt-caching system block), `stampEntryRun` provenance stamping, per-run cost. |
+| `shared/lib/pricing.js` | `PRICING_PER_MTOK` (the one list-price table), `costOf()` (real cost of a reply, batch and fallbacks included), `worstCaseCost()`. |
+| `shared/lib/creditLedger.js`, `shared/lib/creditGate.js` | Spend the plan's monthly API credits before the oracle, and stop at the budget. Off unless `BACKFILL_CREDITS_RENEWAL_DAY` is set. [docs/PLAN_CREDITS_BACKFILL.md](docs/PLAN_CREDITS_BACKFILL.md). |
 | `shared/lib/detInvariants.js` | `checkDetRowInvariants(row)`: the zh det **row contract**, a pure check of the data the steps wrote (shapes, the frequency invariant, sense-label joins). `promote-discoverable.js` and `run-lazy-enrichment.js` refuse to promote a row that violates it and print `⚠ CONTRACT VIOLATION` to stdout. `shared/check-det-invariants.js` is the read-only corpus report over it. Rules: [docs/DEFINITION_CLUSTERS.md](docs/DEFINITION_CLUSTERS.md) § "Row invariants (the promotion contract)". |
 
 ### Serial vs `--batch` mode
@@ -207,8 +209,9 @@ builds on a small shared layer instead of copy-pasting boilerplate:
   **50% of standard token price**, results usually within an hour, no
   throttling. Results return in arbitrary order and are matched to rows by
   `custom_id` (`row-<id>`), never by position. Batch token usage is accounted
-  into `logs/backfill-runs.jsonl` via `accrueUsage` (batch results bypass the
-  instrumented `messages.create`). Use for full-table runs.
+  into `logs/backfill-runs.jsonl` via `accrueUsage(…, { batch: true })` at the half
+  price (batch results bypass the instrumented `messages.create`). Use for full-table
+  runs. With plan credits on, entries go out as several batches sized to the budget.
   The multi-agent `backfill-expansion-claude.js` is serial-only (its
   generate→validate→retry pipeline is sequential per word).
 

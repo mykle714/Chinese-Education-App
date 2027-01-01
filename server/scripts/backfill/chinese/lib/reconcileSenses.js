@@ -47,7 +47,7 @@ const SAMPLES_PER_PAIR = 10;
 // Rough per-call token sizes for `estimate` (measured on the prompts below; the tagger's
 // system prompt is under Sonnet's ~1024-token cache floor, so no cache discount applies).
 const EST = { pairIn: 750, pairOut: 25, tagIn: 800, tagOut: 70 };
-const SONNET_PER_MTOK = { input: 3, output: 15 }; // mirrors run-log.js PRICING_PER_MTOK['claude-sonnet-4-6']
+const SONNET_PER_MTOK = { input: 3, output: 15 }; // mirrors shared/lib/pricing.js PRICING_PER_MTOK['claude-sonnet-4-6']
 
 // ── pass A prompt ───────────────────────────────────────────────────────────
 const PAIR_MAPPER_SYSTEM = `A Chinese dictionary entry's list of senses was revised. Some example sentences still point at a sense label from the OLD list, which no longer exists. You decide which CURRENT label those sentences mean.

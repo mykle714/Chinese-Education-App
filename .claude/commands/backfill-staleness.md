@@ -111,7 +111,7 @@ skill / platform.claude.com before quoting, prices drift:**
 | claude-sonnet-4-6 | $3 | $15 | $3.75 | $0.30 |
 | claude-haiku-4-5 | $1 | $5 | $1.25 | $0.10 |
 
-(These mirror `PRICING_PER_MTOK` in `run-log.js` — if that table is wrong, fix it
+(These mirror `PRICING_PER_MTOK` in `shared/lib/pricing.js` — if that table is wrong, fix it
 there too; an Opus rate of `15/75` is the old Opus-3 price and is a bug.)
 
 **Per-entry cost** is the missing piece (the log records per-*run*, not per-entry).

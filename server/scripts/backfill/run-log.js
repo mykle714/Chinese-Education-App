@@ -7,7 +7,7 @@
  * right after it constructs its Anthropic client. From then on this module:
  *   1. wraps `anthropic.messages.create` to accumulate token usage per model,
  *   2. records how long the script ran and which args/words/mode it ran with,
- *   3. estimates USD cost from an (approximate) price table,
+ *   3. estimates USD cost from the list-price table (shared/lib/pricing.js),
  *   4. appends a single JSON line to server/logs/backfill-runs.jsonl on exit.
  *
  * The record is written from a `process.on('exit')` hook (synchronous append),
@@ -20,11 +20,17 @@
  * can attribute results to a specific version of the script.
  *
  * The log file lives under server/logs/, which is already git-ignored.
+ *
+ * PLAN CREDITS: with BACKFILL_CREDITS_RENEWAL_DAY set, every paid call also goes through
+ * the credit gate (shared/lib/creditGate.js), which counts it against the month's budget
+ * and ends the run when the next call no longer fits. docs/PLAN_CREDITS_BACKFILL.md.
  */
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
+import { costOf } from './shared/lib/pricing.js';
+import { createCreditGate } from './shared/lib/creditGate.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // run-log.js is at server/scripts/backfill/ → server/ is two levels up.
@@ -195,28 +201,6 @@ export function assertOracleCompatible(isBatch) {
 }
 
 /**
- * Approximate Anthropic list pricing in USD per 1,000,000 tokens.
- * Used only for a rough cost estimate in the run log — UPDATE when pricing or
- * model lineup changes. Cache-write is billed at 1.25x base input, cache-read at
- * 0.1x base input (standard Anthropic prompt-cache multipliers).
- */
-const PRICING_PER_MTOK = {
-  // Opus 4.8 list price is $5/$25 per Mtok (NOT the old $15/$75 Opus-3-era rate).
-  'claude-opus-4-8':   { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
-  // Opus 5.5: $4/$20, cache reads $0.20 (icon-search-agent.js).
-  'claude-opus-5-5':   { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
-  'claude-sonnet-4-6': { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3 },
-  // Sonnet 5 is $2/$10 per MTok as of 2026-09-06 (what was called "intro pricing
-  // through 2026-08-31" did not revert to $3/$15 — that guess is why this row read
-  // high). No script currently selects Sonnet 5; it is here for estimate coverage.
-  'claude-sonnet-5':   { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.2 },
-  'claude-haiku-4-5':  { input: 1, output: 5,  cacheWrite: 1.25, cacheRead: 0.1 },
-  // Dated full ID used by DictionaryService.generateLongDefinition — same model,
-  // same price as the alias above.
-  'claude-haiku-4-5-20251001': { input: 1, output: 5, cacheWrite: 1.25, cacheRead: 0.1 },
-};
-
-/**
  * Build a cache-enabled `system` parameter for anthropic.messages.create.
  *
  * Prompt caching is a PREFIX match: the cached span must lead the request and be
@@ -311,7 +295,7 @@ export async function stampEntryRun(client, table, ids, scriptId, version, oracl
  * @param {number}  opts.version   - SCRIPT_VERSION integer (start at 1)
  * @param {object} [opts.anthropic]- the Anthropic client to instrument (omit for deterministic scripts)
  * @param {string[]}[opts.argv]    - defaults to process.argv.slice(2)
- * @returns {{ finalize: (extra?: object) => void, state: object, stampEntries: (client: object, table: string, ids: number|number[]) => Promise<void>, accrueUsage: (model: string, usage: object) => void }}
+ * @returns {{ creditGate: object|null, finalize: (extra?: object) => void, state: object, stampEntries: (client: object, table: string, ids: number|number[]) => Promise<void>, accrueUsage: (model: string, usage: object, opts?: {batch?: boolean}) => void }}
  */
 export function initRunLog({ script, version, anthropic, argv } = {}) {
   const rawArgs = argv ?? process.argv.slice(2);
@@ -323,7 +307,7 @@ export function initRunLog({ script, version, anthropic, argv } = {}) {
     args: rawArgs,
     parsed: parseArgs(rawArgs),
     apiCalls: 0,
-    usage: {}, // model -> { input, output, cacheWrite, cacheRead }
+    usage: {}, // model -> { input, output, cacheWrite, cacheRead, costUsd }
     extra: {},
     finalized: false,
   };
@@ -335,16 +319,24 @@ export function initRunLog({ script, version, anthropic, argv } = {}) {
    * messages.batches.results(), which the wrapper never sees.
    * @param {string} model - model id the request ran on
    * @param {object} u     - the response `usage` object (snake_case fields)
+   * @param {{batch?: boolean}} [opts] - batch: priced at the Batches API's half rate
    */
-  const accrueUsage = (model, u) => {
+  const accrueUsage = (model, u, { batch = false } = {}) => {
     state.apiCalls++;
     if (!u) return;
-    const acc = (state.usage[model || 'unknown'] ||= { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 });
+    const acc = (state.usage[model || 'unknown'] ||= { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, costUsd: 0 });
     acc.input += u.input_tokens || 0;
     acc.output += u.output_tokens || 0;
     acc.cacheWrite += u.cache_creation_input_tokens || 0;
     acc.cacheRead += u.cache_read_input_tokens || 0;
+    // Priced per response, since serial and batch calls differ in price. One response
+    // from an unpriced model makes that model's total unknown (null), not understated.
+    const cost = costOf(model, u, { batch });
+    acc.costUsd = cost === null || acc.costUsd === null ? null : acc.costUsd + cost;
   };
+
+  // null unless plan credits are in use (and always null under ORACLE_MODE).
+  const creditGate = createCreditGate({ script: state.script, oracleMode: Boolean(ORACLE_MODE) });
 
   // Instrument the Anthropic client so every messages.create accrues token usage.
   // Under ORACLE_MODE the real call is replaced entirely (no network, no spend);
@@ -353,7 +345,8 @@ export function initRunLog({ script, version, anthropic, argv } = {}) {
   if (anthropic?.messages?.create) {
     const orig = anthropic.messages.create.bind(anthropic.messages);
     anthropic.messages.create = async (params, ...rest) => {
-      const res = ORACLE_MODE ? oracleCreate(params) : await orig(params, ...rest);
+      const send = () => orig(params, ...rest);
+      const res = ORACLE_MODE ? oracleCreate(params) : await (creditGate ? creditGate.call(params, send) : send());
       accrueUsage(params?.model, res?.usage);
       return res;
     };
@@ -369,12 +362,8 @@ export function initRunLog({ script, version, anthropic, argv } = {}) {
     let totalCostUsd = 0;
     const usageByModel = {};
     for (const [model, u] of Object.entries(state.usage)) {
-      const p = PRICING_PER_MTOK[model];
-      const costUsd = p
-        ? (u.input * p.input + u.output * p.output + u.cacheWrite * p.cacheWrite + u.cacheRead * p.cacheRead) / 1e6
-        : null;
-      if (costUsd != null) totalCostUsd += costUsd;
-      usageByModel[model] = { ...u, costUsd: costUsd == null ? null : Number(costUsd.toFixed(4)) };
+      if (u.costUsd != null) totalCostUsd += u.costUsd;
+      usageByModel[model] = { ...u, costUsd: u.costUsd == null ? null : Number(u.costUsd.toFixed(4)) };
     }
 
     const record = {
@@ -426,7 +415,10 @@ export function initRunLog({ script, version, anthropic, argv } = {}) {
       + ` OR NOT (${safeCol} ? '${key}'))`;
   };
 
-  return { finalize, state, stampEntries, accrueUsage, staleClause };
+  // The batch runner only receives the client, so the gate travels on it.
+  if (anthropic) anthropic.creditGate = creditGate;
+
+  return { finalize, state, stampEntries, accrueUsage, staleClause, creditGate };
 }
 
 export default initRunLog;

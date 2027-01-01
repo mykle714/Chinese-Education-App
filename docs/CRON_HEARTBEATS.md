@@ -70,7 +70,7 @@ missing table is an expected state here. Also exports `recordCronStart` /
 | `study-challenge-expiry` | `run-sql-job.sh` → `database/cron/expire-study-challenges.sql` | same unit, step 2 | 60 min | psql exit 0 |
 | `guest-cleanup` | `run-sql-job.sh` → `database/cron/delete-dead-guests.sql` | same unit, step 3 | 60 min | psql exit 0 |
 | `arena` | `server/scripts/arena-cron.ts` → `runWithCronHeartbeat` | `cow-arena.timer` `*:06` | 60 min | no throw **and** `stranded = 0` |
-| `oracle-backfill.<slug>` (e.g. `oracle-backfill.shard-0-2`) | `server/scripts/backfill/oracle-cron.sh` | PPE user crontab (documented in the script's CRONTAB block) | 60 min (the slowest crontab form so far) | the tick exits 0: a finished round **or** a deliberate budget park/skip |
+| `oracle-backfill.<slug>` (e.g. `oracle-backfill.shard-0-2`) | `server/scripts/backfill/oracle-cron.sh`, or `backfill-router.sh` on a tick that plan credits work ([PLAN_CREDITS_BACKFILL.md](./PLAN_CREDITS_BACKFILL.md)) | PPE user crontab (documented in `oracle-cron.sh`'s CRONTAB block) | 60 min (the slowest crontab form so far) | the tick exits 0: a finished round **or** a deliberate budget park/skip |
 
 Notes:
 - **cow-maintenance steps abort the unit on failure.** A failed step exits non-zero, so

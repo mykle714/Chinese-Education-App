@@ -1,0 +1,88 @@
+# Isolated DEV stack for use ON THE PPE MACHINE, run from a separate git worktree.
+#
+# Why not docker-compose.yml: that file is for a machine with no live stack. It uses the
+# same container names (cow-*) and the same cow_postgres_data volume as
+# docker-compose.ppe.yml, so on this machine it would collide with production.
+# Everything here (project, containers, volume, network, ports) is separately named.
+#
+# Every port is on 127.0.0.1 only; from elsewhere: ssh -L 3000:localhost:3000 <machine>. The frontend
+# proxies /api to the backend. The backend and database ports stay on 127.0.0.1 because the
+# database is a copy of real user data. Traffic is plain HTTP: do not forward 3000 on the router.
+# If this machine's IP changes, update CLIENT_URL in server/.env.docker (WebSocket Origin check).
+#
+#   docker compose -f docker-compose.ppe-dev.yml up -d --build
+#   docker compose -f docker-compose.ppe-dev.yml stop
+name: cow-dev
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: cow-dev-postgres
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      POSTGRES_DB: cow_db
+      POSTGRES_USER: cow_user
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --lc-collate=C --lc-ctype=C"
+    env_file:
+      - ./server/.env.dev-postgres
+    ports:
+      - "127.0.0.1:5433:5432" # 5432 is the LIVE database
+    volumes:
+      # No database/init mount: the data comes from a dump of the live DB instead.
+      - postgres_data:/var/lib/postgresql/data
+    mem_limit: 384m
+    logging: *default-logging
+
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+      target: development
+    container_name: cow-dev-backend
+    restart: unless-stopped
+    env_file:
+      - ./server/.env.docker
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - ./server:/app
+      - ./data:/app/data
+      - /app/node_modules
+    depends_on:
+      - postgres
+    mem_limit: 768m
+    logging: *default-logging
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: cow-dev-frontend
+    restart: unless-stopped
+    environment:
+      - VITE_API_URL=http://backend:5000 # where Vite's proxy sends /api
+      - VITE_API_BASE_URL= # empty = browser calls /api on the page's own origin
+      # vite.config.ts forces polling (needed on Windows/WSL mounts); native Linux gets
+      # inotify events, and polling burned ~27% of a core at idle on this shared machine.
+      - CHOKIDAR_USEPOLLING=false
+    ports:
+      - "127.0.0.1:3000:3000" # this machine only: use an SSH tunnel (the open port was broken into on 2026-12-30)
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+    mem_limit: 768m
+    logging: *default-logging
+
+volumes:
+  postgres_data:
+    name: cow_dev_postgres_data # NOT cow_postgres_data, which is the live volume

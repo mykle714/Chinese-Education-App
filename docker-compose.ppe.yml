@@ -89,8 +89,9 @@ services:
     container_name: cow-frontend
     restart: always
     ports:
-      - "0.0.0.0:80:80"      # Standard HTTP port (redirects to HTTPS)
-      - "0.0.0.0:443:443"    # Standard HTTPS port
+      # Localhost only: the public reaches this through the cloudflared tunnel
+      # (mren.me -> http://localhost:80). Cloudflare handles HTTPS; nginx has no 443.
+      - "127.0.0.1:80:80"
     volumes:
       - /etc/letsencrypt:/etc/letsencrypt:ro  # Mount SSL certificates
     depends_on:
